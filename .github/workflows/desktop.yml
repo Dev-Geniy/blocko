@@ -1,5 +1,6 @@
-# Собирает Blocko-Setup.exe и публикует его в Releases (оттуда скачивает кнопка на сайте).
-name: Программа для Windows
+# Собирает программы для Windows (Blocko-Setup.exe) и Linux (Blocko.AppImage)
+# и публикует их одним релизом (оттуда скачивают кнопки на сайте).
+name: Программа для ПК
 
 on:
   workflow_dispatch:
@@ -14,7 +15,16 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            script: dist
+            file: desktop/dist/Blocko-Setup.exe
+          - os: ubuntu-latest
+            script: dist:linux
+            file: desktop/dist/Blocko.AppImage
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
@@ -26,9 +36,27 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: node --test login.test.js
-      - run: npm run dist
+      - run: npm run ${{ matrix.script }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
       - name: Релиз
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "desktop-${GITHUB_RUN_NUMBER}" dist/Blocko-Setup.exe --target "$GITHUB_SHA" --title "Blocko для Windows ${GITHUB_RUN_NUMBER}" --notes "Скачайте Blocko-Setup.exe и запустите." --latest
+        run: |
+          gh release create "desktop-${GITHUB_RUN_NUMBER}" out/Blocko-Setup.exe out/Blocko.AppImage \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Blocko для ПК ${GITHUB_RUN_NUMBER}" \
+            --notes "Windows: скачайте Blocko-Setup.exe и запустите. Linux: скачайте Blocko.AppImage, разрешите запуск (chmod +x Blocko.AppImage) и откройте." \
+            --latest
