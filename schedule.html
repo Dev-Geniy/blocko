@@ -895,8 +895,11 @@
           
           const shiftsInThisHour = dayShifts.filter(s => {
               const startH = parseInt(s.timeStart.split(':')[0]);
-              const endH = parseInt(s.timeEnd.split(':')[0]);
-              return hour >= startH && hour <= endH;
+              const [endH, endM] = s.timeEnd.split(':').map(Number);
+              // Смена до 08:00 заканчивается в 07:59 и в строке 08:00 не показывается; ночная — до полуночи
+              const lastH = endM > 0 ? endH : endH - 1;
+              if (endH * 60 + (endM || 0) <= startH * 60) return hour >= startH;
+              return hour >= startH && hour <= lastH;
           });
 
           let blocksHtml = shiftsInThisHour.map(s => {

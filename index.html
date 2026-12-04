@@ -63,6 +63,7 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="welcome.css">
+  <link rel="stylesheet" href="landing.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
@@ -140,6 +141,7 @@
       </a>
       <nav class="hidden md:flex items-center gap-1 ml-6 text-sm font-medium text-gray-600 dark:text-gray-300" aria-label="Разделы">
         <a href="#lpFeatures" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Возможности</a>
+        <a href="#lpInside" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Что внутри</a>
         <a href="#lpSteps" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Как начать</a>
         <a href="#platforms" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Скачать</a>
         <a href="#lpFaq" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Вопросы</a>
@@ -226,6 +228,56 @@
             <h3 class="mt-5 text-lg font-bold">Ваши данные — ваши</h3>
             <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Без рекламы и ИИ: ничего не генерируем за вас и не продаём ваши данные.</p>
           </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Что внутри: бесконечная лента скриншотов (landing.js, landing.css) -->
+    <section id="lpInside" class="py-20 sm:py-28 overflow-hidden scroll-mt-16" aria-labelledby="lpInsideTitle">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="max-w-3xl">
+          <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Что внутри</p>
+          <h2 id="lpInsideTitle" class="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight">Все инструменты — в одном месте</h2>
+          <p class="mt-4 text-gray-500 dark:text-gray-400 text-base sm:text-lg">Настоящие экраны Blocko: доски, календарь, планер, аналитика и ваши задачи.</p>
+        </div>
+        <button type="button" id="lpMarqueeToggle" class="self-start sm:self-auto shrink-0 h-10 px-4 rounded-xl border border-gray-200 dark:border-gray-800 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-900 inline-flex items-center gap-2" aria-pressed="false">
+          <i data-lucide="pause" class="w-4 h-4"></i><span>Пауза</span>
+        </button>
+      </div>
+      <div class="lp-marquee mt-12" role="region" aria-roledescription="карусель" aria-label="Экраны Blocko">
+        <ul class="lp-track">
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/kanban.webp" srcset="assets/shots/kanban-sm.webp 1000w, assets/shots/kanban.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Канбан-доска: Колонки этапов, теги, сроки и чек-листы прямо на карточках." decoding="async"></div>
+            <figcaption><b>Канбан-доска</b><span>Колонки этапов, теги, сроки и чек-листы прямо на карточках.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/task.webp" srcset="assets/shots/task-sm.webp 1000w, assets/shots/task.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Карточка задачи: Описание, подзадачи и комментарии команды в одном окне." decoding="async"></div>
+            <figcaption><b>Карточка задачи</b><span>Описание, подзадачи и комментарии команды в одном окне.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/projects.webp" srcset="assets/shots/projects-sm.webp 1000w, assets/shots/projects.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Все проекты: Главная со всеми досками и прогрессом каждой." decoding="async"></div>
+            <figcaption><b>Все проекты</b><span>Главная со всеми досками и прогрессом каждой.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/calendar.webp" srcset="assets/shots/calendar-sm.webp 1000w, assets/shots/calendar.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Календарь: Сроки задач из всех проектов на одном месяце." decoding="async"></div>
+            <figcaption><b>Календарь</b><span>Сроки задач из всех проектов на одном месяце.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/planner.webp" srcset="assets/shots/planner-sm.webp 1000w, assets/shots/planner.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Планер: График смен и дел по часам — для себя и команды." decoding="async"></div>
+            <figcaption><b>Планер</b><span>График смен и дел по часам — для себя и команды.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/my-tasks.webp" srcset="assets/shots/my-tasks-sm.webp 1000w, assets/shots/my-tasks.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Мои задачи: Всё, что назначено вам, из всех проектов сразу." decoding="async"></div>
+            <figcaption><b>Мои задачи</b><span>Всё, что назначено вам, из всех проектов сразу.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/analytics.webp" srcset="assets/shots/analytics-sm.webp 1000w, assets/shots/analytics.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Аналитика: Сколько сделано, что просрочено и какие приоритеты." decoding="async"></div>
+            <figcaption><b>Аналитика</b><span>Сколько сделано, что просрочено и какие приоритеты.</span></figcaption>
+          </figure></li>
+          <li class="lp-slide"><figure>
+            <div class="lp-shot"><img src="assets/shots/focus.webp" srcset="assets/shots/focus-sm.webp 1000w, assets/shots/focus.webp 2000w" sizes="(max-width: 640px) 88vw, 1150px" width="2000" height="1250" alt="Фокус: Таймер Pomodoro для работы без отвлечений." decoding="async"></div>
+            <figcaption><b>Фокус</b><span>Таймер Pomodoro для работы без отвлечений.</span></figcaption>
+          </figure></li>
         </ul>
       </div>
     </section>

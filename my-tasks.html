@@ -101,7 +101,7 @@
 
   // Вспомогательная функция очистки текста от Markdown для красивого превью
   function cleanMarkdown(text) {
-    if (!text) return '<span class="italic opacity-50">Нет описания</span>';
+    if (!text) return '';
     return text
       .replace(/(\*\*|__)(.*?)\1/g, '$2')
       .replace(/(\*|_)(.*?)\1/g, '$2')
@@ -232,7 +232,7 @@
           </div>
           
           <h3 class="font-bold text-lg mb-2 text-gray-900 dark:text-white line-clamp-2 leading-tight">${esc(card.title)}</h3>
-          <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-3 mb-4 leading-relaxed">${esc(cleanDesc)}</p>
+          <p class="text-xs text-gray-500 dark:text-gray-400 line-clamp-3 mb-4 leading-relaxed">${cleanDesc ? esc(cleanDesc) : '<span class="italic opacity-50">Нет описания</span>'}</p>
           
           <div class="mt-auto">
             ${checklistStatus}

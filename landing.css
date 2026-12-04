@@ -1,0 +1,52 @@
+/* «Что внутри»: бесконечная лента скриншотов.
+   Дорожка = два одинаковых набора, у каждого слайда отступ справа (не gap),
+   поэтому сдвиг ровно на -50% совпадает с началом второго набора — шва нет. */
+.lp-marquee {
+  --lp-h: clamp(220px, 62vh, 680px);
+  position: relative;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.lp-track {
+  display: flex;
+  width: max-content;
+  margin: 0; padding: 0 0 8px; list-style: none;
+  animation: lp-scroll var(--lp-dur, 80s) linear infinite;
+  will-change: transform;
+}
+.lp-marquee.is-paused .lp-track,
+.lp-marquee:hover .lp-track,
+.lp-marquee:focus-within .lp-track { animation-play-state: paused; }
+@keyframes lp-scroll { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+
+.lp-slide { flex: none; padding-right: clamp(16px, 2.2vw, 32px); }
+.lp-slide figure { margin: 0; }
+.lp-shot {
+  height: var(--lp-h);
+  aspect-ratio: 16 / 10;
+  border-radius: clamp(14px, 1.6vw, 24px);
+  overflow: hidden;
+  background: #0b0b0f;
+  border: 1px solid rgba(148, 163, 184, .18);
+  box-shadow: 0 30px 70px -30px rgba(15, 23, 42, .55), 0 0 0 1px rgba(255, 255, 255, .03) inset;
+  transition: transform .4s cubic-bezier(.2, .7, .2, 1), box-shadow .4s;
+}
+.lp-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.lp-slide:hover .lp-shot { transform: translateY(-4px); box-shadow: 0 40px 80px -30px rgba(37, 99, 235, .45); }
+.lp-slide figcaption { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 15px; max-width: calc(var(--lp-h) * 1.6); }
+.lp-slide figcaption b { font-weight: 700; }
+.lp-slide figcaption span { color: #6b7280; }
+.dark .lp-slide figcaption span { color: #9ca3af; }
+
+@media (max-width: 640px) {
+  .lp-marquee { --lp-h: calc(88vw / 1.6); }
+  .lp-slide figcaption { font-size: 14px; }
+}
+
+/* Без анимации: обычная горизонтальная прокрутка с «прилипанием», без дублей */
+@media (prefers-reduced-motion: reduce) {
+  .lp-marquee { overflow-x: auto; scroll-snap-type: x mandatory; -webkit-mask-image: none; mask-image: none; padding: 0 16px; }
+  .lp-track { animation: none; }
+  .lp-slide { scroll-snap-align: start; }
+  .lp-slide[data-clone] { display: none; }
+}

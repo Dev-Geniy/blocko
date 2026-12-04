@@ -5,6 +5,8 @@
   document.querySelectorAll('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
   if (window.blockoDesktop) document.querySelectorAll('a[href="#platforms"]').forEach((a) => a.remove());
 
+  marquee();
+
   const video = document.getElementById('lpVideo');
   if (!video) return;
   const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,4 +18,43 @@
       else video.pause();
     });
   }, { threshold: 0.35 }).observe(video);
+
+  // Лента «Что внутри»: копия набора для бесконечного круга, скорость не зависит от ширины экрана
+  function marquee() {
+    const box = document.querySelector('.lp-marquee');
+    if (!box) return;
+    const track = box.querySelector('.lp-track');
+    [...track.children].forEach((li) => {
+      const copy = li.cloneNode(true);
+      copy.dataset.clone = '';
+      copy.setAttribute('aria-hidden', 'true');
+      copy.querySelectorAll('img').forEach((img) => { img.alt = ''; });
+      track.append(copy);
+    });
+    const SPEED = 90; // пикселей в секунду
+    // Ширину знаем только когда экран входа показан, поэтому пересчитываем при каждом изменении размера
+    const fit = () => {
+      const half = track.scrollWidth / 2;
+      if (half > 0) box.style.setProperty('--lp-dur', (half / SPEED).toFixed(1) + 's');
+    };
+    if ('ResizeObserver' in window) new ResizeObserver(fit).observe(track); else addEventListener('resize', fit);
+    fit();
+
+    // Пауза по кнопке; вне экрана и на скрытой вкладке лента не крутится
+    const btn = document.getElementById('lpMarqueeToggle');
+    let userPaused = false, visible = true;
+    const apply = () => box.classList.toggle('is-paused', userPaused || !visible || document.hidden);
+    btn.addEventListener('click', () => {
+      userPaused = !userPaused;
+      btn.setAttribute('aria-pressed', String(userPaused));
+      btn.querySelector('span').textContent = userPaused ? 'Дальше' : 'Пауза';
+      btn.querySelector('svg, i').outerHTML = `<i data-lucide="${userPaused ? 'play' : 'pause'}" class="w-4 h-4"></i>`;
+      if (window.lucide) lucide.createIcons({ root: btn });
+      apply();
+    });
+    document.addEventListener('visibilitychange', apply);
+    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => { visible = e.isIntersecting; apply(); }).observe(box);
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) btn.hidden = true;
+  }
 })();
+
