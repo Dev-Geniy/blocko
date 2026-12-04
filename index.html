@@ -2,14 +2,16 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <!-- Запрет зума для ощущения нативного приложения -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Blocko Pro — бесплатные канбан-доски для проектов</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Blocko Pro — бесплатная канбан-доска для задач, учёбы и команды</title>
 
   <!-- ЭНТЕРПРАЙЗ SEO & SMO (Social Media Optimization) -->
   <meta name="description" content="Blocko Pro — бесплатные канбан-доски для себя, учёбы и команды. Плавное перетаскивание задач, чек-листы, сроки, чат проекта и офлайн-доски. Без рекламы и ИИ. Браузер, телефон, Windows и Linux.">
-  <meta name="keywords" content="blocko сloud, blocko pro, канбан, таск-трекер, продуктивность, совместная работа, управление проектами, kanban, офлайн доски, управление задачами, управление бизнесом, сам система, CRM, дашборд для бизнеса, доски для проектов, командная работа, как создать проект">
   <meta name="author" content="Chernov Agency">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://blocko.cloud/">
+  <link rel="alternate" hreflang="ru" href="https://blocko.cloud/">
+  <link rel="alternate" hreflang="x-default" href="https://blocko.cloud/">
   <meta name="theme-color" content="#0f172a">
   
   <!-- Open Graph (Для виральности и превью в Telegram, WhatsApp, VK) -->
@@ -19,28 +21,125 @@
   <meta property="og:url" content="https://blocko.cloud/">
   <meta property="og:image" content="https://blocko.cloud/assets/og-image.jpg">
   <meta property="og:site_name" content="Blocko Pro">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="675">
+  <meta property="og:image:alt" content="Канбан-доска Blocko Pro с задачами в колонках">
 
   <!-- Twitter Cards -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Blocko Pro — все задачи на одной простой доске">
-  <meta name="twitter:description" content="Бесплатные канбан-доски для команды и себя.">
+  <meta name="twitter:description" content="Бесплатные канбан-доски для себя и команды. Без рекламы и ИИ.">
   <meta name="twitter:image" content="https://blocko.cloud/assets/og-image.jpg">
 
   <!-- JSON-LD (Микроразметка для Google Search) -->
   <script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
   {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Blocko Pro",
-    "operatingSystem": "Web, Windows, Linux, Android, iOS",
-    "applicationCategory": "BusinessApplication",
-    "description": "Бесплатные канбан-доски для управления проектами.",
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
+   "@type": "WebSite",
+   "@id": "https://blocko.cloud/#website",
+   "url": "https://blocko.cloud/",
+   "name": "Blocko Pro",
+   "inLanguage": "ru",
+   "publisher": {
+    "@id": "https://blocko.cloud/#org"
+   }
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://blocko.cloud/#org",
+   "name": "Chernov Agency",
+   "url": "https://chernov.men",
+   "logo": "https://blocko.cloud/assets/icon-512.png"
+  },
+  {
+   "@type": "SoftwareApplication",
+   "name": "Blocko Pro",
+   "url": "https://blocko.cloud/",
+   "applicationCategory": "BusinessApplication",
+   "applicationSubCategory": "Канбан-доска, таск-трекер",
+   "operatingSystem": "Web, Windows, Linux, Android, iOS",
+   "inLanguage": "ru",
+   "image": "https://blocko.cloud/assets/og-image.jpg",
+   "screenshot": "https://blocko.cloud/assets/shots/kanban.webp",
+   "description": "Бесплатные канбан-доски для себя, учёбы и команды: задачи, сроки, чек-листы, чат проекта, календарь и офлайн-доски. Без рекламы и ИИ.",
+   "featureList": "Канбан-доски; перетаскивание задач; чек-листы и сроки; чат проекта; роли участников; календарь; планер; аналитика; офлайн-проекты; программы для Windows и Linux",
+   "downloadUrl": "https://github.com/Dev-Geniy/blocko/releases/latest",
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "publisher": {
+    "@id": "https://blocko.cloud/#org"
+   }
+  },
+  {
+   "@type": "VideoObject",
+   "name": "Как работает Blocko Pro",
+   "description": "Создание задачи, перетаскивание карточек между колонками и чек-лист на канбан-доске Blocko.",
+   "thumbnailUrl": "https://blocko.cloud/assets/blocko-demo-poster.jpg",
+   "contentUrl": "https://blocko.cloud/assets/blocko-demo.mp4",
+   "uploadDate": "2026-12-04",
+   "duration": "PT31S"
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Это правда бесплатно?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Да. Все функции доступны всем, без пробного периода и платной версии. Поддержать проект можно донатом — по желанию, он ничего не открывает."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Нужен ли интернет?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Для входа и общих досок с командой — да. Офлайн-проекты хранятся на вашем устройстве и работают без сети."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Как пригласить команду?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Отправьте ссылку-приглашение из доски. Для каждого участника можно выбрать роль: редактор или наблюдатель. При желании поставьте на проект пароль."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Есть ли приложение?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Есть программы для Windows и Linux. На телефоне и Mac Blocko устанавливается из браузера как приложение: меню браузера → «Установить» или «На экран „Домой“»."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Где хранятся мои задачи?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Облачные проекты — в Google Firebase, офлайн-проекты — только на вашем устройстве. Подробности в политике конфиденциальности."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Почему без ИИ?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Blocko — инструмент для ваших собственных планов. Задачи, тексты и картинки добавляете вы сами, а ваши проекты никуда не отправляются для генерации."
+     }
     }
+   ]
   }
+ ]
+}
   </script>
 
   <!-- Google Analytics — только после согласия посетителя (consent.js, выбор меняется на cookies.html) -->
@@ -52,13 +151,17 @@
   <link rel="preconnect" href="https://firestore.googleapis.com">
 
   <!-- Фавикон -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polygon points='12 2 2 7 12 12 22 7 12 2'/><polyline points='2 17 12 22 22 17'/><polyline points='2 12 12 17 22 12'/></svg>" />
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
 
   <!-- Манифест -->
   <link rel="manifest" href="manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes"> 
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   
+  <script>try { if (!localStorage.getItem('blocko_signed_in')) document.documentElement.classList.add('lp-guest'); } catch (e) {}</script>
+  <style>.lp-guest #globalLoader { display: none !important; } .lp-guest #authScreen.hidden { display: block !important; }</style>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
@@ -164,7 +267,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Бесплатно · без рекламы · без ИИ
         </p>
         <h1 class="mt-6 text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05]">Все задачи —<br>на одной простой доске</h1>
-        <p class="mt-6 text-base sm:text-xl text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl mx-auto">Колонки, карточки и чек-листы без лишнего. Для своих дел, учёбы и команды — в браузере, на телефоне и на компьютере.</p>
+        <p class="mt-6 text-base sm:text-xl text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl mx-auto">Бесплатная канбан-доска: колонки, карточки и чек-листы без лишнего. Для своих дел, учёбы и команды — в браузере, на телефоне и на компьютере.</p>
         <div class="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button id="loginBtn" type="button" onclick="loginWithGoogle()" class="w-full sm:w-auto h-14 px-7 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base flex items-center justify-center gap-3 shadow-lg shadow-blue-600/25 transition active:scale-[0.98]">
             <span class="w-7 h-7 rounded-full bg-white flex items-center justify-center"><svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg></span>
@@ -955,6 +1058,8 @@ auth.onAuthStateChanged(async (user) => {
   const dashScreen = document.getElementById('dashboardScreen');
   const loader = document.getElementById('globalLoader');
   
+  try { if (user) localStorage.setItem('blocko_signed_in', '1'); else localStorage.removeItem('blocko_signed_in'); } catch (e) {}
+  if (user) document.documentElement.classList.remove('lp-guest');
   if (user) {
     currentUser = { id: user.uid, name: user.displayName, avatar: user.photoURL || '' };
     

@@ -1,0 +1,8 @@
+# Blocko Pro — https://blocko.cloud
+User-agent: *
+Allow: /
+# Рабочие экраны приложения доступны только после входа — в поиске им делать нечего
+Disallow: /admin.html
+Disallow: /desktop-login.html
+
+Sitemap: https://blocko.cloud/sitemap.xml
