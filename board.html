@@ -16,6 +16,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="welcome.css">
+  <link rel="stylesheet" href="mobile.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <!-- ЭНТЕРПРАЙЗ: Жесткая фиксация версий библиотек (Dependency Pinning) для защиты от поломок API -->
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
@@ -50,9 +52,14 @@
     .delay-400 { animation-delay: 0.4s; }
 
     .glass-modal { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .sortable-ghost { opacity: 0.3; background-color: #e2e8f0; border: 2px dashed #3b82f6; border-radius: 0.75rem; }
-    .dark .sortable-ghost { background-color: #1e293b; border-color: #3b82f6; }
-    .sortable-drag { transform: rotate(2deg) scale(1.02); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1) !important; cursor: grabbing !important; z-index: 50; }
+    /* Перетаскивание: карточка «поднята» и без задержки идёт за курсором, на месте вставки — пунктирная рамка */
+    .sortable-ghost { background: rgba(59,130,246,.10) !important; outline: 2px dashed #3b82f6; outline-offset: -2px; border-color: transparent !important; box-shadow: none !important; }
+    .sortable-ghost > * { visibility: hidden; }
+    .card-fallback { opacity: 1 !important; transition: none !important; rotate: 2.5deg; scale: 1.03; box-shadow: 0 24px 40px -12px rgba(0,0,0,.35), 0 0 0 2px #3b82f6 !important; cursor: grabbing !important; pointer-events: none; z-index: 1500 !important; animation: none !important; }
+    .card-chosen { box-shadow: 0 0 0 2px #3b82f6 !important; }
+    body.is-dragging-card, body.is-dragging-card * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+    .board-column.drop-target { box-shadow: inset 0 0 0 2px rgba(59,130,246,.7); }
+    .card-item { -webkit-touch-callout: none; }
     /* Премиальная обертка для кастомного Markdown-рендерера */
     .md-content { font-size: 0.95rem; line-height: 1.7; word-wrap: break-word; }
     .md-content p { margin-bottom: 1rem; }
@@ -69,15 +76,6 @@
     .partner-frame { padding: 3px; background: linear-gradient(45deg, #6366f1, #a855f7, #ec4899); border-radius: 50%; display: inline-flex; }
     .friend-frame { padding: 3px; background: linear-gradient(45deg, #3b82f6, #06b6d4); border-radius: 50%; display: inline-flex; }
 
-    /* ENTERPRISE: Визуальные подсказки скролл-зон для Карточек (Вертикальные) */
-    body.is-dragging-card [id^="cards-"] {
-      box-shadow: inset 0px 50px 30px -40px rgba(59, 130, 246, 0.2), inset 0px -50px 30px -40px rgba(59, 130, 246, 0.2);
-      transition: box-shadow 0.3s ease;
-    }
-    .dark body.is-dragging-card [id^="cards-"] {
-      box-shadow: inset 0px 50px 30px -40px rgba(59, 130, 246, 0.4), inset 0px -50px 30px -40px rgba(59, 130, 246, 0.4);
-    }
-
     /* ENTERPRISE: Визуальные подсказки скролл-зон для Колонок (Горизонтальные) */
     body.is-dragging-column #mainScroll {
       box-shadow: inset 80px 0px 50px -50px rgba(59, 130, 246, 0.15), inset -80px 0px 50px -50px rgba(59, 130, 246, 0.15);
@@ -93,7 +91,7 @@
     .dark .column-ghost { background: rgba(59,130,246,.10) !important; }
     .spaces-rail .spaces-rail-hide { display: none; }
     .spaces-scroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 16px; }
-    .column-fallback { opacity: 1 !important; transform: rotate(1.5deg); box-shadow: 0 24px 48px -12px rgba(0,0,0,.28) !important; cursor: grabbing !important; pointer-events: none; }
+    .column-fallback { opacity: 1 !important; transition: none !important; rotate: 1.5deg; box-shadow: 0 24px 48px -12px rgba(0,0,0,.28) !important; cursor: grabbing !important; pointer-events: none; }
     body.is-dragging-column, body.is-dragging-column * { cursor: grabbing !important; user-select: none; }
     .col-handle.cursor-grab:active { cursor: grabbing; }
 
@@ -107,7 +105,7 @@
     body.compact-mode [id^="cards-"] { gap: 0.35rem !important; }
 
     /* ENTERPRISE: Оптимизация 60 FPS при быстром скролле (Debouncing) */
-    body.is-scrolling-fast .card-item { box-shadow: none !important; transform: none !important; transition: none !important; backdrop-filter: none !important; }
+    body.is-scrolling-fast:not(.is-dragging-card) .card-item { box-shadow: none !important; transition: none !important; backdrop-filter: none !important; }
     body.is-scrolling-fast .col-handle { backdrop-filter: none !important; }
 
     /* ENTERPRISE: OLED Black / Monochrome Mode */
@@ -254,6 +252,9 @@
       <button id="btnActivityLog" onclick="toggleActivityLog()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Журнал действий">
         <i data-lucide="activity" class="w-4 h-4"></i>
       </button>
+      <button onclick="BlockoWelcome.open()" class="hidden sm:flex w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-rose-500 transition-colors" title="Обучение и поддержка проекта" aria-label="Обучение и поддержка проекта">
+        <i data-lucide="heart" class="w-4 h-4"></i>
+      </button>
       <button onclick="toggleArchive()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Архив проекта">
         <i data-lucide="archive" class="w-4 h-4"></i>
       </button>
@@ -295,6 +296,9 @@
     <i data-lucide="link" class="w-4 h-4 mr-3"></i>
     <div class="flex-1 truncate text-xs font-bold">Скопировать инвайт</div>
   </div>
+  <button type="button" onclick="toggleMobileMenu(); BlockoWelcome.open()" class="flex items-center gap-3 bg-rose-50 dark:bg-rose-900/20 rounded-xl px-4 py-3 text-rose-600 dark:text-rose-400 text-xs font-bold">
+    <i data-lucide="heart" class="w-4 h-4"></i> Обучение и поддержка проекта
+  </button>
   <div class="flex items-center gap-2">
     <div class="relative flex-1">
       <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
@@ -525,53 +529,6 @@
     <div id="activityList" class="flex-1 overflow-y-auto p-4 space-y-3 hide-scroll relative"></div>
   </aside>
 
-  <!-- ЭНТЕРПРАЙЗ: Шторка AI Ассистента (Жесткая изоляция z-50 для защиты от наложения) -->
-  <aside id="aiSidebar" class="absolute right-0 top-0 bottom-0 w-80 sm:w-[400px] border-l border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl flex flex-col transition-transform duration-300 transform translate-x-full z-50 shadow-2xl">
-    <div class="p-4 border-b border-gray-200 dark:border-gray-800 flex justify-between items-center bg-indigo-50/50 dark:bg-indigo-900/20">
-      <div class="flex items-center gap-3">
-        <h3 class="font-bold flex items-center gap-2 text-gray-800 dark:text-white"><i data-lucide="bot" class="w-4 h-4 text-indigo-500"></i> AI Ассистент</h3>
-        
-        <div class="flex items-center gap-1">
-          <button id="wakeWordToggleBtn" onclick="toggleWakeWord()" class="flex items-center gap-1 px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider text-gray-500 hover:bg-indigo-100 hover:text-indigo-600 dark:hover:bg-indigo-900/50 dark:hover:text-indigo-400 transition-all border border-transparent hover:border-indigo-200 dark:hover:border-indigo-700" title="Включить активацию голосом">
-            <i data-lucide="mic" class="w-3 h-3"></i> Окей
-          </button>
-          
-          <!-- ЭНТЕРПРАЙЗ: Тумблер Автопилота AI -->
-          <button id="aiAutoModeBtn" onclick="toggleAiAutoMode()" class="flex items-center gap-1 px-2 py-1 rounded-md text-[9px] font-bold uppercase tracking-wider text-gray-500 transition-all border border-transparent relative group" title="Режим Автопилота: ИИ мгновенно создает объекты в фоне без кнопок подтверждения. Внимание: ИИ может ошибаться при генерации!">
-            <i data-lucide="zap" class="w-3 h-3 group-hover:animate-pulse"></i> Авто
-            <span class="absolute -bottom-8 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-[9px] px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-50 shadow-lg">Без подтверждения (Beta)</span>
-          </button>
-        </div>
-
-      </div>
-      <button onclick="toggleAiSidebar()" class="text-gray-400 hover:text-red-500 transition-colors bg-gray-100 dark:bg-gray-800 p-1.5 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
-    </div>
-    
-    <div id="aiChatMessages" class="flex-1 overflow-y-auto p-5 space-y-5 text-sm flex flex-col hide-scroll scroll-smooth">
-      <div class="flex gap-3">
-        <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 border border-indigo-200 dark:border-indigo-800/50 shadow-sm"><i data-lucide="sparkles" class="w-4 h-4 text-indigo-500"></i></div>
-        <div class="bg-gray-100 dark:bg-gray-800 px-4 py-3 rounded-2xl text-sm text-gray-700 dark:text-gray-300 rounded-tl-sm w-full shadow-sm leading-relaxed border border-gray-200/50 dark:border-gray-700/50">
-          Привет! Я твой встроенный <b>Blocko AI</b>. <br><br>Я могу помочь в управлении доской. Задай мне любой вопрос или поручи задачу!
-        </div>
-      </div>
-    </div>
-
-    <div class="p-4 border-t border-gray-200 dark:border-gray-800 bg-white/50 dark:bg-gray-900/50 flex flex-col gap-2">
-      <!-- Интерактивные подсказки для пользователя -->
-      <div class="flex flex-wrap gap-2 mb-1">
-        <button onclick="showAiHelp('how_it_works')" class="text-[10px] font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2.5 py-1.5 rounded-lg hover:bg-gray-200 transition-colors border border-gray-200 dark:border-gray-700"><i data-lucide="help-circle" class="w-3 h-3 inline pb-0.5 text-indigo-500"></i> Как работает AI</button>
-        <button onclick="showAiHelp('capabilities')" class="text-[10px] font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2.5 py-1.5 rounded-lg hover:bg-gray-200 transition-colors border border-gray-200 dark:border-gray-700"><i data-lucide="zap" class="w-3 h-3 inline pb-0.5 text-amber-500"></i> Что умеет AI?</button>
-        <button onclick="showAiHelp('commands')" class="text-[10px] font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2.5 py-1.5 rounded-lg hover:bg-gray-200 transition-colors border border-gray-200 dark:border-gray-700"><i data-lucide="terminal" class="w-3 h-3 inline pb-0.5 text-emerald-500"></i> Команды</button>
-      </div>
-      <div class="flex gap-2 items-end">
-        <button id="aiMicBtn" onclick="toggleAiVoiceInput()" class="p-3 bg-gray-100 dark:bg-gray-800 text-gray-500 hover:text-indigo-500 rounded-xl transition-all flex-shrink-0 shadow-sm hover:shadow border border-gray-200 dark:border-gray-700 active:scale-95" title="Голосовой запрос">
-          <i data-lucide="mic" class="w-5 h-5"></i>
-        </button>
-        <textarea id="aiChatInput" rows="1" oninput="this.style.height = ''; this.style.height = Math.min(this.scrollHeight, 120) + 'px'" onkeypress="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); sendAiMessage(); }" placeholder="Поручи мне задачу..." class="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm dark:text-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all resize-none hide-scroll shadow-inner"></textarea>
-        <button onclick="sendAiMessage()" class="p-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-500 transition-colors flex-shrink-0 shadow-lg shadow-indigo-500/25 active:scale-95"><i data-lucide="send" class="w-5 h-5"></i></button>
-      </div>
-    </div>
-  </aside>
 </div>
 
 <div id="editCardModal" class="hidden fixed inset-0 z-[1000] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal opacity-0 transition-opacity duration-200 overflow-y-auto py-10 px-4">  <div class="bg-white dark:bg-gray-900 p-5 sm:p-6 rounded-2xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh] border border-gray-200 dark:border-gray-800 m-auto">
@@ -583,20 +540,6 @@
       <div>
         <span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Описание</span>
         
-        <!-- AI Buttons Block (Dark/Purple tint) -->
-        <div class="flex items-center w-full gap-1 mb-2 overflow-x-auto hide-scroll">
-          <button onclick="generateAIDescFromTitle()" id="aiGenTitleBtn" class="h-8 px-2.5 shrink-0 whitespace-nowrap text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg inline-flex items-center gap-1.5 transition-colors">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-blue-500"></i> Описание с AI
-          </button>
-          
-          <button onclick="generateAIDescFromText()" id="aiGenTextBtn" class="h-8 px-2.5 shrink-0 whitespace-nowrap text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg inline-flex items-center gap-1.5 transition-colors">
-            <i data-lucide="wand-2" class="w-3.5 h-3.5 text-blue-500"></i> Улучшить текст
-          </button>
-          
-          <button onclick="generateAIChecklistFromDesc()" id="aiGenChecklistBtn" class="h-8 px-2.5 shrink-0 whitespace-nowrap text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg inline-flex items-center gap-1.5 transition-colors">
-            <i data-lucide="list-checks" class="w-3.5 h-3.5 text-blue-500"></i> Подзадачи из текста
-          </button>
-        </div>
 
         <!-- Markdown Editor Block -->
         <div class="bg-white dark:bg-[#18181b] border border-gray-200 dark:border-[#27272a] rounded-xl overflow-hidden flex flex-col">
@@ -662,7 +605,7 @@
         </summary>
         <div class="px-4 pb-4">
       <div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 relative mb-3">
+        <div class="grid grid-cols-1 gap-3 relative mb-3">
           <!-- Левая часть: Дропзона и превью -->
           <label id="dropzoneLabel" class="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 dark:border-gray-600 hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-2xl cursor-pointer h-36 relative overflow-hidden transition-all group bg-gray-50/50 dark:bg-gray-900/30 sm:col-span-1">
             <div id="dropzoneText" class="flex flex-col items-center text-center px-4"><div class="p-3 bg-white dark:bg-gray-800 rounded-full shadow-sm mb-2 group-hover:scale-110 transition-transform"><i data-lucide="image-plus" class="w-6 h-6 text-blue-500"></i></div><span class="text-xs font-medium text-gray-600 dark:text-gray-400 group-hover:text-blue-500 leading-tight">Файл с ПК</span></div>
@@ -674,15 +617,6 @@
             <button type="button" id="removeImageBtn" onclick="event.preventDefault(); removeMedia()" class="hidden absolute top-2 right-2 p-2 bg-white/90 dark:bg-black/70 hover:bg-red-100 dark:hover:bg-red-900/70 text-red-500 rounded-lg shadow-sm z-20 backdrop-blur-md transition-all active:scale-95 border border-gray-200/50 dark:border-gray-700/50 hover:border-red-300" title="Удалить медиа"><i data-lucide="trash-2" class="w-4 h-4 pointer-events-none"></i></button>
           </label>
           
-          <!-- Правая часть: AI Генератор -->
-          <div class="flex flex-col border border-indigo-100 dark:border-indigo-800/50 bg-indigo-50/30 dark:bg-indigo-900/10 rounded-2xl h-36 relative overflow-hidden transition-all group p-3 sm:col-span-1 shadow-inner">
-             <div class="flex items-center gap-1.5 mb-2">
-                <i data-lucide="bot" class="w-4 h-4 text-indigo-500"></i>
-                <span class="text-[10px] font-black text-indigo-600 dark:text-indigo-400 uppercase tracking-widest">Нейросеть</span>
-             </div>
-             <textarea id="aiImagePrompt" placeholder="Например: киберпанк город, неон, 4k..." class="w-full flex-1 px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-xs font-medium dark:text-gray-300 resize-none focus:ring-2 focus:ring-indigo-500/50 transition-shadow shadow-sm mb-2 hide-scroll" onkeypress="if(event.key==='Enter' && !event.shiftKey) { event.preventDefault(); generateCardCover(); }"></textarea>
-             <button id="btnGenerateCover" onclick="generateCardCover()" type="button" class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-indigo-500/25 active:scale-95 transition-all flex items-center justify-center gap-1.5"><i data-lucide="wand-2" class="w-4 h-4"></i> Создать</button>
-          </div>
         </div>
         
         <!-- Третья часть: YouTube Интеграция -->
@@ -766,7 +700,6 @@
       <div>
         <div class="flex justify-between items-center mb-1">
           <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest block">Описание</span>
-          <button onclick="generateAIQuickDescription()" id="aiQuickGenBtn" class="text-[9px] bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-md font-bold flex items-center gap-1 border border-indigo-100"><i data-lucide="sparkles" class="w-2.5 h-2.5"></i> AI ПЛАН</button>
         </div>
         <textarea id="quickAddDesc" placeholder="Добавьте подробности..." rows="3" class="w-full px-4 py-3 bg-gray-50 dark:bg-gray-900/50 rounded-xl text-sm outline-none border border-transparent focus:border-blue-500/50 dark:text-gray-300 resize-none"></textarea>
       </div>
@@ -1109,27 +1042,7 @@
   </div>
 </div>
 
-<!-- ЭНТЕРПРАЙЗ: Глобальный AI-Агент (Voice Overlay) -->
-<div id="globalVoiceOverlay" class="hidden fixed inset-0 z-[110] flex flex-col items-center justify-center bg-white/70 dark:bg-black/80 backdrop-blur-xl opacity-0 transition-opacity duration-300 cursor-pointer" onclick="closeGlobalVoiceAgent()">
-  <div class="relative flex items-center justify-center pointer-events-none">
-    <div class="absolute w-40 h-40 bg-indigo-500/20 dark:bg-indigo-500/10 rounded-full animate-ping"></div>
-    <div class="absolute w-28 h-28 bg-indigo-500/40 dark:bg-indigo-500/20 rounded-full animate-pulse"></div>
-    <div class="relative z-10 w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 text-white rounded-full flex items-center justify-center shadow-2xl border-4 border-white/30 dark:border-gray-800">
-      <i data-lucide="mic" class="w-10 h-10 animate-pulse"></i>
-    </div>
-  </div>
-  <h2 class="mt-10 text-3xl font-black tracking-tight text-gray-900 dark:text-white pointer-events-none">Blocko AI слушает...</h2>
-  <p class="mt-3 text-sm font-medium text-gray-500 dark:text-gray-400 bg-white/50 dark:bg-gray-900/50 px-5 py-2.5 rounded-full border border-gray-200 dark:border-gray-800 shadow-sm pointer-events-none">Произнесите задачу или кликните в любом месте для отмены</p>
-</div>
 
-<!-- ЭНТЕРПРАЙЗ: Плавающая кнопка вызова AI-ассистента (Позиция под шторками) -->
-<button onclick="toggleAiSidebar()" id="aiFloatingBtn" aria-label="AI-помощник" class="fixed bottom-[calc(1.25rem+env(safe-area-inset-bottom))] sm:bottom-24 right-4 sm:right-6 z-30 w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-full shadow-2xl flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-all duration-300 group border-2 border-white/20 dark:border-gray-800">
-  <i data-lucide="sparkles" class="w-6 h-6 group-hover:animate-pulse"></i>
-  <span class="absolute -top-1 -right-1 flex h-4 w-4">
-    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
-    <span class="relative inline-flex rounded-full h-4 w-4 bg-purple-500 border-2 border-white dark:border-gray-900"></span>
-  </span>
-</button>
   
 <script>
 if (localStorage.getItem('theme') === 'light') document.documentElement.classList.remove('dark');
@@ -1435,7 +1348,6 @@ function highlightText(text, query) {
 }
 
 let currentUser = null;
-let userPlan = localStorage.getItem('blocko_user_plan') || 'free';
 let BOARD_ID = new URLSearchParams(window.location.search).get('b');
 let isLocalBoard = BOARD_ID && BOARD_ID.startsWith('local_');
 let columns = [], sortableInstances = [];
@@ -1661,11 +1573,6 @@ function switchSpace(spaceId) {
 }
 
 function addSpace() {
-    // ЭНТЕРПРАЙЗ: Проверка тарифа для вкладки "Spaces"
-    if (userPlan === 'free') {
-        return showSystemToast('Тариф Free', 'Несколько вкладок в проекте доступны на тарифах Freelancer и Company.', 'lock', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30');
-    }
-    
     openCustomPrompt('Новая вкладка', 'Вкладка — отдельный набор колонок внутри проекта. Например: Маркетинг, Разработка, CRM.', 'Название вкладки', 'Создать', (name) => {
         if (name && name.trim()) {
             const newId = 'space_' + Date.now();
@@ -1783,14 +1690,6 @@ auth.onAuthStateChanged(async (user) => {
         customAvatar = data.customAvatar || null;
         badgeConfig = data.badgeConfig || null;
         
-        // ЭНТЕРПРАЙЗ: Синхронизация тарифа и проверка истечения
-        let currentPlan = data.plan || 'free';
-        if (data.planExpiresAt && Date.now() > data.planExpiresAt) {
-          currentPlan = 'free';
-          await userRef.update({ plan: 'free', planExpiresAt: firebase.firestore.FieldValue.delete() });
-        }
-        userPlan = currentPlan;
-        localStorage.setItem('blocko_user_plan', currentPlan);
       }
     } catch(e) {}
 
@@ -1821,6 +1720,7 @@ auth.onAuthStateChanged(async (user) => {
             loader.style.opacity = '0';       
             setTimeout(() => loader.classList.add('hidden'), 700);
           }                                   
+          if (window.BlockoWelcome) BlockoWelcome.boardReady();
         }, 500);                              
       }
     } else {
@@ -1921,7 +1821,6 @@ let renderFrameId = null;
     if (!document.getElementById('blocko-perf-css')) {
       document.head.insertAdjacentHTML('beforeend', `
         <style id="blocko-perf-css">
-          .card-item { will-change: transform; transform: translateZ(0); }
           /* Скрываем призрачную плашку "Перетащите сюда", когда в колонку перетаскивают карточку */
           div[id^="cards-"]:has(.sortable-ghost) .empty-state-placeholder { display: none !important; }
         </style>
@@ -2078,13 +1977,7 @@ function renderActivityLog() {
   if (statusLabel) statusLabel.innerText = isEnabled ? 'Режим: Активен' : 'Режим: Выключен';
 
   if (!isEnabled) {
-    list.innerHTML = userPlan !== 'pro' ? `
-        <div class="flex flex-col items-center justify-center p-8 text-center mt-12 animate-fade-in-up">
-          <div class="w-20 h-20 bg-amber-50 dark:bg-amber-900/20 rounded-[2rem] flex items-center justify-center mb-6 shadow-xl border border-amber-100 dark:border-amber-800"><i data-lucide="lock" class="w-10 h-10 text-amber-500"></i></div>
-          <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">Аудит заблокирован</h3>
-          <p class="text-xs text-gray-500 mb-8 leading-relaxed px-4">Журнал действий — инструмент контроля уровня <b>Enterprise</b>. Доступен на тарифе Company.</p>
-          <a href="store.html#plans" class="w-full py-3 bg-amber-500 hover:bg-amber-400 text-white rounded-2xl text-xs font-bold transition-all shadow-lg flex items-center justify-center gap-2 active:scale-95"><i data-lucide="shopping-cart" class="w-4 h-4"></i> Перейти в магазин</a>
-        </div>` : `
+    list.innerHTML = `
         <div class="flex flex-col items-center justify-center p-8 text-center mt-12 animate-fade-in-up">
           <div class="w-20 h-20 bg-gray-100 dark:bg-gray-800 rounded-[2rem] flex items-center justify-center mb-6 shadow-inner border border-gray-200 dark:border-gray-700"><i data-lucide="power-off" class="w-10 h-10 text-gray-400"></i></div>
           <h3 class="text-base font-bold text-gray-900 dark:text-white mb-2">Логгер выключен</h3>
@@ -2147,17 +2040,12 @@ function renderActivityLog() {
 /**
  * ENTERPRISE AUDIT CONTROLLER v3.0
  * Реализует логику управления тумблером Журнала действий.
- * Доступ строго ограничен владельцем с тарифным планом 'Company' (pro) и выше.
+ * Управлять журналом может только владелец проекта.
  * Изначальное состояние для новых досок — OFF (Безопасность данных по умолчанию).
  */
 function toggleActivityLogState(isChecked) {
   if (isLocalBoard) return; // На локальных досках тумблер полностью вырезан
 
-  if (isChecked && userPlan !== 'pro' && userPlan !== 'infinity') {
-     document.getElementById("activityToggle").checked = false;
-     return showSystemToast('Премиум', 'Журнал действий доступен только на тарифе Company.', 'lock', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30');
-  }
-  
   const isOwner = boardData.owner === currentUser.id;
   if (!isOwner) {
      document.getElementById("activityToggle").checked = !isChecked;
@@ -2287,18 +2175,6 @@ function processBoardData(data) {
   const bgSettingsBlock = document.getElementById('bgSettingsBlock');
   if (bgSettingsBlock) bgSettingsBlock.style.display = isViewer ? 'none' : 'block';
 
-  // ЭНТЕРПРАЙЗ: Отключаем плавающую кнопку AI-ассистента для Читателей (Read-Only Mode)
-  const aiFloatingBtn = document.getElementById('aiFloatingBtn');
-  if (aiFloatingBtn) aiFloatingBtn.style.display = isViewer ? 'none' : 'flex';
-  
-  // Принудительно закрываем шторку AI, если у пользователя внезапно отобрали права
-  if (isViewer) {
-      const aiSidebar = document.getElementById('aiSidebar');
-      if (aiSidebar && !aiSidebar.classList.contains('translate-x-full')) {
-          aiSidebar.classList.add('translate-x-full');
-      }
-  }
-  
   // ЭНТЕРПРАЙЗ UX: Отключаем визуальные подсказки переименования (hover/курсор), если нет прав владельца
   if (!isLocalBoard && data.owner !== currentUser.id) {
     headerTitle.classList.remove('cursor-pointer', 'hover:text-blue-500', 'hover:underline');
@@ -2403,7 +2279,7 @@ function getSpaceColumns() {
   return columns.filter(col => (col.spaceId || 'default') === currentSpaceId);
 }
 
-// Ближайший цвет из палитры колонок (AI присылает hex, а UI работает с ключами)
+// Ближайший цвет из палитры колонок (hex из импорта → ключ палитры)
 function hexToColorKey(hex) {
   const m = String(hex || '').match(/#?([0-9a-f]{6})/i);
   if (!m) return 'default';
@@ -2640,7 +2516,7 @@ function updateTagFilterDropdown() {
 
 // ЭНТЕРПРАЙЗ: АБСОЛЮТНАЯ ИЗОЛЯЦИЯ ШТОРОК (С аппаратным скрытием через CSS display)
 const SidebarManager = {
-  sidebars: ['chatSidebar', 'settingsSidebar', 'membersSidebar', 'archiveSidebar', 'aiSidebar', 'activitySidebar'],
+  sidebars: ['chatSidebar', 'settingsSidebar', 'membersSidebar', 'archiveSidebar', 'activitySidebar'],
   
   closeAll: function() {
     this.sidebars.forEach(id => {
@@ -2652,8 +2528,6 @@ const SidebarManager = {
         el.style.display = 'none'; 
       }
     });
-    const aiBtn = document.getElementById('aiFloatingBtn');
-    if (aiBtn) aiBtn.classList.remove('opacity-0', 'pointer-events-none');
   },
 
   toggle: function(targetId, callback) {
@@ -2687,8 +2561,6 @@ const SidebarManager = {
           targetEl.classList.remove('translate-x-full');
           targetEl.classList.add('z-50'); 
           
-          const aiBtn = document.getElementById('aiFloatingBtn');
-          if (aiBtn) aiBtn.classList.add('opacity-0', 'pointer-events-none');
 
           if (callback) callback();
       });
@@ -2697,7 +2569,6 @@ const SidebarManager = {
 };
 
 // Замороженные публичные методы (toggle)
-window.toggleAiSidebar = () => SidebarManager.toggle('aiSidebar', () => setTimeout(() => document.getElementById('aiChatInput')?.focus(), 100));
 window.toggleArchive = () => SidebarManager.toggle('archiveSidebar', () => { if (typeof renderArchiveSidebar === 'function') renderArchiveSidebar(); });
 window.toggleActivityLog = () => SidebarManager.toggle('activitySidebar', () => { if (typeof renderActivityLog === 'function') renderActivityLog(); });
 window.toggleSettings = () => SidebarManager.toggle('settingsSidebar', () => { if (typeof renderSettingsTags === 'function') renderSettingsTags(); });
@@ -3203,7 +3074,6 @@ async function archiveAllCardsInColumn() {
   document.getElementById('editPriority').value = editingCard?.priority || 'normal';
   document.getElementById('editStoryPoints').value = editingCard?.storyPoints || '';
   document.getElementById('uploadStatus').innerText = '';
-  document.getElementById('aiImagePrompt').value = ''; // Сброс промпта при открытии
   document.getElementById('editYoutubeLink').value = editingCard?.youtubeRaw || ''; // Восстанавливаем ссылку на видео
   
   const imgPreview = document.getElementById('editImagePreview');
@@ -3359,51 +3229,6 @@ function extractYoutubePreview(event) {
   }
 }
   
-// ЭНТЕРПРАЙЗ: Генерация обложки карточки через Pollinations AI и перехват в Pipeline
-async function generateCardCover() {
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'Генерация обложек недоступна без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-
-  const promptInput = document.getElementById('aiImagePrompt');
-  const prompt = promptInput.value.trim();
-  if (!prompt) return showSystemToast('Внимание', 'Опишите, какую картинку вы хотите создать.', 'alert-circle', 'text-indigo-500', 'bg-indigo-50');
-
-  const btn = document.getElementById('btnGenerateCover');
-  const originalText = btn.innerHTML;
-  btn.disabled = true;
-  btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Рисую...';
-  lucide.createIcons({ root: btn.parentElement });
-
-  const statusEl = document.getElementById('uploadStatus');
-  statusEl.innerText = 'AI создает шедевр...';
-
-  try {
-    // Используем seed для уникальности, nologo для чистоты изображения
-    const seed = Math.floor(Math.random() * 100000);
-    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=800&height=400&nologo=true&private=true&seed=${seed}`;
-    
-    // Скачиваем изображение как Blob для создания виртуального File
-    const response = await fetch(imageUrl);
-    if (!response.ok) throw new Error("Network response was not ok");
-    
-    const blob = await response.blob();
-    const file = new File([blob], `ai_cover_${seed}.jpg`, { type: 'image/jpeg' });
-    
-    // Инжектим сгенерированный файл в стандартный конвейер (будет загружен на ImgBB при сохранении)
-    handleImageSelection(file);
-    
-    statusEl.innerText = '';
-    showSystemToast('AI Магия', 'Обложка сгенерирована! Не забудьте сохранить карточку.', 'sparkles', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
-    if(typeof fireConfetti === 'function') fireConfetti();
-  } catch (err) {
-    statusEl.innerText = '';
-    showSystemToast('Ошибка', 'Сбой при генерации картинки. Попробуйте еще раз.', 'alert-triangle', 'text-red-500', 'bg-red-50');
-  } finally {
-    btn.disabled = false;
-    btn.innerHTML = originalText;
-    lucide.createIcons({ root: btn.parentElement });
-  }
-}
 
 function renderTagsPicker() { document.getElementById('editTagsContainer').innerHTML = getBoardTags().map(t => `<button onclick="toggleTag(${jsArg(t.id)})" class="px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${activeTags.includes(t.id) ? 'border-transparent shadow-sm ' + esc(t.color) : 'border-gray-200 dark:border-gray-700 text-gray-500'}">${esc(t.name)}</button>`).join(''); }
 function toggleTag(tagId) { activeTags.includes(tagId) ? activeTags = activeTags.filter(t => t !== tagId) : activeTags.push(tagId); renderTagsPicker(); }
@@ -3849,7 +3674,7 @@ function render() {
       if (c.tags !== undefined && !Array.isArray(c.tags)) c.tags = [];
     });
   });
-  // Локальная доска: общий список карточек (нужен AI-командам и порядку новых карточек)
+  // Локальная доска: общий список карточек (нужен для порядка новых карточек)
   if (isLocalBoard) allCards = columns.flatMap(col => (col.cards || []).map(card => ({ ...card, columnId: card.columnId != null ? card.columnId : col.id })));
   if (renderRAF) cancelAnimationFrame(renderRAF);
 
@@ -4185,7 +4010,7 @@ function render() {
         const wipText = wipLimit > 0 ? `${filteredCards.length} / ${wipLimit}` : `${filteredCards.length}`;
         const warningIcon = isOverWip ? `<i data-lucide="alert-triangle" class="w-3 h-3 text-red-500 ml-1"></i>` : '';
 
-        const activeSortIcon = sortBy === 'date_desc' ? 'sparkles' : sortBy === 'deadline' ? 'clock' : sortBy === 'priority_desc' ? 'flame' : sortBy === 'sp_desc' ? 'scale' : 'arrow-up-down';
+        const activeSortIcon = sortBy === 'date_desc' ? 'clock' : sortBy === 'deadline' ? 'clock' : sortBy === 'priority_desc' ? 'flame' : sortBy === 'sp_desc' ? 'scale' : 'arrow-up-down';
         const isSorted = sortBy !== 'manual';
         const sortBtnClass = isSorted ? 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-500/10 border-transparent' : 'text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-200/70 dark:hover:bg-gray-800 border-transparent';
 
@@ -4211,7 +4036,7 @@ function render() {
                             ${sortBy === 'manual' ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
                         </button>
                         <button data-action="setColSort" data-col="${esc(col.id)}" data-opt="date_desc" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${sortBy === 'date_desc' ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' : ''}">
-                            <div class="flex items-center gap-2"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i> Новые сверху</div>
+                            <div class="flex items-center gap-2"><i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500"></i> Новые сверху</div>
                             ${sortBy === 'date_desc' ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
                         </button>
                         <button data-action="setColSort" data-col="${esc(col.id)}" data-opt="deadline" class="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${sortBy === 'deadline' ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' : ''}">
@@ -4251,45 +4076,45 @@ function render() {
       
       // Инициализация SortableJS для текущей колонки (Enterprise Smart Invert Physics)
       const colEl = wrap.querySelector(`#cards-${CSS.escape(String(col.id))}`);
-      sortableInstances.push(new Sortable(colEl, { 
-        group: 'shared', 
-        sort: !isSorted, // ЭНТЕРПРАЙЗ: Отключаем ручную сортировку (DnD внутри колонки), если активна умная сортировка
-        animation: 250, 
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)", 
+      sortableInstances.push(new Sortable(colEl, {
+        group: 'shared',
+        sort: !isSorted, // при авто-сортировке порядок внутри колонки не меняется вручную
+        draggable: '.card-item',
+        animation: 180,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)',
         ghostClass: 'sortable-ghost',
-        dragClass: 'sortable-drag',
-        
-        // ЭНТЕРПРАЙЗ: Оптимизация Drag and Drop. Отключаем forceFallback для десктопов, 
-        // чтобы работал нативный HTML5 Drag API (он идеально следует за курсором), 
-        // но оставляем fallback для мобилок (fallbackTolerance защищает клики от ложных свайпов).
-        forceFallback: /Mobi|Android/i.test(navigator.userAgent), 
-        fallbackClass: 'sortable-fallback',
-        fallbackOnBody: true, 
-        fallbackTolerance: 5, 
-        
-        // ВЕРНУЛИ КАК БЫЛО: Фикс для карточек разного размера (Аудио над Картинкой)
-        invertSwap: true, 
-        direction: 'vertical', 
-        swapThreshold: 0.6, 
-        
+        chosenClass: 'card-chosen',
+        // Один и тот же плавный режим мышью и пальцем: копия карточки едет за курсором
+        forceFallback: true,
+        fallbackClass: 'card-fallback',
+        fallbackOnBody: true,
+        fallbackTolerance: 5,
+        delay: 180,
+        delayOnTouchOnly: true,
+        touchStartThreshold: 6,
+        swapThreshold: 0.65,
+        emptyInsertThreshold: 60,
+        filter: 'button, input, a, audio, video, .empty-state-placeholder',
+        preventOnFilter: false,
         disabled: isViewer,
-        delay: /Mobi|Android/i.test(navigator.userAgent) ? 150 : 0, // Задержка только на мобильных, на десктопе клики проходят мгновенно
-        filter: '.empty-state-placeholder', 
-        emptyInsertThreshold: 100, 
-        
-        // Умная зона прокрутки
-        scroll: true, 
-        scrollSensitivity: 150, 
-        scrollSpeed: 30, 
+        scroll: true,
+        forceAutoScrollFallback: true,
+        scrollSensitivity: 90,
+        scrollSpeed: 14,
         bubbleScroll: true,
-        
-        // Интерактивная подсветка скролл-зон
         onStart: function (evt) {
           boardDragActive = true;
           document.body.classList.add('is-dragging-card');
+          evt.from.closest('.board-column')?.classList.add('drop-target');
+          if (navigator.vibrate && window.matchMedia('(pointer: coarse)').matches) navigator.vibrate(12);
+        },
+        onMove: function (evt) {
+          document.querySelectorAll('.board-column.drop-target').forEach(c => c.classList.remove('drop-target'));
+          evt.to.closest('.board-column')?.classList.add('drop-target');
         },
         onEnd: async function (evt) {
           document.body.classList.remove('is-dragging-card');
+          document.querySelectorAll('.board-column.drop-target').forEach(c => c.classList.remove('drop-target'));
           setBoardDragActive(false);
           const cardId = evt.item.dataset.id;
           // id из DOM — строка, а в данных колонки могут иметь числовой id: берём исходный тип
@@ -4487,12 +4312,6 @@ function confirmQuickAdd() {
 }
 
 document.getElementById('boardBgUpload').addEventListener('change', async (e) => {
-  // ПРОВЕРКА ТАРИФА
-  if (userPlan === 'free') {
-    e.target.value = '';
-    return showSystemToast('Премиум функция', 'Загрузка своих обоев доступна на тарифах Freelancer и Company.', 'lock', 'text-amber-500', 'bg-amber-50');
-  }
-
   if (!navigator.onLine) {
     e.target.value = '';
     return showSystemToast('Офлайн', 'Смена обоев недоступна без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
@@ -4597,391 +4416,6 @@ function deleteCustomTag(tagId) {
     }); 
     persist();
   });
-}
-
-async function checkAILimit() {
-  // ЭНТЕРПРАЙЗ: Система динамического квотирования ресурсов.
-  // 1. Идентификация тарифа и базовых лимитов
-  const currentPlanData = getPlanLimits(userPlan);
-  let baseLimit = currentPlanData.aiLimit; 
-  
-  // Безлимит для тарифа Company
-  if (baseLimit >= 999) return true; 
-
-  try {
-    const userRef = db.collection('users').doc(currentUser.id);
-    const userDoc = await userRef.get();
-    const data = userDoc.exists ? userDoc.data() : {};
-    
-    // 2. Проверка активных аддонов и бустеров
-    const now = Date.now();
-    if (data.aiDailySub && data.aiSubExpires && data.aiSubExpires > now) {
-      baseLimit = Math.max(baseLimit, 250); 
-    }
-    
-    const bonusLimit = data.bonusAiLimit || 0;
-    const totalLimit = baseLimit + bonusLimit;
-
-    // 3. Локальный счетчик с защитой от рассинхрона
-    let aiUsage = JSON.parse(localStorage.getItem('blocko_ai_usage')) || { date: new Date().toDateString(), count: 0 };
-    if (aiUsage.date !== new Date().toDateString()) {
-      aiUsage = { date: new Date().toDateString(), count: 0 };
-    }
-    
-    // 4. ТЕХНИЧЕСКИЙ ВЕНТИЛЬ: Проверка лимитов на стороне UI
-    if (aiUsage.count >= totalLimit) {
-      // Визуальный триггер достижения лимита
-      showSystemToast('Ресурс исчерпан', `Лимит тарифа: ${totalLimit} запр./день. Дождитесь обновления или повысьте тариф.`, 'lock', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/20');
-      
-      // Перенаправление на страницу оплаты, если лимит достигнут критически
-      if (aiUsage.count > totalLimit + 2) {
-          setTimeout(() => { window.location.href = 'store.html?reason=ai_limit'; }, 2000);
-      }
-      return false;
-    }
-    
-    // 5. Инкремент квоты
-    aiUsage.count++;
-    localStorage.setItem('blocko_ai_usage', JSON.stringify(aiUsage));
-    return true;
-  } catch (e) {
-    console.error("Critical Limit Check Error:", e);
-    return false;
-  }
-}
-  
-// ЭНТЕРПРАЙЗ: Генеративный контекстный движок для карточек
-function setBtnLoading(btnId, isLoading, originalHtml) {
-  const btn = document.getElementById(btnId);
-  if (isLoading) {
-    btn.disabled = true;
-    btn.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Думаю...';
-  } else {
-    btn.disabled = false;
-    btn.innerHTML = originalHtml;
-  }
-  lucide.createIcons({ root: btn.parentElement });
-}
-
-async function generateAIDescFromTitle() {
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'AI недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-  
-  const title = document.getElementById('editTitle').value.trim();
-  const textarea = document.getElementById('editDescription'); 
-  if (!title) return showSystemToast('Внимание', 'Напишите название задачи, чтобы AI понял суть.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
-  
-  const btnId = 'aiGenTitleBtn';
-  const ogBtn = document.getElementById(btnId).innerHTML; 
-  setBtnLoading(btnId, true, ogBtn);
-  
-  try {
-    // ЭНТЕРПРАЙЗ: Оптимизированный промпт для компактной и содержательной генерации без перегрузки БД
-    const prompt = `Действуй как опытный Project Manager. Напиши емкое, но содержательное описание для задачи: "${title}".
-Требования к тексту:
-1. Будь краток: максимум 2-3 небольших абзаца.
-2. Сделай текст полезным: добавь пару неочевидных инсайтов, советов или укажи на возможные "подводные камни" при выполнении.
-3. Используй легкий Markdown (жирный шрифт для акцентов, короткие маркированные списки).
-4. КАТЕГОРИЧЕСКИ ЗАПРЕЩЕНО генерировать таблицы и длинные массивы текста.
-5. Не используй вводных фраз вроде "Вот план" или "Конечно, вот описание" — начинай сразу с сути.`;
-
-    const response = await fetch(`${AI_ENDPOINT}${encodeURIComponent(prompt)}?model=openai&private=true`);
-    textarea.value = await response.text();
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  } catch (err) { 
-    showSystemToast('Ошибка', 'Сбой нейросети.', 'alert-triangle', 'text-red-500', 'bg-red-50'); 
-  } finally { 
-    setBtnLoading(btnId, false, ogBtn); 
-  }
-}
-  
-async function generateAIDescFromText() {
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'AI недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-  
-  const textarea = document.getElementById('editDescription'); 
-  const currentText = textarea.value.trim();
-  if (!currentText) return showSystemToast('Внимание', 'Сначала напишите черновик описания.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
-  
-  const btnId = 'aiGenTextBtn';
-  const ogBtn = document.getElementById(btnId).innerHTML; 
-  setBtnLoading(btnId, true, ogBtn);
-  
-  try {
-    const prompt = `Перепиши, улучши и детально структурируй этот черновик задачи. Сделай текст профессиональным и легко читаемым для команды. Используй Markdown (заголовки H3, выделения). Вот текст:\n\n${currentText}`;
-    const response = await fetch(`${AI_ENDPOINT}${encodeURIComponent(prompt)}?model=openai&private=true`);
-    textarea.value = await response.text();
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-  } catch (err) { showSystemToast('Ошибка', 'Сбой нейросети.', 'alert-triangle', 'text-red-500', 'bg-red-50'); } 
-  finally { setBtnLoading(btnId, false, ogBtn); }
-}
-
-async function generateAIChecklistFromDesc() {
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'AI недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-  
-  const title = document.getElementById('editTitle').value.trim();
-  const desc = document.getElementById('editDescription').value.trim();
-  if (!desc) return showSystemToast('Внимание', 'Описание пустое. Добавьте текст для генерации.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
-  
-  const btnId = 'aiGenChecklistBtn';
-  const ogBtn = document.getElementById(btnId).innerHTML; 
-  setBtnLoading(btnId, true, ogBtn);
-  
-  try {
-    const prompt = `Проанализируй описание задачи "${title}" и выдели из него от 3 до 5 самых важных конкретных шагов для выполнения. Выведи ТОЛЬКО список шагов (строго от 3 до 5 пунктов), каждый с новой строки. Без нумерации, без дефисов в начале. Только текст каждого шага. Описание:\n${desc}`;
-    const response = await fetch(`${AI_ENDPOINT}${encodeURIComponent(prompt)}?model=openai&private=true`);
-    const text = await response.text();
-    
-    // Чистим ответ от возможных маркеров списков, которые AI мог добавить от себя
-    const lines = text.split('\n').map(l => l.replace(/^[-*•\d.\s]+(?:\[[ x]\])?\s*/i, '').trim()).filter(l => l.length > 0);
-    
-    if (lines.length > 0) {
-      lines.forEach(line => {
-        // Добавляем реальный физический элемент чек-листа в карточку!
-        activeChecklist.push({ id: Date.now() + Math.random(), text: line, isCompleted: false });
-      });
-      renderChecklistEdit();
-      showSystemToast('Готово', 'Чек-лист успешно сформирован!', 'check', 'text-green-500', 'bg-green-50');
-    } else {
-       showSystemToast('Внимание', 'AI не смог выделить конкретные шаги.', 'info', 'text-blue-500', 'bg-blue-50');
-    }
-  } catch (err) { showSystemToast('Ошибка', 'Сбой нейросети.', 'alert-triangle', 'text-red-500', 'bg-red-50'); } 
-  finally { setBtnLoading(btnId, false, ogBtn); }
-}
-
-// ЭНТЕРПРАЙЗ: Мощный движок Voice-to-Text, Wake Word и Глобальный AI-Агент
-let aiSpeechRecognition = null;
-let isAiListening = false;
-let wakeWordRecognition = null;
-let isWakeWordActive = false;
-
-let globalVoiceRecognition = null;
-let isGlobalVoiceActive = false;
-
-// ЭНТЕРПРАЙЗ: Глобальный перехватчик клавиши ENTER для вызова агента (Бронебойный)
-document.addEventListener('keydown', (e) => {
-  const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-  const isInputFocused = activeTag === 'input' || activeTag === 'textarea' || document.activeElement.isContentEditable;
-  const isModalOpen = document.querySelectorAll('.glass-modal:not(.hidden), [id$="Modal"]:not(.hidden)').length > 0;
-  
-  const sidebars = ['chatSidebar', 'settingsSidebar', 'membersSidebar', 'archiveSidebar', 'aiSidebar'];
-  const isSidebarOpen = sidebars.some(id => {
-      const el = document.getElementById(id);
-      return el && el.style.display !== 'none' && !el.classList.contains('translate-x-full');
-  });
-  
-  const focusOnPage = !document.activeElement || document.activeElement === document.body;
-  if (e.key === 'Enter' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && focusOnPage && !isInputFocused && !isModalOpen && !isSidebarOpen) {
-    e.preventDefault();
-    activateGlobalVoiceAgent();
-  }
-});
-
-function activateGlobalVoiceAgent() {
-  if (isLocalBoard) return showSystemToast('Офлайн', 'Агент недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  
-  // ЭНТЕРПРАЙЗ БЕЗОПАСНОСТЬ: Читатели не могут создавать объекты
-  const myRole = boardData.users && boardData.users[currentUser.id] ? boardData.users[currentUser.id].role : 'editor';
-  if (myRole === 'viewer') return;
-
-  if (isGlobalVoiceActive) return;
-
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) return showSystemToast('Ошибка', 'Голосовой ввод не поддерживается.', 'mic-off', 'text-red-500', 'bg-red-50');
-
-  closeOtherSidebars('none'); // Очищаем экран
-
-  const overlay = document.getElementById('globalVoiceOverlay');
-  overlay.classList.remove('hidden');
-  setTimeout(() => overlay.classList.remove('opacity-0'), 10);
-  lucide.createIcons({ root: overlay });
-
-  if (wakeWordRecognition && isWakeWordActive) wakeWordRecognition.stop();
-
-  globalVoiceRecognition = new SpeechRecognition();
-  globalVoiceRecognition.lang = 'ru-RU';
-  globalVoiceRecognition.interimResults = false; 
-
-  globalVoiceRecognition.onstart = () => { isGlobalVoiceActive = true; };
-
-  globalVoiceRecognition.onresult = async (event) => {
-    const transcript = event.results[0][0].transcript.trim();
-    const commandLower = transcript.toLowerCase();
-    closeGlobalVoiceAgent();
-    
-    // ЭНТЕРПРАЙЗ: Голосовое подтверждение деструктивных действий (Если открыта модалка)
-    const confirmModal = document.getElementById('customConfirmModal');
-    if (confirmModal && !confirmModal.classList.contains('hidden')) {
-        if (commandLower.includes('да') || commandLower.includes('подтверждаю') || commandLower.includes('удаляй') || commandLower.includes('согласен')) {
-            const confirmBtn = document.getElementById('confirmBtnAction');
-            if (confirmBtn) confirmBtn.click();
-            return showSystemToast('Голос', 'Действие подтверждено', 'mic', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30');
-        } else if (commandLower.includes('нет') || commandLower.includes('отмена') || commandLower.includes('стоп')) {
-            closeConfirmModal();
-            return showSystemToast('Голос', 'Действие отменено', 'mic-off', 'text-gray-500', 'bg-gray-50 dark:bg-gray-800');
-        }
-    }
-
-    if (transcript) {
-      // Открываем шторку AI для демонстрации процесса работы агента
-      const aiSidebar = document.getElementById('aiSidebar');
-      if (aiSidebar && aiSidebar.classList.contains('translate-x-full')) toggleAiSidebar();
-      
-      const input = document.getElementById('aiChatInput');
-      if (input) input.value = transcript;
-      
-      showSystemToast('Анализ...', `В работе: "${transcript}"`, 'sparkles', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
-      await sendAiMessage();
-    }
-  };
-
-  globalVoiceRecognition.onerror = () => closeGlobalVoiceAgent();
-  globalVoiceRecognition.onend = () => closeGlobalVoiceAgent();
-
-  try { globalVoiceRecognition.start(); } catch (e) {}
-}
-
-function closeGlobalVoiceAgent() {
-  if (!isGlobalVoiceActive) return;
-  isGlobalVoiceActive = false;
-  if (globalVoiceRecognition) globalVoiceRecognition.stop();
-  
-  const overlay = document.getElementById('globalVoiceOverlay');
-  if (overlay) {
-      overlay.classList.add('opacity-0');
-      setTimeout(() => overlay.classList.add('hidden'), 300);
-  }
-
-  // Перезапускаем фоновое прослушивание, если оно было активно
-  if (wakeWordRecognition && isWakeWordActive) {
-    try { wakeWordRecognition.start(); } catch(e){}
-  }
-}
-
-function toggleWakeWord() {
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) return showSystemToast('Ошибка', 'Ваш браузер не поддерживает фоновое распознавание.', 'mic-off', 'text-red-500', 'bg-red-50');
-
-  const toggleBtn = document.getElementById('wakeWordToggleBtn');
-
-  if (isWakeWordActive) {
-      isWakeWordActive = false;
-      if (wakeWordRecognition) wakeWordRecognition.stop();
-      showSystemToast('Окей Блоко', 'Фоновый ассистент отключен.', 'mic-off', 'text-gray-500', 'bg-gray-50 dark:bg-gray-900/30');
-      toggleBtn.classList.remove('text-indigo-600', 'bg-indigo-100', 'border-indigo-300', 'dark:text-indigo-400', 'dark:bg-indigo-900/50', 'dark:border-indigo-700');
-      toggleBtn.classList.add('text-gray-500', 'border-transparent');
-      return;
-  }
-
-  isWakeWordActive = true;
-  toggleBtn.classList.remove('text-gray-500', 'border-transparent');
-  toggleBtn.classList.add('text-indigo-600', 'bg-indigo-100', 'border-indigo-300', 'dark:text-indigo-400', 'dark:bg-indigo-900/50', 'dark:border-indigo-700');
-  showSystemToast('Blocko AI', 'Скажите "Окей Блоко" или нажмите ENTER на пустом экране.', 'mic', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
-
-  wakeWordRecognition = new SpeechRecognition();
-  wakeWordRecognition.lang = 'ru-RU';
-  wakeWordRecognition.continuous = true; 
-  wakeWordRecognition.interimResults = false;
-
-  wakeWordRecognition.onresult = (event) => {
-      const last = event.results.length - 1;
-      const command = event.results[last][0].transcript.trim().toLowerCase();
-      
-      if (command.includes('окей блоко') || command.includes('окей блок') || command.includes('ок блок') || command.includes('окей блэк')) {
-          wakeWordRecognition.stop();
-          // ЭНТЕРПРАЙЗ: Запускаем полноэкранного агента вместо открытия шторки
-          activateGlobalVoiceAgent();
-      }
-  };
-
-  wakeWordRecognition.onend = () => {
-      if (isWakeWordActive && !isAiListening && !isGlobalVoiceActive) {
-          try { wakeWordRecognition.start(); } catch(e){}
-      }
-  };
-
-  try { wakeWordRecognition.start(); } catch(e){}
-}
-
-function toggleAiVoiceInput() {
-  const micBtn = document.getElementById('aiMicBtn');
-  const input = document.getElementById('aiChatInput');
-  
-  if (isAiListening && aiSpeechRecognition) {
-    aiSpeechRecognition.stop();
-    return;
-  }
-  
-  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    return showSystemToast('Ошибка', 'Голосовой ввод не поддерживается вашим браузером.', 'mic-off', 'text-red-500', 'bg-red-50');
-  }
-  
-  aiSpeechRecognition = new SpeechRecognition();
-  aiSpeechRecognition.lang = 'ru-RU';
-  aiSpeechRecognition.interimResults = true;
-  
-  const initialText = input.value ? input.value + ' ' : '';
-  
-  aiSpeechRecognition.onstart = () => {
-    isAiListening = true;
-    if (wakeWordRecognition && isWakeWordActive) wakeWordRecognition.stop(); // Глушим фоновый сканер во избежание конфликтов портов
-    
-    micBtn.classList.remove('text-gray-500', 'bg-gray-100', 'dark:bg-gray-800');
-    micBtn.classList.add('text-red-500', 'bg-red-100', 'dark:bg-red-900/40', 'animate-pulse');
-  };
-  
-  aiSpeechRecognition.onresult = (event) => {
-    let transcript = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      transcript += event.results[i][0].transcript;
-    }
-    input.value = initialText + transcript;
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
-  };
-  
-  aiSpeechRecognition.onend = () => {
-    isAiListening = false;
-    micBtn.classList.add('text-gray-500', 'bg-gray-100', 'dark:bg-gray-800');
-    micBtn.classList.remove('text-red-500', 'bg-red-100', 'dark:bg-red-900/40', 'animate-pulse');
-    
-    // Поднимаем фонового сканера обратно
-    if (wakeWordRecognition && isWakeWordActive) {
-        try { wakeWordRecognition.start(); } catch(e){} 
-    }
-  };
-  
-  try { aiSpeechRecognition.start(); } catch (e) { console.error(e); }
-}
-
-async function generateAIQuickDescription() {
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'AI-ассистент недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-  
-  const title = document.getElementById('quickAddInput').value.trim(); 
-  const textarea = document.getElementById('quickAddDesc'); 
-  const btn = document.getElementById('aiQuickGenBtn');
-  
-  if (!title) return showSystemToast('Ошибка', 'Введите заголовок.', 'alert-circle', 'text-red-500', 'bg-red-50');
-  
-  const ogBtn = btn.innerHTML; 
-  btn.disabled = true; 
-  btn.innerHTML = '<i data-lucide="loader-2" class="w-2.5 h-2.5 animate-spin"></i>'; 
-  lucide.createIcons();
-  
-  try {
-    // Используем AI_ENDPOINT из config.js
-    const response = await fetch(`${AI_ENDPOINT}${encodeURIComponent(`Краткий план (3 пункта): "${title}"`)}?model=openai&private=true`);
-    textarea.value = await response.text();
-  } catch (err) { 
-    showSystemToast('Ошибка AI', 'Не удалось создать задачу через AI.', 'alert-triangle', 'text-red-500', 'bg-red-50');
-  } finally { 
-    btn.disabled = false; 
-    btn.innerHTML = ogBtn; 
-    lucide.createIcons(); 
-  }
 }
 
 // Закрытие модалок по клику на фон и умное скрытие боковых панелей
@@ -6257,482 +5691,10 @@ function updateFocusUI() {
 document.addEventListener('fullscreenchange', updateFocusUI);
 document.addEventListener('webkitfullscreenchange', updateFocusUI); // Поддержка Safari
 
-// ==========================================
-// ЭНТЕРПРАЙЗ: Встроенный AI-Ассистент (Polinations Integration + Commands)
-// ==========================================
-
-function toggleAiSidebar() {
-  if (window.event) window.event.stopPropagation();
-  closeOtherSidebars('aiSidebar');
-  const sidebar = document.getElementById('aiSidebar');
-  sidebar.classList.toggle('translate-x-full');
-  
-  const btn = document.getElementById('aiFloatingBtn');
-  if (!sidebar.classList.contains('translate-x-full')) {
-    if(btn) btn.classList.add('opacity-0', 'pointer-events-none');
-    setTimeout(() => document.getElementById('aiChatInput').focus(), 100);
-  } else {
-    if(btn) btn.classList.remove('opacity-0', 'pointer-events-none');
-  }
-}
-
-// ЭНТЕРПРАЙЗ: Интерактивный Onboarding по возможностям AI (Премиальные карточки)
-function showAiHelp(type) {
-  const chatBox = document.getElementById('aiChatMessages');
-  let text = '';
-  
-  if (type === 'how_it_works') {
-    text = `
-      <div class="mb-3 flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-black tracking-wide uppercase text-[10px]"><i data-lucide="cpu" class="w-4 h-4"></i> Под капотом AI-Движка</div>
-      <p class="mb-4 text-xs text-gray-600 dark:text-gray-300 leading-relaxed">Я работаю на базе передовой NLP-модели, превращая ваши слова в реальные архитектурные объекты доски.</p>
-      <div class="space-y-2.5 text-xs text-gray-600 dark:text-gray-300">
-        <div class="flex items-start gap-3 bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800"><i data-lucide="mic" class="w-4 h-4 mt-0.5 text-blue-500 flex-shrink-0"></i> <div><b class="text-gray-800 dark:text-white">1. Захват контекста:</b> Вы произносите команду голосом или пишете текст в чат.</div></div>
-        <div class="flex items-start gap-3 bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800"><i data-lucide="brain-circuit" class="w-4 h-4 mt-0.5 text-purple-500 flex-shrink-0"></i> <div><b class="text-gray-800 dark:text-white">2. Анализ намерений:</b> Нейросеть разбивает сложный запрос на атомарные технические команды.</div></div>
-        <div class="flex items-start gap-3 bg-gray-50 dark:bg-gray-900/50 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800"><i data-lucide="mouse-pointer-click" class="w-4 h-4 mt-0.5 text-amber-500 flex-shrink-0"></i> <div><b class="text-gray-800 dark:text-white">3. Генерация:</b> В чате появляются умные кнопки для безопасного создания/изменения объектов.</div></div>
-        <div class="flex items-start gap-3 bg-emerald-50 dark:bg-emerald-900/20 p-2.5 rounded-xl border border-emerald-100 dark:border-emerald-800/50"><i data-lucide="zap" class="w-4 h-4 mt-0.5 text-emerald-500 flex-shrink-0"></i> <div><b class="text-emerald-700 dark:text-emerald-400">4. Автопилот (Auto-Mode):</b> Если тумблер <b>"АВТО"</b> включен, я пропускаю этап подтверждения кнопками и мгновенно перестраиваю доску в фоне!</div></div>
-      </div>`;
-  } else if (type === 'capabilities') {
-    text = `
-      <div class="mb-3 flex items-center gap-2 text-amber-600 dark:text-amber-400 font-black tracking-wide uppercase text-[10px]"><i data-lucide="star" class="w-4 h-4"></i> Мой арсенал возможностей</div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
-        <div class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-pink-300 transition-colors">
-          <div class="font-bold text-xs flex items-center gap-1.5 mb-1.5 text-gray-900 dark:text-white"><i data-lucide="layout-template" class="w-3.5 h-3.5 text-pink-500"></i> Структура Доски</div>
-          <div class="text-[10px] text-gray-500 leading-relaxed">Создание, удаление, перекрашивание и переименование колонок.</div>
-        </div>
-        <div class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-blue-300 transition-colors">
-          <div class="font-bold text-xs flex items-center gap-1.5 mb-1.5 text-gray-900 dark:text-white"><i data-lucide="layers" class="w-3.5 h-3.5 text-blue-500"></i> Задачи & Логистика</div>
-          <div class="text-[10px] text-gray-500 leading-relaxed">Генерация карточек с чек-листами, умное перемещение карточек между этапами (UP, DOWN, TOP).</div>
-        </div>
-        <div class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-purple-300 transition-colors">
-          <div class="font-bold text-xs flex items-center gap-1.5 mb-1.5 text-gray-900 dark:text-white"><i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-purple-500"></i> Опросы & Таблицы</div>
-          <div class="text-[10px] text-gray-500 leading-relaxed">Сбор мнений команды и генерация аналитических таблиц-сравнений Excel-формата.</div>
-        </div>
-        <div class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800 hover:border-rose-300 transition-colors">
-          <div class="font-bold text-xs flex items-center gap-1.5 mb-1.5 text-gray-900 dark:text-white"><i data-lucide="timer" class="w-3.5 h-3.5 text-rose-500"></i> Дедлайны & Ссылки</div>
-          <div class="text-[10px] text-gray-500 leading-relaxed">Установка таймеров обратного отсчета и сохранение важных веб-закладок.</div>
-        </div>
-        <div class="bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800 sm:col-span-2 hover:border-emerald-300 transition-colors">
-          <div class="font-bold text-xs flex items-center gap-1.5 mb-1.5 text-gray-900 dark:text-white"><i data-lucide="image" class="w-3.5 h-3.5 text-emerald-500"></i> Дизайн и Глобальное управление</div>
-          <div class="text-[10px] text-gray-500 leading-relaxed">Смена обоев доски, переименование всего проекта и удаление объектов без единого клика.</div>
-        </div>
-      </div>`;
-  } else if (type === 'commands') {
-    text = `
-      <div class="mb-3 flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-black tracking-wide uppercase text-[10px]"><i data-lucide="terminal" class="w-4 h-4"></i> Словарь Команд</div>
-      <p class="mb-3 text-xs text-gray-600 dark:text-gray-300 leading-relaxed">Произносите эти фразы в микрофон или пишите в чат. В режиме <b>Автопилота</b> они выполнятся мгновенно.</p>
-      <div class="space-y-2">
-        <div class="p-2.5 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-100 dark:border-emerald-800/50">
-          <div class="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-400 mb-1 tracking-wider"><i data-lucide="plus-circle" class="w-3 h-3 inline pb-0.5"></i> Создание объектов</div>
-          <div class="text-[11px] text-gray-700 dark:text-gray-300 font-mono leading-relaxed space-y-1">
-            <div>💬 "Создай колонку [Имя]"</div>
-            <div>💬 "Напиши задачу [Имя] и добавь чек-лист"</div>
-            <div>💬 "Сделай таблицу [Тема]" / "Создай опрос [Вопрос]"</div>
-          </div>
-        </div>
-        <div class="p-2.5 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-100 dark:border-blue-800/50">
-          <div class="text-[10px] font-black uppercase text-blue-700 dark:text-blue-400 mb-1 tracking-wider"><i data-lucide="move" class="w-3 h-3 inline pb-0.5"></i> Логистика (Перемещение)</div>
-          <div class="text-[11px] text-gray-700 dark:text-gray-300 font-mono leading-relaxed space-y-1">
-            <div>💬 "Перемести карточку [Имя] в колонку [Имя]"</div>
-            <div>💬 "Сдвинь карточку [Имя] вверх / вниз / в начало"</div>
-          </div>
-        </div>
-        <div class="p-2.5 bg-red-50 dark:bg-red-900/20 rounded-xl border border-red-100 dark:border-red-800/50">
-          <div class="text-[10px] font-black uppercase text-red-700 dark:text-red-400 mb-1 tracking-wider"><i data-lucide="trash-2" class="w-3 h-3 inline pb-0.5"></i> Деструктивные команды</div>
-          <div class="text-[11px] text-gray-700 dark:text-gray-300 font-mono leading-relaxed space-y-1">
-            <div>💬 "Удали колонку [Имя]" (Потребует ответа "Да")</div>
-            <div>💬 "Удали карточку [Имя]"</div>
-          </div>
-        </div>
-        <div class="p-2.5 bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-100 dark:border-amber-800/50">
-          <div class="text-[10px] font-black uppercase text-amber-700 dark:text-amber-400 mb-1 tracking-wider"><i data-lucide="palette" class="w-3 h-3 inline pb-0.5"></i> Дизайн и Настройки</div>
-          <div class="text-[11px] text-gray-700 dark:text-gray-300 font-mono leading-relaxed space-y-1">
-            <div>💬 "Перекрась колонку [Имя] в [Цвет]"</div>
-            <div>💬 "Переименуй проект в [Новое имя]"</div>
-            <div>💬 "Смени обои проекта"</div>
-          </div>
-        </div>
-      </div>`;
-  }
-
-  chatBox.innerHTML += `
-    <div class="flex gap-3 mt-4 animate-fade-in-up">
-      <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 border border-indigo-200 dark:border-indigo-800/50 shadow-sm"><i data-lucide="bot" class="w-4 h-4 text-indigo-500"></i></div>
-      <div class="bg-white dark:bg-gray-800 p-1 rounded-2xl text-sm text-gray-700 dark:text-gray-300 rounded-tl-sm w-full shadow-sm border border-gray-100 dark:border-gray-700/50 overflow-hidden">
-        <div class="p-4">${text}</div>
-      </div>
-    </div>
-  `;
-  lucide.createIcons({ root: chatBox });
-  chatBox.scrollTop = chatBox.scrollHeight;
-}
-
-// ЭНТЕРПРАЙЗ: Контроллер Автопилота AI
-let isAiAutoMode = localStorage.getItem('blocko_ai_auto') === 'true';
-
-function toggleAiAutoMode() {
-  isAiAutoMode = !isAiAutoMode;
-  localStorage.setItem('blocko_ai_auto', isAiAutoMode);
-  updateAiAutoModeUI();
-  showSystemToast('Автопилот AI', isAiAutoMode ? 'Включен. AI будет выполнять задачи без подтверждения.' : 'Выключен. Задачи требуют подтверждения.', 'zap', isAiAutoMode ? 'text-emerald-500' : 'text-gray-500', isAiAutoMode ? 'bg-emerald-50 dark:bg-emerald-900/30' : 'bg-gray-50 dark:bg-gray-800');
-}
-
-function updateAiAutoModeUI() {
-  const btn = document.getElementById('aiAutoModeBtn');
-  if (!btn) return;
-  if (isAiAutoMode) {
-    btn.classList.add('text-emerald-600', 'bg-emerald-100', 'dark:text-emerald-400', 'dark:bg-emerald-900/50');
-    btn.classList.remove('text-gray-500', 'hover:bg-indigo-100', 'hover:text-indigo-600', 'dark:hover:bg-indigo-900/50', 'dark:hover:text-indigo-400');
-  } else {
-    btn.classList.remove('text-emerald-600', 'bg-emerald-100', 'dark:text-emerald-400', 'dark:bg-emerald-900/50');
-    btn.classList.add('text-gray-500', 'hover:bg-indigo-100', 'hover:text-indigo-600', 'dark:hover:bg-indigo-900/50', 'dark:hover:text-indigo-400');
-  }
-}
-
-// Инициализация UI Автопилота при загрузке
-setTimeout(updateAiAutoModeUI, 100);
-
-async function sendAiMessage() {
-  const input = document.getElementById('aiChatInput');
-  const text = input.value.trim();
-  if (!text) return;
-  
-  if (!navigator.onLine) return showSystemToast('Офлайн', 'AI недоступен без интернета.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
-  if (!(await checkAILimit())) return;
-
-  input.value = '';
-  input.style.height = ''; 
-  
-  const chatBox = document.getElementById('aiChatMessages');
-  
-  // Отображаем сообщение пользователя
-  chatBox.innerHTML += `
-    <div class="flex gap-3 flex-row-reverse mt-2 animate-fade-in-up">
-      ${getAvatarHTML(currentUser, 'w-8 h-8 flex-shrink-0')}
-      <div class="bg-indigo-600 text-white shadow-md px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words max-w-[85%] rounded-tr-sm">
-        ${esc(text)}
-      </div>
-    </div>
-  `;
-  chatBox.scrollTop = chatBox.scrollHeight;
-
-  // Показываем лоадер "Анализирую..."
-  const loadId = 'ai_load_' + Date.now();
-  chatBox.innerHTML += `
-    <div id="${esc(loadId)}" class="flex gap-3 mt-4 animate-fade-in-up">
-      <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 border border-indigo-200 dark:border-indigo-800/50"><i data-lucide="sparkles" class="w-4 h-4 text-indigo-500 animate-pulse"></i></div>
-      <div class="bg-gray-100 dark:bg-gray-800 px-4 py-2.5 rounded-2xl text-sm text-gray-500 dark:text-gray-400 rounded-tl-sm w-fit flex items-center gap-2 border border-gray-200/50 dark:border-gray-700/50">
-        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Анализирую...
-      </div>
-    </div>
-  `;
-  lucide.createIcons({ root: chatBox });
-  chatBox.scrollTop = chatBox.scrollHeight;
-
-  try {
-    // ЭНТЕРПРАЙЗ: Ультимативный системный промпт с глобальным переименованием (Проект + Колонки)
-    const systemPrompt = `Ты — гениальный AI-менеджер задач в системе Blocko Pro. 
-Твоя цель: управлять доской (создавать, удалять, перемещать, менять дизайн и переименовывать объекты).
-
-СТРОГОЕ ПРАВИЛО: Для любого действия ты ОБЯЗАН использовать технический код с разделителями "|||" и "END_ACTION".
-
-Доступные форматы (Генерируй их точно):
-1. СОЗДАТЬ ЗАДАЧУ: [BLOCKO_ACTION:TASK ||| Название задачи ||| Описание ||| END_ACTION]
-2. ОПРОС: [BLOCKO_ACTION:POLL ||| Вопрос ||| Вариант 1, Вариант 2 ||| END_ACTION]
-3. ТАБЛИЦА: [BLOCKO_ACTION:TABLE ||| Название ||| Кол1, Кол2 | Данные 1, Данные 2 ||| END_ACTION]
-4. TODO СПИСОК: [BLOCKO_ACTION:TODO ||| Название ||| Пункт 1\nПункт 2 ||| END_ACTION]
-5. ТАЙМЕР: [BLOCKO_ACTION:TIMER ||| Название ||| 2026-12-31T23:59 ||| END_ACTION]
-6. СОЗДАТЬ КОЛОНКУ: [BLOCKO_ACTION:COLUMN ||| Название колонки ||| #6366f1 ||| END_ACTION]
-7. УДАЛИТЬ КОЛОНКУ: [BLOCKO_ACTION:DELETE_COLUMN ||| Название колонки ||| Удаление ||| END_ACTION]
-8. УДАЛИТЬ КАРТОЧКУ/ТАБЛИЦУ/ТАЙМЕР: [BLOCKO_ACTION:DELETE_CARD ||| Название карточки ||| Удаление ||| END_ACTION]
-9. ПЕРЕМЕСТИТЬ КАРТОЧКУ: [BLOCKO_ACTION:MOVE_CARD ||| Точное название карточки ||| Название колонки (ИЛИ слова: UP, DOWN, TOP, BOTTOM) ||| END_ACTION]
-10. ИЗМЕНИТЬ ЦВЕТ КОЛОНКИ: [BLOCKO_ACTION:CHANGE_COL_COLOR ||| Название колонки ||| #ff0000 ||| END_ACTION]
-11. СМЕНИТЬ ОБОИ ПРОЕКТА: [BLOCKO_ACTION:CHANGE_BG ||| Обои ||| RANDOM ||| END_ACTION]
-12. ПЕРЕИМЕНОВАТЬ ПРОЕКТ: [BLOCKO_ACTION:RENAME_BOARD ||| Новое название ||| Описание ||| END_ACTION]
-13. ПЕРЕИМЕНОВАТЬ КОЛОНКУ: [BLOCKO_ACTION:RENAME_COLUMN ||| Старое название ||| Новое название ||| END_ACTION]
-
-Отвечай кратко, профессионально. Запрос пользователя: `;
-    
-    const response = await fetch(`${AI_ENDPOINT}${encodeURIComponent(systemPrompt + text)}?model=openai&private=true`);
-    let replyText = await response.text();
-    
-    document.getElementById(loadId)?.remove();
-
-    // КРИТИЧЕСКИЙ ФИКС: Regex расширен для RENAME_BOARD и RENAME_COLUMN
-    const actionRegex = /\[BLOCKO_ACTION:(TASK|POLL|LINK|TIMER|TABLE|TODO|COLUMN|DELETE_COLUMN|DELETE_CARD|MOVE_CARD|CHANGE_COL_COLOR|CHANGE_BG|RENAME_BOARD|RENAME_COLUMN)\s*\|\|\|\s*(.*?)\s*\|\|\|\s*([\s\S]*?)\s*\|\|\|\s*END_ACTION\]/g;
-    const actions = [];
-    
-    replyText = replyText.replace(actionRegex, (fullMatch, type, title, data) => {
-      const safeTitle = encodeURIComponent(title.trim());
-      const safeData = encodeURIComponent(data.trim());
-      actions.push({ type: type.trim(), title: title.trim(), safeTitle, safeData });
-      return ''; 
-    });
-
-    let formattedText = sanitizeHTML(marked.parse(replyText.trim()));
-
-    if (actions.length > 0) {
-      if (isAiAutoMode) {
-        // ЭНТЕРПРАЙЗ: РЕЖИМ АВТОПИЛОТА
-        formattedText += `<div class="mt-4 flex flex-col gap-2 border-t border-emerald-200/50 dark:border-emerald-700/50 pt-4">
-          <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 mb-1"><i data-lucide="zap" class="w-3.5 h-3.5"></i> Автопилот выполнил:</div>`;
-        actions.forEach(act => {
-          let labelText = esc(act.title);
-          if (act.type === 'DELETE_COLUMN' || act.type === 'DELETE_CARD') labelText = `Удаление: ${esc(act.title)}`;
-          if (act.type === 'MOVE_CARD') labelText = `Перемещение: ${esc(act.title)}`;
-          if (act.type === 'RENAME_BOARD' || act.type === 'RENAME_COLUMN') labelText = `Переименование: ${esc(act.title)}`;
-          
-          formattedText += `<div class="text-[11px] text-gray-600 dark:text-gray-300 flex items-center gap-1.5 font-medium"><i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500"></i> ${labelText}</div>`;
-          setTimeout(() => aiExecuteAction(act.type, act.safeTitle, act.safeData, true), 100);
-        });
-        formattedText += `</div>`;
-      } else {
-        // ОБЫЧНЫЙ РЕЖИМ (Кнопки)
-        formattedText += `<div class="mt-4 flex flex-col gap-2 border-t border-gray-200 dark:border-gray-700 pt-4">`;
-        actions.forEach(act => {
-          let icon = 'plus';
-          let label = 'Выполнить действие';
-          let colorClass = 'text-indigo-600 dark:text-indigo-400';
-          let bgClass = 'bg-indigo-100 dark:bg-indigo-900/50';
-          
-          if (act.type === 'POLL') { icon = 'bar-chart-3'; label = 'Создать опрос'; colorClass = 'text-purple-600 dark:text-purple-400'; bgClass = 'bg-purple-100 dark:bg-purple-900/50'; }
-          else if (act.type === 'LINK') { icon = 'link'; label = 'Добавить закладку'; colorClass = 'text-gray-600 dark:text-gray-400'; bgClass = 'bg-gray-100 dark:bg-gray-800'; }
-          else if (act.type === 'TIMER') { icon = 'timer'; label = 'Поставить таймер'; colorClass = 'text-rose-600 dark:text-rose-400'; bgClass = 'bg-rose-100 dark:bg-rose-900/50'; }
-          else if (act.type === 'TABLE') { icon = 'table'; label = 'Сгенерировать таблицу'; colorClass = 'text-blue-600 dark:text-blue-400'; bgClass = 'bg-blue-100 dark:bg-blue-900/50'; }
-          else if (act.type === 'TODO') { icon = 'list-todo'; label = 'Быстрый список'; colorClass = 'text-cyan-600 dark:text-cyan-400'; bgClass = 'bg-cyan-100 dark:bg-cyan-900/50'; }
-          else if (act.type === 'COLUMN') { icon = 'layout-template'; label = 'Создать колонку'; colorClass = 'text-pink-600 dark:text-pink-400'; bgClass = 'bg-pink-100 dark:bg-pink-900/50'; }
-          else if (act.type === 'DELETE_COLUMN' || act.type === 'DELETE_CARD') { icon = 'trash-2'; label = 'Удалить объект'; colorClass = 'text-red-600 dark:text-red-400'; bgClass = 'bg-red-100 dark:bg-red-900/50'; }
-          else if (act.type === 'MOVE_CARD') { icon = 'move'; label = 'Переместить карточку'; colorClass = 'text-blue-600 dark:text-blue-400'; bgClass = 'bg-blue-100 dark:bg-blue-900/50'; }
-          else if (act.type === 'CHANGE_COL_COLOR') { icon = 'palette'; label = 'Сменить цвет'; colorClass = 'text-amber-600 dark:text-amber-400'; bgClass = 'bg-amber-100 dark:bg-amber-900/50'; }
-          else if (act.type === 'CHANGE_BG') { icon = 'image'; label = 'Случайные обои'; colorClass = 'text-emerald-600 dark:text-emerald-400'; bgClass = 'bg-emerald-100 dark:bg-emerald-900/50'; }
-          else if (act.type === 'RENAME_BOARD' || act.type === 'RENAME_COLUMN') { icon = 'edit-3'; label = 'Переименовать'; colorClass = 'text-violet-600 dark:text-violet-400'; bgClass = 'bg-violet-100 dark:bg-violet-900/50'; }
-
-          formattedText += `
-            <button onclick="aiExecuteAction(${jsArg(act.type)}, ${jsArg(act.safeTitle)}, ${jsArg(act.safeData)})" class="flex items-center gap-3 w-full text-left px-4 py-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl hover:border-indigo-300 dark:hover:border-indigo-700 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-all shadow-sm hover:shadow-md group active:scale-95">
-              <div class="${bgClass} p-2 rounded-lg group-hover:scale-110 transition-transform"><i data-lucide="${esc(icon)}" class="w-4 h-4 ${colorClass}"></i></div>
-              <div class="flex-1 min-w-0">
-                <div class="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5"><i data-lucide="zap" class="w-3 h-3 text-amber-500"></i> ${label}</div>
-                <div class="text-[11px] text-gray-500 truncate font-medium mt-0.5">${esc(act.title)}</div>
-              </div>
-            </button>
-          `;
-        });
-        formattedText += `</div>`;
-      }
-    }
-
-    // Выводим финальный ответ AI
-    chatBox.innerHTML += `
-      <div class="flex gap-3 mt-4 animate-fade-in-up">
-        <div class="w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center flex-shrink-0 border border-indigo-200 dark:border-indigo-800/50 shadow-sm"><i data-lucide="bot" class="w-4 h-4 text-indigo-500"></i></div>
-        <div class="bg-white dark:bg-gray-800 px-5 py-4 rounded-2xl text-sm text-gray-700 dark:text-gray-300 rounded-tl-sm w-full prose dark:prose-invert prose-sm leading-relaxed max-w-none shadow-sm border border-gray-100 dark:border-gray-700/50">
-          ${formattedText}
-        </div>
-      </div>
-    `;
-
-  } catch (err) {
-    document.getElementById(loadId)?.remove();
-    chatBox.innerHTML += `
-      <div class="flex gap-3 mt-4 animate-fade-in-up">
-        <div class="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/40 flex items-center justify-center flex-shrink-0"><i data-lucide="alert-triangle" class="w-4 h-4 text-red-500"></i></div>
-        <div class="bg-red-50 dark:bg-red-900/20 px-4 py-2.5 rounded-2xl text-sm text-red-600 dark:text-red-400 rounded-tl-sm">
-          Ошибка соединения с нейросетью. Попробуй еще раз.
-        </div>
-      </div>
-    `;
-  }
-  
-  lucide.createIcons({ root: chatBox });
-  chatBox.scrollTop = chatBox.scrollHeight;
-}
-
-// Исполнитель команд от AI: Мульти-форматный диспетчер (с поддержкой Автопилота и Деструкции)
-function aiExecuteAction(type, safeTitle, safeData, isAuto = false) {
-  const myRole = boardData.users && boardData.users[currentUser.id] ? boardData.users[currentUser.id].role : 'editor';
-  if (myRole === 'viewer' && !isLocalBoard) {
-    if (!isAuto) showSystemToast('Отказ в доступе', 'Только редакторы могут изменять доску.', 'shield-alert', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    return;
-  }
-
-  const title = decodeURIComponent(safeTitle);
-  const data = decodeURIComponent(safeData);
-
-  // --- КОНСТРУКТОР ДОСКИ И ДИЗАЙН ---
-  if (type === 'RENAME_BOARD') {
-    boardData.title = title;
-    updateBoardData({ title: title }); // локально сразу перерисует заголовок
-    if (!isAuto) { showSystemToast('Успех', `Доска переименована в "${title}"!`, 'edit-3', 'text-violet-500', 'bg-violet-50 dark:bg-violet-900/30'); toggleAiSidebar(); }
-    return;
-  }
-
-  if (type === 'RENAME_COLUMN') {
-    const col = columns.find(c => String(c.name || '').toLowerCase() === title.toLowerCase());
-    if (!col) return !isAuto && showSystemToast('Ошибка', `Колонка "${title}" не найдена.`, 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    col.name = data.trim();
-    persist(); render();
-    if (!isAuto) { showSystemToast('Успех', `Колонка переименована в "${col.name}".`, 'edit-3', 'text-violet-500', 'bg-violet-50 dark:bg-violet-900/30'); toggleAiSidebar(); }
-    return;
-  }
-
-  if (type === 'CHANGE_BG') {
-    setRandomBackground();
-    if (!isAuto) { showSystemToast('Успех', 'Обои проекта изменены!', 'image', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30'); toggleAiSidebar(); }
-    return;
-  }
-
-  if (type === 'CHANGE_COL_COLOR') {
-    const col = columns.find(c => String(c.name || '').toLowerCase() === title.toLowerCase());
-    if (!col) return !isAuto && showSystemToast('Ошибка', `Колонка "${title}" не найдена.`, 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    const colorMatch = data.match(/#[0-9A-Fa-f]{6}/i);
-    if (colorMatch) col.color = hexToColorKey(colorMatch[0]);
-    persist(); render();
-    if (!isAuto) { showSystemToast('Успех', `Цвет колонки изменен.`, 'palette', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30'); toggleAiSidebar(); }
-    return;
-  }
-
-  if (type === 'COLUMN') {
-    const newColId = 'col_' + Date.now();
-    const colorMatch = data.match(/#[0-9A-Fa-f]{6}/i);
-    const colColor = colorMatch ? hexToColorKey(colorMatch[0]) : 'purple'; 
-    columns.push({ id: newColId, name: title, color: colColor, sortBy: 'manual', spaceId: currentSpaceId, cards: [] });
-    persist(); render();
-    if (!isAuto) { if(typeof fireConfetti === 'function') fireConfetti(); showSystemToast('Успех', `Колонка создана!`, 'layout-template', 'text-pink-500', 'bg-pink-50 dark:bg-pink-900/30'); toggleAiSidebar(); }
-    return; 
-  }
-
-  // --- ДЕСТРУКТОР (Удаление) ---
-  if (type === 'DELETE_COLUMN') {
-    const col = columns.find(c => String(c.name || '').toLowerCase() === title.toLowerCase());
-    if (!col) return !isAuto && showSystemToast('Ошибка', `Колонка "${title}" не найдена.`, 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    
-    // ВСЕГДА запрашиваем подтверждение для удаления колонки, даже в Авторежиме!
-    openConfirmModal(`Удалить колонку "${col.name}"?`, 'AI запрашивает разрешение на удаление. Вы можете сказать "Да" или "Нет" в микрофон.', 'Удалить', true, () => {
-      columns = columns.filter(c => c.id !== col.id);
-      persist(); render();
-      purgeCloudCards([col.id]);
-      showSystemToast('Уничтожено', `Колонка удалена.`, 'trash-2', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    });
-    if (!isAuto) toggleAiSidebar();
-    return;
-  }
-
-  if (type === 'DELETE_CARD') {
-    const card = allCards.find(c => String(c.title || '').toLowerCase() === title.toLowerCase());
-    if (!card) return !isAuto && showSystemToast('Ошибка', `Объект "${title}" не найден.`, 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    
-    if (isLocalBoard) {
-      columns.forEach(col => { if(col.cards) col.cards = col.cards.filter(c => c.id !== card.id); });
-      persist(); render();
-    } else {
-      db.collection("boards").doc(BOARD_ID).collection("cards").doc(String(card.id)).delete();
-    }
-    if (!isAuto) { showSystemToast('Уничтожено', `Объект удален.`, 'trash-2', 'text-red-500', 'bg-red-50 dark:bg-red-900/20'); toggleAiSidebar(); }
-    return;
-  }
-
-  // --- ЛОГИСТИКА (Перемещение) ---
-  if (type === 'MOVE_CARD') {
-    const card = allCards.find(c => String(c.title || '').toLowerCase() === title.toLowerCase());
-    if (!card) return !isAuto && showSystemToast('Ошибка', `Карточка "${title}" не найдена.`, 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    
-    const targetAction = data.trim().toUpperCase();
-    let targetColId = card.columnId;
-    let newOrder = card.order;
-    const colCards = allCards.filter(c => c.columnId == targetColId).sort((a,b) => a.order - b.order);
-    const currIdx = colCards.findIndex(c => c.id === card.id);
-
-    if (targetAction === 'UP' && currIdx > 0) newOrder = colCards[currIdx - 1].order - 1;
-    else if (targetAction === 'DOWN' && currIdx < colCards.length - 1) newOrder = colCards[currIdx + 1].order + 1;
-    else if (targetAction === 'TOP') newOrder = (colCards[0]?.order || 0) - 1000;
-    else if (targetAction === 'BOTTOM') newOrder = (colCards[colCards.length - 1]?.order || 0) + 1000;
-    else {
-      const destCol = columns.find(c => String(c.name || '').toLowerCase() === data.trim().toLowerCase());
-      if (destCol) {
-        targetColId = destCol.id;
-        const destColCards = allCards.filter(c => c.columnId == targetColId).sort((a,b) => a.order - b.order);
-        newOrder = destColCards.length > 0 ? destColCards[destColCards.length - 1].order + 1000 : 0;
-      }
-    }
-
-    if (isLocalBoard) {
-      let srcCol = columns.find(c => c.id == card.columnId);
-      let dstCol = columns.find(c => c.id === targetColId);
-      if (srcCol && dstCol) {
-        const cObj = srcCol.cards.find(c => c.id === card.id);
-        srcCol.cards = srcCol.cards.filter(c => c.id !== card.id);
-        cObj.order = newOrder;
-        dstCol.cards.push(cObj);
-        dstCol.cards.sort((a,b) => a.order - b.order);
-        persist(); render();
-      }
-    } else {
-      db.collection("boards").doc(BOARD_ID).collection("cards").doc(String(card.id)).update({ columnId: targetColId, order: newOrder, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
-    }
-    if (!isAuto) { showSystemToast('Логистика', `Перемещение завершено!`, 'move', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30'); toggleAiSidebar(); }
-    return;
-  }
-  
-  // --- СОЗДАНИЕ ОБЪЕКТОВ ---
-  if (!columns || columns.length === 0) {
-    if (!isAuto) showSystemToast('Ошибка', 'Создайте хотя бы одну колонку на доске.', 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
-    return;
-  }
-  
-  const spaceCols = getSpaceColumns();
-  const targetColId = (spaceCols[0] || columns[0]).id; 
-  const cardId = 'card_' + Date.now();
-  
-  let newCard = { id: cardId, title, author: currentUser, columnId: targetColId, archived: false, order: allCards.length, comments: [] };
-
-  if (type === 'TASK') {
-    const lines = data.split('\n');
-    const checklist = [];
-    const cleanDescLines = [];
-    lines.forEach(line => {
-      if (line.trim().startsWith('- [ ]') || line.trim().startsWith('- [x]')) {
-        const isCompleted = line.trim().startsWith('- [x]');
-        const text = line.replace(/^- \[[ x]\] /, '').trim();
-        if (text) checklist.push({ id: Date.now() + Math.random(), text, isCompleted });
-      } else cleanDescLines.push(line);
-    });
-    newCard.type = 'task'; newCard.description = cleanDescLines.join('\n').trim(); newCard.tags = ['tag_feat']; newCard.dueDate = ""; newCard.checklist = checklist;
-  } 
-  else if (type === 'POLL') {
-    const optionsRaw = data.split(',');
-    newCard.type = 'poll'; newCard.isAnonymous = false; newCard.options = optionsRaw.map(opt => ({ text: opt.trim(), votes: [] })).filter(o => o.text !== '');
-  }
-  else if (type === 'LINK') { newCard.type = 'link'; newCard.url = data.trim(); }
-  else if (type === 'TIMER') { newCard.type = 'timer'; newCard.targetDate = data.trim(); }
-  else if (type === 'TABLE') {
-    newCard.type = 'table';
-    const rowsRaw = data.split('|').map(r => r.trim()).filter(r => r !== '');
-    const headersRaw = rowsRaw.shift(); 
-    const headers = headersRaw ? headersRaw.split(',').map(h => h.trim()) : ['Колонка 1', 'Колонка 2'];
-    newCard.cols = headers.length; newCard.rows = rowsRaw.length > 0 ? rowsRaw.length : 1; newCard.colHeaders = headers; newCard.rowHeaders = Array.from({length: newCard.rows}, (_, i) => `${i + 1}`);
-    const tableData = {};
-    if (rowsRaw.length > 0) rowsRaw.forEach((rowStr, rIdx) => { tableData[rIdx] = Array.from({length: headers.length}, (_, cIdx) => rowStr.split(',').map(c => c.trim())[cIdx] || ''); });
-    else tableData[0] = Array(headers.length).fill("");
-    newCard.tableData = tableData;
-  }
-  else if (type === 'TODO') {
-    newCard.type = 'todo';
-    newCard.checklist = data.split('\n').map(i => i.trim()).filter(i => i !== '').map(text => ({ id: Date.now() + Math.random(), text, isCompleted: false }));
-  }
-  
-  if (isLocalBoard) {
-    const col = columns.find(c => c.id == targetColId);
-    if (col) { if(!col.cards) col.cards = []; col.cards.push(newCard); persist(); render(); } 
-  } else {
-    db.collection("boards").doc(BOARD_ID).collection("cards").doc(cardId).set({ ...newCard, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
-  }
-  
-  if (!isAuto) {
-    if(typeof fireConfetti === 'function') fireConfetti();
-    showSystemToast('AI Магия', 'Объект успешно добавлен!', 'sparkles', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
-    toggleAiSidebar(); 
-  }
-}
 </script>
 <script src="chat.js"></script>
+<script src="qrcode.js"></script>
+<script src="welcome.js"></script>
+<script src="mobile.js"></script>
 </body>
 </html>

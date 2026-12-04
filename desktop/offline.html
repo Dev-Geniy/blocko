@@ -1,0 +1,12 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Blocko</title>
+<body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;text-align:center">
+<div>
+  <h2>Нет подключения к интернету</h2>
+  <p>Для первого запуска нужен интернет. Потом программа открывается и без него.</p>
+  <button id="retry" style="padding:12px 24px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-size:15px;cursor:pointer">Повторить</button>
+</div>
+<script>
+  document.getElementById('retry').onclick = () => { location.href = new URLSearchParams(location.search).get('home') || 'https://blocko.cloud/'; };
+</script>

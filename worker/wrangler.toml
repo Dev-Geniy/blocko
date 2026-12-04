@@ -8,7 +8,6 @@ workers_dev = true
 
 [vars]
 FIREBASE_PROJECT_ID = "blocko-pro"
-PAYPAL_ENV = "live"
 ALLOWED_ORIGINS = "https://blocko.cloud,https://www.blocko.cloud,https://dev-geniy.github.io"
 
 [observability]

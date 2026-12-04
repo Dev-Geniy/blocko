@@ -4,9 +4,12 @@
 // а кэш нужен только для работы без интернета. Раньше ядро отдавалось из кэша
 // (stale-while-revalidate), и после обновления сайта люди неделями видели старые файлы
 // вперемешку с новыми.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CORE_CACHE_NAME = `blocko-pro-core-${VERSION}`;
 const MEDIA_CACHE_NAME = 'blocko-media-cache-v2';
+// Библиотеки и шрифты с CDN: без них сайт и программа для ПК не открылись бы без интернета
+const LIB_CACHE_NAME = 'blocko-libs-v1';
+const LIB_HOSTS = ['cdn.tailwindcss.com', 'cdn.jsdelivr.net', 'unpkg.com', 'www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 const CORE_ASSETS = [
   './',
@@ -15,7 +18,12 @@ const CORE_ASSETS = [
   './my-tasks.html',
   './archive.html',
   './calendar.html',
-  './store.html',
+  './theme.js',
+  './welcome.js',
+  './qrcode.js',
+  './mobile.js',
+  './welcome.css',
+  './mobile.css',
   './config.js',
   './security.js',
   './api.js',
@@ -42,7 +50,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
       .then((names) => Promise.all(names.map((name) => {
-        if (name !== CORE_CACHE_NAME && name !== MEDIA_CACHE_NAME) return caches.delete(name);
+        if (name !== CORE_CACHE_NAME && name !== MEDIA_CACHE_NAME && name !== LIB_CACHE_NAME) return caches.delete(name);
         return null;
       })))
       .then(() => self.clients.claim())
@@ -76,7 +84,21 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Чужие домены (Firebase, CDN, PayPal, аналитика) не трогаем
+  // CDN: «сначала сеть», при офлайне — сохранённая копия
+  if (LIB_HOSTS.includes(url.hostname)) {
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res && (res.ok || res.type === 'opaque' || res.type === 'opaqueredirect')) {
+          const copy = res.clone();
+          caches.open(LIB_CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(async () => (await caches.match(req)) || Response.error())
+    );
+    return;
+  }
+
+  // Остальные чужие домены (база, аналитика) не трогаем
   if (url.origin !== self.location.origin) return;
 
   // Свои файлы: «сначала сеть», при офлайне — из кэша

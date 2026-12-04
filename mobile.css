@@ -1,0 +1,20 @@
+/* Упрощённая мобильная версия доски: переключатель колонок сверху и крупные кнопки снизу */
+#bmBar, #bmChips { display: none; }
+@media (max-width: 640px) {
+  body.bm-on #addColumnBtn, body.bm-on #btnChat, body.bm-on #headerWrapper button[onclick="toggleMobileMenu()"], body.bm-on #boardStatusBadge { display: none !important; }
+  body.bm-on #bmChips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; flex: none; border-bottom: 1px solid rgba(148,163,184,.25); }
+  #bmChips button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 600; background: rgba(148,163,184,.16); }
+  #bmChips button.on { background: #2563eb; color: #fff; }
+  body.bm-on #bmBar { display: flex; gap: 4px; flex: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(148,163,184,.25); }
+  #bmBar button { position: relative; flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 14px; font-size: 11px; font-weight: 600; }
+  #bmBar button svg { width: 22px; height: 22px; pointer-events: none; }
+  #bmBar #bmAddTask { flex: 1.5; background: #2563eb; color: #fff; }
+  #bmBar button:active { transform: scale(.96); }
+  #bmBar .bm-dot { position: absolute; top: 8px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 9px; background: #ef4444; }
+  body.bm-viewer #bmAddTask, body.bm-viewer #bmAddColumn { display: none; }
+  /* меню «Ещё» — нижний лист прямо над кнопками */
+  body.bm-on #mobileMenuDropdown { position: fixed; top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); max-height: 70dvh; overflow-y: auto; z-index: 70; border-top-width: 1px; border-radius: 20px 20px 0 0; }
+  body.bm-on #mobileTagFilterDropdown { position: static; width: 100%; margin-top: 8px; }
+  /* пока тянем карточку, «прилипание» колонок мешает автопрокрутке */
+  body.is-dragging-card #mainScroll, body.is-dragging-column #mainScroll { scroll-snap-type: none !important; }
+}

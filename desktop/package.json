@@ -1,0 +1,25 @@
+{
+  "name": "blocko-desktop",
+  "productName": "Blocko",
+  "version": "1.0.0",
+  "description": "Blocko Pro для Windows",
+  "author": "Chernov Agency",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "cloud.blocko.desktop",
+    "productName": "Blocko",
+    "files": ["main.js", "preload.js", "login.js", "offline.html"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": { "artifactName": "Blocko-Setup.${ext}", "oneClick": true, "perMachine": false, "createDesktopShortcut": "always" }
+  }
+}
