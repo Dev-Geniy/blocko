@@ -44,9 +44,10 @@ img.rounded-full { background-color: rgba(148, 163, 184, .18); }
 }
 
 /* Карточки задач: чуть легче тени и аккуратный ховер */
-.card-item { transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease; }
+/* без transition у transform: иначе перетаскиваемая копия отстаёт от курсора */
+.card-item { transition: box-shadow .15s ease, border-color .15s ease; }
 @media (hover: hover) and (pointer: fine) {
-  .card-item:hover { transform: translateY(-1px); }
+  body:not(.is-dragging-card) .card-item:hover { translate: 0 -1px; }
 }
 
 /* Безопасные зоны iPhone для плавающих кнопок и нижних панелей */

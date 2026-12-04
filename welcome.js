@@ -1,0 +1,192 @@
+/* Приветствие после входа, поддержка проекта (USDT) и обучение карточками. */
+(function () {
+  'use strict';
+
+  const WALLET = { label: 'USDT · TRC-20 (TRON)', address: 'TUzZTShJoWE889oA6sT5RRqRuY1efsvsFH' };
+  const DESKTOP_URL = 'https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe';
+  const isDesktopApp = !!window.blockoDesktop;
+  const isBoard = /board\.html/.test(location.pathname);
+
+  const store = {
+    get(k, s = localStorage) { try { return s.getItem(k); } catch (e) { return null; } },
+    set(k, s = localStorage) { try { s.setItem(k, '1'); } catch (e) {} },
+  };
+
+  const TOURS = {
+    home: [
+      { title: 'Добро пожаловать в Blocko', text: 'Пять коротких карточек, и вы всё освоите. Листайте кнопкой «Далее» или стрелками.' },
+      { el: '[onclick="openCreateModal()"]', title: 'Создайте проект', text: 'Нажмите «Новый проект», дайте название и выберите: облачный (для команды) или локальный (только на этом устройстве).' },
+      { el: '#boardsGrid', title: 'Ваши проекты', text: 'Здесь все доски. Нажмите на карточку проекта, чтобы открыть её.' },
+      { el: '[onclick="promptJoinById()"]', title: 'Работа с командой', text: 'Вас пригласили? Откройте ссылку из приглашения или введите ID проекта здесь.' },
+      { el: '#toolsMenuBtn', title: 'Инструменты', text: 'Мои задачи, календарь, графики, аналитика и таймер фокуса.' },
+    ],
+    board: [
+      { title: 'Это ваша доска', text: 'Колонки — это этапы, карточки — задачи. Всё делается вручную и в пару нажатий.' },
+      { el: ['#bmAddTask', '#board [data-action="editCard"]:not([data-card])'], title: 'Добавьте задачу', text: 'Нажмите «Добавить задачу»: название, описание, срок, чек-лист, картинка.' },
+      { el: '#board .card-item', fallback: '#board .board-column', title: 'Перетаскивайте', text: 'Возьмите карточку и перенесите в другую колонку. Пунктирная рамка показывает, куда она встанет. На телефоне сначала задержите палец.' },
+      { el: ['#bmAddColumn', '#addColumnBtn'], title: 'Новая колонка', text: 'Добавьте свой этап. Колонки тоже можно менять местами: тяните за их заголовок.' },
+      { el: ['#shareMenuWrapper', '#bmMenu'], title: 'Пригласите команду', text: 'Отправьте ссылку: редактор меняет задачи, читатель только смотрит.' },
+      { el: ['#bmChat', '#btnChat'], title: 'Чат проекта', text: 'Обсуждайте задачи прямо на доске.' },
+    ],
+  };
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v);
+    });
+    el.append(...kids.flat().filter(Boolean));
+    return el;
+  }
+
+  // ---------- окно приветствия ----------
+  let overlay = null;
+
+  function walletBlock() {
+    let img = null;
+    if (window.qrcode) {
+      const code = window.qrcode(0, 'M');
+      code.addData(WALLET.address);
+      code.make();
+      img = h('img', { alt: 'QR-код кошелька USDT', src: code.createDataURL(4, 8) });
+    }
+    const copy = h('button', { type: 'button', class: 'bw-chip' }, 'Копировать адрес');
+    copy.addEventListener('click', () => navigator.clipboard.writeText(WALLET.address)
+      .then(() => { copy.textContent = 'Скопировано ✓'; }, () => { copy.textContent = 'Выделите адрес вручную'; }));
+    return h('div', { class: 'bw-wallet' }, img, h('div', {}, h('b', {}, WALLET.label), h('code', {}, WALLET.address), copy));
+  }
+
+  function close() {
+    if (!overlay) return;
+    overlay.remove();
+    overlay = null;
+    if (!store.get('blocko_tour_' + (isBoard ? 'board' : 'home'))) setTimeout(() => tour(), 250);
+  }
+
+  function open() {
+    if (overlay) return;
+    const perk = (title, text) => h('div', {}, h('b', {}, title), h('span', {}, text));
+    const start = h('button', { type: 'button', class: 'bw-primary', onclick: close }, 'Начать работу');
+    overlay = h('div', { class: 'bw-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Добро пожаловать' },
+      h('div', { class: 'bw-box' },
+        h('div', { class: 'bw-body' },
+          h('h2', {}, 'Добро пожаловать в Blocko'),
+          h('p', { class: 'bw-sub' }, 'Всё бесплатно: без тарифов, лимитов и рекламы.'),
+          h('div', { class: 'bw-perks' },
+            perk('Доски и задачи', 'Перетаскивайте карточки между этапами'),
+            perk('Команда', 'Приглашения по ссылке и чат проекта'),
+            perk('Офлайн', 'Локальные проекты работают без интернета')),
+          h('p', { class: 'bw-sub' }, 'Если Blocko вам помогает, поддержите развитие донатом. Это по желанию.'),
+          walletBlock(),
+          isDesktopApp ? null : h('div', { class: 'bw-links' },
+            h('a', { class: 'bw-chip', href: DESKTOP_URL, rel: 'noopener' }, 'Скачать для Windows (.exe)')),
+          h('p', { class: 'bw-dev' }, 'Разработчик: ', h('a', { href: 'https://chernov.men', target: '_blank', rel: 'noopener' }, 'Chernov Agency'))),
+        h('div', { class: 'bw-foot' },
+          h('button', { type: 'button', class: 'bw-ghost', onclick: () => { overlay.remove(); overlay = null; tour(); } }, 'Как это работает?'),
+          start)));
+    document.body.append(overlay);
+    start.focus({ preventScroll: true });
+    overlay.querySelector('.bw-body').scrollTop = 0;
+  }
+
+  // ---------- обучение ----------
+  let state = null;
+
+  function find(step) {
+    const list = [].concat(step.el || [], step.fallback || []);
+    for (const sel of list) {
+      const el = [...document.querySelectorAll(sel)].find((n) => {
+        const r = n.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(n).visibility !== 'hidden';
+      });
+      if (el) return el;
+    }
+    return null;
+  }
+
+  function place() {
+    if (!state) return;
+    const { spot, card } = state;
+    const el = find(state.steps[state.i]);
+    const vw = innerWidth, vh = innerHeight;
+    const r = el && el.getBoundingClientRect();
+    if (r) {
+      const top = Math.max(4, r.top - 6), left = Math.max(4, r.left - 6);
+      Object.assign(spot.style, { top: top + 'px', left: left + 'px', width: Math.min(vw - 4, r.right + 6) - left + 'px', height: Math.min(vh - 4, r.bottom + 6) - top + 'px' });
+    } else Object.assign(spot.style, { top: vh / 2 + 'px', left: vw / 2 + 'px', width: '0px', height: '0px' });
+    const cw = card.offsetWidth, ch = card.offsetHeight;
+    let top = (vh - ch) / 2, left = (vw - cw) / 2;
+    if (r) {
+      if (r.bottom + ch + 20 < vh) { top = r.bottom + 16; left = r.left + r.width / 2 - cw / 2; }
+      else if (r.top - ch - 20 > 0) { top = r.top - ch - 16; left = r.left + r.width / 2 - cw / 2; }
+      else if (r.right + cw + 20 < vw) { left = r.right + 16; }
+      else if (r.left - cw - 20 > 0) { left = r.left - cw - 16; }
+      else top = vh - ch - 12;
+    }
+    card.style.top = Math.max(12, Math.min(vh - ch - 12, top)) + 'px';
+    card.style.left = Math.max(12, Math.min(vw - cw - 12, left)) + 'px';
+  }
+
+  function show(i) {
+    state.i = Math.max(0, Math.min(state.steps.length - 1, i));
+    const step = state.steps[state.i];
+    const last = state.i === state.steps.length - 1;
+    const el = find(step);
+    if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const next = h('button', { type: 'button', class: 'bw-primary', onclick: () => (last ? end() : show(state.i + 1)) }, last ? 'Готово' : 'Далее');
+    state.card.replaceChildren(
+      h('h3', {}, step.title),
+      h('p', {}, step.text),
+      h('div', { class: 'bt-dots' }, state.steps.map((_, k) => h('i', k === state.i ? { class: 'on' } : {}))),
+      h('div', { class: 'bt-row' },
+        last ? null : h('button', { type: 'button', class: 'bw-ghost', onclick: end }, 'Пропустить'),
+        state.i ? h('button', { type: 'button', class: 'bw-ghost', onclick: () => show(state.i - 1) }, 'Назад') : null,
+        next));
+    place();
+    next.focus({ preventScroll: true });
+  }
+
+  function onKey(e) {
+    if (!state) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') end();
+    else if (e.key === 'ArrowRight') show(state.i + 1);
+    else if (e.key === 'ArrowLeft') show(state.i - 1);
+  }
+
+  function end() {
+    if (!state) return;
+    store.set('blocko_tour_' + state.name);
+    [state.block, state.spot, state.card].forEach((n) => n.remove());
+    removeEventListener('resize', place);
+    removeEventListener('keydown', onKey, true);
+    state = null;
+  }
+
+  function tour(name = isBoard ? 'board' : 'home') {
+    if (state) return;
+    state = { name, steps: TOURS[name], i: 0, block: h('div', { class: 'bt-block' }), spot: h('div', { class: 'bt-spot' }), card: h('div', { class: 'bt-card', role: 'dialog', 'aria-label': 'Обучение' }) };
+    // Клики внутри обучения не должны долетать до обработчиков страницы (закрытие панелей и т.п.)
+    [state.block, state.card].forEach((n) => n.addEventListener('click', (e) => e.stopPropagation()));
+    document.body.append(state.block, state.spot, state.card);
+    addEventListener('resize', place);
+    addEventListener('keydown', onKey, true);
+    show(0);
+  }
+
+  window.BlockoWelcome = {
+    open,
+    tour,
+    // Главная: окно приветствия один раз за сеанс входа, обучение — при первом
+    afterLogin() {
+      if (store.get('blocko_welcome', sessionStorage)) return;
+      store.set('blocko_welcome', sessionStorage);
+      setTimeout(open, 600);
+    },
+    // Доска: обучение при первом открытии
+    boardReady() {
+      if (!store.get('blocko_tour_board')) setTimeout(() => tour('board'), 700);
+    },
+  };
+})();

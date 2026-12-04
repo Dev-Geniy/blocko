@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Вход в программу Blocko</title>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="config.js"></script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; text-align: center; padding: 20px; }
+    button { padding: 14px 28px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font-size: 16px; cursor: pointer; }
+    p { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Вход в программу Blocko</h1>
+    <p id="msg">Нажимайте, только если вы сами сейчас нажали «Войти» в программе на этом компьютере.</p>
+    <button id="go">Войти через Google</button>
+    <form id="back" method="post" hidden><input name="idToken"><input name="state"></form>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.hash.slice(1));
+    const port = Number(params.get('port'));
+    const state = params.get('state') || '';
+    const go = document.getElementById('go');
+    const msg = document.getElementById('msg');
+    if (!Number.isInteger(port) || port < 1024 || port > 65535 || !/^[0-9a-f]{48}$/.test(state)) {
+      go.hidden = true;
+      msg.textContent = 'Откройте вход из программы Blocko.';
+    }
+    go.onclick = async () => {
+      try {
+        const result = await auth.signInWithPopup(googleProvider);
+        const form = document.getElementById('back');
+        form.action = 'http://127.0.0.1:' + port + '/callback';
+        form.idToken.value = result.credential.idToken;
+        form.state.value = state;
+        form.submit();
+      } catch (e) {
+        msg.textContent = 'Не получилось войти. Попробуйте ещё раз.';
+      }
+    };
+  </script>
+</body>
+</html>

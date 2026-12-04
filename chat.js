@@ -1060,10 +1060,6 @@
   }
 
   async function confirmFile(retentionType) {
-    if (retentionType === 'burn' && userPlan !== 'pro' && userPlan !== 'infinity') {
-      if (typeof closeFileTypeModal === 'function') closeFileTypeModal();
-      return showSystemToast('Функция тарифа Company', 'Сгорающие файлы доступны на тарифе Company и выше.', 'lock', 'text-amber-500', 'bg-amber-50');
-    }
     const file = window.pendingChatFile;
     window.pendingChatFile = null;
     if (!file) return;

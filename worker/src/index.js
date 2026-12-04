@@ -79,12 +79,12 @@ export async function handle(request, env, deps = {}) {
     const verify = deps.verifyIdToken || verifyIdToken;
     const token = await verify(bearer, projectId, deps.fetch);
     const db = getDb(env, deps);
-    const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch, paypal: deps.paypal });
+    const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch });
     return json({ result: result === undefined ? null : result }, 200, origin);
   } catch (e) {
     const code = e instanceof ApiError && PUBLIC_CODES.has(e.code) ? e.code : 'internal';
     if (code === 'internal') console.error(`[${name}]`, e && e.stack ? e.stack : e);
-    // Внутренние подробности (ответы Google/PayPal) наружу не отдаём
+    // Внутренние подробности (ответы Google) наружу не отдаём
     const message = code === 'internal' && !(e && e.expose) ? 'Внутренняя ошибка сервера. Попробуйте ещё раз.' : e.message;
     return json({ error: { status: code, message } }, HTTP_STATUS[code] || 500, origin);
   }
