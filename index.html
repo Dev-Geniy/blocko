@@ -129,8 +129,8 @@
 </div>
 
 <div id="authScreen" class="hidden fixed inset-0 z-[100] overflow-y-auto bg-gray-50 dark:bg-gray-950 transition-opacity duration-500">
-  <div class="min-h-full flex items-center justify-center px-4 py-10 sm:px-6">
-    <div class="w-full max-w-5xl grid lg:grid-cols-2 gap-10 lg:gap-16 items-center">
+  <div class="min-h-full flex flex-col items-center justify-center px-4 py-10 sm:px-6">
+    <div class="w-full max-w-5xl grid lg:grid-cols-2 gap-10 lg:gap-16 items-center lg:min-h-[calc(100dvh-13rem)]">
 
       <!-- Что это и зачем -->
       <div class="order-2 lg:order-1 text-center lg:text-left">
@@ -161,6 +161,40 @@
       </div>
 
     </div>
+
+    <!-- Где работать: браузер, Windows, Linux (platforms.js) -->
+    <section id="platforms" class="w-full max-w-5xl mt-12 sm:mt-16" aria-labelledby="platformsTitle">
+      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-8 text-center lg:text-left">
+        <h2 id="platformsTitle" class="text-2xl sm:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white leading-tight">Где удобно,<br class="hidden sm:block"> там и работайте</h2>
+        <p class="text-sm sm:text-base text-gray-500 dark:text-gray-400 max-w-md mx-auto lg:mx-0">Проекты и настройки одинаковы везде. Программа для ПК открывает тот же Blocko, поэтому всегда свежая.</p>
+      </div>
+      <div class="grid sm:grid-cols-3 gap-4">
+        <div class="pf-card relative flex flex-col p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-left transition-shadow" data-platform="web">
+          <span class="pf-badge hidden absolute top-3 right-3 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-semibold">Для вашего устройства</span>
+          <span class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center"><i data-lucide="globe" class="w-6 h-6"></i></span>
+          <h3 class="mt-5 text-lg font-bold text-gray-900 dark:text-white">В браузере</h3>
+          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Войдите и начните. На телефоне и Mac можно установить как приложение: меню браузера → «Установить» или «На экран „Домой“».</p>
+          <p class="mt-3 text-xs text-gray-400">Chrome, Edge, Safari, Firefox</p>
+          <button type="button" id="pfInstall" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="smartphone" class="w-4 h-4"></i> <span>Установить приложение</span></button>
+        </div>
+        <div class="pf-card relative flex flex-col p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-left transition-shadow" data-platform="windows">
+          <span class="pf-badge hidden absolute top-3 right-3 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-semibold">Для вашего устройства</span>
+          <span class="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center"><i data-lucide="monitor" class="w-6 h-6"></i></span>
+          <h3 class="mt-5 text-lg font-bold text-gray-900 dark:text-white">Windows</h3>
+          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Программа с установщиком и ярлыком на рабочем столе. Открывается и без интернета.</p>
+          <p class="mt-3 text-xs text-gray-400" data-size="exe">Windows 10 и 11</p>
+          <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe" rel="noopener" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="download" class="w-4 h-4"></i> Скачать для Windows</a>
+        </div>
+        <div class="pf-card relative flex flex-col p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-left transition-shadow" data-platform="linux">
+          <span class="pf-badge hidden absolute top-3 right-3 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-semibold">Для вашего устройства</span>
+          <span class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center"><i data-lucide="terminal" class="w-6 h-6"></i></span>
+          <h3 class="mt-5 text-lg font-bold text-gray-900 dark:text-white">Linux</h3>
+          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Один файл AppImage: скачайте, разрешите запуск (<code class="text-xs">chmod +x</code>) и работайте.</p>
+          <p class="mt-3 text-xs text-gray-400" data-size="AppImage">Ubuntu, Fedora, Mint и другие</p>
+          <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage" rel="noopener" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="download" class="w-4 h-4"></i> Скачать для Linux</a>
+        </div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -2417,6 +2451,7 @@ document.addEventListener('keydown', (e) => {
 <script src="home.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
+<script src="platforms.js"></script>
 
 <style>
   .ob-in-right { animation: obInR .28s cubic-bezier(.2,.8,.2,1); }
