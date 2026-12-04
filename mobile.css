@@ -1,20 +1,64 @@
-/* Упрощённая мобильная версия доски: переключатель колонок сверху и крупные кнопки снизу */
-#bmBar, #bmChips { display: none; }
-@media (max-width: 640px) {
+/* Мобильная версия доски: одна тонкая строка сверху (колонки), крупные кнопки снизу.
+   Шапка с названием прячется, пока листаете задачи, — под работу остаётся почти весь экран. */
+#bmBar, #bmChips, #bmBack, #bmSheet { display: none; }
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
   body.bm-on #addColumnBtn, body.bm-on #btnChat, body.bm-on #headerWrapper button[onclick="toggleMobileMenu()"], body.bm-on #boardStatusBadge { display: none !important; }
-  body.bm-on #bmChips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; flex: none; border-bottom: 1px solid rgba(148,163,184,.25); }
-  #bmChips button { flex: none; min-height: 36px; padding: 0 14px; border-radius: 99px; font-size: 13px; font-weight: 600; background: rgba(148,163,184,.16); }
+  /* вкладки проекта — в листе «Вкладки», отдельная строка не нужна */
+  body.bm-on #spacesSubHeaderWrapper, body.bm-on #spacesVerticalSidebar { display: none !important; }
+  body.bm-on #headerWrapper { box-shadow: none; }
+  body.bm-on #headerWrapper header { height: 48px; transition: margin-top .2s ease; }
+  body.bm-on.bm-hide-head #headerWrapper { overflow: hidden; }
+  body.bm-on.bm-hide-head #headerWrapper header { margin-top: -48px; }
+
+  /* меньше пустых полей вокруг колонок */
+  body.bm-on #board { gap: 10px; padding-bottom: 6px; }
+  body.bm-on #bmChips { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 6px 10px; scrollbar-width: none; flex: none; border-bottom: 1px solid rgba(148,163,184,.2); }
+  #bmChips::-webkit-scrollbar { display: none; }
+  #bmChips button { flex: none; height: 32px; padding: 0 12px; border-radius: 99px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; background: rgba(148,163,184,.14); }
   #bmChips button.on { background: #2563eb; color: #fff; }
-  body.bm-on #bmBar { display: flex; gap: 4px; flex: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(148,163,184,.25); }
-  #bmBar button { position: relative; flex: 1; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border-radius: 14px; font-size: 11px; font-weight: 600; }
+  #bmChips .bm-space { display: inline-flex; align-items: center; gap: 4px; background: transparent; box-shadow: inset 0 0 0 1px rgba(148,163,184,.35); }
+  #bmChips .bm-space svg, #bmBack svg { width: 16px; height: 16px; pointer-events: none; }
+
+  body.bm-on #bmBar { display: flex; gap: 4px; flex: none; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(148,163,184,.2); }
+  #bmBar button { position: relative; flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 14px; font-size: 11px; font-weight: 600; }
   #bmBar button svg { width: 22px; height: 22px; pointer-events: none; }
   #bmBar #bmAddTask { flex: 1.5; background: #2563eb; color: #fff; }
   #bmBar button:active { transform: scale(.96); }
-  #bmBar .bm-dot { position: absolute; top: 8px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 9px; background: #ef4444; }
+  #bmBar .bm-dot { position: absolute; top: 6px; left: calc(50% + 8px); width: 9px; height: 9px; border-radius: 9px; background: #ef4444; }
   body.bm-viewer #bmAddTask, body.bm-viewer #bmAddColumn { display: none; }
-  /* меню «Ещё» — нижний лист прямо над кнопками */
-  body.bm-on #mobileMenuDropdown { position: fixed; top: auto; bottom: calc(64px + env(safe-area-inset-bottom)); max-height: 70dvh; overflow-y: auto; z-index: 70; border-top-width: 1px; border-radius: 20px 20px 0 0; }
+
+  /* меню «Ещё» — нижний лист над кнопками */
+  body.bm-on #mobileMenuDropdown { position: fixed; top: auto; bottom: calc(56px + env(safe-area-inset-bottom)); max-height: 70dvh; overflow-y: auto; z-index: 70; border-top-width: 1px; border-radius: 20px 20px 0 0; }
+  body.bm-on #mobileMenuDropdown:not(.hidden) { display: flex !important; }
   body.bm-on #mobileTagFilterDropdown { position: static; width: 100%; margin-top: 8px; }
+
+  /* лист «Вкладки проекта» */
+  #bmSheet.open { display: flex; position: fixed; inset: 0; z-index: 90; align-items: flex-end; background: rgba(0,0,0,.45); }
+  #bmSheet .bm-sheet-box { width: 100%; max-height: 70dvh; overflow-y: auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #fff; color: #111827; }
+  .dark #bmSheet .bm-sheet-box { background: #111827; color: #f3f4f6; }
+  #bmSheet h3 { font-size: 13px; font-weight: 700; opacity: .6; margin: 4px 6px 8px; }
+  #bmSheet button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 14px; border-radius: 12px; font-size: 15px; font-weight: 600; text-align: left; }
+  #bmSheet button.on { background: rgba(37,99,235,.12); color: #2563eb; }
+  #bmSheet button.add { color: #2563eb; }
+
   /* пока тянем карточку, «прилипание» колонок мешает автопрокрутке */
   body.is-dragging-card #mainScroll, body.is-dragging-column #mainScroll { scroll-snap-type: none !important; }
+}
+
+/* Телефон лёжа: всё в одну строку сверху — назад, колонки и действия. Снизу ничего. */
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  body.bm-on #headerWrapper header { display: none; }
+  body.bm-on #bmChips { padding-left: calc(6px + env(safe-area-inset-left)); padding-right: 216px; min-height: 48px; }
+  body.bm-on #bmBack { display: inline-flex; flex: none; width: 36px; height: 36px; align-items: center; justify-content: center; border-radius: 10px; }
+  body.bm-on #bmBar { position: fixed; top: 0; right: 0; z-index: 65; height: 48px; padding: 6px calc(8px + env(safe-area-inset-right)) 6px 12px; border-top: 0; background: #fff; }
+  .dark body.bm-on #bmBar { background: #030712; }
+  body.bm-on #bmChips { background: #fff; }
+  .dark body.bm-on #bmChips { background: #030712; }
+  #bmBar button { flex: none; width: 44px; min-height: 36px; border-radius: 10px; }
+  #bmBar button span { display: none; }
+  #bmBar button svg { width: 20px; height: 20px; }
+  #bmBar #bmAddTask { flex: none; width: 52px; }
+  body.bm-on #mobileMenuDropdown { top: 48px; bottom: auto; left: auto; right: 0; width: min(420px, 100%); max-height: calc(100dvh - 56px); border-radius: 0 0 0 20px; }
+  #bmSheet.open { align-items: flex-start; justify-content: flex-end; }
+  #bmSheet .bm-sheet-box { width: min(420px, 100%); max-height: 100dvh; border-radius: 0 0 0 20px; padding-bottom: 12px; }
 }

@@ -150,7 +150,7 @@ async function getAccessToken(sa, fetchImpl) {
   const header = b64urlJson({ alg: 'RS256', typ: 'JWT', kid: sa.private_key_id });
   const claims = b64urlJson({
     iss: sa.client_email, sub: sa.client_email, aud: 'https://oauth2.googleapis.com/token',
-    scope: 'https://www.googleapis.com/auth/datastore', iat: now, exp: now + 3600,
+    scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit', iat: now, exp: now + 3600,
   });
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${header}.${claims}`));
   const res = await fetchImpl('https://oauth2.googleapis.com/token', {
@@ -220,6 +220,23 @@ export class FirestoreRest {
       },
     });
     return (json || []).filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), data: decodeFields(r.document.fields) }));
+  }
+
+  /** Запрос: where(field array-contains value) */
+  async queryArrayContains(collectionId, field, value, limit = 500) {
+    const json = await this.req('POST', `${this.base}:runQuery`, {
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: { fieldFilter: { field: { fieldPath: field }, op: 'ARRAY_CONTAINS', value: encodeValue(value) } },
+        limit,
+      },
+    });
+    return (json || []).filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), data: decodeFields(r.document.fields) }));
+  }
+
+  /** Отключить или включить вход в аккаунт Firebase (Identity Toolkit) */
+  async setAuthDisabled(uid, disabled) {
+    await this.req('POST', `https://identitytoolkit.googleapis.com/v1/projects/${this.projectId}/accounts:update`, { localId: uid, disableUser: !!disabled });
   }
 
   async commit(writes, transaction) {

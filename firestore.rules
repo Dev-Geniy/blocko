@@ -4,8 +4,9 @@ rules_version = '2';
 // BLOCKO PRO — Firestore Security Rules
 //
 // Принципы:
-//  * Деньги, тарифы, промокоды, бонусы и пароли досок меняет ТОЛЬКО сервер
-//    (Cloud Functions, Admin SDK обходит правила). Клиент их только читает.
+//  * Пароли досок, блокировки и модерацию меняет ТОЛЬКО сервер (Cloudflare Worker).
+//  * Заблокированный пользователь (banned/{uid} или banned_emails/{email})
+//    не может читать и писать ничего, кроме своей отметки о блокировке.
 //  * Доска и её подколлекции доступны только участникам (members).
 //  * Для досок с паролем содержимое (cards/chat/activity) открыто
 //    не-владельцу только после проверки пароля на сервере (unlocks/{uid}).
@@ -16,7 +17,13 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ---------- helpers ----------
-    function signedIn() { return request.auth != null; }
+    function authed() { return request.auth != null; }
+    function authEmail() { return request.auth.token.get('email', '').lower(); }
+    function notBanned() {
+      return !exists(/databases/$(database)/documents/banned/$(request.auth.uid))
+        && (authEmail() == '' || !exists(/databases/$(database)/documents/banned_emails/$(authEmail())));
+    }
+    function signedIn() { return authed() && notBanned(); }
     function uid() { return request.auth.uid; }
 
     function isMasterOwner() {
@@ -229,24 +236,18 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if (signedIn() && userId == uid()) || isAdmin();
 
-      // Регистрация: только бесплатный тариф и без денег/прав
+      // Регистрация: только свои данные профиля
       allow create: if signedIn() && userId == uid()
-        && request.resource.data.keys().hasOnly(['name', 'email', 'avatar', 'plan', 'referredBy', 'createdAt', 'badgeConfig', 'rewardsClaimed'])
-        && request.resource.data.get('plan', 'free') == 'free'
-        && request.resource.data.get('rewardsClaimed', []) == []
-        && (request.resource.data.get('referredBy', null) == null
-            || (safeId(request.resource.data.referredBy) && request.resource.data.referredBy != uid()));
+        && request.resource.data.keys().hasOnly(['name', 'email', 'avatar', 'createdAt', 'badgeConfig', 'scheduleFolders']);
 
       // Пользователь меняет только косметику и служебные отметки
       allow update: if signedIn() && userId == uid()
-        && changed().hasOnly(['name', 'avatar', 'customAvatar', 'badgeConfig', 'badgeStatus', 'theme', 'lastSeen', 'plan', 'planExpiresAt', 'scheduleFolders'])
+        && changed().hasOnly(['name', 'avatar', 'customAvatar', 'badgeConfig', 'badgeStatus', 'theme', 'lastSeen', 'scheduleFolders'])
         // бейдж — только из заработанных
         && (!changed().hasAny(['badgeStatus'])
             || request.resource.data.badgeStatus in ['none']
             || request.resource.data.badgeStatus in resource.data.get('rewardsClaimed', []))
-        // тариф можно только понизить до free (истёк срок)
-        && (!changed().hasAny(['plan']) || request.resource.data.plan == 'free')
-        && (!changed().hasAny(['planExpiresAt']) || !('planExpiresAt' in request.resource.data));
+        ;
 
       allow update, delete: if isAdmin();
     }
@@ -262,39 +263,7 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.get('owner', '') == uid();
     }
 
-    // ---------- партнёрские программы ----------
-    match /affiliates/{userId} {
-      allow read: if (signedIn() && userId == uid()) || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /affiliates_cpa/{userId} {
-      allow read: if (signedIn() && userId == uid()) || isAdmin();
-      // Открытие кабинета с нулевым балансом
-      allow create: if signedIn() && userId == uid()
-        && request.resource.data.balanceUSD == 0
-        && request.resource.data.get('signups', 0) == 0
-        && request.resource.data.get('sales', 0) == 0
-        && request.resource.data.get('history', []) == [];
-      // Пользователь сохраняет только свои трекинговые ссылки
-      allow update: if signedIn() && userId == uid() && changed().hasOnly(['savedLinks']);
-      allow write: if isAdmin();
-    }
-
-    // ---------- промокоды и платежи ----------
-    match /promocodes/{code} {
-      // Список кодов не раскрываем; конкретный код читается по ссылке (превью подарка — и до входа)
-      allow get: if signedIn() || resource.data.get('isGiftBox', false) == true;
-      allow list: if isAdmin();
-      allow write: if isAdmin();
-    }
-
-    match /payments/{orderId} {
-      allow read: if isAdmin() || (signedIn() && resource.data.uid == uid());
-      allow write: if false;
-    }
-
-    // ---------- поддержка и квесты ----------
+    // ---------- поддержка ----------
     match /support_tickets/{ticketId} {
       allow create: if signedIn() && request.resource.data.user.id == uid()
         && request.resource.data.status == 'open'
@@ -303,12 +272,17 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    match /quest_submissions/{subId} {
-      allow create: if signedIn()
-        && request.resource.data.userId == uid()
-        && request.resource.data.status == 'pending';
-      allow read: if isAdmin() || (signedIn() && resource.data.userId == uid());
-      allow update, delete: if isAdmin();
+    // ---------- блокировки (пишет только сервер) ----------
+    // Свою отметку пользователь читает и после блокировки — чтобы увидеть причину
+    match /banned/{userId} {
+      allow get: if (authed() && userId == request.auth.uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    match /banned_emails/{email} {
+      allow get: if (authed() && authEmail() != '' && email == authEmail()) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
     }
 
     // ---------- система ----------
@@ -321,8 +295,10 @@ service cloud.firestore {
     }
 
     match /system_logs/{logId} {
-      // Попытки входа в админку пишет любой вошедший, читают только админы
-      allow create: if signedIn();
+      // Попытки входа в админку и обхода блокировки пишет любой вошедший (в т. ч. заблокированный), читают только админы
+      allow create: if authed()
+        && request.resource.data.keys().hasOnly(['type', 'message', 'user', 'uid', 'createdAt', 'target', 'reason', 'action', 'by', 'boardId', 'title'])
+        && request.resource.data.get('message', '') is string && request.resource.data.get('message', '').size() <= 1000;
       allow read, update, delete: if isAdmin();
     }
 

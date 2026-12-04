@@ -79,6 +79,8 @@ export async function handle(request, env, deps = {}) {
     const verify = deps.verifyIdToken || verifyIdToken;
     const token = await verify(bearer, projectId, deps.fetch);
     const db = getDb(env, deps);
+    // Заблокированный пользователь не может ничего делать на сервере
+    if (name !== 'adminModerate' && await db.get(`banned/${token.uid}`)) throw new ApiError('permission-denied', 'Аккаунт заблокирован.');
     const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch });
     return json({ result: result === undefined ? null : result }, 200, origin);
   } catch (e) {

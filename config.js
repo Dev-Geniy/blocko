@@ -30,6 +30,60 @@ const auth = firebase.auth();
 const googleProvider = new firebase.auth.GoogleAuthProvider();
 
 // ==========================================
+// БЛОКИРОВКА АККАУНТА
+// Заблокированному показываем причину и выходим из аккаунта. Устройство запоминает блокировку:
+// вход с него в другой аккаунт тоже закрыт и попадает в «Логи системы» админки.
+// ==========================================
+(function () {
+  const KEY = 'blocko_blocked';
+  const readMark = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } };
+  function showBlocked(reason) {
+    if (document.getElementById('blockoBanned')) return;
+    const box = document.createElement('div');
+    box.id = 'blockoBanned';
+    box.setAttribute('role', 'alertdialog');
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:#030712;color:#e5e7eb;font:15px/1.5 system-ui,sans-serif;text-align:center';
+    const inner = document.createElement('div');
+    inner.style.maxWidth = '420px';
+    const h = document.createElement('h2'); h.textContent = 'Аккаунт заблокирован'; h.style.cssText = 'font-size:22px;margin:0 0 12px;color:#f87171';
+    const p = document.createElement('p'); p.textContent = reason ? 'Причина: ' + reason : 'Доступ к Blocko закрыт за нарушение правил.';
+    const c = document.createElement('p'); c.style.color = '#9ca3af'; c.textContent = 'Если это ошибка, напишите на legal@blocko.cloud.';
+    inner.append(h, p, c); box.append(inner);
+    (document.body || document.documentElement).append(box);
+  }
+  auth.onAuthStateChanged(async (user) => {
+    if (!user) return;
+    let rec = null;
+    try {
+      const a = await db.collection('banned').doc(user.uid).get();
+      if (a.exists) rec = a.data();
+      else if (user.email) {
+        const b = await db.collection('banned_emails').doc(user.email.toLowerCase()).get();
+        if (b.exists) rec = b.data();
+      }
+    } catch (e) { return; }
+    const mark = readMark();
+    if (rec) {
+      try { localStorage.setItem(KEY, JSON.stringify({ uid: rec.uid || user.uid, at: Date.now() })); } catch (e) {}
+    } else if (mark && mark.uid && mark.uid !== user.uid) {
+      try {
+        if (!sessionStorage.getItem(KEY)) {
+          sessionStorage.setItem(KEY, '1');
+          db.collection('system_logs').add({ type: 'ban_evasion', message: 'Вход с устройства заблокированного аккаунта', uid: user.uid, user: user.email || user.uid, target: mark.uid, createdAt: new Date().toISOString() }).catch(() => {});
+        }
+      } catch (e) {}
+      rec = { reason: 'вход с устройства заблокированного аккаунта' };
+    } else {
+      if (mark && mark.uid === user.uid) { try { localStorage.removeItem(KEY); } catch (e) {} } // блокировку сняли
+      return;
+    }
+    const show = () => showBlocked(rec.reason);
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    auth.signOut().catch(() => {});
+  });
+})();
+
+// ==========================================
 // 3. API КЛЮЧИ И ВНЕШНИЕ СЕРВИСЫ
 // ==========================================
 const IMGBB_KEY = "22de10db6eb1f3ec3fca012dcc566961";
