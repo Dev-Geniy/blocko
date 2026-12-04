@@ -4,7 +4,7 @@
 // а кэш нужен только для работы без интернета. Раньше ядро отдавалось из кэша
 // (stale-while-revalidate), и после обновления сайта люди неделями видели старые файлы
 // вперемешку с новыми.
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CORE_CACHE_NAME = `blocko-pro-core-${VERSION}`;
 const MEDIA_CACHE_NAME = 'blocko-media-cache-v2';
 // Библиотеки и шрифты с CDN: без них сайт и программа для ПК не открылись бы без интернета
@@ -21,6 +21,7 @@ const CORE_ASSETS = [
   './theme.js',
   './welcome.js',
   './platforms.js',
+  './landing.js',
   './qrcode.js',
   './mobile.js',
   './welcome.css',

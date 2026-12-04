@@ -7,24 +7,24 @@
   <title>Blocko Pro — бесплатные канбан-доски для проектов</title>
 
   <!-- ЭНТЕРПРАЙЗ SEO & SMO (Social Media Optimization) -->
-  <meta name="description" content="Blocko Pro — профессиональная экосистема для управления проектами. Умные канбан-доски, офлайн-режим, чаты и синхронизация в реальном времени. Бесплатно.">
+  <meta name="description" content="Blocko Pro — бесплатные канбан-доски для себя, учёбы и команды. Плавное перетаскивание задач, чек-листы, сроки, чат проекта и офлайн-доски. Без рекламы и ИИ. Браузер, телефон, Windows и Linux.">
   <meta name="keywords" content="blocko сloud, blocko pro, канбан, таск-трекер, продуктивность, совместная работа, управление проектами, kanban, офлайн доски, управление задачами, управление бизнесом, сам система, CRM, дашборд для бизнеса, доски для проектов, командная работа, как создать проект">
-  <meta name="author" content="Blocko Сloud Team">
+  <meta name="author" content="Chernov Agency">
   <meta name="theme-color" content="#0f172a">
   
   <!-- Open Graph (Для виральности и превью в Telegram, WhatsApp, VK) -->
-  <meta property="og:title" content="Blocko Pro — Рабочее пространство будущего">
-  <meta property="og:description" content="Присоединяйтесь к проекту. Управляйте задачами на досках в реальном времени.">
+  <meta property="og:title" content="Blocko Pro — все задачи на одной простой доске">
+  <meta property="og:description" content="Бесплатные канбан-доски для себя и команды. Без рекламы и ИИ.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://blocko.cloud/">
-  <meta property="og:image" content="https://images.unsplash.com/photo-1618761714954-0b8cd0026356?auto=format&fit=crop&w=1200&q=80">
+  <meta property="og:image" content="https://blocko.cloud/assets/og-image.jpg">
   <meta property="og:site_name" content="Blocko Pro">
 
   <!-- Twitter Cards -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Blocko Pro — Рабочее пространство будущего">
+  <meta name="twitter:title" content="Blocko Pro — все задачи на одной простой доске">
   <meta name="twitter:description" content="Бесплатные канбан-доски для команды и себя.">
-  <meta name="twitter:image" content="https://images.unsplash.com/photo-1618761714954-0b8cd0026356?auto=format&fit=crop&w=1200&q=80">
+  <meta name="twitter:image" content="https://blocko.cloud/assets/og-image.jpg">
 
   <!-- JSON-LD (Микроразметка для Google Search) -->
   <script type="application/ld+json">
@@ -32,7 +32,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "Blocko Pro",
-    "operatingSystem": "Web, Android, iOS",
+    "operatingSystem": "Web, Windows, Linux, Android, iOS",
     "applicationCategory": "BusinessApplication",
     "description": "Бесплатные канбан-доски для управления проектами.",
     "offers": {
@@ -128,44 +128,156 @@
   </div>
 </div>
 
-<div id="authScreen" class="hidden fixed inset-0 z-[100] overflow-y-auto bg-gray-50 dark:bg-gray-950 transition-opacity duration-500">
-  <div class="min-h-full flex flex-col items-center justify-center px-4 py-10 sm:px-6">
-    <div class="w-full max-w-5xl grid lg:grid-cols-2 gap-10 lg:gap-16 items-center lg:min-h-[calc(100dvh-13rem)]">
+<div id="authScreen" class="hidden fixed inset-0 z-[100] overflow-y-auto overflow-x-hidden scroll-smooth bg-white dark:bg-gray-950 text-gray-900 dark:text-white transition-opacity duration-500">
+  <a href="#lpMain" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-blue-600 focus:text-white">К содержимому</a>
 
-      <!-- Что это и зачем -->
-      <div class="order-2 lg:order-1 text-center lg:text-left">
-        <p class="hidden lg:block mb-4 text-sm font-medium text-gray-500 dark:text-gray-400">Для себя и команды</p>
-        <h2 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white leading-tight">Все задачи — на одной<br class="hidden sm:block"> простой доске</h2>
-        <p class="mt-4 text-gray-500 dark:text-gray-400 text-sm sm:text-base leading-relaxed max-w-md mx-auto lg:mx-0">Колонки, карточки и чек-листы без лишнего. Работает на телефоне и компьютере, даже без интернета.</p>
-        <ul class="mt-8 space-y-4 text-left max-w-sm mx-auto lg:mx-0 lg:border-l lg:border-gray-200 lg:dark:border-gray-800 lg:pl-5">
-          <li class="flex items-start gap-3"><i data-lucide="users" class="mt-0.5 w-[18px] h-[18px] flex-shrink-0 text-gray-400 dark:text-gray-500"></i><span class="text-sm text-gray-600 dark:text-gray-300"><b class="text-gray-900 dark:text-white">Командная работа</b><br>Приглашайте по ссылке, общайтесь в чате доски</span></li>
-          <li class="flex items-start gap-3"><i data-lucide="wifi-off" class="mt-0.5 w-[18px] h-[18px] flex-shrink-0 text-gray-400 dark:text-gray-500"></i><span class="text-sm text-gray-600 dark:text-gray-300"><b class="text-gray-900 dark:text-white">Офлайн-доски</b><br>Личные проекты хранятся прямо на устройстве</span></li>
-          <li class="flex items-start gap-3"><i data-lucide="heart" class="mt-0.5 w-[18px] h-[18px] flex-shrink-0 text-gray-400 dark:text-gray-500"></i><span class="text-sm text-gray-600 dark:text-gray-300">Всё бесплатно и без ограничений</span></li>
+  <!-- Шапка -->
+  <header class="sticky top-0 z-40 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl border-b border-gray-200/70 dark:border-gray-800/70">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
+      <a href="#lpTop" class="flex items-center gap-2.5 shrink-0 rounded-lg" aria-label="Blocko Pro — в начало">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="layers" class="w-5 h-5"></i></span>
+        <span class="text-lg font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">Pro</span></span>
+      </a>
+      <nav class="hidden md:flex items-center gap-1 ml-6 text-sm font-medium text-gray-600 dark:text-gray-300" aria-label="Разделы">
+        <a href="#lpFeatures" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Возможности</a>
+        <a href="#lpSteps" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Как начать</a>
+        <a href="#platforms" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Скачать</a>
+        <a href="#lpFaq" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Вопросы</a>
+      </nav>
+      <div class="ml-auto flex items-center gap-2">
+        <button type="button" onclick="toggleTheme()" aria-label="Сменить тему" class="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-900">
+          <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i>
+        </button>
+        <button type="button" onclick="loginWithGoogle()" class="h-10 px-4 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-gray-900 text-sm font-semibold hover:bg-gray-800 dark:hover:bg-gray-100">Войти</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="lpMain">
+    <!-- Первый экран -->
+    <section id="lpTop" class="relative px-4 sm:px-6 pt-14 sm:pt-20 pb-10 text-center">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 -top-24 h-[520px] bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.18),transparent_65%)]"></div>
+      <div class="relative max-w-3xl mx-auto">
+        <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-gray-900/60 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Бесплатно · без рекламы · без ИИ
+        </p>
+        <h1 class="mt-6 text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05]">Все задачи —<br>на одной простой доске</h1>
+        <p class="mt-6 text-base sm:text-xl text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl mx-auto">Колонки, карточки и чек-листы без лишнего. Для своих дел, учёбы и команды — в браузере, на телефоне и на компьютере.</p>
+        <div class="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button id="loginBtn" type="button" onclick="loginWithGoogle()" class="w-full sm:w-auto h-14 px-7 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base flex items-center justify-center gap-3 shadow-lg shadow-blue-600/25 transition active:scale-[0.98]">
+            <span class="w-7 h-7 rounded-full bg-white flex items-center justify-center"><svg class="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg></span>
+            Начать бесплатно
+          </button>
+          <a href="#lpDemo" class="w-full sm:w-auto h-14 px-6 rounded-2xl border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-900 font-semibold flex items-center justify-center gap-2">
+            <i data-lucide="play-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i> Как это работает
+          </a>
+        </div>
+        <p class="mt-4 text-xs sm:text-sm text-gray-400">Вход через Google. Без карты, пробных периодов и лимитов.</p>
+      </div>
+
+      <!-- Видео -->
+      <figure id="lpDemo" class="relative max-w-5xl mx-auto mt-14 sm:mt-16 scroll-mt-24">
+        <div class="rounded-2xl sm:rounded-3xl p-1.5 sm:p-2 bg-gradient-to-b from-gray-200 to-gray-100 dark:from-gray-800 dark:to-gray-900 shadow-2xl shadow-blue-900/20">
+          <div class="flex items-center gap-1.5 px-3 py-2" aria-hidden="true"><span class="w-2.5 h-2.5 rounded-full bg-red-400/80"></span><span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span><span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span><span class="ml-3 text-[11px] text-gray-400 font-medium">blocko.cloud</span></div>
+          <video id="lpVideo" class="w-full aspect-video rounded-xl sm:rounded-2xl bg-gray-950 object-cover" muted loop playsinline preload="metadata" poster="assets/blocko-demo-poster.jpg" aria-label="Демонстрация: создание задачи, перетаскивание карточек между колонками и чек-лист">
+            <source src="assets/blocko-demo.mp4" type="video/mp4">
+          </video>
+        </div>
+        <figcaption class="mt-4 text-sm text-gray-400">Настоящая доска Blocko, запись ускорена</figcaption>
+      </figure>
+    </section>
+
+    <!-- Возможности -->
+    <section id="lpFeatures" class="px-4 sm:px-6 py-20 sm:py-28 scroll-mt-16">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-2xl">
+          <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Возможности</p>
+          <h2 class="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight">Всё нужное — и ничего лишнего</h2>
+          <p class="mt-4 text-gray-500 dark:text-gray-400 text-base sm:text-lg">Открыли доску — и сразу понятно, что делать. Никаких настроек перед началом.</p>
+        </div>
+        <ul class="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-blue-100 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="move" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Плавное перетаскивание</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Карточка идёт точно за мышью или пальцем, а место, куда она встанет, подсвечено.</p>
+          </li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-violet-100 dark:bg-violet-500/15 text-violet-600 dark:text-violet-400 flex items-center justify-center"><i data-lucide="list-checks" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Задачи с деталями</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Сроки, теги, приоритет, чек-листы и обложки. Прогресс виден прямо на карточке.</p>
+          </li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><i data-lucide="users" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Работа в команде</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Приглашение по ссылке, роли участников, пароль на проект и чат прямо в доске.</p>
+          </li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-amber-100 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center"><i data-lucide="wifi-off" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Офлайн-проекты</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Личные доски хранятся только на вашем устройстве и открываются без интернета.</p>
+          </li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-rose-100 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center"><i data-lucide="calendar-days" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Календарь и фокус</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Все сроки в одном календаре, мои задачи из всех проектов, графики работы и таймер Pomodoro.</p>
+          </li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
+            <span class="w-11 h-11 rounded-xl bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></span>
+            <h3 class="mt-5 text-lg font-bold">Ваши данные — ваши</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Без рекламы и ИИ: ничего не генерируем за вас и не продаём ваши данные.</p>
+          </li>
         </ul>
       </div>
+    </section>
 
-      <!-- Вход -->
-      <div class="order-1 lg:order-2 w-full max-w-md mx-auto">
-        <div class="bg-white dark:bg-gray-900 p-8 sm:p-10 rounded-2xl text-center shadow-sm border border-gray-200 dark:border-gray-800 relative overflow-hidden">
-          <div class="mx-auto w-14 h-14 bg-blue-600 rounded-2xl flex items-center justify-center mb-5 text-white relative z-10">
-            <i data-lucide="layers" class="w-7 h-7"></i>
-          </div>
-          <h1 class="text-3xl font-bold mb-2 tracking-tight relative z-10">Blocko <span class="text-blue-600 dark:text-blue-400">Pro</span></h1>
-          <p class="text-gray-500 dark:text-gray-400 mb-8 text-sm relative z-10">Войдите, чтобы продолжить</p>
-          <button id="loginBtn" onclick="loginWithGoogle()" class="relative z-10 w-full bg-gray-900 dark:bg-white text-white dark:text-gray-900 hover:bg-gray-800 dark:hover:bg-gray-100 px-6 py-4 rounded-2xl font-semibold flex items-center justify-center gap-3 transition-all active:scale-[0.98] shadow-sm">
-            <span class="w-7 h-7 rounded-full bg-white flex items-center justify-center"><svg class="w-4 h-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg></span>
-            Войти через Google
-          </button>
-          <p class="mt-6 text-[11px] leading-relaxed text-gray-400 relative z-10">Входя, вы принимаете <a href="terms.html" class="underline hover:text-gray-600 dark:hover:text-gray-300">условия</a> и <a href="privacy.html" class="underline hover:text-gray-600 dark:hover:text-gray-300">политику конфиденциальности</a></p>
+    <!-- Как начать -->
+    <section id="lpSteps" class="px-4 sm:px-6 py-20 sm:py-28 bg-gray-50 dark:bg-gray-900/40 border-y border-gray-200/70 dark:border-gray-800/70 scroll-mt-16">
+      <div class="max-w-6xl mx-auto">
+        <div class="text-center max-w-2xl mx-auto">
+          <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Как начать</p>
+          <h2 class="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight">Первая доска — за минуту</h2>
         </div>
+        <ol class="mt-14 grid md:grid-cols-3 gap-6 md:gap-8">
+          <li class="relative p-7 rounded-2xl bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800">
+            <span class="text-5xl font-extrabold text-blue-600/20 dark:text-blue-400/20 leading-none" aria-hidden="true">1</span>
+            <h3 class="mt-4 text-lg font-bold">Войдите через Google</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Без регистрации и паролей. Потом коротко покажем, где что находится.</p>
+          </li>
+          <li class="relative p-7 rounded-2xl bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800">
+            <span class="text-5xl font-extrabold text-blue-600/20 dark:text-blue-400/20 leading-none" aria-hidden="true">2</span>
+            <h3 class="mt-4 text-lg font-bold">Создайте проект</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Колонки «Сделать», «В работе» и «Готово» появятся сразу — переименуйте под себя.</p>
+          </li>
+          <li class="relative p-7 rounded-2xl bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800">
+            <span class="text-5xl font-extrabold text-blue-600/20 dark:text-blue-400/20 leading-none" aria-hidden="true">3</span>
+            <h3 class="mt-4 text-lg font-bold">Двигайте задачи</h3>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Добавляйте карточки и перетаскивайте по этапам. Команду зовите одной ссылкой.</p>
+          </li>
+        </ol>
       </div>
+    </section>
 
-    </div>
+    <!-- Для чего -->
+    <section class="px-4 sm:px-6 py-20 sm:py-28">
+      <div class="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.4fr] gap-10 lg:gap-16 items-start">
+        <div>
+          <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Для чего подходит</p>
+          <h2 class="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight">Для любых дел, где больше трёх шагов</h2>
+          <p class="mt-4 text-gray-500 dark:text-gray-400 text-base sm:text-lg">Доска помогает не держать всё в голове: видно, что впереди, что в процессе и что уже сделано.</p>
+        </div>
+        <ul class="grid sm:grid-cols-2 gap-4">
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="graduation-cap" class="w-6 h-6 text-blue-600 dark:text-blue-400"></i><h3 class="mt-4 font-bold">Учёба</h3><p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">Курсовые, сессия, домашние задания и проекты с одногруппниками.</p></li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="home" class="w-6 h-6 text-blue-600 dark:text-blue-400"></i><h3 class="mt-4 font-bold">Личные дела</h3><p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">Ремонт, переезд, покупки, цели на месяц.</p></li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="briefcase" class="w-6 h-6 text-blue-600 dark:text-blue-400"></i><h3 class="mt-4 font-bold">Работа и фриланс</h3><p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">Заказы, сроки сдачи и правки клиентов в одном месте.</p></li>
+          <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="users-round" class="w-6 h-6 text-blue-600 dark:text-blue-400"></i><h3 class="mt-4 font-bold">Небольшая команда</h3><p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">Кто что делает и что мешает — без созвонов ради статуса.</p></li>
+        </ul>
+      </div>
+    </section>
 
     <!-- Где работать: браузер, Windows, Linux (platforms.js) -->
-    <section id="platforms" class="w-full max-w-5xl mt-12 sm:mt-16" aria-labelledby="platformsTitle">
-      <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-8 text-center lg:text-left">
-        <h2 id="platformsTitle" class="text-2xl sm:text-4xl font-extrabold tracking-tight text-gray-900 dark:text-white leading-tight">Где удобно,<br class="hidden sm:block"> там и работайте</h2>
+    <section id="platforms" class="px-4 sm:px-6 py-20 sm:py-28 bg-gray-50 dark:bg-gray-900/40 border-y border-gray-200/70 dark:border-gray-800/70 scroll-mt-16" aria-labelledby="platformsTitle">
+      <div class="max-w-6xl mx-auto"><div class="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-10 text-center lg:text-left">
+        <h2 id="platformsTitle" class="text-3xl sm:text-5xl font-extrabold tracking-tight text-gray-900 dark:text-white leading-tight">Где удобно,<br class="hidden sm:block"> там и работайте</h2>
         <p class="text-sm sm:text-base text-gray-500 dark:text-gray-400 max-w-md mx-auto lg:mx-0">Проекты и настройки одинаковы везде. Программа для ПК открывает тот же Blocko, поэтому всегда свежая.</p>
       </div>
       <div class="grid sm:grid-cols-3 gap-4">
@@ -194,8 +306,62 @@
           <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage" rel="noopener" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="download" class="w-4 h-4"></i> Скачать для Linux</a>
         </div>
       </div>
+      </div>
     </section>
-  </div>
+
+    <!-- Бесплатно -->
+    <section class="px-4 sm:px-6 py-20 sm:py-24">
+      <div class="max-w-6xl mx-auto rounded-3xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/40 dark:to-gray-950 p-8 sm:p-14 grid md:grid-cols-[1.3fr_1fr] gap-8 items-center">
+        <div>
+          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Бесплатно — по-настоящему</h2>
+          <p class="mt-4 text-gray-600 dark:text-gray-300 text-base sm:text-lg leading-relaxed">Нет тарифов, платных функций и лимитов на проекты и участников. Blocko развивается на добровольные донаты тех, кому он помогает.</p>
+        </div>
+        <div class="flex flex-col sm:flex-row md:flex-col gap-3 md:items-end">
+          <button type="button" onclick="loginWithGoogle()" class="h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">Начать бесплатно</button>
+          <button type="button" onclick="BlockoWelcome.open()" class="h-12 px-6 rounded-xl border border-gray-300 dark:border-gray-700 hover:bg-white dark:hover:bg-gray-900 font-semibold inline-flex items-center justify-center gap-2"><i data-lucide="heart" class="w-4 h-4 text-rose-500"></i> Поддержать проект</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Вопросы -->
+    <section id="lpFaq" class="px-4 sm:px-6 py-20 sm:py-24 scroll-mt-16">
+      <div class="max-w-3xl mx-auto">
+        <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-center">Частые вопросы</h2>
+        <div class="mt-12 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Это правда бесплатно?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Да. Все функции доступны всем, без пробного периода и платной версии. Поддержать проект можно донатом — по желанию, он ничего не открывает.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Нужен ли интернет?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Для входа и общих досок с командой — да. Офлайн-проекты хранятся на вашем устройстве и работают без сети.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Как пригласить команду?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Отправьте ссылку-приглашение из доски. Для каждого участника можно выбрать роль: редактор или наблюдатель. При желании поставьте на проект пароль.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Есть ли приложение?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Есть программы для Windows и Linux. На телефоне и Mac Blocko устанавливается из браузера как приложение: меню браузера → «Установить» или «На экран „Домой“».</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Где хранятся мои задачи?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Облачные проекты — в Google Firebase, офлайн-проекты — только на вашем устройстве. Подробности в <a href="privacy.html" class="underline hover:text-gray-900 dark:hover:text-white">политике конфиденциальности</a>.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Почему без ИИ?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Blocko — инструмент для ваших собственных планов. Задачи, тексты и картинки добавляете вы сами, а ваши проекты никуда не отправляются для генерации.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Финальный призыв -->
+    <section class="px-4 sm:px-6 pb-20 sm:pb-28">
+      <div class="max-w-4xl mx-auto text-center">
+        <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight">Начните с одной доски</h2>
+        <p class="mt-4 text-gray-500 dark:text-gray-400 text-base sm:text-lg">Через минуту у вас будет первый проект — и голова станет свободнее.</p>
+        <button type="button" onclick="loginWithGoogle()" class="mt-8 h-14 px-8 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base shadow-lg shadow-blue-600/25">Начать бесплатно</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-gray-200 dark:border-gray-800 px-4 sm:px-6 py-10">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 text-sm text-gray-500 dark:text-gray-400">
+      <div class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center"><i data-lucide="layers" class="w-4 h-4"></i></span>
+        <span>© <span data-year></span> Blocko Pro · разработчик <a href="https://chernov.men" target="_blank" rel="noopener" class="underline hover:text-gray-900 dark:hover:text-white">Chernov Agency</a></span>
+      </div>
+      <nav class="flex flex-wrap justify-center gap-x-5 gap-y-2" aria-label="Документы">
+        <a href="terms.html" class="hover:text-gray-900 dark:hover:text-white">Условия</a>
+        <a href="privacy.html" class="hover:text-gray-900 dark:hover:text-white">Конфиденциальность</a>
+        <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>
+        <button type="button" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</button>
+      </nav>
+    </div>
+  </footer>
 </div>
 
 <div id="dashboardScreen" class="hidden flex-col flex-1 h-full w-full overflow-y-auto overflow-x-hidden relative scroll-smooth overscroll-contain">
@@ -707,17 +873,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) window.location.reload();
 });
-
-// --- ТРЕКИНГ ПАРТНЕРСКОЙ ССЫЛКИ ---
-const urlParams = new URLSearchParams(window.location.search);
-const incomingRefId = urlParams.get('ref');
-if (incomingRefId && /^[A-Za-z0-9_-]{1,128}$/.test(incomingRefId)) {
-  localStorage.setItem('blocko_ref_id', incomingRefId);
-  // Метка источника партнёра (?sub=youtube) — чтобы партнёр видел, откуда пришёл человек
-  const incomingSub = urlParams.get('sub');
-  if (incomingSub && /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(incomingSub)) localStorage.setItem('blocko_ref_sub', incomingSub);
-  else localStorage.removeItem('blocko_ref_sub');
-}
 
 // Функция задержки для поиска
 function debounce(func, timeout = 300) {
@@ -2452,6 +2607,7 @@ document.addEventListener('keydown', (e) => {
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
 <script src="platforms.js"></script>
+<script src="landing.js"></script>
 
 <style>
   .ob-in-right { animation: obInR .28s cubic-bezier(.2,.8,.2,1); }
