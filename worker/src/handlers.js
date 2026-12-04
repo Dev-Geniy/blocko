@@ -178,10 +178,14 @@ async function purgeExpiredChatFiles(ctx) {
 async function deleteBoard(ctx) {
   const { uid, db, data } = ctx;
   const boardId = requireId(data.boardId, 'boardId');
-  const boardPath = `boards/${boardId}`;
-  const board = await db.get(boardPath);
+  const board = await db.get(`boards/${boardId}`);
   if (!board) return { deleted: false };
   if (board.owner !== uid) throw err('permission-denied', 'Удалить проект может только владелец.');
+  return purgeBoard(db, boardId);
+}
+
+async function purgeBoard(db, boardId) {
+  const boardPath = `boards/${boardId}`;
   let removed = 0;
   for (const sub of BOARD_SUBCOLLECTIONS) {
     for (let page = 0; page < 100; page++) {
@@ -196,7 +200,126 @@ async function deleteBoard(ctx) {
   return { deleted: true, removed };
 }
 
+// =====================================================================
+// МОДЕРАЦИЯ (только администраторы): блокировка, состав доски, удаление доски.
+// Каждое действие пишется в system_logs с причиной и email администратора.
+// =====================================================================
+const MASTER_EMAIL = 'uajerryua@gmail.com';
+
+async function adminEmails(db) {
+  const sys = await db.get('system/admins');
+  return [MASTER_EMAIL, ...((sys && sys.emails) || [])].map((e) => String(e).toLowerCase());
+}
+
+async function requireAdmin(ctx) {
+  const email = String(ctx.token.email || '').toLowerCase();
+  if (!email || ctx.token.email_verified !== true || !(await adminEmails(ctx.db)).includes(email)) {
+    throw err('permission-denied', 'Только для администраторов.');
+  }
+  return email;
+}
+
+function cleanReason(value) {
+  const reason = typeof value === 'string' ? value.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw err('invalid-argument', 'Укажите причину.');
+  return reason;
+}
+
+const adminLog = (db, by, action, target, reason, extra = {}) => db.set(`system_logs/adm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, {
+  type: 'admin_action', action, target, reason: reason || '', by, ...extra, createdAt: new Date().toISOString(),
+});
+
+// Убрать участников с доски (владельца не трогаем). uids — список или null = все, кроме владельца
+async function dropMembers(db, boardId, board, uids) {
+  const victims = (board.members || []).filter((m) => m !== board.owner && (!uids || uids.includes(m)));
+  if (!victims.length) return [];
+  const users = { ...(board.users || {}) };
+  victims.forEach((m) => { delete users[m]; });
+  await db.update(`boards/${boardId}`, { members: (board.members || []).filter((m) => !victims.includes(m)), users });
+  await db.commit(victims.flatMap((m) => [
+    { delete: db.docName(`boards/${boardId}/unlocks/${m}`) },
+    { delete: db.docName(`boards/${boardId}/presence/${m}`) },
+  ]));
+  return victims;
+}
+
+async function banUser(db, admin, uid, reason, admins) {
+  const user = (await db.get(`users/${uid}`)) || {};
+  const email = String(user.email || '').toLowerCase();
+  if (email && admins.includes(email)) throw err('failed-precondition', 'Администратора заблокировать нельзя.');
+  const record = { uid, email: email || null, name: user.name || null, reason, by: admin, at: new Date().toISOString() };
+  await db.set(`banned/${uid}`, record);
+  if (email) await db.set(`banned_emails/${email}`, record);
+  await db.set(`users/${uid}`, { isBanned: true, banReason: reason, bannedAt: record.at }, { merge: true });
+  let authDisabled = true;
+  try { await db.setAuthDisabled(uid, true); } catch (e) { authDisabled = false; }
+  // Убираем из всех чужих досок; свои доски остаются, администратор решает о них отдельно
+  const boards = await db.queryArrayContains('boards', 'members', uid);
+  let leftBoards = 0;
+  const ownedBoards = [];
+  for (const b of boards) {
+    if (b.data.owner === uid) { ownedBoards.push(b.id); continue; }
+    leftBoards += (await dropMembers(db, b.id, b.data, [uid])).length;
+  }
+  return { uid, email: email || null, authDisabled, leftBoards, ownedBoards };
+}
+
+async function adminModerate(ctx) {
+  const { db, data } = ctx;
+  const admin = await requireAdmin(ctx);
+  const action = String(data.action || '');
+  const reason = action === 'unban' ? (typeof data.reason === 'string' ? data.reason.slice(0, 500) : '') : cleanReason(data.reason);
+
+  if (action === 'ban') {
+    const uids = [...new Set([].concat(data.uids || data.uid || []))].map((u) => requireId(u, 'uid'));
+    if (!uids.length || uids.length > 100) throw err('invalid-argument', 'Нет пользователей для блокировки.');
+    const admins = await adminEmails(db);
+    const results = [];
+    for (const uid of uids) results.push(await banUser(db, admin, uid, reason, admins));
+    await adminLog(db, admin, 'ban', uids.join(','), reason, { boardId: data.boardId || null });
+    return { banned: results };
+  }
+
+  if (action === 'unban') {
+    const uid = requireId(data.uid, 'uid');
+    const rec = await db.get(`banned/${uid}`);
+    const writes = [{ delete: db.docName(`banned/${uid}`) }];
+    if (rec && rec.email) writes.push({ delete: db.docName(`banned_emails/${rec.email}`) });
+    await db.commit(writes);
+    await db.set(`users/${uid}`, { isBanned: false, banReason: FV.delete(), bannedAt: FV.delete() }, { merge: true });
+    let authEnabled = true;
+    try { await db.setAuthDisabled(uid, false); } catch (e) { authEnabled = false; }
+    await adminLog(db, admin, 'unban', uid, reason);
+    return { unbanned: uid, authEnabled };
+  }
+
+  const boardId = requireId(data.boardId, 'boardId');
+  const board = await db.get(`boards/${boardId}`);
+  if (!board) throw err('not-found', 'Доска не найдена.');
+
+  if (action === 'removeMembers') {
+    const uids = Array.isArray(data.uids) ? data.uids.map((u) => requireId(u, 'uid')) : null;
+    const removed = await dropMembers(db, boardId, board, uids);
+    await adminLog(db, admin, 'removeMembers', boardId, reason, { uids: removed });
+    return { removed };
+  }
+
+  if (action === 'deleteBoard') {
+    // Перед удалением можно заблокировать выбранных участников (обычно владельца и соучастников нарушения)
+    const banUids = [...new Set([].concat(data.banUids || []))].map((u) => requireId(u, 'uid'));
+    const admins = banUids.length ? await adminEmails(db) : [];
+    const banned = [];
+    for (const uid of banUids) banned.push(await banUser(db, admin, uid, reason, admins));
+    const result = await purgeBoard(db, boardId);
+    await adminLog(db, admin, 'deleteBoard', boardId, reason, { title: String(board.title || '').slice(0, 200), owner: board.owner || null, banned: banUids });
+    return { ...result, banned };
+  }
+
+  throw err('invalid-argument', 'Неизвестное действие.');
+}
+
 export const HANDLERS = {
   enterBoard, setBoardPassword,
   burnChatFile, purgeExpiredChatFiles, deleteBoard,
+  adminModerate,
 };

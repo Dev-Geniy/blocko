@@ -53,7 +53,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function createFakeGoogle({ projectId = 'blocko-pro', abortCommits = 0 } = {}) {
   const docs = new Map(); // path → fields (encoded)
   const root = `projects/${projectId}/databases/(default)/documents`;
-  const state = { abortCommits, commits: 0, tokenRequests: 0, lastAssertion: null };
+  const state = { abortCommits, commits: 0, tokenRequests: 0, lastAssertion: null, authUpdates: [] };
 
   function applyWrite(w) {
     if (w.delete) { docs.delete(w.delete.slice(root.length + 1)); return; }
@@ -103,6 +103,10 @@ export function createFakeGoogle({ projectId = 'blocko-pro', abortCommits = 0 } 
       state.lastAssertion = new URLSearchParams(init.body).get('assertion');
       return reply(200, { access_token: 'fake-access-token', expires_in: 3600 });
     }
+    if (u.host === 'identitytoolkit.googleapis.com') {
+      state.authUpdates.push(JSON.parse(init.body));
+      return reply(200, {});
+    }
     if (u.host !== 'firestore.googleapis.com') throw new Error(`unexpected fetch ${url}`);
     if ((init.headers || {}).Authorization !== 'Bearer fake-access-token') return fail(401, 'UNAUTHENTICATED', 'no token');
 
@@ -132,7 +136,9 @@ export function createFakeGoogle({ projectId = 'blocko-pro', abortCommits = 0 } 
       for (const [path, fields] of docs) {
         const segs = path.split('/');
         if (segs.length !== 2 || segs[0] !== coll) continue;
-        if (same(getAt(fields, parseFieldPath(f.field.fieldPath)), f.value)) out.push({ document: { name: `${root}/${path}`, fields } });
+        const v = getAt(fields, parseFieldPath(f.field.fieldPath));
+        const hit = f.op === 'ARRAY_CONTAINS' ? !!(v && v.arrayValue && (v.arrayValue.values || []).some((x) => same(x, f.value))) : same(v, f.value);
+        if (hit) out.push({ document: { name: `${root}/${path}`, fields } });
       }
       return reply(200, out.slice(0, q.limit || 100));
     }

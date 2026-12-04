@@ -89,7 +89,7 @@ test('сервисный аккаунт: подписанный JWT уходит
   await call('enterBoard', { boardId: 'b1' });
   assert.ok(g.state.lastAssertion && g.state.lastAssertion.split('.').length === 3);
   const claims = JSON.parse(Buffer.from(g.state.lastAssertion.split('.')[1], 'base64url').toString());
-  assert.equal(claims.scope, 'https://www.googleapis.com/auth/datastore');
+  assert.equal(claims.scope, 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/identitytoolkit');
 });
 
 test('нет ключа сервера — понятная ошибка', async () => {
@@ -253,4 +253,73 @@ test('deleteBoard: владелец удаляет проект вместе с�
   assert.equal(g.has('boards/b2/cards/c1'), true);
   r = await call('deleteBoard', { boardId: 'b1' }, 'owner');
   assert.equal(r.body.result.deleted, false);
+});
+
+// ---------- модерация ----------
+test('adminModerate: только администратор', async () => {
+  const { g, call } = setup();
+  g.put('boards/b1', { owner: 'u1', members: ['u1'], users: {} });
+  let r = await call('adminModerate', { action: 'deleteBoard', boardId: 'b1', reason: 'нарушение' }, 'u2', { token: idToken('u2', { email: 'x@y.z', email_verified: true }) });
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await call('adminModerate', { action: 'deleteBoard', boardId: 'b1', reason: 'нарушение' }, 'a1', { token: idToken('a1', { email: 'uajerryua@gmail.com', email_verified: false }) });
+  assert.equal(r.body.error.status, 'permission-denied');
+  g.put('system/admins', { emails: ['mod@blocko.cloud'] });
+  r = await call('adminModerate', { action: 'deleteBoard', boardId: 'b1', reason: '' }, 'a2', { token: idToken('a2', { email: 'MOD@blocko.cloud', email_verified: true }) });
+  assert.equal(r.body.error.status, 'invalid-argument'); // без причины нельзя
+  assert.ok(g.read('boards/b1'));
+});
+
+test('adminModerate: блокировка, убрать участников, удалить доску, разблокировать', async () => {
+  const { g, call } = setup();
+  const admin = { token: idToken('adm', { email: 'uajerryua@gmail.com', email_verified: true }) };
+  g.put('users/bad', { name: 'Bad', email: 'Bad@Mail.com' });
+  g.put('users/u3', { name: 'U3', email: 'u3@mail.com' });
+  g.put('boards/b1', { owner: 'bad', members: ['bad', 'u2', 'u3'], users: { bad: { role: 'owner' }, u2: { role: 'editor' }, u3: { role: 'viewer' } } });
+  g.put('boards/b2', { owner: 'u9', members: ['u9', 'bad'], users: { u9: { role: 'owner' }, bad: { role: 'editor' } } });
+  g.put('boards/b1/cards/c1', { title: 'x' });
+  g.put('boards/b1/presence/u2', { lastActive: 1 });
+
+  // убрать участников доски (кроме владельца)
+  let r = await call('adminModerate', { action: 'removeMembers', boardId: 'b1', reason: 'жалоба' }, 'adm', admin);
+  assert.deepEqual(r.body.result.removed, ['u2', 'u3']);
+  assert.deepEqual(g.read('boards/b1').members, ['bad']);
+  assert.deepEqual(Object.keys(g.read('boards/b1').users), ['bad']);
+  assert.equal(g.read('boards/b1/presence/u2'), null);
+
+  // заблокированный пользователь пропадает из чужих досок, вход в аккаунт отключён
+  r = await call('adminModerate', { action: 'ban', uid: 'bad', reason: 'незаконный контент' }, 'adm', admin);
+  const res = r.body.result.banned[0];
+  assert.equal(res.email, 'bad@mail.com');
+  assert.equal(res.authDisabled, true);
+  assert.deepEqual(res.ownedBoards, ['b1']);
+  assert.ok(g.read('banned/bad'));
+  assert.ok(g.read('banned_emails/bad@mail.com'));
+  assert.deepEqual(g.read('boards/b2').members, ['u9']);
+  assert.deepEqual(g.state.authUpdates.at(-1), { localId: 'bad', disableUser: true });
+
+  // заблокированный не может пользоваться сервером
+  r = await call('enterBoard', { boardId: 'b2' }, 'bad');
+  assert.equal(r.body.error.status, 'permission-denied');
+
+  // администратора заблокировать нельзя
+  g.put('users/adm', { email: 'uajerryua@gmail.com' });
+  r = await call('adminModerate', { action: 'ban', uid: 'adm', reason: 'тест' }, 'adm', admin);
+  assert.equal(r.body.error.status, 'failed-precondition');
+
+  // удалить доску целиком и заблокировать выбранного участника
+  r = await call('adminModerate', { action: 'deleteBoard', boardId: 'b1', reason: 'закрыто за нарушение', banUids: ['u3'] }, 'adm', admin);
+  assert.equal(r.body.result.deleted, true);
+  assert.equal(g.read('boards/b1'), null);
+  assert.equal(g.read('boards/b1/cards/c1'), null);
+  assert.ok(g.read('banned/u3'));
+
+  // разблокировка
+  r = await call('adminModerate', { action: 'unban', uid: 'bad' }, 'adm', admin);
+  assert.equal(r.body.result.unbanned, 'bad');
+  assert.equal(g.read('banned/bad'), null);
+  assert.equal(g.read('banned_emails/bad@mail.com'), null);
+  assert.equal(g.read('users/bad').isBanned, false);
+  assert.deepEqual(g.state.authUpdates.at(-1), { localId: 'bad', disableUser: false });
+
+  assert.ok(g.paths().some((k) => k.startsWith('system_logs/')));
 });

@@ -21,6 +21,49 @@
   chips.id = 'bmChips';
   scroller.parentElement.before(chips);
 
+  // Назад — только в положении лёжа, когда шапки нет
+  const back = document.createElement('a');
+  back.id = 'bmBack';
+  back.href = 'index.html';
+  back.setAttribute('aria-label', 'К проектам');
+  back.innerHTML = '<i data-lucide="arrow-left"></i>';
+
+  // Вкладки проекта: глобальные переменные доски (board.html)
+  const spaces = () => { try { return (boardData && boardData.spaces) || []; } catch (e) { return []; } };
+  const spaceId = () => { try { return currentSpaceId; } catch (e) { return null; } };
+  const canAddSpace = () => { const b = document.getElementById('addSpaceBtn'); return !!b && !b.classList.contains('hidden'); };
+
+  const sheet = document.createElement('div');
+  sheet.id = 'bmSheet';
+  sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.classList.remove('open'); });
+  document.body.append(sheet);
+  function openSpaces() {
+    const box = document.createElement('div');
+    box.className = 'bm-sheet-box';
+    const h = document.createElement('h3');
+    h.textContent = 'Вкладки проекта';
+    box.append(h);
+    spaces().forEach((sp) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = sp.id === spaceId() ? 'on' : '';
+      b.textContent = sp.name || 'Без названия';
+      b.addEventListener('click', () => { sheet.classList.remove('open'); window.switchSpace(sp.id); });
+      box.append(b);
+    });
+    if (canAddSpace()) {
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'add';
+      add.textContent = '+ Новая вкладка';
+      add.addEventListener('click', () => { sheet.classList.remove('open'); window.addSpace(); });
+      box.append(add);
+    }
+    sheet.replaceChildren(box);
+    sheet.classList.add('open');
+  }
+  window.BlockoMobile = { spaces: openSpaces };
+
   const bar = document.createElement('nav');
   bar.id = 'bmBar';
   bar.setAttribute('aria-label', 'Действия на доске');
@@ -47,7 +90,7 @@
 
   function mark() {
     const i = current();
-    [...chips.children].forEach((c, k) => {
+    [...chips.querySelectorAll('button:not(.bm-space)')].forEach((c, k) => {
       const on = k === i;
       if (on && !c.classList.contains('on')) chips.scrollTo({ left: c.offsetLeft - chips.clientWidth / 2 + c.offsetWidth / 2, behavior: 'smooth' });
       c.classList.toggle('on', on);
@@ -55,7 +98,19 @@
   }
 
   function rebuild() {
-    chips.replaceChildren(...columns().map((col) => {
+    const list = spaces();
+    const lead = [back];
+    if (list.length > 1) {
+      const cur = list.find((sp) => sp.id === spaceId()) || list[0];
+      const s = document.createElement('button');
+      s.type = 'button';
+      s.className = 'bm-space';
+      s.innerHTML = '<i data-lucide="layers"></i>';
+      s.append(cur.name || 'Вкладка');
+      s.addEventListener('click', (e) => { e.stopPropagation(); openSpaces(); });
+      lead.push(s);
+    }
+    chips.replaceChildren(...lead, ...columns().map((col) => {
       const b = document.createElement('button');
       b.type = 'button';
       const title = col.querySelector('.col-handle h2, .col-handle h3, .col-handle span.font-semibold, .col-handle .truncate');
@@ -66,6 +121,7 @@
     }));
     const add = document.getElementById('addColumnBtn');
     document.body.classList.toggle('bm-viewer', !!add && add.style.display === 'none');
+    if (window.lucide) lucide.createIcons({ root: chips });
     mark();
   }
 
@@ -82,5 +138,16 @@
     new MutationObserver(sync).observe(badge, { attributes: true });
     sync();
   }
+  // Листаете задачи вниз — шапка с названием уезжает, вверх — возвращается
+  let lastTop = 0;
+  document.addEventListener('scroll', (e) => {
+    const el = e.target;
+    if (!(el instanceof Element) || el === scroller || !board.contains(el)) return;
+    const top = el.scrollTop;
+    if (top > 40 && top > lastTop + 4) document.body.classList.add('bm-hide-head');
+    else if (top < 10 || top < lastTop - 12) document.body.classList.remove('bm-hide-head');
+    lastTop = top;
+  }, { capture: true, passive: true });
+
   rebuild();
 })();

@@ -44,5 +44,5 @@ export async function verifyIdToken(token, projectId, fetchImpl = (...a) => fetc
   const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlToBytes(s), new TextEncoder().encode(`${h}.${p}`));
   if (!ok) throw new ApiError('unauthenticated', 'Войдите в аккаунт.');
 
-  return { uid: payload.sub, email: payload.email || null, name: payload.name || null, picture: payload.picture || null };
+  return { uid: payload.sub, email: payload.email || null, email_verified: payload.email_verified === true, name: payload.name || null, picture: payload.picture || null };
 }
