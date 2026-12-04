@@ -8,7 +8,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win --publish never"
+    "dist": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
   },
   "devDependencies": {
     "electron": "45.6.1",
@@ -16,10 +17,12 @@
   },
   "build": {
     "appId": "cloud.blocko.desktop",
+    "publish": { "provider": "github", "owner": "Dev-Geniy", "repo": "blocko" },
     "productName": "Blocko",
     "files": ["main.js", "preload.js", "login.js", "offline.html"],
     "directories": { "buildResources": "build", "output": "dist" },
     "win": { "target": "nsis", "icon": "build/icon.png" },
+    "linux": { "target": "AppImage", "icon": "build/icon.png", "category": "Office", "artifactName": "Blocko.${ext}" },
     "nsis": { "artifactName": "Blocko-Setup.${ext}", "oneClick": true, "perMachine": false, "createDesktopShortcut": "always" }
   }
 }

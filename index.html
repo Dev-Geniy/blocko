@@ -408,12 +408,18 @@
 
   
 <footer class="mt-auto border-t border-gray-200/80 dark:border-gray-800 px-4 sm:px-8 py-6">
-  <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-500 dark:text-gray-400">
-    <div class="flex items-center gap-3">
+  <div class="max-w-7xl mx-auto flex flex-col 2xl:flex-row items-center justify-between gap-4 text-sm text-gray-500 dark:text-gray-400">
+    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
       <span>© <span id="footerYear"></span> Blocko Pro</span>
       <button id="installPwaBtn" class="hidden h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors">
         <i data-lucide="download" class="w-3.5 h-3.5"></i> Установить приложение
       </button>
+      <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe" rel="noopener" data-desktop-dl class="flex h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors" title="Программа для Windows 10 и 11 (.exe)">
+        <i data-lucide="monitor" class="w-3.5 h-3.5"></i> Скачать для Windows
+      </a>
+      <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage" rel="noopener" data-desktop-dl class="flex h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors" title="Программа для Linux (.AppImage): сделайте файл исполняемым и запустите">
+        <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Скачать для Linux
+      </a>
     </div>
     <nav class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
       <a href="javascript:void(0)" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</a>
@@ -1826,6 +1832,7 @@ async function submitBoardPassword() {
 // ==========================================
 // ЛОГИКА УСТАНОВКИ PWA (ПРИЛОЖЕНИЯ)
 // ==========================================
+if (window.blockoDesktop) document.querySelectorAll('[data-desktop-dl]').forEach((a) => a.remove());
 let deferredPrompt;
 const installBtn = document.getElementById('installPwaBtn');
 

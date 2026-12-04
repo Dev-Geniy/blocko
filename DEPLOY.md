@@ -21,10 +21,10 @@
 Firebase Console → Firestore Database → Rules → вставьте содержимое `firestore.rules` → **Publish**.
 Или выдайте сервисному аккаунту роль `Firebase Rules Admin`, и правила будет публиковать workflow «Правила базы (Firebase)».
 
-## Программа для Windows
+## Программа для Windows и Linux
 
-Actions → **«Программа для Windows»** → **Run workflow**. Соберётся `Blocko-Setup.exe` и появится в разделе Releases;
-кнопка «Скачать на ПК» на сайте ведёт на последний релиз. Подробности — `desktop/README.md`.
+Actions → **«Программа для ПК»** → **Run workflow**. Соберутся `Blocko-Setup.exe` и `Blocko.AppImage` и появится в разделе Releases;
+кнопки «Скачать для Windows / Linux» на сайте ведёт на последний релиз. Подробности — `desktop/README.md`.
 
 ## Администраторы и модерация
 
