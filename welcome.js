@@ -83,7 +83,7 @@
           isDesktopApp ? null : h('div', { class: 'bw-links' },
             h('a', { class: 'bw-chip', href: DESKTOP_URL, rel: 'noopener' }, 'Скачать для Windows (.exe)'),
             h('a', { class: 'bw-chip', href: LINUX_URL, rel: 'noopener' }, 'Скачать для Linux (.AppImage)')),
-          h('p', { class: 'bw-dev' }, 'Разработчик: ', h('a', { href: 'https://chernov.men', target: '_blank', rel: 'noopener' }, 'Chernov Agency'))),
+          h('p', { class: 'bw-dev' }, h('a', { href: 'https://chernov.men/', target: '_blank', rel: 'noopener author', title: 'Сайт разработчика: chernov.men' }, h('span', {}, 'Разработчик'), h('img', { src: 'assets/chernov.png', alt: '', width: '22', height: '22' }), h('b', {}, 'Chernov Agency')))),
         h('div', { class: 'bw-foot' },
           h('button', { type: 'button', class: 'bw-ghost', onclick: () => { overlay.remove(); overlay = null; tour(); } }, 'Как это работает?'),
           start)));

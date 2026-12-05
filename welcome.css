@@ -14,8 +14,11 @@
 .bw-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 14px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); font-size: 13px; font-weight: 600; }
 .bw-chip:hover { border-color: #3b82f6; }
 .bw-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
-.bw-dev { font-size: 12px; opacity: .6; margin: 12px 0; }
-.bw-dev a { text-decoration: underline; }
+.bw-dev { font-size: 13px; margin: 14px 0; }
+.bw-dev a { display: inline-flex; align-items: center; gap: 8px; color: inherit; opacity: .75; text-decoration: none; }
+.bw-dev a:hover { opacity: 1; }
+.bw-dev img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px rgba(148,163,184,.35); }
+.bw-dev a:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .bw-foot { display: flex; gap: 8px; padding: 14px 22px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid rgba(148,163,184,.22); }
 .bw-foot button, .bt-row button { min-height: 44px; border-radius: 12px; padding: 0 16px; font-size: 14px; font-weight: 600; }
 .bw-primary { background: #2563eb; color: #fff; margin-left: auto; }
