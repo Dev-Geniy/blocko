@@ -3,8 +3,8 @@
   'use strict';
 
   const WALLET = { label: 'USDT · TRC-20 (TRON)', address: 'TUzZTShJoWE889oA6sT5RRqRuY1efsvsFH' };
-  const DESKTOP_URL = 'https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe';
-  const LINUX_URL = 'https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage';
+  // Ссылка ведёт на страницу релизов, а не на сам файл: человек скачивает программу осознанно
+  const RELEASES_URL = 'https://github.com/Dev-Geniy/blocko/releases/latest';
   const isDesktopApp = !!window.blockoDesktop;
   const isBoard = /board\.html/.test(location.pathname);
 
@@ -80,9 +80,8 @@
             perk('Офлайн', 'Локальные проекты работают без интернета')),
           h('p', { class: 'bw-sub' }, 'Если Blocko вам помогает, поддержите развитие донатом. Это по желанию.'),
           walletBlock(),
-          isDesktopApp ? null : h('div', { class: 'bw-links' },
-            h('a', { class: 'bw-chip', href: DESKTOP_URL, rel: 'noopener' }, 'Скачать для Windows (.exe)'),
-            h('a', { class: 'bw-chip', href: LINUX_URL, rel: 'noopener' }, 'Скачать для Linux (.AppImage)')),
+          isDesktopApp ? null : h('p', { class: 'bw-desk' }, 'Есть программа для Windows и Linux — ',
+            h('a', { href: RELEASES_URL, target: '_blank', rel: 'noopener' }, 'страница релизов')),
           h('p', { class: 'bw-dev' }, h('a', { href: 'https://chernov.men/', target: '_blank', rel: 'noopener author', title: 'Сайт разработчика: chernov.men' }, h('span', {}, 'Разработчик'), h('img', { src: 'assets/chernov.png', alt: '', width: '22', height: '22' }), h('b', {}, 'Chernov Agency')))),
         h('div', { class: 'bw-foot' },
           h('button', { type: 'button', class: 'bw-ghost', onclick: () => { overlay.remove(); overlay = null; tour(); } }, 'Как это работает?'),
