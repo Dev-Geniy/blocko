@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   document.querySelectorAll('[data-year]').forEach((el) => { el.textContent = new Date().getFullYear(); });
-  if (window.blockoDesktop) document.querySelectorAll('a[href="#platforms"]').forEach((a) => a.remove());
+  if (window.blockoDesktop) document.querySelectorAll('a[href="#platforms"], [data-desktop-dl]').forEach((a) => a.remove());
 
   marquee();
 

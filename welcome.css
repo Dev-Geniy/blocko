@@ -36,3 +36,6 @@
 .bt-dots i.on { width: 18px; background: #2563eb; }
 .bt-row { display: flex; gap: 6px; }
 @keyframes bw-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+
+.bw-desk { font-size: 12px; opacity: .7; margin: 10px 0 0; }
+.bw-desk a { text-decoration: underline; text-underline-offset: 2px; color: inherit; }

@@ -252,7 +252,7 @@
         <a href="#lpFeatures" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Возможности</a>
         <a href="#lpInside" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Что внутри</a>
         <a href="#lpSteps" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Как начать</a>
-        <a href="#platforms" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Скачать</a>
+        <a href="#platforms" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Платформы</a>
         <a href="#lpFaq" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Вопросы</a>
       </nav>
       <div class="ml-auto flex items-center gap-2">
@@ -456,7 +456,7 @@
           <h3 class="mt-5 text-lg font-bold text-gray-900 dark:text-white">Windows</h3>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Программа с установщиком и ярлыком на рабочем столе. Открывается и без интернета.</p>
           <p class="mt-3 text-xs text-gray-400" data-size="exe">Windows 10 и 11</p>
-          <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe" rel="noopener" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="download" class="w-4 h-4"></i> Скачать для Windows</a>
+          <p class="mt-auto pt-5 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1.5"><i data-lucide="info" class="w-3.5 h-3.5"></i> Установщик — на странице релизов, ссылка внизу сайта</p>
         </div>
         <div class="pf-card relative flex flex-col p-6 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-left transition-shadow" data-platform="linux">
           <span class="pf-badge hidden absolute top-3 right-3 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-semibold">Для вашего устройства</span>
@@ -464,7 +464,7 @@
           <h3 class="mt-5 text-lg font-bold text-gray-900 dark:text-white">Linux</h3>
           <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Один файл AppImage: скачайте, разрешите запуск (<code class="text-xs">chmod +x</code>) и работайте.</p>
           <p class="mt-3 text-xs text-gray-400" data-size="AppImage">Ubuntu, Fedora, Mint и другие</p>
-          <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage" rel="noopener" class="mt-auto pt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300"><i data-lucide="download" class="w-4 h-4"></i> Скачать для Linux</a>
+          <p class="mt-auto pt-5 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1.5"><i data-lucide="info" class="w-3.5 h-3.5"></i> Файл AppImage — на странице релизов, ссылка внизу сайта</p>
         </div>
       </div>
       </div>
@@ -522,6 +522,7 @@
         <a href="terms.html" class="hover:text-gray-900 dark:hover:text-white">Условия</a>
         <a href="privacy.html" class="hover:text-gray-900 dark:hover:text-white">Конфиденциальность</a>
         <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>
+        <a href="https://github.com/Dev-Geniy/blocko/releases/latest" target="_blank" rel="noopener" data-desktop-dl class="hover:text-gray-900 dark:hover:text-white" title="Страница релизов на GitHub: выберите и скачайте файл сами">Программа для ПК</a>
         <button type="button" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</button>
       </nav>
     </div>
@@ -779,17 +780,12 @@
       <button id="installPwaBtn" class="hidden h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors">
         <i data-lucide="download" class="w-3.5 h-3.5"></i> Установить приложение
       </button>
-      <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko-Setup.exe" rel="noopener" data-desktop-dl class="flex h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors" title="Программа для Windows 10 и 11 (.exe)">
-        <i data-lucide="monitor" class="w-3.5 h-3.5"></i> Скачать для Windows
-      </a>
-      <a href="https://github.com/Dev-Geniy/blocko/releases/latest/download/Blocko.AppImage" rel="noopener" data-desktop-dl class="flex h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors" title="Программа для Linux (.AppImage): сделайте файл исполняемым и запустите">
-        <i data-lucide="terminal" class="w-3.5 h-3.5"></i> Скачать для Linux
-      </a>
     </div>
     <nav class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
       <a href="javascript:void(0)" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</a>
       <a href="javascript:void(0)" onclick="BlockoWelcome.tour()" class="hover:text-gray-900 dark:hover:text-white">Обучение</a>
       <a href="javascript:void(0)" onclick="openSupportModal()" class="hover:text-gray-900 dark:hover:text-white">Поддержка</a>
+      <a href="https://github.com/Dev-Geniy/blocko/releases/latest" target="_blank" rel="noopener" data-desktop-dl class="hover:text-gray-900 dark:hover:text-white" title="Страница релизов на GitHub: выберите и скачайте файл сами">Программа для ПК</a>
       <a href="terms.html" class="hover:text-gray-900 dark:hover:text-white">Условия</a>
       <a href="privacy.html" class="hover:text-gray-900 dark:hover:text-white">Конфиденциальность</a>
       <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>

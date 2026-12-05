@@ -24,7 +24,7 @@ Firebase Console → Firestore Database → Rules → вставьте соде�
 ## Программа для Windows и Linux
 
 Actions → **«Программа для ПК»** → **Run workflow**. Соберутся `Blocko-Setup.exe` и `Blocko.AppImage` и появится в разделе Releases;
-кнопки «Скачать для Windows / Linux» на сайте ведёт на последний релиз. Подробности — `desktop/README.md`.
+на сайте нет прямых ссылок на файлы: тихая ссылка «Программа для ПК» в подвале ведёт на страницу релизов, где файл скачивают сами. Подробности — `desktop/README.md`.
 
 ## Администраторы и модерация
 
