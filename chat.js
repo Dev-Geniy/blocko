@@ -9,7 +9,7 @@
 //   всплывашки, звук и системные уведомления, когда вкладка свёрнута.
 //
 // Зависит от глобальных переменных и функций board.html:
-//   db, firebase, currentUser, BOARD_ID, isLocalBoard, boardData, userPlan, IMGBB_KEY,
+//   db, firebase, currentUser, BOARD_ID, isLocalBoard, boardData, IMGBB_KEY,
 //   MAX_CHAT_FILE_BYTES, esc, safeUrl, jsArg, getAvatarHTML, showSystemToast,
 //   openConfirmModal, SidebarManager, lucide.
 // =====================================================================
