@@ -98,14 +98,15 @@
   }
 
   // ---------- список обучений ----------
-  const isPanelOpen = () => $('trainingsModal') && !$('trainingsModal').classList.contains('hidden');
-  function open() {
-    $('trainingsModal').classList.remove('hidden');
+  // Список — боковая шторка, как «Архив» и «Команда» (SidebarManager в board.html)
+  const isPanelOpen = () => { const el = $('trainingsSidebar'); return !!el && el.style.display !== 'none' && !el.classList.contains('translate-x-full'); };
+  function open() { if (!isPanelOpen()) toggleTrainings(); else renderPanel(); }
+  function close() { if (isPanelOpen()) toggleTrainings(); closeMenus(); }
+  function onSidebarOpened() {
     const help = $('trainingsHelp');
     if (!help.classList.contains('hidden')) toggleHelp();
     renderPanel();
   }
-  function close() { $('trainingsModal').classList.add('hidden'); closeMenus(); }
 
   function cardHtml(t) {
     const f = fmt(t);
@@ -114,7 +115,7 @@
     const assigned = isOwner() ? Object.values(boardData.users || {}).filter((u) => u && u.training === t.id).length : 0;
     const menu = (canEdit(t) || isOwner() || t.authorId === me()) ? `<button type="button" class="tr-gear w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" data-menu="${esc(t.id)}" aria-label="Действия"><i data-lucide="settings-2" class="w-4 h-4"></i></button>` : '';
     const isNew = !seen().includes(t.id) && t.authorId !== me();
-    return `<article class="tr-card group relative flex flex-col rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-blue-400 dark:hover:border-blue-500/60 hover:shadow-lg transition p-4 cursor-pointer" data-open="${esc(t.id)}" tabindex="0" role="button" aria-label="Открыть «${esc(t.title)}»">
+    return `<article class="tr-card group relative flex flex-col rounded-2xl border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-md transition p-3.5 cursor-pointer" data-open="${esc(t.id)}" tabindex="0" role="button" aria-label="Открыть «${esc(t.title)}»">
       <div class="flex items-start gap-3">
         <span class="w-10 h-10 rounded-xl flex items-center justify-center flex-none ${f.tone}"><i data-lucide="${f.icon}" class="w-5 h-5"></i></span>
         <div class="min-w-0 flex-1">
@@ -128,7 +129,7 @@
         ${menu}
       </div>
       ${t.summary ? `<p class="mt-3 text-sm text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-3">${esc(t.summary)}</p>` : ''}
-      ${(t.points || []).length ? `<ul class="mt-3 space-y-1.5">${t.points.slice(0, 4).map((p) => `<li class="flex gap-2 text-[13px] text-gray-700 dark:text-gray-300"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 text-blue-500 flex-none"></i><span>${esc(p)}</span></li>`).join('')}</ul>` : ''}
+      ${(t.points || []).length ? `<ul class="mt-3 space-y-1.5">${t.points.slice(0, 3).map((p) => `<li class="flex gap-2 text-[13px] text-gray-700 dark:text-gray-300"><i data-lucide="check" class="w-3.5 h-3.5 mt-0.5 text-blue-500 flex-none"></i><span>${esc(p)}</span></li>`).join('')}</ul>` : ''}
       <div class="mt-auto pt-4 flex items-center gap-2 text-xs text-gray-400">
         <span class="truncate">Автор: <b class="font-semibold text-gray-600 dark:text-gray-300">${esc(t.authorName || 'Участник')}</b></span>
         ${isOwner() ? `<span class="ml-1 whitespace-nowrap" title="Кому назначено">· <i data-lucide="users" class="inline w-3 h-3"></i> ${assigned}</span>` : ''}
@@ -176,17 +177,17 @@
     steps.push(step(++n, isOwner()
       ? '<b>Назначьте людям:</b> «Команда проекта» → у участника выберите обучение. Вы видите все обучения, автор — свои.'
       : 'Обучение появится здесь. <b>Владелец проекта</b> решит, кому его показать; своё вы видите всегда.'));
-    return `<div class="rounded-2xl ${empty ? 'border-2 border-dashed border-gray-200 dark:border-gray-800 p-6 sm:p-8' : 'bg-gray-50 dark:bg-gray-800/40 p-5'}">
-      ${empty ? `<div class="flex flex-wrap items-start gap-4"><span class="w-12 h-12 rounded-2xl bg-[#d97757]/15 text-[#d97757] flex items-center justify-center flex-none"><i data-lucide="sparkles" class="w-6 h-6"></i></span>
-        <div class="min-w-0 flex-1"><h3 class="text-lg font-bold">Обучение команды создаёт Claude</h3>
+    return `<div class="rounded-2xl ${empty ? 'border-2 border-dashed border-gray-200 dark:border-gray-700 p-4' : 'bg-gray-50 dark:bg-gray-800/40 p-4'}">
+      ${empty ? `<div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-[#d97757]/15 text-[#d97757] flex items-center justify-center flex-none"><i data-lucide="sparkles" class="w-5 h-5"></i></span>
+        <div class="min-w-0 flex-1"><h3 class="font-bold leading-snug">Обучение команды создаёт Claude</h3>
         <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 max-w-2xl">Claude изучит задачи, цели и вкладки этого проекта и соберёт красивую интерактивную страницу для нужной роли: курс-онбординг, руководство, скрипт звонка или регламент — со ссылками на карточки.</p>
         <div class="mt-2">${status}</div></div></div>` : `<div class="flex flex-wrap items-center gap-2"><h3 class="font-bold">Как создать обучение</h3>${status}</div>`}
-      <ol class="mt-5 space-y-4 text-sm">${steps.join('')}</ol>
+      <ol class="mt-4 space-y-4 text-sm">${steps.join('')}</ol>
     </div>`;
   }
 
   function lockedHtml(icon, title, text) {
-    return `<div class="text-center py-14 px-6"><span class="mx-auto w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 flex items-center justify-center"><i data-lucide="${icon}" class="w-7 h-7"></i></span>
+    return `<div class="text-center py-10 px-4"><span class="mx-auto w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 flex items-center justify-center"><i data-lucide="${icon}" class="w-7 h-7"></i></span>
       <h3 class="mt-4 font-bold">${title}</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">${text}</p></div>`;
   }
 
@@ -196,6 +197,7 @@
     if (canCreate) checkClaude();
     $('trainingsSub').textContent = isLocalBoard ? 'Доступно в облачных проектах.' : isOwner() ? 'Все обучения проекта. Кому что показывать — в «Команде проекта».' : 'Обучения, которые вам доступны в этом проекте.';
     $('trainingsHelpBtn').classList.toggle('hidden', !canCreate || !list.length);
+    $('trainingsHelpBtn').classList.toggle('inline-flex', canCreate && list.length > 0);
     const grid = $('trainingsGrid');
     if (!list.length) {
       grid.className = '';
@@ -204,11 +206,11 @@
         : canCreate ? helpHtml(true)
           : lockedHtml('graduation-cap', 'Обучений для вас пока нет', 'Их создают владелец и редакторы проекта с помощью Claude, а владелец решает, кому что показать. Как только вам назначат обучение, здесь появится карточка и синяя точка на кнопке.');
     } else {
-      grid.className = 'grid sm:grid-cols-2 xl:grid-cols-3 gap-4';
+      grid.className = 'space-y-3';
       grid.innerHTML = list.map(cardHtml).join('');
     }
     $('trainingsHelp').innerHTML = list.length && canCreate ? helpHtml(false) : '';
-    lucide.createIcons({ root: $('trainingsModal') });
+    lucide.createIcons({ root: $('trainingsSidebar') });
   }
 
   // «Создать с Claude»: подсказка раскрывается над списком; прокручиваем к ней и подсвечиваем,
@@ -224,7 +226,7 @@
     btn.querySelector('span').textContent = show ? 'Скрыть подсказку' : 'Создать с Claude';
     if (!show) return;
     if (claude === null) checkClaude();
-    $('trainingsModal').scrollTo({ top: 0, behavior: 'smooth' });
+    $('trainingsBody').scrollTo({ top: 0, behavior: 'smooth' });
     const box = help.firstElementChild;
     if (box) {
       box.classList.add('ring-2', 'ring-blue-500', 'ring-offset-2', 'ring-offset-gray-50', 'dark:ring-offset-gray-950');
@@ -444,8 +446,7 @@
 
   // ---------- события ----------
   function bind() {
-    $('trainingsModal').addEventListener('click', (e) => {
-      if (e.target.id === 'trainingsModal') return close();
+    $('trainingsSidebar').addEventListener('click', (e) => {
       const like = e.target.closest('[data-like]');
       if (like) { e.stopPropagation(); return toggleLike(like.dataset.like); }
       const gear = e.target.closest('[data-menu]');
@@ -453,15 +454,16 @@
       const prompt = e.target.closest('[data-prompt]');
       if (prompt) return copy(prompt.dataset.prompt, 'Вставьте запрос в Claude.');
       const card = e.target.closest('[data-open]');
-      if (card) { close(); openViewer(card.dataset.open); }
+      if (card) openViewer(card.dataset.open);
     });
-    $('trainingsModal').addEventListener('keydown', (e) => {
+    $('trainingsSidebar').addEventListener('keydown', (e) => {
       const card = e.target.closest && e.target.closest('[data-open]');
-      if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); close(); openViewer(card.dataset.open); }
+      if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openViewer(card.dataset.open); }
     });
     $('trainingsHelpBtn').addEventListener('click', toggleHelp);
     $('tvClose').addEventListener('click', closeViewer);
     $('tvBack').addEventListener('click', () => { closeViewer(); open(); });
+    $('tvBack').title = 'Список обучений';
     $('tvLike').addEventListener('click', () => { toggleLike($('tvLike').dataset.like); });
     $('tvGear').addEventListener('click', (e) => { e.stopPropagation(); openMenu($('tvGear').dataset.menu, $('tvGear')); });
     $('trainingEditorForm').addEventListener('submit', saveEditor);
@@ -470,7 +472,6 @@
       if (e.key !== 'Escape') return;
       if (!$('trainingEditor').classList.contains('hidden')) return closeEditor();
       if (!$('trainingViewer').classList.contains('hidden')) return closeViewer();
-      if (isPanelOpen()) close();
     });
   }
 
@@ -487,5 +488,5 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 
-  global.BlockoTrainings = { onBoard, open, close, openViewer, memberSelect, assign, list: visible };
+  global.BlockoTrainings = { onBoard, open, close, render: onSidebarOpened, openViewer, memberSelect, assign, list: visible };
 })(window);
