@@ -351,10 +351,14 @@ async function promoThanks(ctx) {
   const key = typeof data.key === 'string' ? data.key.trim() : '';
   if (!/^[A-Za-z0-9_-]{16,80}$/.test(key)) throw err('permission-denied', 'Ссылка недействительна.');
   const sys = await db.get('system/billing').catch(() => null);
-  const keys = (sys && sys.thanksKeys) || {};
+  // thanksLinks.{kind} = { hash, active, ... } (админка); thanksKeys.{kind} = hash — ссылки первой версии
+  const links = (sys && sys.thanksLinks) || {};
+  const legacy = (sys && sys.thanksKeys) || {};
   const hash = await sha256Hex(key);
-  const kind = Object.keys(keys).find((k) => keys[k] === hash);
+  const kind = [...new Set([...Object.keys(links), ...Object.keys(legacy)])]
+    .find((k) => ((links[k] && links[k].hash) || legacy[k]) === hash);
   if (!kind) throw err('permission-denied', 'Ссылка недействительна или устарела.');
+  if (links[kind] && links[kind].active === false) throw err('permission-denied', 'Ссылка отключена. Напишите в Поддержку — найдём платёж по коду.');
   const now = Date.now();
   await db.set(`pay_signals/${uid}_${now}`, { uid, email: token.email || null, name: token.name || null, kind, at: now });
   if (kind !== 'promo') return { kind, at: now, promo: null };

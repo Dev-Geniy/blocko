@@ -40,12 +40,6 @@
     .inv-copy { flex: none; width: 2rem; height: 2rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; color: rgb(107 114 128); }
     .inv-copy:hover { background: rgb(243 244 246); color: rgb(17 24 39); }
     .dark .inv-copy:hover { background: rgb(31 41 55); color: #fff; }
-    @media print {
-      body * { visibility: hidden !important; }
-      #invoice, #invoice * { visibility: visible !important; }
-      #invoice { position: absolute; inset: 0 auto auto 0; width: 100%; color: #000 !important; background: #fff !important; }
-      #invoice .no-print { display: none !important; }
-    }
   </style>
 </head>
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 min-h-[100dvh] transition-colors duration-300">
@@ -418,12 +412,75 @@
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('getInvoice', getInvoice);
     on('openClaim', openClaim);
-    on('printInvoice', () => window.print());
+    on('printInvoice', printInvoice);
     box.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
     box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
       navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Скопировано', b.dataset.copy, true), () => toast('Не удалось скопировать', 'Выделите текст вручную.', false));
     }));
     lucide.createIcons({ root: box });
+  }
+
+  // Счёт для печати / PDF: отдельный документ A4 на одну страницу (печать из скрытого окна)
+  function printInvoice() {
+    const mine = promo && promo.mine;
+    if (!mine) return;
+    const link = B.jarLink(PAY.promoJar, mine.priceUah, `${mine.code} Blocko`);
+    const qr = qrDataUrl(link);
+    const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const purpose = `Blocko · Команда 10 мест · 2027 · ${mine.code}`;
+    const row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`;
+    const doc = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Счёт ${esc(mine.code)} — Blocko Pro</title><style>
+      @page { size: A4; margin: 16mm 16mm 14mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 13px/1.45 -apple-system, 'Segoe UI', Inter, Roboto, Arial, sans-serif; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .top { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 14px; border-bottom: 2px solid #111827; }
+      .brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; }
+      .logo { width: 34px; height: 34px; border-radius: 9px; background: #2563eb; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; }
+      .muted { color: #6b7280; }
+      .doc { text-align: right; } .doc b { display: block; font-size: 20px; letter-spacing: -.01em; }
+      h1 { margin: 22px 0 4px; font-size: 22px; letter-spacing: -.01em; }
+      .grid { display: grid; grid-template-columns: 1fr 150px; gap: 24px; margin-top: 18px; align-items: start; }
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; vertical-align: top; padding: 9px 0; border-bottom: 1px dashed #d1d5db; }
+      th { width: 32%; font-weight: 500; color: #6b7280; padding-right: 12px; }
+      td { font-weight: 600; }
+      .mono { font-family: ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: .04em; }
+      .qr { text-align: center; font-size: 11px; color: #6b7280; } .qr img { width: 150px; height: 150px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 6px; }
+      .total { margin-top: 18px; display: flex; justify-content: space-between; align-items: baseline; padding: 14px 16px; border-radius: 12px; background: #f3f4f6; }
+      .total b { font-size: 26px; letter-spacing: -.02em; }
+      .note { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a; color: #78350f; font-size: 12px; }
+      ol { margin: 16px 0 0; padding-left: 18px; font-size: 12px; } ol li { margin: 3px 0; }
+      .foot { margin-top: 22px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #6b7280; display: flex; justify-content: space-between; gap: 16px; }
+    </style></head><body>
+      <div class="top"><div class="brand"><span class="logo">B</span><span>Blocko Pro<br><span class="muted" style="font-size:12px;font-weight:500">blocko.cloud</span></span></div>
+        <div class="doc"><span class="muted">Счёт на оплату</span><b>№ ${esc(mine.code)}</b><span class="muted">от ${date}</span></div></div>
+      <h1>Тариф «Команда» на 2027 год</h1>
+      <div class="muted">Новогоднее предложение: $29 за место в год вместо $40</div>
+      <div class="grid"><table>
+        ${row('Получатель', 'Blocko Pro · банка monobank')}
+        ${(() => { const u = window.auth && auth.currentUser; const n = u ? [u.displayName, u.email].filter(Boolean).join(' · ') : ''; return n ? row('Плательщик', esc(n)) : ''; })()}
+        ${row('Услуга', 'Команда: 10 мест редакторов + 2 бесплатных, 1 ГБ, все функции и подключение Claude')}
+        ${row('Срок', 'с момента подтверждения оплаты до 31.12.2027')}
+        ${row('Назначение платежа', esc(purpose))}
+        ${PAY.promoCard ? row('Карта банки', `<span class="mono">${esc(PAY.promoCard)}</span>`) : ''}
+        ${link ? row('Ссылка на оплату', `<span style="word-break:break-all;font-weight:500">${esc(link)}</span>`) : ''}
+      </table>${qr ? `<div class="qr"><img src="${qr}" alt=""><div>Сканируйте камерой телефона, чтобы оплатить</div></div>` : ''}</div>
+      <div class="total"><span>К оплате</span><span><b>${B.fmtUah(mine.priceUah)}</b> <span class="muted">($${mine.priceUsd})</span></span></div>
+      <div class="note"><b>Важно:</b> в комментарии к платежу укажите код <b>${esc(mine.code)}</b>. По нему мы найдём оплату и включим тариф — обычно в течение 12 часов.</div>
+      <ol><li>Оплатите по QR-коду или ссылке — картой любого банка, Apple Pay или Google Pay.</li>
+        <li>После оплаты откройте ссылку «Подяка», войдя в аккаунт Blocko, или нажмите «Я оплатил» на странице тарифа.</li>
+        <li>Тариф включится автоматически после проверки платежа.</li></ol>
+      <div class="foot"><span>Если оплата не подтверждена или вы передумали до подтверждения — вернём деньги на карту отправителя.</span><span>Вопросы: blocko.cloud → Поддержка</span></div>
+    </body></html>`;
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(frame);
+    const w = frame.contentWindow;
+    w.document.open(); w.document.write(doc); w.document.close();
+    const go = () => { w.focus(); w.print(); setTimeout(() => frame.remove(), 1000); };
+    const img = w.document.querySelector('img');
+    if (img && !img.complete) img.onload = go; else setTimeout(go, 50);
   }
 
   async function getInvoice() {

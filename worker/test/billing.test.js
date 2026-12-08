@@ -345,3 +345,27 @@ test('ссылка благодарности: неверный ключ отк�
   r = await t.call('claimPromoPayment', { payerName: 'Петро', paidAt: Date.now() }, 'p9');
   assert.equal(r.body.result.claim.via, 'thanks+form');
 });
+
+test('ссылки благодарности из админки: новая заменяет старую, отключённая не принимается', async () => {
+  const t = setup();
+  const { createHash } = await import('node:crypto');
+  const h = (k) => createHash('sha256').update(k).digest('hex');
+  const oldKey = 'oldKEY_1234567890abcdefgh';
+  const newKey = 'newKEY_1234567890abcdefgh';
+  const tariffKey = 'tariffKEY_1234567890abcdef';
+  t.g.put('system/billing', { thanksKeys: { promo: h(oldKey) }, thanksLinks: { tariff: { hash: h(tariffKey), active: true } } });
+  let r = await t.call('promoThanks', { key: oldKey }, 'a1');
+  assert.equal(r.body.result.kind, 'promo', 'ссылка первой версии работает');
+  r = await t.call('promoThanks', { key: tariffKey }, 'a1');
+  assert.equal(r.body.result.kind, 'tariff');
+  assert.equal(r.body.result.promo, null);
+
+  t.g.put('system/billing', { thanksKeys: { promo: h(oldKey) }, thanksLinks: { promo: { hash: h(newKey), active: true }, tariff: { hash: h(tariffKey), active: false } } });
+  r = await t.call('promoThanks', { key: oldKey }, 'a1');
+  assert.equal(r.body.error.status, 'permission-denied', 'старая ссылка акции заменена');
+  r = await t.call('promoThanks', { key: newKey }, 'a1');
+  assert.equal(r.body.result.kind, 'promo');
+  r = await t.call('promoThanks', { key: tariffKey }, 'a1');
+  assert.equal(r.body.error.status, 'permission-denied');
+  assert.match(r.body.error.message, /отключена/);
+});
