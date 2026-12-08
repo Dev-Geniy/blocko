@@ -6,6 +6,7 @@
 // сколько бы досок владельца он ни редактировал. Владелец и зрители бесплатны.
 // =====================================================================
 import { ApiError, FV } from './firestore.js';
+import { requireAdmin, adminLog } from './handlers.js';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -20,7 +21,14 @@ export const PLANS = {
   trialMaxEditors: 10,
   graceDays: 7,
   packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 } },
-  promo: { seatYearUsd: 29, limit: 100, endsAt: Date.parse('2027-01-01T00:00:00+02:00') },
+  // Предновогодняя акция: пакет «Команда» на 10 мест на весь 2027 год одной оплатой в monobank
+  promo: {
+    seatYearUsd: 29, seats: 10, priceUsd: 290, priceUah: 13100, limit: 100,
+    endsAt: Date.parse('2027-01-01T00:00:00+02:00'),
+    claimUntil: Date.parse('2027-01-08T00:00:00+02:00'), // «Я оплатил» после 31.12 — для оплативших в последний день
+    paidUntil: Date.parse('2028-01-01T00:00:00+02:00'),
+  },
+  annualSeatUsd: 40, // после акции: годовая оплата для команд от 10 человек
 };
 
 // Пересчёт читает все карточки и чат команды, поэтому не чаще: экран тарифа — раз в 10 минут,
@@ -45,7 +53,7 @@ export function limitsFor(rec, now = Date.now()) {
   const packBytes = (Number(packs.plus10) || 0) * PLANS.packs.plus10.gb * GB + (Number(packs.plus100) || 0) * PLANS.packs.plus100.gb * GB;
   const trialActive = r.plan === 'trial' && Number(r.trialEndsAt) > now;
   if (trialActive) return { plan: 'trial', editorsLimit: PLANS.trialMaxEditors, storageLimit: PLANS.teamStorage + packBytes };
-  if (r.plan === 'team') {
+  if (r.plan === 'team' && (!r.paidUntil || Number(r.paidUntil) > now)) {
     return { plan: 'team', editorsLimit: PLANS.freeEditors + Math.max(0, Number(r.paidSeats) || 0), storageLimit: PLANS.teamStorage + packBytes };
   }
   return { plan: 'free', editorsLimit: PLANS.freeEditors, storageLimit: PLANS.freeStorage };
@@ -190,7 +198,7 @@ export function publicView(record, usage, now = Date.now()) {
     storageUsed: r.storageUsed || 0, storageLimit: r.storageLimit || PLANS.freeStorage,
     dataBytes: r.dataBytes || 0, fileBytes: r.fileBytes || 0,
     overReason: r.overReason || null, graceEndsAt: r.graceEndsAt || null,
-    trialEndsAt: r.trialEndsAt || null, paidSeats: r.paidSeats || 0, packs: r.packs || {},
+    trialEndsAt: r.trialEndsAt || null, paidSeats: r.paidSeats || 0, paidUntil: r.paidUntil || null, packs: r.packs || {},
     computedAt: r.computedAt || now,
     people: usage ? (usage.people[0] && 'editor' in usage.people[0] ? usage.people : usage.people.map((p) => ({ ...p, editor: (usage.editors || []).includes(p.uid) }))) : undefined,
     perBoard: usage ? usage.perBoard : undefined,
@@ -262,29 +270,119 @@ async function setMemberRole(ctx) {
   return { role, seat };
 }
 
-// Предновогодняя акция: бронь цены $29 за место в год (первые 100 команд)
+// ---------- Предновогодняя акция: персональный код → оплата в monobank → ручное подтверждение ----------
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function promoCode() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return `BL-${[...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')}`;
+}
+
+function promoView(p) {
+  if (!p) return null;
+  return {
+    position: p.position, code: p.code, seats: p.seats || PLANS.promo.seats,
+    priceUsd: p.priceUsd || PLANS.promo.priceUsd, priceUah: p.priceUah || PLANS.promo.priceUah,
+    status: p.status || 'reserved', claim: p.claim || null,
+    rejectReason: p.rejectReason || null, confirmedAt: p.confirmedAt || null, paidUntil: p.paidUntil || null, thanksAt: p.thanksAt || null,
+  };
+}
+
+// Шаг 1: забронировать место в акции и получить персональный код для комментария к оплате
 async function reservePromo(ctx) {
-  const { uid, db, data, token } = ctx;
+  const { uid, db, token } = ctx;
   const now = Date.now();
-  if (now >= PLANS.promo.endsAt) throw err('failed-precondition', 'Акция завершена.');
-  const seats = Math.max(1, Math.min(100, Math.floor(Number(data.seats) || 1)));
-  const contact = typeof data.contact === 'string' ? data.contact.trim().slice(0, 200) : '';
   let result = null;
   await db.runTransaction(async (tx) => {
     const [counter, mine] = await Promise.all([tx.get('public/promo'), tx.get(`promo/${uid}`)]);
     const reserved = (counter && Number(counter.reserved)) || 0;
     if (mine) {
-      tx.update(`promo/${uid}`, { seats, contact, updatedAt: now });
-      result = { position: mine.position, reserved, limit: PLANS.promo.limit, seats, already: true };
+      const code = mine.code || promoCode();
+      if (!mine.code) tx.update(`promo/${uid}`, { code, seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, status: mine.status || 'reserved', updatedAt: now });
+      result = { ...promoView({ ...mine, code }), reserved, limit: PLANS.promo.limit, already: true };
       return;
     }
-    if (reserved >= PLANS.promo.limit) throw err('resource-exhausted', 'Все 100 мест по акции уже забронированы.');
+    if (now >= PLANS.promo.endsAt) throw err('failed-precondition', 'Акция завершилась 31 декабря.');
+    if (reserved >= PLANS.promo.limit) throw err('resource-exhausted', 'Все 100 мест по акции уже заняты.');
     const position = reserved + 1;
-    tx.set(`promo/${uid}`, { uid, email: token.email || null, name: token.name || null, seats, contact, position, priceSeatYearUsd: PLANS.promo.seatYearUsd, createdAt: now });
-    tx.set('public/promo', { reserved: FV.increment(1), limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt, seatYearUsd: PLANS.promo.seatYearUsd }, { merge: true });
-    result = { position, reserved: position, limit: PLANS.promo.limit, seats, already: false };
+    const rec = {
+      uid, email: token.email || null, name: token.name || null, position, code: promoCode(),
+      seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, status: 'reserved', createdAt: now,
+    };
+    tx.set(`promo/${uid}`, rec);
+    tx.set('public/promo', { reserved: FV.increment(1), limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt }, { merge: true });
+    result = { ...promoView(rec), reserved: position, limit: PLANS.promo.limit, already: false };
   });
   return result;
+}
+
+const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, max) : '');
+
+// Шаг 2: «Я оплатил» — данные для сверки с выпиской банки
+async function claimPromoPayment(ctx) {
+  const { uid, db, data } = ctx;
+  const now = Date.now();
+  if (now >= PLANS.promo.claimUntil) throw err('failed-precondition', 'Приём заявок по акции закрыт.');
+  const mine = await db.get(`promo/${uid}`);
+  if (!mine || !mine.code) throw err('failed-precondition', 'Сначала получите код оплаты.');
+  if (mine.status === 'paid') throw err('failed-precondition', 'Оплата уже подтверждена.');
+  const payerName = cleanText(data.payerName, 80);
+  if (payerName.length < 2) throw err('invalid-argument', 'Укажите имя отправителя, как в банке.');
+  const last4 = cleanText(data.last4, 4);
+  if (last4 && !/^\d{4}$/.test(last4)) throw err('invalid-argument', 'Последние 4 цифры карты — только цифры.');
+  const paidAt = Number(data.paidAt);
+  if (!Number.isFinite(paidAt) || paidAt > now + 10 * 60 * 1000 || paidAt < now - 30 * DAY) throw err('invalid-argument', 'Укажите дату и время оплаты.');
+  const claim = { payerName, last4: last4 || null, paidAt, note: cleanText(data.note, 300), at: now, via: mine.thanksAt ? 'thanks+form' : 'form' };
+  await db.update(`promo/${uid}`, { status: 'claimed', claim, rejectReason: null, updatedAt: now });
+  return promoView({ ...mine, status: 'claimed', claim, rejectReason: null });
+}
+
+// ---------- Ссылка благодарности monobank ----------
+// monobank показывает её только тем, кто пополнил банку на сумму не меньше порога (13 000 ₴).
+// Ссылка ведёт на blocko.cloud/thanks.html?k=<ключ>: вошедший пользователь отмечается в CRM
+// администратора («перешёл по ссылке благодарности»). Ключ хранится в system/billing только как SHA-256.
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function promoThanks(ctx) {
+  const { uid, db, data, token } = ctx;
+  const key = typeof data.key === 'string' ? data.key.trim() : '';
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(key)) throw err('permission-denied', 'Ссылка недействительна.');
+  const sys = await db.get('system/billing').catch(() => null);
+  const keys = (sys && sys.thanksKeys) || {};
+  const hash = await sha256Hex(key);
+  const kind = Object.keys(keys).find((k) => keys[k] === hash);
+  if (!kind) throw err('permission-denied', 'Ссылка недействительна или устарела.');
+  const now = Date.now();
+  await db.set(`pay_signals/${uid}_${now}`, { uid, email: token.email || null, name: token.name || null, kind, at: now });
+  if (kind !== 'promo') return { kind, at: now, promo: null };
+
+  // Оплата акции: отметить бронь (создать, если человек оплатил, не взяв код на сайте)
+  let view = null;
+  await db.runTransaction(async (tx) => {
+    const [counter, mine] = await Promise.all([tx.get('public/promo'), tx.get(`promo/${uid}`)]);
+    if (mine) {
+      const patch = { thanksAt: now, updatedAt: now };
+      if (!mine.code) patch.code = promoCode();
+      if (mine.status !== 'paid') patch.status = 'claimed';
+      if (!mine.claim) patch.claim = { via: 'thanks', at: now };
+      tx.update(`promo/${uid}`, patch);
+      view = promoView({ ...mine, ...patch });
+      return;
+    }
+    const position = ((counter && Number(counter.reserved)) || 0) + 1;
+    const rec = {
+      uid, email: token.email || null, name: token.name || null, position, code: promoCode(),
+      seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah,
+      status: 'claimed', claim: { via: 'thanks', at: now }, thanksAt: now, createdAt: now,
+    };
+    tx.set(`promo/${uid}`, rec);
+    tx.set('public/promo', { reserved: FV.increment(1), limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt }, { merge: true });
+    view = promoView(rec);
+  });
+  return { kind, at: now, promo: view };
 }
 
 async function getPromo(ctx) {
@@ -292,12 +390,40 @@ async function getPromo(ctx) {
   const [counter, mine] = await Promise.all([db.get('public/promo').catch(() => null), db.get(`promo/${uid}`).catch(() => null)]);
   return {
     reserved: (counter && Number(counter.reserved)) || 0,
-    limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt, seatYearUsd: PLANS.promo.seatYearUsd,
-    mine: mine ? { position: mine.position, seats: mine.seats } : null,
+    limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt, claimUntil: PLANS.promo.claimUntil,
+    seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, seatYearUsd: PLANS.promo.seatYearUsd,
+    annualSeatUsd: PLANS.annualSeatUsd, monthlySeatUsd: PLANS.seatUsd, paidUntil: PLANS.promo.paidUntil,
+    mine: promoView(mine),
   };
 }
 
-export const BILLING_HANDLERS = { getBilling, setMemberRole, reservePromo, getPromo };
+// Шаг 3 (администратор): сверил поступление в банке → подтвердить или отклонить
+async function adminPromoDecision(ctx) {
+  const { db, data } = ctx;
+  const admin = await requireAdmin(ctx);
+  const target = data.uid;
+  if (typeof target !== 'string' || !ID_RE.test(target)) throw err('invalid-argument', 'Некорректный uid.');
+  const mine = await db.get(`promo/${target}`);
+  if (!mine) throw err('not-found', 'Бронь не найдена.');
+  const now = Date.now();
+  if (data.decision === 'confirm') {
+    await db.update(`promo/${target}`, { status: 'paid', confirmedAt: now, confirmedBy: admin, paidUntil: PLANS.promo.paidUntil, rejectReason: null, updatedAt: now });
+    await db.set(`billing/${target}`, { plan: 'team', paidSeats: PLANS.promo.seats, paidUntil: PLANS.promo.paidUntil, paidVia: 'promo2027', computedAt: 0 }, { merge: true });
+    await adminLog(db, admin, 'promoConfirm', `promo/${target}`, data.note ? String(data.note).slice(0, 300) : `${mine.code} · ${mine.priceUah} грн`);
+    return { status: 'paid' };
+  }
+  if (data.decision === 'reject') {
+    const reason = cleanText(data.reason, 300);
+    if (reason.length < 3) throw err('invalid-argument', 'Укажите причину.');
+    await db.update(`promo/${target}`, { status: 'rejected', rejectReason: reason, updatedAt: now });
+    if (mine.status === 'paid') await db.set(`billing/${target}`, { plan: 'free', paidSeats: 0, paidUntil: null, computedAt: 0 }, { merge: true });
+    await adminLog(db, admin, 'promoReject', `promo/${target}`, reason);
+    return { status: 'rejected' };
+  }
+  throw err('invalid-argument', 'decision: confirm или reject.');
+}
+
+export const BILLING_HANDLERS = { getBilling, setMemberRole, reservePromo, claimPromoPayment, promoThanks, getPromo, adminPromoDecision };
 
 /** Ежедневно: команды сверх лимита — пересчитать (уйти в «только чтение» после 7 дней или вернуться в норму) */
 export async function billingCron(db, env, now = Date.now()) {

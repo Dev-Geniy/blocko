@@ -522,13 +522,14 @@
           <div class="relative flex flex-col md:flex-row md:items-center gap-6">
             <div class="flex-1">
               <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Предновогодняя акция · до 31 декабря</p>
-              <h3 class="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">$29 за место в год вместо $48</h3>
-              <p class="mt-1 text-white/80 text-sm">Только первые 100 команд. Цена закрепляется за вами навсегда.</p>
+              <h3 class="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">Команда на весь 2027 год — $290 <s class="text-white/50 font-bold">$400</s></h3>
+              <p class="mt-1 text-white/80 text-sm">10 мест редакторов + 2 бесплатных, 1 ГБ · <span class="text-white/60">13 100 ₴</span> · только первые 100 команд</p>
+              <p id="lpPromoTimer" class="mt-3 inline-flex items-center gap-2 text-sm font-semibold"><i data-lucide="timer" class="w-4 h-4"></i> Осталось <span class="font-mono tabular-nums"><span data-t="d">0</span> дн. <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></span></p>
             </div>
             <div class="md:w-72">
               <div class="flex justify-between text-xs font-semibold text-white/80"><span>Забронировано</span><span id="lpPromoCount">из 100</span></div>
               <div class="mt-2 h-2 rounded-full bg-white/20 overflow-hidden"><i id="lpPromoBar" class="block h-full bg-white rounded-full transition-all duration-700" style="width:0%"></i></div>
-              <button type="button" onclick="try{sessionStorage.setItem('blocko_next','billing.html#grow')}catch(e){};loginWithGoogle()" class="mt-4 w-full h-12 rounded-xl bg-white text-blue-700 font-bold hover:bg-blue-50">Забронировать цену</button>
+              <button type="button" onclick="try{sessionStorage.setItem('blocko_next','billing.html#promo')}catch(e){};loginWithGoogle()" class="mt-4 w-full h-12 rounded-xl bg-white text-blue-700 font-bold hover:bg-blue-50">Получить счёт на 2027 год</button>
             </div>
           </div>
         </div>
@@ -541,23 +542,24 @@
               <tr class="border-b border-gray-200 dark:border-gray-800">
                 <th scope="col" class="text-left p-5 w-[34%] font-medium text-gray-500"></th>
                 <th scope="col" class="p-5 text-left align-top"><div class="text-base font-bold">Личный</div><div class="mt-1 text-2xl font-extrabold">$0</div><div class="text-xs font-medium text-gray-500">навсегда</div></th>
-                <th scope="col" class="p-5 text-left align-top bg-blue-50/60 dark:bg-blue-500/[0.06]"><div class="text-base font-bold text-blue-600 dark:text-blue-400">Команда</div><div class="mt-1 text-2xl font-extrabold">$4</div><div class="text-xs font-medium text-gray-500">за редактора сверх 2 в месяц</div></th>
-                <th scope="col" class="p-5 text-left align-top"><div class="text-base font-bold text-violet-600 dark:text-violet-400">Команда · акция</div><div class="mt-1 text-2xl font-extrabold">$29</div><div class="text-xs font-medium text-gray-500">за место в год</div></th>
+                <th scope="col" class="p-5 text-left align-top bg-blue-50/60 dark:bg-blue-500/[0.06]"><div class="text-base font-bold text-blue-600 dark:text-blue-400">Команда</div><div class="mt-1 text-2xl font-extrabold">$4</div><div class="text-xs font-medium text-gray-500">за редактора сверх 2 в месяц · <span class="text-gray-400">≈ 180 ₴</span></div></th>
+                <th scope="col" class="p-5 text-left align-top"><div class="text-base font-bold text-violet-600 dark:text-violet-400">Команда · 2027 по акции</div><div class="mt-1 text-2xl font-extrabold">$290 <span class="text-sm font-medium text-gray-400 line-through">$400</span></div><div class="text-xs font-medium text-gray-500">10 мест на год · <span class="text-gray-400">13 100 ₴</span></div></th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-gray-800/70">
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Владелец</th><td class="p-4">Бесплатно</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Бесплатно</td><td class="p-4">Бесплатно</td></tr>
-              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Редакторы</th><td class="p-4">2 бесплатно</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">2 бесплатно, далее $4 каждый</td><td class="p-4">2 бесплатно, далее $29 в год каждый</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Редакторы</th><td class="p-4">2 бесплатно</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">2 бесплатно, далее $4 каждый</td><td class="p-4">10 оплаченных + 2 бесплатных</td></tr>
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Зрители (просмотр, чат, комментарии)</th><td class="p-4">Без ограничений</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Без ограничений</td><td class="p-4">Без ограничений</td></tr>
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Хранилище на команду</th><td class="p-4">10 МБ</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">1 ГБ · +10 ГБ за $3 · +100 ГБ за $7</td><td class="p-4">1 ГБ · пакеты как в «Команде»</td></tr>
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Все функции: доски, чат, планер, аналитика</th><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td></tr>
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Подключение Claude (MCP)</th><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td></tr>
               <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Офлайн-доски на устройстве</th><td class="p-4">Без ограничений</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Без ограничений</td><td class="p-4">Без ограничений</td></tr>
-              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Пробный период</th><td class="p-4 text-gray-400">—</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">1 месяц бесплатно, до 10 редакторов</td><td class="p-4">Цена фиксируется при брони</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Оплата за год</th><td class="p-4 text-gray-400">—</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">$40 за место в год, от 10 человек <span class="text-gray-400">(вместо $48)</span></td><td class="p-4">$29 за место — только до 31 декабря</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Пробный период</th><td class="p-4 text-gray-400">—</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">1 месяц бесплатно, до 10 редакторов</td><td class="p-4">Не нужен: одна оплата на 2027 год</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="mt-3 text-xs text-gray-400">Команда — все ваши облачные проекты: редактор считается один раз, сколько бы проектов он ни редактировал. В пробный месяц со второго месяца пользования начнётся списание; больше 10 редакторов — оплата сразу. Приём оплаты открывается в ближайшее время.</p>
+        <p class="mt-3 text-xs text-gray-400">Команда — все ваши облачные проекты: редактор считается один раз, сколько бы проектов он ни редактировал. В пробный месяц со второго месяца пользования начнётся списание; больше 10 редакторов — оплата сразу. Оплата — в гривнах через monobank, картой любого банка, Apple Pay или Google Pay.</p>
 
         <!-- Сколько стоит команда -->
         <div class="mt-12">
@@ -671,6 +673,21 @@
 </header>
 
  <main id="dashMain" class="p-4 sm:p-8 max-w-7xl mx-auto w-full flex-1 flex flex-col">
+  <!-- Новогодняя акция: полоса с таймером (скрывается на день кнопкой ×; не показывается оплатившим) -->
+  <div id="promoStrip" class="hidden mb-6 relative overflow-hidden rounded-2xl text-white bg-[radial-gradient(120%_160%_at_0%_0%,#2563eb_0%,#4f46e5_45%,#7c3aed_100%)] shadow-lg shadow-indigo-900/20">
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 px-4 sm:px-6 py-4">
+      <span class="hidden sm:flex w-11 h-11 rounded-xl bg-white/15 items-center justify-center flex-none"><i data-lucide="gift" class="w-5 h-5"></i></span>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold leading-tight">Команда на весь 2027 год — $290 <s class="font-medium text-white/60">$400</s></p>
+        <p class="text-xs text-white/75 mt-0.5">10 мест редакторов + 2 бесплатных · 13 100 ₴ · только до Нового года</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="promoStripTimer" class="font-mono text-sm font-bold tabular-nums bg-white/15 rounded-lg px-2.5 py-1.5" aria-label="До конца акции"><span data-t="d">0</span>д <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></span>
+        <a href="billing.html#promo" class="h-10 px-4 rounded-xl bg-white text-indigo-700 text-sm font-bold inline-flex items-center gap-1.5 hover:bg-indigo-50">Подробнее <i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+      </div>
+    </div>
+    <button type="button" id="promoStripClose" class="absolute top-2 right-2 w-7 h-7 rounded-lg text-white/70 hover:text-white hover:bg-white/15 flex items-center justify-center" aria-label="Скрыть до завтра"><i data-lucide="x" class="w-4 h-4"></i></button>
+  </div>
     <!-- Пульс задач: мои задачи и сроки меньше суток (заполняет home.js) -->
     <div id="taskPulse" class="hidden -mt-1 sm:-mt-3 mb-5 sm:mb-6 flex items-center gap-1.5 overflow-x-auto hide-scroll text-xs" aria-label="Мои задачи и ближайшие сроки"></div>
     
@@ -1230,10 +1247,11 @@ auth.onAuthStateChanged(async (user) => {
         // Пришли с лендинга по кнопке «Забронировать цену» — сразу на страницу тарифа
         try {
           const next = sessionStorage.getItem('blocko_next');
-          if (next === 'billing.html#grow') { sessionStorage.removeItem('blocko_next'); window.location.href = next; return; }
+          if (next && /^(billing\.html#(grow|promo)|thanks\.html\?[\w=&%-]+)$/.test(next)) { sessionStorage.removeItem('blocko_next'); window.location.href = next; return; }
         } catch (e) { /* приватный режим */ }
         // Лимиты команды: уведомление со шкалами, если пора (не чаще раза в день на статус)
         if (window.BlockoBilling) setTimeout(() => BlockoBilling.check(), 2500);
+        if (window.BlockoBilling) showPromoStrip();
 
         const urlParams = new URLSearchParams(window.location.search);
         
@@ -1849,6 +1867,23 @@ async function joinBoardById(id, requestedRole = 'editor') {
   } catch (e) {
     handleEnterBoardError(e);
   }
+}
+
+// ---------- Новогодняя акция: полоса над проектами ----------
+async function showPromoStrip() {
+  const strip = document.getElementById('promoStrip');
+  const ends = BlockoBilling.PRICES.promo.endsAt;
+  if (!strip || Date.now() >= ends) return;
+  try { if (localStorage.getItem('blocko_promo_strip') === new Date().toDateString()) return; } catch (e) { /* приватный режим */ }
+  try { const b = await BlockoBilling.get(); if (b && b.plan === 'team') return; } catch (e) { /* без сервера — показываем */ }
+  strip.classList.remove('hidden');
+  lucide.createIcons({ root: strip });
+  const stop = BlockoBilling.countdown(document.getElementById('promoStripTimer'), ends, () => strip.classList.add('hidden'));
+  document.getElementById('promoStripClose').onclick = () => {
+    strip.classList.add('hidden');
+    stop();
+    try { localStorage.setItem('blocko_promo_strip', new Date().toDateString()); } catch (e) { /* приватный режим */ }
+  };
 }
 
 // ---------- Экран приглашения ----------

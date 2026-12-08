@@ -70,3 +70,21 @@
     if (bar) bar.style.width = `${reserved ? Math.max(3, reserved) : 0}%`;
   }).catch(() => {});
 })();
+
+// Таймер акции на лендинге
+(function () {
+  const el = document.getElementById('lpPromoTimer');
+  if (!el) return;
+  const ends = Date.parse('2027-01-01T00:00:00+02:00');
+  const pad = (n) => String(n).padStart(2, '0');
+  const tick = () => {
+    const left = Math.max(0, ends - Date.now());
+    if (!left) { el.textContent = 'Акция завершилась'; return clearInterval(t); }
+    el.querySelector('[data-t="d"]').textContent = Math.floor(left / 864e5);
+    el.querySelector('[data-t="h"]').textContent = pad(Math.floor(left / 36e5) % 24);
+    el.querySelector('[data-t="m"]').textContent = pad(Math.floor(left / 6e4) % 60);
+    el.querySelector('[data-t="s"]').textContent = pad(Math.floor(left / 1e3) % 60);
+  };
+  const t = setInterval(tick, 1000);
+  tick();
+})();

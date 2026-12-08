@@ -230,7 +230,7 @@ async function adminEmails(db) {
   return [MASTER_EMAIL, ...((sys && sys.emails) || [])].map((e) => String(e).toLowerCase());
 }
 
-async function requireAdmin(ctx) {
+export async function requireAdmin(ctx) {
   const email = String(ctx.token.email || '').toLowerCase();
   if (!email || ctx.token.email_verified !== true || !(await adminEmails(ctx.db)).includes(email)) {
     throw err('permission-denied', 'Только для администраторов.');
@@ -244,7 +244,7 @@ function cleanReason(value) {
   return reason;
 }
 
-const adminLog = (db, by, action, target, reason, extra = {}) => db.set(`system_logs/adm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, {
+export const adminLog = (db, by, action, target, reason, extra = {}) => db.set(`system_logs/adm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, {
   type: 'admin_action', action, target, reason: reason || '', by, ...extra, createdAt: new Date().toISOString(),
 });
 

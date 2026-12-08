@@ -152,19 +152,60 @@ test('setMemberRole: только владелец; при включённых 
   assert.equal(t.g.read('boards/b1').users.v1.role, 'viewer');
 });
 
-test('reservePromo: бронь одна на человека, счётчик растёт, после 100 мест — отказ', async () => {
+test('акция: код оплаты, «Я оплатил», подтверждение администратором включает «Команду» на 2027 год', async () => {
   const t = setup();
-  let r = await t.call('reservePromo', { seats: 3 }, 'p1');
-  assert.deepEqual([r.body.result.position, r.body.result.reserved, r.body.result.already], [1, 1, false]);
-  r = await t.call('reservePromo', { seats: 5 }, 'p1');
-  assert.equal(r.body.result.already, true);
+  let r = await t.call('reservePromo', {}, 'p1');
+  const res = r.body.result;
+  assert.equal(res.position, 1);
+  assert.equal(res.seats, 10);
+  assert.equal(res.priceUah, PLANS.promo.priceUah);
+  assert.match(res.code, /^BL-[A-HJ-NP-Z2-9]{6}$/);
+  r = await t.call('reservePromo', {}, 'p1');
+  assert.equal(r.body.result.code, res.code, 'код не меняется');
   assert.equal(t.g.read('public/promo').reserved, 1);
-  assert.equal(t.g.read('promo/p1').seats, 5);
+
+  // «Я оплатил» — проверка полей
+  r = await t.call('claimPromoPayment', { payerName: 'И', paidAt: Date.now() }, 'p1');
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await t.call('claimPromoPayment', { payerName: 'Иван П.', last4: '12a4', paidAt: Date.now() }, 'p1');
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await t.call('claimPromoPayment', { payerName: 'Иван П.', paidAt: Date.now() }, 'nobody');
+  assert.equal(r.body.error.status, 'failed-precondition');
+  r = await t.call('claimPromoPayment', { payerName: 'Иван П.', last4: '1234', paidAt: Date.now() - 3600e3, note: 'из Приват' }, 'p1');
+  assert.equal(r.body.result.status, 'claimed');
+  assert.equal(t.g.read('promo/p1').claim.last4, '1234');
+
+  // Не администратор подтвердить не может
+  r = await t.call('adminPromoDecision', { uid: 'p1', decision: 'confirm' }, 'p1');
+  assert.equal(r.body.error.status, 'permission-denied');
+  t.g.put('system/admins', { emails: ['boss@test.dev'] });
+  r = await t.call('adminPromoDecision', { uid: 'p1', decision: 'reject', reason: 'x' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await t.call('adminPromoDecision', { uid: 'p1', decision: 'reject', reason: 'Нет поступления с этим кодом' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.result.status, 'rejected');
   r = await t.call('getPromo', {}, 'p1');
-  assert.deepEqual(r.body.result.mine, { position: 1, seats: 5 });
+  assert.equal(r.body.result.mine.rejectReason, 'Нет поступления с этим кодом');
+
+  r = await t.call('adminPromoDecision', { uid: 'p1', decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.result.status, 'paid');
+  const bill = t.g.read('billing/p1');
+  assert.deepEqual([bill.plan, bill.paidSeats, bill.paidUntil], ['team', 10, PLANS.promo.paidUntil]);
+  r = await t.call('getBilling', { force: true }, 'p1');
+  assert.equal(r.body.result.plan, 'team');
+  assert.equal(r.body.result.editorsLimit, 12, '10 оплаченных + 2 бесплатных');
+  assert.equal(r.body.result.storageLimit, 1024 * MB);
+  r = await t.call('claimPromoPayment', { payerName: 'Иван П.', paidAt: Date.now() }, 'p1');
+  assert.equal(r.body.error.status, 'failed-precondition', 'после подтверждения повторная заявка не нужна');
+
   t.g.put('public/promo', { reserved: PLANS.promo.limit });
-  r = await t.call('reservePromo', { seats: 1 }, 'p2');
+  r = await t.call('reservePromo', {}, 'p2');
   assert.equal(r.body.error.status, 'resource-exhausted');
+});
+
+test('limitsFor: оплаченная «Команда» после paidUntil снова бесплатная', () => {
+  const now = Date.now();
+  assert.equal(limitsFor({ plan: 'team', paidSeats: 10, paidUntil: now + DAY }, now).editorsLimit, 12);
+  assert.equal(limitsFor({ plan: 'team', paidSeats: 10, paidUntil: now - 1 }, now).plan, 'free');
 });
 
 test('upload: R2 — файл сохраняется и учитывается; раздача с безопасными заголовками', async () => {
@@ -279,4 +320,28 @@ test('getBilling: подробности кэшируются 10 минут, for
   assert.equal(r.body.result.people.length, 1);
   r = await t.call('getBilling', { force: true }, 'own');
   assert.equal(r.body.result.editorsUsed, 2);
+});
+
+test('ссылка благодарности: неверный ключ отклоняется, верный отмечает оплату в CRM и создаёт бронь', async () => {
+  const t = setup();
+  const { createHash } = await import('node:crypto');
+  const key = 'thanksKEY_1234567890abcdef';
+  t.g.put('system/billing', { thanksKeys: { promo: createHash('sha256').update(key).digest('hex') } });
+  let r = await t.call('promoThanks', { key: 'wrongKEY_1234567890abcdef' }, 'p9');
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('promoThanks', { key: 'short' }, 'p9');
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('promoThanks', { key }, 'p9', { email: 'payer@test.dev' });
+  assert.equal(r.body.result.kind, 'promo');
+  assert.equal(r.body.result.promo.status, 'claimed');
+  assert.match(r.body.result.promo.code, /^BL-/);
+  const rec = t.g.read('promo/p9');
+  assert.equal(rec.email, 'payer@test.dev');
+  assert.ok(rec.thanksAt);
+  assert.equal(t.g.read('public/promo').reserved, 1);
+  // Повторный переход не создаёт вторую бронь; потом можно дописать данные платежа
+  r = await t.call('promoThanks', { key }, 'p9');
+  assert.equal(t.g.read('public/promo').reserved, 1);
+  r = await t.call('claimPromoPayment', { payerName: 'Петро', paidAt: Date.now() }, 'p9');
+  assert.equal(r.body.result.claim.via, 'thanks+form');
 });

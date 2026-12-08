@@ -13,8 +13,43 @@
   const PRICES = {
     freeEditors: 2, freeStorage: 10 * MB, teamStorage: 1 * GB, seatUsd: 4, trialDays: 30, trialMaxEditors: 10, graceDays: 7,
     packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 } },
-    promo: { seatYearUsd: 29, limit: 100, endsAt: Date.parse('2027-01-01T00:00:00+02:00') },
+    promo: { seatYearUsd: 29, seats: 10, priceUsd: 290, priceUah: 13100, limit: 100, endsAt: Date.parse('2027-01-01T00:00:00+02:00') },
+    annualSeatUsd: 40,
   };
+  const PAY = global.BLOCKO_PAY || {};
+
+  /** Эквивалент в гривнах для подписи: «≈ 13 100 ₴» (округление до 10 ₴) */
+  function uah(usd) {
+    const rate = Number(PAY.usdRate) || 45;
+    return `≈ ${(Math.round((usd * rate) / 10) * 10).toLocaleString('ru-RU')} ₴`;
+  }
+  const fmtUah = (n) => `${Number(n).toLocaleString('ru-RU')} ₴`;
+
+  /** Ссылка на банку monobank с суммой и комментарием (код оплаты) */
+  function jarLink(base, amountUah, comment) {
+    if (!base) return '';
+    const u = new URL(base);
+    if (amountUah) u.searchParams.set('a', String(amountUah));
+    if (comment) u.searchParams.set('t', comment);
+    return u.toString();
+  }
+
+  /** Обратный отсчёт: el получает дни/часы/минуты/секунды в [data-t=d|h|m|s]; onEnd — когда время вышло */
+  function countdown(root, endsAt, onEnd) {
+    if (!root) return () => {};
+    const pad = (n) => String(n).padStart(2, '0');
+    let timer = null;
+    const tick = () => {
+      const left = Math.max(0, endsAt - Date.now());
+      const d = Math.floor(left / DAY); const h = Math.floor(left / 36e5) % 24; const m = Math.floor(left / 6e4) % 60; const sec = Math.floor(left / 1e3) % 60;
+      const set = (k, v) => { const el = root.querySelector(`[data-t="${k}"]`); if (el && el.textContent !== v) el.textContent = v; };
+      set('d', String(d)); set('h', pad(h)); set('m', pad(m)); set('s', pad(sec));
+      if (!left) { clearInterval(timer); if (onEnd) onEnd(); }
+    };
+    tick();
+    timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }
 
   const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
 
@@ -222,7 +257,7 @@
   }
 
   global.BlockoBilling = {
-    PRICES, fmtBytes, pct, level, plural, daysLeft, fmtDate, meter, editorsMeter, storageMeter,
+    PRICES, PAY, uah, fmtUah, jarLink, countdown, fmtBytes, pct, level, plural, daysLeft, fmtDate, meter, editorsMeter, storageMeter,
     get, invalidate, ownerStatus, notify, check, upload, uploadImage, uploadFile,
   };
 })(window);

@@ -135,13 +135,29 @@
         <button id="enforceBtn" class="btn" onclick="toggleEnforce()">…</button>
       </div>
       <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <div class="card p-4"><div class="text-2xl font-black" id="stPromo">0</div><div class="text-xs text-gray-500 font-bold mt-1">Броней акции из 100</div></div>
-        <div class="card p-4"><div class="text-2xl font-black text-indigo-300" id="stPromoSeats">0</div><div class="text-xs text-gray-500 font-bold mt-1">Мест в бронях</div></div>
-        <div class="card p-4"><div class="text-2xl font-black text-emerald-300" id="stPromoSum">$0</div><div class="text-xs text-gray-500 font-bold mt-1">Сумма броней в год</div></div>
+        <div class="card p-4"><div class="text-2xl font-black" id="stPromo">0</div><div class="text-xs text-gray-500 font-bold mt-1">Счетов по акции из 100</div></div>
+        <div class="card p-4"><div class="text-2xl font-black text-indigo-300" id="stPromoSeats">0</div><div class="text-xs text-gray-500 font-bold mt-1">Оплачено команд</div></div>
+        <div class="card p-4"><div class="text-2xl font-black text-emerald-300" id="stPromoSum">$0</div><div class="text-xs text-gray-500 font-bold mt-1">Получено по акции</div></div>
         <div class="card p-4"><div class="text-2xl font-black text-rose-400" id="stOver">0</div><div class="text-xs text-gray-500 font-bold mt-1">Команд сверх лимита</div></div>
       </div>
-      <h2 class="font-bold text-white mb-3">Брони акции</h2>
+      <div class="card p-5 mb-6">
+        <div class="font-bold text-white">Ссылка благодарности monobank</div>
+        <div class="text-xs text-gray-500 mt-1 leading-relaxed">monobank → банка «For seat reservation» → «Подяка донатерам»: минимальная сумма <b>13 000 ₴</b>, «Посилання на нагороду» — ссылка ниже. Кто оплатит и откроет её, войдя в Blocko, появится в списке со значком «ссылка». Ссылка показывается один раз; новая отменяет старую.</div>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button class="btn bg-blue-600 hover:bg-blue-500 text-white" onclick="makeThanksLink('promo')">Создать ссылку для акции</button>
+          <button class="btn btn-ghost" onclick="makeThanksLink('tariff')">Создать ссылку для банки тарифов</button>
+        </div>
+        <div id="thanksOut" class="hidden mt-4 rounded-xl bg-gray-950 border border-gray-800 p-3 text-sm"></div>
+      </div>
+      <h2 class="font-bold text-white mb-1">Оплаты акции</h2>
+      <p class="text-xs text-gray-500 mb-3">Сверка: откройте выписку банки в monobank → найдите поступление 13 100 ₴ с кодом из комментария (или по имени отправителя и времени) → «Подтвердить». Тариф «Команда» (10 мест + 2 бесплатных, 1 ГБ) включится до 31.12.2027.</p>
+      <div class="flex flex-wrap gap-2 mb-3" id="promoFilter">
+        <button class="btn btn-ghost" data-pf="todo">Ждут проверки</button>
+        <button class="btn btn-ghost" data-pf="all">Все</button>
+      </div>
       <div class="card divide-y divide-gray-800/60 mb-6" id="promoList"></div>
+      <h2 class="font-bold text-white mb-3">Переходы по ссылкам благодарности</h2>
+      <div class="card divide-y divide-gray-800/60 mb-6" id="signalList"></div>
       <h2 class="font-bold text-white mb-3">Команды сверх лимита или с предупреждением</h2>
       <div class="card divide-y divide-gray-800/60" id="overList"></div>
     </section>
@@ -248,12 +264,14 @@ async function loadBilling() {
     const btn = $('enforceBtn');
     btn.textContent = billingEnforce ? 'Включены — выключить' : 'Выключены — включить';
     btn.className = `btn ${billingEnforce ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`;
-    const promos = promo ? promo.docs.map((d) => d.data()) : [];
-    const seats = promos.reduce((n, p) => n + (Number(p.seats) || 0), 0);
-    $('stPromo').textContent = promos.length;
-    $('stPromoSeats').textContent = seats;
-    $('stPromoSum').textContent = `$${seats * 29}`;
-    $('promoList').innerHTML = promos.map((p) => `<div class="px-4 py-3 flex items-center gap-3 text-sm"><span class="chip">№${esc(p.position)}</span><div class="min-w-0 flex-1"><div class="font-bold text-white truncate">${esc(p.name || 'Без имени')}</div><div class="text-xs text-gray-500 truncate">${esc(p.email || p.uid)}${p.contact ? ' · ' + esc(p.contact) : ''}</div></div><b>${esc(p.seats)} мест · $${(Number(p.seats) || 0) * 29}/год</b><span class="text-xs text-gray-500">${fmtDate(p.createdAt)}</span></div>`).join('') || '<div class="px-4 py-8 text-center text-gray-500 text-sm">Броней пока нет</div>';
+    promoRows = promo ? promo.docs.map((d) => ({ uid: d.id, ...d.data() })) : [];
+    const paid = promoRows.filter((p) => p.status === 'paid');
+    $('stPromo').textContent = promoRows.length;
+    $('stPromoSeats').textContent = paid.length;
+    $('stPromoSum').textContent = `${(paid.length * 13100).toLocaleString('ru-RU')} ₴`;
+    renderPromoList();
+    const signals = await db.collection('pay_signals').orderBy('at', 'desc').limit(50).get().catch(() => null);
+    $('signalList').innerHTML = signals && signals.docs.length ? signals.docs.map((d) => { const x = d.data(); return `<div class="px-4 py-3 flex items-center gap-3 text-sm"><i data-lucide="link" class="w-4 h-4 text-emerald-400"></i><div class="min-w-0 flex-1"><div class="font-bold text-white truncate">${esc(x.name || 'Без имени')}</div><div class="text-xs text-gray-500 truncate">${esc(x.email || x.uid)}</div></div><span class="chip">${x.kind === 'promo' ? 'акция' : 'тариф'}</span><span class="text-xs text-gray-500">${fmtDate(x.at)}</span></div>`; }).join('') : '<div class="px-4 py-8 text-center text-gray-500 text-sm">Переходов пока нет</div>';
     const teams = billing ? billing.docs.map((d) => ({ uid: d.id, ...d.data() })) : [];
     $('stOver').textContent = teams.filter((t) => t.over).length;
     const mb = (n) => `${((Number(n) || 0) / 1048576).toFixed(1)} МБ`;
@@ -261,6 +279,67 @@ async function loadBilling() {
     icons();
   } catch (e) { toast('Не удалось загрузить тарифы: ' + e.message, true); }
 }
+let promoRows = [];
+let promoFilter = 'todo';
+const PROMO_STATUS = { reserved: ['Счёт выдан', 'text-gray-300'], claimed: ['Ждёт проверки', 'text-amber-300 border-amber-500/40'], paid: ['Оплачено', 'text-emerald-300 border-emerald-500/40'], rejected: ['Отклонено', 'text-rose-300 border-rose-500/40'] };
+function renderPromoList() {
+  const rows = promoRows.filter((p) => promoFilter === 'all' || p.status === 'claimed' || (p.thanksAt && p.status !== 'paid'));
+  document.querySelectorAll('[data-pf]').forEach((b) => b.classList.toggle('bg-blue-600', b.dataset.pf === promoFilter));
+  $('promoList').innerHTML = rows.map((p) => {
+    const st = PROMO_STATUS[p.status] || PROMO_STATUS.reserved;
+    const c = p.claim || {};
+    const facts = [
+      p.thanksAt ? `<span class="text-emerald-300">✓ ссылка благодарности ${fmtDate(p.thanksAt)}</span>` : '',
+      c.payerName ? `отправитель: <b class="text-white">${esc(c.payerName)}</b>${c.last4 ? ` · •••• ${esc(c.last4)}` : ''}` : '',
+      c.paidAt ? `оплата: ${fmtDate(c.paidAt)}` : '',
+      c.note ? `«${esc(c.note)}»` : '',
+      p.rejectReason ? `<span class="text-rose-300">причина: ${esc(p.rejectReason)}</span>` : '',
+    ].filter(Boolean).join(' · ');
+    const actions = p.status === 'paid'
+      ? `<button class="btn btn-ghost" onclick="promoDecision('${esc(p.uid)}','reject')">Отменить</button>`
+      : `<button class="btn bg-emerald-600 hover:bg-emerald-500 text-white" onclick="promoDecision('${esc(p.uid)}','confirm')">Подтвердить</button><button class="btn btn-ghost" onclick="promoDecision('${esc(p.uid)}','reject')">Отклонить</button>`;
+    return `<div class="px-4 py-3 text-sm flex flex-col lg:flex-row lg:items-center gap-3">
+      <div class="min-w-0 flex-1"><div class="flex items-center gap-2 flex-wrap"><span class="chip font-mono">${esc(p.code || '—')}</span><b class="text-white">${esc(p.name || 'Без имени')}</b><span class="text-xs text-gray-500">${esc(p.email || p.uid)}</span><span class="chip ${st[1]}">${st[0]}</span></div>
+        <div class="text-xs text-gray-400 mt-1.5">${facts || 'Данных об оплате пока нет'}</div></div>
+      <div class="flex gap-2 shrink-0">${actions}</div></div>`;
+  }).join('') || `<div class="px-4 py-8 text-center text-gray-500 text-sm">${promoFilter === 'all' ? 'Броней пока нет' : 'Нечего проверять'}</div>`;
+  icons();
+}
+document.querySelectorAll('[data-pf]').forEach((b) => b.addEventListener('click', () => { promoFilter = b.dataset.pf; renderPromoList(); }));
+
+async function promoDecision(uid, decision) {
+  const row = promoRows.find((p) => p.uid === uid) || {};
+  let reason = '';
+  if (decision === 'confirm') {
+    if (!confirm(`Подтвердить оплату ${row.code || ''} (${row.email || uid})?\nВключится «Команда» до 31.12.2027.`)) return;
+  } else {
+    reason = prompt('Причина (увидит пользователь):', row.status === 'paid' ? 'Платёж отменён' : 'Не нашли поступление с этим кодом');
+    if (!reason) return;
+  }
+  try {
+    await BlockoAPI.call('adminPromoDecision', { uid, decision, reason });
+    toast(decision === 'confirm' ? 'Оплата подтверждена, тариф включён' : 'Отклонено');
+    loadBilling();
+  } catch (e) { toast('Ошибка: ' + (BlockoAPI.errorMessage(e) || e.message), true); }
+}
+
+// Ссылка благодарности: ключ создаётся в браузере, в базе хранится только SHA-256
+async function makeThanksLink(kind) {
+  if (!confirm('Создать новую ссылку? Старая ссылка этого типа перестанет работать — замените её в банке monobank.')) return;
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    await db.collection('system').doc('billing').set({ thanksKeys: { [kind]: hash }, updatedAt: new Date().toISOString(), by: S.me.email }, { merge: true });
+    const link = `https://blocko.cloud/thanks.html?k=${key}`;
+    const out = $('thanksOut');
+    out.classList.remove('hidden');
+    out.innerHTML = `<div class="text-xs text-gray-500 mb-1">${kind === 'promo' ? 'Акция (от 13 000 ₴)' : 'Банка тарифов'} — вставьте в «Посилання на нагороду»:</div><code class="block break-all text-emerald-300">${esc(link)}</code><button class="btn btn-ghost mt-2" id="copyThanks">Копировать</button>`;
+    $('copyThanks').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Ссылка скопирована'));
+  } catch (e) { toast('Ошибка: ' + e.message, true); }
+}
+
 async function toggleEnforce() {
   const next = !billingEnforce;
   if (next && !confirm('Включить ограничения тарифов? Делайте это, когда открыт приём оплаты.')) return;
