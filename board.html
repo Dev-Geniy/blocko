@@ -34,6 +34,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
   <script src="config.js"></script> 
   <script src="api.js"></script>
+  <script src="billing.js"></script>
   
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
@@ -188,7 +189,7 @@
                   <div class="mt-0.5 p-1.5 bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 rounded-lg group-hover:scale-110 transition-transform"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></div>
                   <div class="flex flex-col">
                     <span class="text-xs font-bold text-gray-900 dark:text-white">Для Редактора</span>
-                    <span class="text-[10px] text-gray-500 mt-0.5 leading-tight">Может изменять задачи</span>
+                    <span class="text-[10px] text-gray-500 mt-0.5 leading-tight">Меняет задачи · занимает место</span>
                   </div>
                 </div>
                 <i data-lucide="copy" class="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-blue-500 transition-colors"></i>
@@ -197,8 +198,8 @@
                 <div class="flex items-start gap-3">
                   <div class="mt-0.5 p-1.5 bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 rounded-lg group-hover:scale-110 transition-transform"><i data-lucide="eye" class="w-3.5 h-3.5"></i></div>
                   <div class="flex flex-col">
-                    <span class="text-xs font-bold text-gray-900 dark:text-white">Для Читателя</span>
-                    <span class="text-[10px] text-gray-500 mt-0.5 leading-tight">Только просмотр и чат</span>
+                    <span class="text-xs font-bold text-gray-900 dark:text-white">Для Зрителя</span>
+                    <span class="text-[10px] text-gray-500 mt-0.5 leading-tight">Просмотр, чат, комментарии · бесплатно</span>
                   </div>
                 </div>
                 <i data-lucide="copy" class="w-4 h-4 text-gray-300 dark:text-gray-600 group-hover:text-emerald-500 transition-colors"></i>
@@ -328,6 +329,7 @@
   <div class="pt-2 border-t border-gray-200 dark:border-gray-800 text-xs text-center"><a href="https://chernov.men/" target="_blank" rel="noopener author" title="Сайт разработчика: chernov.men" class="group inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 "><span>Разработчик</span><img src="assets/chernov.png" alt="" width="20" height="20" class="rounded-full object-cover ring-2 ring-white dark:ring-gray-950 shadow-[0_0_0_3px_rgba(148,163,184,.35)]" style="width:20px;height:20px"><b class="whitespace-nowrap font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:underline underline-offset-4">Chernov Agency</b></a></div>
 </div>
 
+<div id="billingBar" class="hidden" role="status"></div>
 <div class="flex flex-1 overflow-hidden relative w-full">
   <!-- Вкладки проекта сбоку: компактный список, сворачивается в узкую полоску -->
   <aside id="spacesVerticalSidebar" class="hidden w-52 border-r border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-950 flex-col overflow-y-auto hide-scroll z-10 flex-shrink-0 transition-[width] duration-200">
@@ -1350,7 +1352,8 @@ let selectedColColor = 'default';
 let boardData = {};
 let chatListenersStarted = false; // защита от двойной подписки до первого снапшота чата
 // Base64 раздувает файл на ~33%, а документ Firestore ограничен 1 МиБ — оставляем запас
-const MAX_CHAT_FILE_BYTES = 700 * 1024;
+const MAX_CHAT_FILE_BYTES = 700 * 1024; // в базе (пока не включено хранилище файлов)
+const MAX_STORED_FILE_BYTES = 25 * 1024 * 1024; // в хранилище файлов R2
 // Активная вкладка проекта (запоминаем на время сессии, чтобы после обновления страницы остаться на ней)
 let currentSpaceId = (() => { try { return sessionStorage.getItem(`blocko_space_${BOARD_ID}`) || 'default'; } catch (e) { return 'default'; } })();
 let spacesLayoutMode = localStorage.getItem('blocko_spaces_layout') || 'horizontal';
@@ -2148,7 +2151,31 @@ function closeFileTypeModal() {
   setTimeout(() => { el.classList.add('hidden'); window.pendingChatFile = null; }, 200);
 }
 
+// Тариф владельца: плашка «только чтение» для всех и «лимит превышен» для владельца (проверка раз в 5 минут)
+let billingBarCheckedAt = 0;
+function updateBillingBar(data) {
+  if (isLocalBoard || !window.BlockoBilling || !data || !data.owner) return;
+  if (Date.now() - billingBarCheckedAt < 5 * 60 * 1000) return;
+  billingBarCheckedAt = Date.now();
+  const isOwner = data.owner === currentUser.id;
+  BlockoBilling.ownerStatus(data.owner).then((b) => {
+    const bar = document.getElementById('billingBar');
+    if (!bar) return;
+    const readonly = b && b.status === 'readonly';
+    const over = b && b.status === 'over' && isOwner;
+    if (!readonly && !over) { bar.className = 'hidden'; bar.innerHTML = ''; return; }
+    let text;
+    if (readonly) text = isOwner ? 'Проект только для чтения: лимит команды превышен больше 7 дней. Ничего не удалено.' : 'Проект только для чтения: у команды владельца превышен лимит. Попросите владельца освободить место или увеличить лимит.';
+    else text = b.enforce && b.graceEndsAt ? `Лимит команды превышен. До ${BlockoBilling.fmtDate(b.graceEndsAt)} всё работает, потом проекты станут только для чтения.` : 'Лимит команды превышен. Пока это только предупреждение.';
+    bar.className = `bl-readonly-bar ${readonly ? 'is-over' : ''}`;
+    bar.innerHTML = `<i data-lucide="${readonly ? 'lock' : 'alert-triangle'}"></i><span>${esc(text)}</span>${isOwner ? '<a href="billing.html">Увеличить лимит</a>' : ''}`;
+    lucide.createIcons({ root: bar });
+  });
+  if (isOwner) BlockoBilling.check();
+}
+
 function processBoardData(data) {
+  updateBillingBar(data);
   const headerTitle = document.getElementById('boardTitleHeader');
   headerTitle.innerText = data.title;
 
@@ -2404,6 +2431,9 @@ function toggleShareMenu() {
 }
 
 function copyShareLink(role = 'editor') {
+  if (role === 'editor' && !isLocalBoard && window.BlockoBilling && boardData && boardData.owner === currentUser.id) {
+    BlockoBilling.get().then((b) => { if (b.editorsUsed >= b.editorsLimit) BlockoBilling.notify(b, { reason: 'seat_limit' }); }).catch(() => {});
+  }
   // ЭНТЕРПРАЙЗ: Формируем ссылку с параметром выбранной роли + пришиваем реферальный код владельца ссылки
   const url = window.location.origin + window.location.pathname.replace('board.html', '').replace('index.html', '') + '?join=' + BOARD_ID + '&r=' + role + '&ref=' + currentUser.id;
   navigator.clipboard.writeText(url);
@@ -2411,7 +2441,7 @@ function copyShareLink(role = 'editor') {
   const menu = document.getElementById('shareMenuDropdown');
   if (menu) menu.classList.add('hidden');
   
-  const roleName = role === 'editor' ? 'Редактора' : 'Читателя';
+  const roleName = role === 'editor' ? 'Редактора' : 'Зрителя';
   const icon = role === 'editor' ? 'edit-3' : 'eye';
   const color = role === 'editor' ? 'text-blue-500' : 'text-emerald-500';
   const bg = role === 'editor' ? 'bg-blue-50 dark:bg-blue-900/30' : 'bg-emerald-50 dark:bg-emerald-900/30';
@@ -2680,13 +2710,29 @@ function renderArchiveSidebar() {
   lucide.createIcons({ root: container });
 }
   
-function changeUserRole(uid, newRole) {
+async function changeUserRole(uid, newRole) {
   if (isLocalBoard) return;
   if (boardData.owner !== currentUser.id) return showSystemToast('Нет доступа', 'Только владелец может менять роли.', 'shield-alert', 'text-red-500', 'bg-red-50');
   if (uid === boardData.owner) return showSystemToast('Защищено', 'Нельзя изменить роль владельца.', 'shield-check', 'text-amber-500', 'bg-amber-50');
-  let updatedUsers = { ...boardData.users };
-  updatedUsers[uid].role = newRole;
-  updateBoardData({ users: updatedUsers });
+  const direct = () => {
+    const updatedUsers = { ...boardData.users };
+    updatedUsers[uid] = { ...updatedUsers[uid], role: newRole };
+    return updateBoardData({ users: updatedUsers });
+  };
+  try {
+    const res = await BlockoAPI.call('setMemberRole', { boardId: BOARD_ID, uid, role: newRole }, direct);
+    if (window.BlockoBilling) BlockoBilling.invalidate();
+    // Мест сверх лимита: пока ограничения выключены — предупреждаем владельца
+    if (res && res.seat && res.seat.kind === 'limit') BlockoBilling.get({ force: true }).then((b) => BlockoBilling.notify(b, { reason: 'seat_limit' })).catch(() => {});
+    else if (res && res.seat && res.seat.kind === 'paid') showSystemToast('Платное место', 'Редактор сверх двух бесплатных — $4 в месяц.', 'credit-card', 'text-blue-500', 'bg-blue-50');
+  } catch (e) {
+    renderMembersSidebar();
+    if (BlockoAPI.errorMessage(e) === 'seat_limit') {
+      BlockoBilling.get({ force: true }).then((b) => BlockoBilling.notify(b, { reason: 'seat_limit' })).catch(() => {});
+      return;
+    }
+    showSystemToast('Ошибка', BlockoAPI.errorMessage(e) || 'Не удалось изменить роль.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  }
 }
 
 function renderMembersSidebar() {
@@ -2705,7 +2751,7 @@ function renderMembersSidebar() {
       roleSelect = `
         <select onclick="event.stopPropagation()" onchange="changeUserRole(${jsArg(uid)}, this.value)" class="text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-1.5 outline-none cursor-pointer hover:border-blue-400 transition-colors">
           <option value="editor" ${user.role === 'editor' ? 'selected' : ''}>Редактор</option>
-          <option value="viewer" ${user.role === 'viewer' ? 'selected' : ''}>Читатель</option>
+          <option value="viewer" ${user.role === 'viewer' ? 'selected' : ''}>Зритель</option>
         </select>
       `;
       deleteBtn = `
@@ -2714,7 +2760,7 @@ function renderMembersSidebar() {
         </button>
       `;
     } else if (user.role !== 'owner') {
-      roleSelect = `<span class="text-[10px] text-gray-500 font-bold px-2 py-1 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 uppercase tracking-widest">${user.role === 'editor' ? 'Редактор' : 'Читатель'}</span>`;
+      roleSelect = `<span class="text-[10px] text-gray-500 font-bold px-2 py-1 bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 uppercase tracking-widest">${user.role === 'editor' ? 'Редактор' : 'Зритель'}</span>`;
     }
 
     // Обновленный аватар с зеленой точкой (по умолчанию скрыта)
@@ -3338,18 +3384,14 @@ async function saveCard() {
       // ЭНТЕРПРАЙЗ: Клиентская компрессия (Canvas) перед отправкой! Снижает вес в 5-10 раз!
       const compressedFile = await compressImageClientSide(pendingImageFile, 800, 0.7);
       
-      const fd = new FormData(); 
-      fd.append('image', compressedFile); 
-      
-      const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd }); 
-      const data = await res.json(); 
-      
-      imageUrl = data.data.url;
-      // Берем оптимизированную миниатюру от ImgBB для моментального рендера в ленте доски
-      imageThumbUrl = data.data.thumb?.url || data.data.display_url || data.data.url;
+      // Через сервер: учёт хранилища команды (если сервер недоступен — напрямую, как раньше)
+      const up = await BlockoBilling.uploadImage(compressedFile, isLocalBoard ? { kind: 'personal' } : { kind: 'cover', boardId: BOARD_ID });
+      imageUrl = up.url;
+      imageThumbUrl = up.thumb || up.url;
     } catch(e) { 
       if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = ogSaveBtnHtml; lucide.createIcons({ root: saveBtn.parentNode }); }
-      return showSystemToast('Ошибка', 'Сбой загрузки обложки', 'x-circle', 'text-red-500', 'bg-red-50'); 
+      if (e && e.handled) return;
+      return showSystemToast('Ошибка', (e && e.message) || 'Сбой загрузки обложки', 'x-circle', 'text-red-500', 'bg-red-50'); 
     }
   }
   
@@ -4325,12 +4367,9 @@ document.getElementById('boardBgUpload').addEventListener('change', async (e) =>
   const file = e.target.files[0]; if(!file) return;
   const statusEl = document.getElementById('bgUploadStatus'); statusEl.innerText = 'Загрузка обоев...';
   try {
-    const fd = new FormData(); fd.append('image', file); 
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method:'POST', body: fd }); 
-    const data = await res.json(); 
-    if(data.success) { updateBoardData({ background: data.data.url }); statusEl.innerText = 'Готово! 🎉'; setTimeout(() => statusEl.innerText = '', 3000); } 
-    else { statusEl.innerText = 'Ошибка загрузки :('; }
-  } catch(err) { statusEl.innerText = 'Ошибка соединения'; } e.target.value = '';
+    const up = await BlockoBilling.uploadImage(file, isLocalBoard ? { kind: 'personal' } : { kind: 'background', boardId: BOARD_ID });
+    updateBoardData({ background: up.url }); statusEl.innerText = 'Готово! 🎉'; setTimeout(() => statusEl.innerText = '', 3000);
+  } catch(err) { statusEl.innerText = err && err.code === 'storage_full' ? 'Хранилище заполнено' : 'Ошибка загрузки :('; } e.target.value = '';
 });
 
 function resetBoardBackground() {

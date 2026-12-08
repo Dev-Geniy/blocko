@@ -584,12 +584,18 @@
     D.messages.push(temp);
     renderMessages(true);
     try {
-      const fd = new FormData(); fd.append('image', file);
-      const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!data || !data.success) throw new Error('upload');
+      let url;
+      if (window.BlockoBilling) {
+        url = (await BlockoBilling.uploadImage(file, { kind: 'personal' })).url; // личные сообщения — не в хранилище команды
+      } else {
+        const fd = new FormData(); fd.append('image', file);
+        const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!data || !data.success) throw new Error('upload');
+        url = data.data.url;
+      }
       D.messages = D.messages.filter((m) => m !== temp);
-      write(id, { ...payloadBase(), attachment: { type: 'image', url: data.data.url, name: file.name } });
+      write(id, { ...payloadBase(), attachment: { type: 'image', url, name: file.name } });
     } catch (e) {
       D.messages = D.messages.filter((m) => m !== temp);
       renderMessages();
