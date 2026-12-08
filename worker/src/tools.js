@@ -232,6 +232,7 @@ export const TOOLS = [
       };
       if (card.type === 'table') Object.assign(out, { columns: card.colHeaders || [], rows: Array.from({ length: card.rows || 0 }, (_, i) => (card.tableData || {})[i] || []) });
       if (card.type === 'link') out.link = card.url;
+      if (card.type === 'image') Object.assign(out, { image_url: card.image || '', caption: card.caption || '' });
       if (card.type === 'timer') out.target_date = card.targetDate;
       if (card.type === 'poll') out.options = (card.options || []).map((o) => ({ text: o.text, votes: (o.votes || []).length }));
       return { card: out, note: NOTE };

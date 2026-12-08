@@ -713,59 +713,47 @@
 </div>
 
 <div id="moreAddModal" class="hidden fixed inset-0 z-[300] flex items-start justify-center bg-gray-900/30 dark:bg-black/50 backdrop-blur-sm opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
-  <div class="bg-white/85 dark:bg-gray-900/85 backdrop-blur-2xl p-8 rounded-[3rem] w-full max-w-lg shadow-2xl border border-white/50 dark:border-gray-700/50 transform scale-95 transition-transform flex flex-col m-auto" id="moreAddContent">
-    <div class="flex justify-between items-center mb-6">
+  <div class="bg-white/85 dark:bg-gray-900/85 backdrop-blur-2xl p-5 sm:p-6 rounded-[2rem] w-full max-w-md shadow-2xl border border-white/50 dark:border-gray-700/50 transform scale-95 transition-transform flex flex-col m-auto" id="moreAddContent">
+    <div class="flex justify-between items-center mb-4">
       <h3 class="text-xl font-black dark:text-white">Создать объект</h3>
       <button onclick="closeMoreAddModal()" class="p-2 bg-gray-100/50 dark:bg-gray-800/50 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full text-gray-500 transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
     
-    <div class="grid grid-cols-2 gap-4">
-      <button onclick="preparePollCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-purple-100 dark:bg-purple-900/30 text-purple-500 rounded-2xl flex items-center justify-center group-hover:bg-purple-500 group-hover:text-white transition-colors shadow-sm"><i data-lucide="bar-chart-3" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Опрос</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Голосование команды</div>
+    <div class="grid grid-cols-2 gap-2.5">
+      <!-- Изображение: широкая плитка на две колонки -->
+      <button onclick="prepareImageCreation()" class="col-span-2 relative overflow-hidden flex items-center gap-4 p-4 rounded-2xl text-left text-white bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 hover:shadow-xl hover:shadow-indigo-500/25 hover:-translate-y-0.5 transition-all group">
+        <div aria-hidden="true" class="absolute -right-6 -top-8 w-32 h-32 rounded-full bg-white/10"></div>
+        <div aria-hidden="true" class="absolute right-16 -bottom-10 w-24 h-24 rounded-full bg-white/10"></div>
+        <div class="relative w-12 h-12 flex-none rounded-xl bg-white/20 flex items-center justify-center group-hover:scale-110 transition-transform"><i data-lucide="image" class="w-6 h-6"></i></div>
+        <div class="relative min-w-0 flex-1">
+          <div class="font-bold leading-tight flex items-center gap-2">Изображение <span class="text-[10px] font-bold uppercase tracking-wider bg-white/20 rounded-md px-1.5 py-0.5">Новое</span></div>
+          <div class="text-xs text-white/80 leading-snug mt-0.5">Скриншот, макет, иллюстрация или инфографика. Можно вставить из буфера — Ctrl+V</div>
         </div>
+        <i data-lucide="arrow-right" class="relative w-5 h-5 text-white/70 group-hover:translate-x-1 transition-transform flex-none"></i>
       </button>
-      
-      <button onclick="prepareVoiceMemoCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-2xl flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-colors shadow-sm"><i data-lucide="mic" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Аудио</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Голосовая заметка</div>
-        </div>
+      <button onclick="preparePollCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-purple-100 dark:bg-purple-900/30 text-purple-500 rounded-xl flex items-center justify-center group-hover:bg-purple-500 group-hover:text-white transition-colors"><i data-lucide="bar-chart-3" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Опрос</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Голосование команды</div></div>
       </button>
-
-      <button onclick="prepareTableCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-500 rounded-2xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors shadow-sm"><i data-lucide="table" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Таблица</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Excel-таблица данных</div>
-        </div>
+      <button onclick="prepareVoiceMemoCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-xl flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-colors"><i data-lucide="mic" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Аудио</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Голосовая заметка</div></div>
       </button>
-
-      <button onclick="prepareTimerCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-rose-100 dark:bg-rose-900/30 text-rose-500 rounded-2xl flex items-center justify-center group-hover:bg-rose-500 group-hover:text-white transition-colors shadow-sm"><i data-lucide="timer" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Таймер</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Обратный отсчет</div>
-        </div>
+      <button onclick="prepareTableCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-blue-100 dark:bg-blue-900/30 text-blue-500 rounded-xl flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition-colors"><i data-lucide="table" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Таблица</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Данные в ячейках</div></div>
       </button>
-
-      <button onclick="prepareTodoCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-cyan-100 dark:bg-cyan-900/30 text-cyan-500 rounded-2xl flex items-center justify-center group-hover:bg-cyan-500 group-hover:text-white transition-colors shadow-sm"><i data-lucide="list-todo" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Быстрый список</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Интерактивный To-Do</div>
-        </div>
+      <button onclick="prepareTimerCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-rose-100 dark:bg-rose-900/30 text-rose-500 rounded-xl flex items-center justify-center group-hover:bg-rose-500 group-hover:text-white transition-colors"><i data-lucide="timer" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Таймер</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Обратный отсчёт</div></div>
       </button>
-
-      <button onclick="prepareLinkCreation()" class="flex flex-col items-start gap-3 p-5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-[2rem] transition-all hover:scale-[1.03] hover:shadow-xl border border-white/50 dark:border-gray-700/50 group text-left">
-        <div class="w-12 h-12 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-2xl flex items-center justify-center group-hover:bg-gray-900 dark:group-hover:bg-white group-hover:text-white dark:group-hover:text-gray-900 transition-colors shadow-sm"><i data-lucide="link" class="w-6 h-6"></i></div>
-        <div>
-          <div class="font-bold text-gray-900 dark:text-white mb-1">Закладка</div>
-          <div class="text-[10px] text-gray-500 leading-tight">Внешний ресурс</div>
-        </div>
+      <button onclick="prepareTodoCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-cyan-100 dark:bg-cyan-900/30 text-cyan-500 rounded-xl flex items-center justify-center group-hover:bg-cyan-500 group-hover:text-white transition-colors"><i data-lucide="list-todo" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Быстрый список</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Интерактивный To-Do</div></div>
+      </button>
+      <button onclick="prepareLinkCreation()" class="flex items-center gap-3 p-3.5 bg-white/60 dark:bg-gray-800/60 hover:bg-white dark:hover:bg-gray-800 rounded-2xl transition-all hover:-translate-y-0.5 hover:shadow-lg border border-white/50 dark:border-gray-700/50 group text-left">
+        <div class="w-10 h-10 flex-none bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 rounded-xl flex items-center justify-center group-hover:bg-gray-900 dark:group-hover:bg-white group-hover:text-white dark:group-hover:text-gray-900 transition-colors"><i data-lucide="link" class="w-5 h-5"></i></div>
+        <div class="min-w-0"><div class="font-bold text-sm text-gray-900 dark:text-white leading-tight">Закладка</div><div class="text-[11px] text-gray-500 leading-tight mt-0.5 truncate">Внешний ресурс</div></div>
       </button>
     </div>
   </div>
@@ -2754,6 +2742,7 @@ function renderArchiveSidebar() {
     if (c.type === 'timer') iconHtml = '<i data-lucide="timer" class="w-3.5 h-3.5"></i>';
     if (c.type === 'todo') iconHtml = '<i data-lucide="list-todo" class="w-3.5 h-3.5"></i>';
     if (c.type === 'link') iconHtml = '<i data-lucide="link" class="w-3.5 h-3.5"></i>';
+    if (c.type === 'image') iconHtml = '<i data-lucide="image" class="w-3.5 h-3.5"></i>';
 
     // ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЯ: Добавлен ID (archive-item-id) для точечной анимации удаления
     return `
@@ -3011,6 +3000,18 @@ function openViewModal(colId, cardId) {
                 <div class="w-full h-2 bg-white dark:bg-gray-800 rounded-full mb-6 overflow-hidden"><div class="bg-cyan-500 h-full transition-all" style="width: ${percent}%"></div></div>
                 <div class="space-y-3">${itemsHtml}</div>
             </div>`;
+        } else if (card.type === 'image') {
+            const imgUrl = safeUrl(card.image);
+            header.innerHTML = `<div class="flex items-center gap-2 text-indigo-500 mb-2"><i data-lucide="image" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Изображение${card.width ? ` · ${esc(card.width)}×${esc(card.height)}` : ''}</span></div>`;
+            body.innerHTML = `${imgUrl ? `<div class="relative group cursor-zoom-in overflow-hidden rounded-[1.5rem] border border-gray-100 dark:border-gray-700 bg-[repeating-conic-gradient(#f3f4f6_0_25%,#fff_0_50%)] dark:bg-[repeating-conic-gradient(#1f2937_0_25%,#111827_0_50%)] bg-[length:16px_16px]" onclick="openFullscreenImage(${jsArg(imgUrl)})">
+                <img src="${esc(imgUrl)}" alt="${esc(card.title || '')}" class="w-full max-h-[70vh] object-contain">
+                <div class="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><i data-lucide="maximize-2" class="w-9 h-9 text-white drop-shadow-lg pointer-events-none"></i></div>
+              </div>` : ''}
+              ${card.caption ? `<p class="mt-5 text-[15px] leading-relaxed text-gray-700 dark:text-gray-300 whitespace-pre-wrap">${esc(card.caption)}</p>` : ''}
+              ${imgUrl ? `<div class="mt-5 flex flex-wrap gap-2">
+                <button type="button" onclick="openFullscreenImage(${jsArg(imgUrl)})" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="maximize-2" class="w-4 h-4"></i> На весь экран</button>
+                <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Оригинал</a>
+              </div>` : ''}`;
         } else if (card.type === 'link') {
             header.innerHTML = `<div class="flex items-center gap-2 text-gray-500 mb-2"><i data-lucide="link" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Закладка</span></div>`;
             body.innerHTML = `<div class="bg-gray-50 dark:bg-gray-800/50 p-8 rounded-[2rem] border border-gray-200 dark:border-gray-700 text-center">
@@ -4045,6 +4046,24 @@ function render() {
             </div>`;
         }
 
+        if (c.type === 'image') {
+          const imgUrl = safeUrl(c.image);
+          const ratio = c.width && c.height ? Math.min(1.6, Math.max(0.5, c.height / c.width)) : 0.62;
+          return `
+            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer overflow-hidden">
+              ${isViewer ? '' : `<button data-action="deleteCard" data-type="изображение" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white/90 dark:bg-gray-800/90 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
+              <div class="relative bg-gray-100 dark:bg-gray-900 pointer-events-none" style="aspect-ratio: 1 / ${ratio.toFixed(3)}; max-height: 16rem">
+                ${imgUrl ? `<img src="${esc(imgUrl)}" alt="${displayTitle}" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]">` : '<div class="absolute inset-0 flex items-center justify-center text-gray-400"><i data-lucide="image-off" class="w-6 h-6"></i></div>'}
+                <span class="absolute left-2 top-2 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/55 text-white text-[10px] font-bold uppercase tracking-wider backdrop-blur"><i data-lucide="image" class="w-3 h-3"></i>${c.width ? `${esc(c.width)}×${esc(c.height)}` : 'Изображение'}</span>
+              </div>
+              <div class="p-3.5 pointer-events-none">
+                <div class="font-bold text-sm leading-tight text-gray-900 dark:text-white">${displayTitle}</div>
+                ${c.caption ? `<p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">${esc(c.caption)}</p>` : ''}
+                ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
+              </div>
+            </div>`;
+        }
+
         if (c.type === 'link') {
           return `
             <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer">
@@ -5059,7 +5078,7 @@ function renderContentComments(comments = []) {
 
     if (actionsPanel) { actionsPanel.style.display = isViewer ? 'none' : 'flex'; }
     if (editBtn && activeContentView) {
-      const editableTypes = ['task', 'table', 'timer', 'todo', 'link'];
+      const editableTypes = ['task', 'table', 'timer', 'todo', 'link', 'image'];
       editBtn.style.display = (editableTypes.includes(activeContentView.type) || !activeContentView.type) ? 'flex' : 'none';
     }
 }
@@ -5148,6 +5167,32 @@ function renderDynamicModal(type) {
           </div>
         </div>
       </div>`;
+  } else if (type === 'image') {
+    html = `
+      <div id="imageConstructorModal" class="fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/40 dark:bg-black/60 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
+        <div class="bg-white dark:bg-gray-900 p-6 sm:p-8 rounded-[2.5rem] w-full max-w-lg shadow-2xl border border-gray-200 dark:border-gray-700 transform scale-95 transition-transform m-auto" id="imageConstructorContent">
+          <div class="flex items-center gap-3 mb-5"><div class="p-2.5 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-500 rounded-xl"><i data-lucide="image" class="w-5 h-5"></i></div><h3 class="text-xl font-black dark:text-white">${editingSpecificCardId ? 'Изменить изображение' : 'Изображение'}</h3></div>
+          <input type="file" id="imgCardFile" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" class="hidden">
+          <div id="imgCardDrop" tabindex="0" role="button" aria-label="Выбрать изображение" class="relative rounded-[1.5rem] border-2 border-dashed border-gray-200 dark:border-gray-700 hover:border-indigo-400 dark:hover:border-indigo-500 bg-gray-50 dark:bg-gray-800/50 transition-colors cursor-pointer overflow-hidden min-h-[11rem] flex items-center justify-center">
+            <div id="imgCardEmpty" class="text-center px-6 py-8 pointer-events-none">
+              <div class="w-12 h-12 mx-auto rounded-2xl bg-white dark:bg-gray-900 shadow-sm flex items-center justify-center text-indigo-500"><i data-lucide="image-plus" class="w-6 h-6"></i></div>
+              <p class="mt-3 font-bold text-sm text-gray-800 dark:text-gray-100">Перетащите, вставьте (Ctrl+V) или выберите файл</p>
+              <p class="mt-1 text-xs text-gray-500">PNG, JPG, WebP, GIF · до 16 МБ · скриншоты сохраняются в полном качестве</p>
+            </div>
+            <img id="imgCardPreview" alt="" class="hidden w-full max-h-[22rem] object-contain bg-[repeating-conic-gradient(#f3f4f6_0_25%,#fff_0_50%)] dark:bg-[repeating-conic-gradient(#1f2937_0_25%,#111827_0_50%)] bg-[length:16px_16px]">
+            <button type="button" id="imgCardReplace" class="hidden absolute top-3 right-3 h-8 px-3 rounded-lg bg-black/60 hover:bg-black/75 text-white text-xs font-bold backdrop-blur">Заменить</button>
+            <div id="imgCardInfo" class="hidden absolute left-3 bottom-3 px-2 py-1 rounded-md bg-black/60 text-white text-[11px] font-semibold backdrop-blur"></div>
+          </div>
+          <div class="space-y-3 mt-4">
+            <input type="text" id="imgCardTitle" maxlength="200" placeholder="Название (например: Макет главной v2)" class="w-full px-5 py-3.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-indigo-500 font-bold dark:text-white">
+            <textarea id="imgCardCaption" maxlength="2000" rows="3" placeholder="Подпись или пояснение: что посмотреть, что исправить…" class="w-full px-5 py-3.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-indigo-500 text-sm dark:text-white resize-none"></textarea>
+          </div>
+          <div class="flex gap-3 mt-6">
+            <button onclick="closeImageConstructor()" class="flex-1 py-3.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold rounded-2xl transition-colors">Отмена</button>
+            <button id="imgCardSave" onclick="saveImageCard()" class="flex-1 py-3.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-bold rounded-2xl shadow-lg shadow-indigo-500/30 active:scale-95 transition-all">Сохранить</button>
+          </div>
+        </div>
+      </div>`;
   } else if (type === 'link') {
     html = `
       <div id="linkConstructorModal" class="fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/40 dark:bg-black/60 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
@@ -5230,6 +5275,112 @@ function toggleBoardTodo(colId, cardId, idx) {
 }
 
 function prepareLinkCreation() { closeMoreAddModal(); editingSpecificCardId = null; renderDynamicModal('link'); }
+
+// ---------- Карточка «Изображение»: скриншоты, макеты, иллюстрации, инфографика ----------
+let imageCardFile = null;
+let imageCardExisting = null;
+function prepareImageCreation() {
+  closeMoreAddModal();
+  editingSpecificCardId = null;
+  imageCardExisting = null;
+  openImageConstructor();
+}
+function openImageConstructor() {
+  imageCardFile = null;
+  renderDynamicModal('image');
+  const drop = document.getElementById('imgCardDrop');
+  const input = document.getElementById('imgCardFile');
+  drop.addEventListener('click', (e) => { if (!e.target.closest('#imgCardReplace')) input.click(); });
+  document.getElementById('imgCardReplace').addEventListener('click', (e) => { e.stopPropagation(); input.click(); });
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => { if (input.files[0]) pickImageCardFile(input.files[0]); input.value = ''; });
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('border-indigo-500', 'bg-indigo-50/50'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('border-indigo-500', 'bg-indigo-50/50'); }));
+  drop.addEventListener('drop', (e) => { const f = [...(e.dataTransfer.files || [])].find((x) => /^image\//.test(x.type)); if (f) pickImageCardFile(f); });
+  document.addEventListener('paste', onImageCardPaste);
+  if (imageCardExisting) showImageCardPreview(imageCardExisting.url, imageCardExisting.info || '');
+  setTimeout(() => drop.focus(), 50);
+}
+function onImageCardPaste(e) {
+  if (!document.getElementById('imageConstructorModal')) return document.removeEventListener('paste', onImageCardPaste);
+  const item = [...((e.clipboardData && e.clipboardData.items) || [])].find((x) => x.kind === 'file' && /^image\//.test(x.type));
+  if (!item) return;
+  e.preventDefault();
+  const f = item.getAsFile();
+  if (f) { const file = new File([f], f.name && f.name !== 'image.png' ? f.name : 'screenshot.png', { type: f.type }); file.__pasted = !f.name || f.name === 'image.png'; pickImageCardFile(file); }
+}
+function showImageCardPreview(url, info) {
+  const img = document.getElementById('imgCardPreview');
+  img.src = url;
+  img.classList.remove('hidden');
+  document.getElementById('imgCardEmpty').classList.add('hidden');
+  document.getElementById('imgCardReplace').classList.remove('hidden');
+  const inf = document.getElementById('imgCardInfo');
+  inf.textContent = info;
+  inf.classList.toggle('hidden', !info);
+}
+function pickImageCardFile(file) {
+  if (!/^image\/(png|jpe?g|webp|gif|avif)$/i.test(file.type)) return showSystemToast('Не картинка', 'Подойдут PNG, JPG, WebP, GIF или AVIF.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  if (file.size > 16 * 1024 * 1024) return showSystemToast('Слишком большой файл', 'Максимум 16 МБ.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  imageCardFile = file;
+  const url = URL.createObjectURL(file);
+  const probe = new Image();
+  probe.onload = () => {
+    const size = file.size >= 1048576 ? `${(file.size / 1048576).toFixed(1).replace('.', ',')} МБ` : `${Math.max(1, Math.round(file.size / 1024))} КБ`;
+    showImageCardPreview(url, `${probe.naturalWidth}×${probe.naturalHeight} · ${size}`);
+    imageCardFile.__w = probe.naturalWidth; imageCardFile.__h = probe.naturalHeight;
+  };
+  probe.src = url;
+  const title = document.getElementById('imgCardTitle');
+  if (!title.value.trim()) {
+    title.value = file.__pasted
+      ? `Скриншот ${new Date().toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 200);
+  }
+}
+// Огромные фото уменьшаем до 2560 px по длинной стороне; скриншоты и макеты (PNG до 8 МБ) — без потери качества
+async function prepareImageForUpload(file) {
+  const w = file.__w || 0; const h = file.__h || 0;
+  if (file.type === 'image/gif' || (file.size <= 8 * 1024 * 1024 && Math.max(w, h) <= 4096)) return file;
+  const big = Math.max(w, h) || 2560;
+  return compressImageClientSide(file, Math.round(2560 * (w >= h ? 1 : w / big)) || 2560, 0.9);
+}
+function closeImageConstructor() {
+  document.removeEventListener('paste', onImageCardPaste);
+  closeDynamicModal('imageConstructorModal', 'imageConstructorContent');
+}
+async function saveImageCard() {
+  const title = document.getElementById('imgCardTitle').value.trim().slice(0, 200) || 'Изображение';
+  const caption = document.getElementById('imgCardCaption').value.trim().slice(0, 2000);
+  if (!imageCardFile && !(imageCardExisting && imageCardExisting.url)) return showSystemToast('Нет изображения', 'Выберите файл, перетащите его или вставьте Ctrl+V.', 'image', 'text-amber-500', 'bg-amber-50');
+  const btn = document.getElementById('imgCardSave');
+  btn.disabled = true;
+  btn.textContent = imageCardFile ? 'Загружаем…' : 'Сохраняем…';
+  try {
+    let image = imageCardExisting ? imageCardExisting.url : '';
+    let dims = imageCardExisting ? { width: imageCardExisting.width || null, height: imageCardExisting.height || null } : {};
+    if (imageCardFile) {
+      const prepared = await prepareImageForUpload(imageCardFile);
+      const up = await BlockoBilling.uploadImage(prepared, isLocalBoard ? { kind: 'personal' } : { kind: 'cover', boardId: BOARD_ID });
+      image = up.url;
+      dims = { width: imageCardFile.__w || null, height: imageCardFile.__h || null };
+    }
+    if (editingSpecificCardId) {
+      dispatchCardUpdate(editingSpecificCardId, activeColForMore, { title, caption, image, ...dims });
+      if (!isLocalBoard) logActivity(`Обновил(а) изображение "${title}"`, 'image');
+    } else {
+      const cardId = 'img_' + Date.now();
+      insertSpecialCard({ id: cardId, title, type: 'image', image, caption, ...dims, author: currentUser, archived: false, columnId: activeColForMore, order: allCards.length, comments: [] });
+      if (!isLocalBoard) logActivity(`Добавил(а) изображение "${title}"`, 'image');
+    }
+    closeImageConstructor();
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = 'Сохранить';
+    if (e && e.handled) return;
+    showSystemToast('Не загрузилось', (e && e.message) || 'Попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  }
+}
 function closeLinkConstructor() { closeDynamicModal('linkConstructorModal', 'linkConstructorContent'); }
 function saveLink() {
   const title = document.getElementById('linkTitle').value.trim() || 'Ссылка';
@@ -5305,6 +5456,12 @@ function openEditModalFromView() {
     renderDynamicModal('link');
     document.getElementById('linkTitle').value = card.title || '';
     document.getElementById('linkUrl').value = card.url || '';
+  }
+  else if (type === 'image') {
+    imageCardExisting = { url: safeUrl(card.image), width: card.width, height: card.height, info: card.width ? `${card.width}×${card.height}` : '' };
+    openImageConstructor();
+    document.getElementById('imgCardTitle').value = card.title || '';
+    document.getElementById('imgCardCaption').value = card.caption || '';
   }
 }
   
