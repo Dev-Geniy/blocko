@@ -29,6 +29,9 @@ export const PLANS = {
     paidUntil: Date.parse('2028-01-01T00:00:00+02:00'),
   },
   annualSeatUsd: 40, // после акции: годовая оплата для команд от 10 человек
+  annualMinSeats: 10,
+  uahRate: 45.11, // курс для счетов в гривнах (НБУ 7.12.2026); сумма округляется до 10 ₴
+  periods: [1, 3, 6, 12],
 };
 
 // Пересчёт читает все карточки и чат команды, поэтому не чаще: экран тарифа — раз в 10 минут,
@@ -361,7 +364,17 @@ async function promoThanks(ctx) {
   if (links[kind] && links[kind].active === false) throw err('permission-denied', 'Ссылка отключена. Напишите в Поддержку — найдём платёж по коду.');
   const now = Date.now();
   await db.set(`pay_signals/${uid}_${now}`, { uid, email: token.email || null, name: token.name || null, kind, at: now });
-  if (kind !== 'promo') return { kind, at: now, promo: null };
+  if (kind !== 'promo') {
+    // Обычная оплата: отметить последний неоплаченный счёт пользователя
+    const list = await db.queryEq('invoices', 'uid', uid, 50).catch(() => []);
+    const open = list.filter((d) => d.data.status === 'issued' || d.data.status === 'rejected')
+      .sort((a, b) => (b.data.createdAt || 0) - (a.data.createdAt || 0))[0];
+    if (!open) return { kind, at: now, promo: null, invoice: null };
+    const patch = { status: 'claimed', thanksAt: now, updatedAt: now, rejectReason: null };
+    if (!open.data.claim) patch.claim = { via: 'thanks', at: now };
+    await db.update(`invoices/${open.id}`, patch);
+    return { kind, at: now, promo: null, invoice: invoiceView(open.id, { ...open.data, ...patch }) };
+  }
 
   // Оплата акции: отметить бронь (создать, если человек оплатил, не взяв код на сайте)
   let view = null;
@@ -427,7 +440,121 @@ async function adminPromoDecision(ctx) {
   throw err('invalid-argument', 'decision: confirm или reject.');
 }
 
-export const BILLING_HANDLERS = { getBilling, setMemberRole, reservePromo, claimPromoPayment, promoThanks, getPromo, adminPromoDecision };
+
+// =====================================================================
+// Обычные оплаты тарифа: счёт → банка monobank → «Я оплатил» / ссылка благодарности → подтверждение
+// =====================================================================
+const round10 = (n) => Math.max(10, Math.round(n / 10) * 10);
+
+/** Цена счёта: места × период; год от 10 мест — $40 за место, иначе $4 за место в месяц; пакеты — помесячно */
+export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0 }) {
+  const s = Math.floor(Number(seats));
+  const m = Math.floor(Number(months));
+  const p10 = Math.floor(Number(plus10) || 0);
+  const p100 = Math.floor(Number(plus100) || 0);
+  if (!(s >= 1 && s <= 200)) throw err('invalid-argument', 'Мест: от 1 до 200.');
+  if (!PLANS.periods.includes(m)) throw err('invalid-argument', 'Период: 1, 3, 6 или 12 месяцев.');
+  if (!(p10 >= 0 && p10 <= 20 && p100 >= 0 && p100 <= 20)) throw err('invalid-argument', 'Пакетов хранилища: до 20.');
+  const annual = m === 12 && s >= PLANS.annualMinSeats;
+  const seatsUsd = annual ? s * PLANS.annualSeatUsd : s * PLANS.seatUsd * m;
+  const packsUsd = (p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd) * m;
+  const usd = seatsUsd + packsUsd;
+  return { seats: s, months: m, packs: { plus10: p10, plus100: p100 }, annual, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd: s * PLANS.seatUsd * m + packsUsd };
+}
+
+function invoiceView(id, d) {
+  return {
+    id, code: d.code, seats: d.seats, months: d.months, packs: d.packs || {}, annual: !!d.annual,
+    usd: d.usd, uah: d.uah, fullUsd: d.fullUsd || d.usd, status: d.status, claim: d.claim || null,
+    thanksAt: d.thanksAt || null, rejectReason: d.rejectReason || null, confirmedAt: d.confirmedAt || null,
+    paidUntil: d.paidUntil || null, createdAt: d.createdAt,
+  };
+}
+
+async function quoteInvoice(ctx) {
+  return priceInvoice(ctx.data || {});
+}
+
+async function createInvoice(ctx) {
+  const { uid, db, token, data } = ctx;
+  const q = priceInvoice(data || {});
+  const list = await db.queryEq('invoices', 'uid', uid, 50).catch(() => []);
+  if (list.filter((d) => d.data.status === 'issued').length >= 3) throw err('resource-exhausted', 'У вас уже 3 неоплаченных счёта. Оплатите или дождитесь проверки.');
+  const id = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const rec = {
+    uid, email: token.email || null, name: token.name || null, code: promoCode(),
+    seats: q.seats, months: q.months, packs: q.packs, annual: q.annual, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
+    rate: PLANS.uahRate, status: 'issued', createdAt: Date.now(),
+  };
+  await db.set(`invoices/${id}`, rec);
+  return invoiceView(id, rec);
+}
+
+async function listInvoices(ctx) {
+  const { uid, db } = ctx;
+  const list = await db.queryEq('invoices', 'uid', uid, 50).catch(() => []);
+  return list.map((d) => invoiceView(d.id, d.data)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20);
+}
+
+async function claimInvoicePayment(ctx) {
+  const { uid, db, data } = ctx;
+  const id = String(data.id || '');
+  if (!/^inv_[a-z0-9_]{4,40}$/.test(id)) throw err('invalid-argument', 'Некорректный счёт.');
+  const inv = await db.get(`invoices/${id}`);
+  if (!inv || inv.uid !== uid) throw err('not-found', 'Счёт не найден.');
+  if (inv.status === 'paid') throw err('failed-precondition', 'Счёт уже оплачен.');
+  const payerName = cleanText(data.payerName, 80);
+  if (payerName.length < 2) throw err('invalid-argument', 'Укажите имя отправителя, как в банке.');
+  const last4 = cleanText(data.last4, 4);
+  if (last4 && !/^\d{4}$/.test(last4)) throw err('invalid-argument', 'Последние 4 цифры карты — только цифры.');
+  const now = Date.now();
+  const paidAt = Number(data.paidAt);
+  if (!Number.isFinite(paidAt) || paidAt > now + 10 * 60 * 1000 || paidAt < now - 30 * DAY) throw err('invalid-argument', 'Укажите дату и время оплаты.');
+  const claim = { payerName, last4: last4 || null, paidAt, note: cleanText(data.note, 300), at: now, via: inv.thanksAt ? 'thanks+form' : 'form' };
+  await db.update(`invoices/${id}`, { status: 'claimed', claim, rejectReason: null, updatedAt: now });
+  return invoiceView(id, { ...inv, status: 'claimed', claim, rejectReason: null });
+}
+
+/** Месяцы к дате (календарные) */
+function addMonths(ts, months) {
+  const d = new Date(ts);
+  d.setMonth(d.getMonth() + months);
+  return d.getTime();
+}
+
+async function adminInvoiceDecision(ctx) {
+  const { db, data } = ctx;
+  const admin = await requireAdmin(ctx);
+  const id = String(data.id || '');
+  if (!/^inv_[a-z0-9_]{4,40}$/.test(id)) throw err('invalid-argument', 'Некорректный счёт.');
+  const inv = await db.get(`invoices/${id}`);
+  if (!inv) throw err('not-found', 'Счёт не найден.');
+  const now = Date.now();
+  if (data.decision === 'confirm') {
+    if (inv.status === 'paid') throw err('failed-precondition', 'Счёт уже подтверждён.');
+    const bill = (await db.get(`billing/${inv.uid}`).catch(() => null)) || {};
+    // Срок продлевается от текущей оплаченной даты, если она ещё не прошла; места и пакеты — из счёта
+    const from = bill.plan === 'team' && Number(bill.paidUntil) > now ? Number(bill.paidUntil) : now;
+    const paidUntil = addMonths(from, inv.months);
+    await db.update(`invoices/${id}`, { status: 'paid', confirmedAt: now, confirmedBy: admin, paidUntil, rejectReason: null, updatedAt: now });
+    await db.set(`billing/${inv.uid}`, { plan: 'team', paidSeats: Math.max(inv.seats, Number(bill.paidSeats) || 0), packs: inv.packs || {}, paidUntil, paidVia: id, computedAt: 0 }, { merge: true });
+    await adminLog(db, admin, 'invoiceConfirm', `invoices/${id}`, `${inv.code} · ${inv.uah} грн · ${inv.seats} мест × ${inv.months} мес.`);
+    return { status: 'paid', paidUntil };
+  }
+  if (data.decision === 'reject') {
+    const reason = cleanText(data.reason, 300);
+    if (reason.length < 3) throw err('invalid-argument', 'Укажите причину.');
+    await db.update(`invoices/${id}`, { status: 'rejected', rejectReason: reason, updatedAt: now });
+    await adminLog(db, admin, 'invoiceReject', `invoices/${id}`, reason);
+    return { status: 'rejected' };
+  }
+  throw err('invalid-argument', 'decision: confirm или reject.');
+}
+
+export const BILLING_HANDLERS = {
+  getBilling, setMemberRole, reservePromo, claimPromoPayment, promoThanks, getPromo, adminPromoDecision,
+  quoteInvoice, createInvoice, listInvoices, claimInvoicePayment, adminInvoiceDecision,
+};
 
 /** Ежедневно: команды сверх лимита — пересчитать (уйти в «только чтение» после 7 дней или вернуться в норму) */
 export async function billingCron(db, env, now = Date.now()) {

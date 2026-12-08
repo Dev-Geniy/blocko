@@ -158,7 +158,7 @@
           <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Больше 10 — оплата сразу</li>
         </ul>
         <div class="pt-6 mt-auto"></div>
-        <button type="button" data-checkout="team" class="checkout h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Подключить Команду</button>
+        <button type="button" data-checkout="team" class="checkout h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Оплатить Команду</button>
       </article>
       <article class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 flex flex-col">
         <p class="text-sm font-semibold text-gray-500">Пакеты хранилища</p>
@@ -173,6 +173,62 @@
         </div>
         <p class="mt-auto pt-6 text-xs text-gray-400">Пакеты суммируются и отключаются в любой момент.</p>
       </article>
+    </div>
+
+    <!-- Оплата тарифа «Команда»: конструктор счёта -->
+    <div id="payTariff" class="mt-5 scroll-mt-20 rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div><h3 class="text-xl font-bold tracking-tight">Оплатить «Команду»</h3>
+          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Без подписок и автосписаний: оплачиваете период вперёд одним платежом в monobank.</p></div>
+        <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 bg-gray-100 dark:bg-gray-800 rounded-full px-3 py-1"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i> Карта любого банка · Apple Pay · Google Pay</span>
+      </div>
+      <div class="mt-6 grid lg:grid-cols-[1.2fr_1fr] gap-6">
+        <div class="space-y-6">
+          <div>
+            <div class="flex items-center justify-between"><label class="text-sm font-semibold" for="tSeats">Платных мест редактора</label><span id="tSeatsHint" class="text-xs text-gray-400"></span></div>
+            <div class="mt-2 flex items-center gap-2">
+              <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="-1" aria-label="Меньше мест">−</button>
+              <input id="tSeats" type="number" min="1" max="200" value="1" class="h-11 w-24 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-center font-bold text-lg outline-none focus:border-blue-500">
+              <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="1" aria-label="Больше мест">+</button>
+              <span class="ml-2 text-xs text-gray-400 leading-snug">+ 2 бесплатных места<br>и вы как владелец</span>
+            </div>
+          </div>
+          <div>
+            <p class="text-sm font-semibold">Период</p>
+            <div id="tPeriods" class="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Период оплаты">
+              <button type="button" role="radio" data-m="1" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 мес.</button>
+              <button type="button" role="radio" data-m="3" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">3 мес.</button>
+              <button type="button" role="radio" data-m="6" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">6 мес.</button>
+              <button type="button" role="radio" data-m="12" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">12 мес.<span class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400">$40 от 10 мест</span></button>
+            </div>
+          </div>
+          <div>
+            <p class="text-sm font-semibold">Дополнительное хранилище <span class="font-normal text-gray-400">· к 1 ГБ команды</span></p>
+            <div class="mt-2 grid sm:grid-cols-2 gap-2">
+              <div class="flex items-center gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="hard-drive" class="w-5 h-5 text-blue-500"></i><div class="flex-1"><b class="text-sm">+10 ГБ</b><span class="block text-xs text-gray-400">$3 в месяц</span></div>
+                <button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP10" data-d="-1" aria-label="Меньше">−</button><output id="tP10" class="w-5 text-center font-bold">0</output><button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP10" data-d="1" aria-label="Больше">+</button></div>
+              <div class="flex items-center gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="database" class="w-5 h-5 text-violet-500"></i><div class="flex-1"><b class="text-sm">+100 ГБ</b><span class="block text-xs text-gray-400">$7 в месяц</span></div>
+                <button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP100" data-d="-1" aria-label="Меньше">−</button><output id="tP100" class="w-5 text-center font-bold">0</output><button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP100" data-d="1" aria-label="Больше">+</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="rounded-3xl bg-gray-50 dark:bg-gray-800/50 p-5 flex flex-col">
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Итого</p>
+          <dl id="tLines" class="mt-3 space-y-2 text-sm"></dl>
+          <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
+            <span class="text-sm text-gray-500">К оплате</span>
+            <span class="text-right"><b id="tTotal" class="text-3xl font-extrabold tracking-tight">$4</b><span id="tTotalUah" class="block text-xs text-gray-400">≈ 180 ₴</span></span>
+          </div>
+          <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 min-h-[1rem]"></p>
+          <p id="tPromoHint" class="mt-1 text-xs text-violet-600 dark:text-violet-300"></p>
+          <button type="button" id="tCreate" class="mt-auto h-12 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт</button>
+          <p class="mt-2 text-[11px] text-gray-400 text-center">Тариф включится после проверки оплаты, обычно до 12 часов</p>
+        </div>
+      </div>
+      <div id="tInvoicesWrap" class="hidden mt-7">
+        <h4 class="text-sm font-bold">Ваши счета</h4>
+        <ul id="tInvoices" class="mt-3 divide-y divide-gray-100 dark:divide-gray-800"></ul>
+      </div>
     </div>
   </section>
 
@@ -192,15 +248,11 @@
 </main>
 
 <!-- Окно «оплата скоро» -->
-<div id="checkoutModal" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-4" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
-  <div class="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md p-7 border border-gray-200 dark:border-gray-800 shadow-2xl">
-    <span class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="credit-card" class="w-6 h-6"></i></span>
-    <h2 id="checkoutTitle" class="mt-4 text-xl font-bold">Помесячная оплата подключается</h2>
-    <p id="checkoutText" class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed"></p>
-    <div class="mt-6 flex flex-col sm:flex-row gap-2">
-      <button type="button" id="checkoutPromo" class="flex-1 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Смотреть акцию</button>
-      <button type="button" id="checkoutClose" class="flex-1 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">Понятно</button>
-    </div>
+<!-- Счёт на тариф -->
+<div id="invoiceModal" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-4 py-6 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Счёт на оплату">
+  <div class="relative bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md p-6 sm:p-7 border border-gray-200 dark:border-gray-800 shadow-2xl my-auto">
+    <button type="button" id="invoiceClose" class="absolute top-4 right-4 bl-icon-btn" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
+    <div id="invoiceBody"></div>
   </div>
 </div>
 
@@ -364,33 +416,7 @@
         <button type="button" id="openClaim" class="mt-5 w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">${c.payerName ? 'Изменить данные платежа' : 'Добавить данные платежа'}</button>
         <p class="mt-3 text-xs text-gray-400">Если что-то не так — напишите в <a class="underline" href="index.html?open=support">Поддержку</a> и укажите код ${esc(mine.code)}.</p>`;
     } else if (mine && mine.code) {
-      const link = B.jarLink(PAY.promoJar, mine.priceUah, `${mine.code} Blocko`);
-      const qr = qrDataUrl(link);
-      const purpose = `Blocko · Команда 10 мест · 2027 · ${mine.code}`;
-      const rejected = mine.status === 'rejected' ? `<div class="no-print mb-4 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-200 p-3 text-sm flex gap-2"><i data-lucide="alert-circle" class="w-4 h-4 mt-0.5 flex-none"></i><span><b>Платёж не найден.</b> ${esc(mine.rejectReason || '')} Проверьте данные и отправьте ещё раз.</span></div>` : '';
-      html = `${rejected}<div id="invoice">
-        <div class="flex items-start justify-between gap-3">
-          <div><p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Счёт на оплату</p><h4 class="mt-1 text-lg font-extrabold tracking-tight">№ ${esc(mine.code)}</h4>
-            <p class="text-xs text-gray-400">${new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
-          ${qr ? `<img src="${qr}" alt="QR-код для оплаты в monobank" class="w-24 h-24 rounded-xl border border-gray-200 dark:border-gray-700 bg-white p-1">` : ''}
-        </div>
-        <dl class="mt-4">
-          <div class="inv-row"><dt>Получатель</dt><dd>Blocko Pro · банка monobank</dd></div>
-          <div class="inv-row"><dt>Тариф</dt><dd>Команда · 10 мест + 2 бесплатных · 1 ГБ · до 31.12.2027</dd></div>
-          <div class="inv-row"><dt>Назначение</dt><dd>${esc(purpose)}</dd>${copyBtn(purpose, 'назначение')}</div>
-          ${PAY.promoCard ? `<div class="inv-row"><dt>Карта банки</dt><dd class="font-mono tracking-wide">${esc(PAY.promoCard)}</dd>${copyBtn(PAY.promoCard.replace(/\s+/g, ''), 'номер карты')}</div>` : ''}
-          <div class="inv-row"><dt>К оплате</dt><dd><span class="text-2xl font-extrabold">${B.fmtUah(mine.priceUah)}</span> <span class="text-xs font-medium text-gray-400">$${mine.priceUsd}</span></dd>${copyBtn(String(mine.priceUah), 'сумму')}</div>
-        </dl>
-        <div class="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100 p-3 text-xs leading-relaxed flex gap-2"><i data-lucide="message-square-text" class="w-4 h-4 flex-none"></i><span>В комментарии к платежу оставьте код <b>${esc(mine.code)}</b> — по нему мы найдём оплату. После оплаты monobank покажет ссылку «Подяка» — откройте её, и мы сразу увидим ваш платёж.</span></div>
-        <div class="no-print mt-4 grid gap-2">
-          ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="h-12 rounded-xl bg-[#141414] hover:bg-black text-white font-bold inline-flex items-center justify-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Оплатить ${B.fmtUah(mine.priceUah)} в monobank</a>` : ''}
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="openClaim" class="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Я оплатил</button>
-            <button type="button" id="printInvoice" class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> Счёт PDF</button>
-          </div>
-        </div>
-        <p class="no-print mt-3 text-[11px] text-gray-400 leading-relaxed">Картой любого банка, Apple Pay или Google Pay на странице monobank. Если оплата не пришла или вы передумали до подтверждения — вернём деньги на карту отправителя.</p>
-      </div>`;
+      html = invoiceBlock(promoSpec(mine));
     } else if (ended) {
       html = `<h4 class="text-lg font-bold">Акция завершилась</h4>
         <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Годовой тариф для команд от 10 человек — $40 за место в год <span class="text-gray-400">(${B.uah(400)} за 10 мест)</span>, помесячно — $4 за место.</p>
@@ -411,23 +437,88 @@
     box.innerHTML = html;
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('getInvoice', getInvoice);
-    on('openClaim', openClaim);
-    on('printInvoice', printInvoice);
+    on('openClaim', () => openClaim({ kind: 'promo' }, mine && mine.claim));
     box.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
-    box.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
-      navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Скопировано', b.dataset.copy, true), () => toast('Не удалось скопировать', 'Выделите текст вручную.', false));
-    }));
+    bindInvoice(box, mine && mine.code ? promoSpec(mine) : null, { kind: 'promo' }, mine && mine.claim);
     lucide.createIcons({ root: box });
   }
 
+  // ---------- Счёт: общий вид для акции и обычной оплаты ----------
+  function promoSpec(m) {
+    return {
+      code: m.code, uah: m.priceUah, usd: m.priceUsd, status: m.status, rejectReason: m.rejectReason,
+      title: 'Тариф «Команда» на 2027 год', subtitle: 'Новогоднее предложение: $29 за место в год вместо $40',
+      service: 'Команда: 10 мест редакторов + 2 бесплатных, 1 ГБ, все функции и подключение Claude',
+      tariffLine: 'Команда · 10 мест + 2 бесплатных · 1 ГБ · до 31.12.2027',
+      term: 'с момента подтверждения оплаты до 31.12.2027',
+      purpose: `Blocko · Команда 10 мест · 2027 · ${m.code}`,
+      card: PAY.promoCard, link: B.jarLink(PAY.promoJar, m.priceUah, `${m.code} Blocko`),
+    };
+  }
+  const monthsText = (n) => `${n} ${B.plural(n, 'месяц', 'месяца', 'месяцев')}`;
+  function packsText(p) {
+    const a = [];
+    if (p && p.plus10) a.push(`+${p.plus10 * 10} ГБ`);
+    if (p && p.plus100) a.push(`+${p.plus100 * 100} ГБ`);
+    return a.length ? a.join(', ') : '';
+  }
+  function tariffSpec(inv) {
+    const extra = packsText(inv.packs);
+    const seatsText = `${inv.seats} ${B.plural(inv.seats, 'платное место', 'платных места', 'платных мест')} + 2 бесплатных`;
+    return {
+      code: inv.code, uah: inv.uah, usd: inv.usd, status: inv.status, rejectReason: inv.rejectReason,
+      title: `Тариф «Команда» на ${monthsText(inv.months)}`,
+      subtitle: inv.annual ? 'Годовая оплата: $40 за место вместо $48' : '$4 за место в месяц',
+      service: `Команда: ${seatsText}, 1 ГБ${extra ? ` ${extra}` : ''}, все функции и подключение Claude`,
+      tariffLine: `Команда · ${seatsText}${extra ? ` · ${extra}` : ''} · ${monthsText(inv.months)}`,
+      term: `${monthsText(inv.months)} с момента подтверждения оплаты (или с окончания текущего оплаченного периода)`,
+      purpose: `Blocko · Команда ${inv.seats} мест · ${inv.months} мес · ${inv.code}`,
+      card: PAY.tariffCard, link: B.jarLink(PAY.tariffJar, inv.uah, `${inv.code} Blocko`),
+    };
+  }
+  function invoiceBlock(sp) {
+    const qr = qrDataUrl(sp.link);
+    const rejected = sp.status === 'rejected' ? `<div class="mb-4 rounded-2xl bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-200 p-3 text-sm flex gap-2"><i data-lucide="alert-circle" class="w-4 h-4 mt-0.5 flex-none"></i><span><b>Платёж не найден.</b> ${esc(sp.rejectReason || '')} Проверьте данные и отправьте ещё раз.</span></div>` : '';
+    return `${rejected}<div>
+      <div class="flex items-start justify-between gap-3">
+        <div><p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Счёт на оплату</p><h4 class="mt-1 text-lg font-extrabold tracking-tight">№ ${esc(sp.code)}</h4>
+          <p class="text-xs text-gray-400">${new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        ${qr ? `<img src="${qr}" alt="QR-код для оплаты в monobank" class="w-24 h-24 rounded-xl border border-gray-200 dark:border-gray-700 bg-white p-1">` : ''}
+      </div>
+      <dl class="mt-4">
+        <div class="inv-row"><dt>Получатель</dt><dd>Blocko Pro · банка monobank</dd></div>
+        <div class="inv-row"><dt>Тариф</dt><dd>${esc(sp.tariffLine)}</dd></div>
+        <div class="inv-row"><dt>Назначение</dt><dd>${esc(sp.purpose)}</dd>${copyBtn(sp.purpose, 'назначение')}</div>
+        ${sp.card ? `<div class="inv-row"><dt>Карта банки</dt><dd class="font-mono tracking-wide">${esc(sp.card)}</dd>${copyBtn(sp.card.replace(/\s+/g, ''), 'номер карты')}</div>` : ''}
+        <div class="inv-row"><dt>К оплате</dt><dd><span class="text-2xl font-extrabold">${B.fmtUah(sp.uah)}</span> <span class="text-xs font-medium text-gray-400">$${sp.usd}</span></dd>${copyBtn(String(sp.uah), 'сумму')}</div>
+      </dl>
+      <div class="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100 p-3 text-xs leading-relaxed flex gap-2"><i data-lucide="message-square-text" class="w-4 h-4 flex-none"></i><span>В комментарии к платежу оставьте код <b>${esc(sp.code)}</b> — по нему мы найдём оплату. После оплаты monobank покажет ссылку «Подяка» — откройте её, и мы сразу увидим ваш платёж.</span></div>
+      <div class="mt-4 grid gap-2">
+        ${sp.link ? `<a href="${esc(sp.link)}" target="_blank" rel="noopener" class="h-12 rounded-xl bg-[#141414] hover:bg-black text-white font-bold inline-flex items-center justify-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Оплатить ${B.fmtUah(sp.uah)} в monobank</a>` : ''}
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-act="claim" class="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Я оплатил</button>
+          <button type="button" data-act="print" class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> Счёт PDF</button>
+        </div>
+      </div>
+      <p class="mt-3 text-[11px] text-gray-400 leading-relaxed">Картой любого банка, Apple Pay или Google Pay на странице monobank. Если оплата не пришла или вы передумали до подтверждения — вернём деньги на карту отправителя.</p>
+    </div>`;
+  }
+  function bindInvoice(root, spec, target, claim) {
+    root.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', () => {
+      navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Скопировано', b.dataset.copy, true), () => toast('Не удалось скопировать', 'Выделите текст вручную.', false));
+    }));
+    root.querySelectorAll('[data-act="claim"]').forEach((b) => b.addEventListener('click', () => openClaim(target, claim)));
+    root.querySelectorAll('[data-act="print"]').forEach((b) => b.addEventListener('click', () => printInvoice(spec)));
+  }
+
   // Счёт для печати / PDF: отдельный документ A4 на одну страницу (печать из скрытого окна)
-  function printInvoice() {
-    const mine = promo && promo.mine;
-    if (!mine) return;
-    const link = B.jarLink(PAY.promoJar, mine.priceUah, `${mine.code} Blocko`);
+  function printInvoice(sp) {
+    if (!sp) return;
+    const mine = { code: sp.code, priceUah: sp.uah, priceUsd: sp.usd };
+    const link = sp.link;
     const qr = qrDataUrl(link);
     const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-    const purpose = `Blocko · Команда 10 мест · 2027 · ${mine.code}`;
+    const purpose = sp.purpose;
     const row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`;
     const doc = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Счёт ${esc(mine.code)} — Blocko Pro</title><style>
       @page { size: A4; margin: 16mm 16mm 14mm; }
@@ -454,15 +545,15 @@
     </style></head><body>
       <div class="top"><div class="brand"><span class="logo">B</span><span>Blocko Pro<br><span class="muted" style="font-size:12px;font-weight:500">blocko.cloud</span></span></div>
         <div class="doc"><span class="muted">Счёт на оплату</span><b>№ ${esc(mine.code)}</b><span class="muted">от ${date}</span></div></div>
-      <h1>Тариф «Команда» на 2027 год</h1>
-      <div class="muted">Новогоднее предложение: $29 за место в год вместо $40</div>
+      <h1>${esc(sp.title)}</h1>
+      <div class="muted">${esc(sp.subtitle || '')}</div>
       <div class="grid"><table>
         ${row('Получатель', 'Blocko Pro · банка monobank')}
         ${(() => { const u = window.auth && auth.currentUser; const n = u ? [u.displayName, u.email].filter(Boolean).join(' · ') : ''; return n ? row('Плательщик', esc(n)) : ''; })()}
-        ${row('Услуга', 'Команда: 10 мест редакторов + 2 бесплатных, 1 ГБ, все функции и подключение Claude')}
-        ${row('Срок', 'с момента подтверждения оплаты до 31.12.2027')}
+        ${row('Услуга', esc(sp.service))}
+        ${row('Срок', esc(sp.term))}
         ${row('Назначение платежа', esc(purpose))}
-        ${PAY.promoCard ? row('Карта банки', `<span class="mono">${esc(PAY.promoCard)}</span>`) : ''}
+        ${sp.card ? row('Карта банки', `<span class="mono">${esc(sp.card)}</span>`) : ''}
         ${link ? row('Ссылка на оплату', `<span style="word-break:break-all;font-weight:500">${esc(link)}</span>`) : ''}
       </table>${qr ? `<div class="qr"><img src="${qr}" alt=""><div>Сканируйте камерой телефона, чтобы оплатить</div></div>` : ''}</div>
       <div class="total"><span>К оплате</span><span><b>${B.fmtUah(mine.priceUah)}</b> <span class="muted">($${mine.priceUsd})</span></span></div>
@@ -496,8 +587,10 @@
     }
   }
 
-  function openClaim() {
-    const c = (promo && promo.mine && promo.mine.claim) || {};
+  let claimTarget = null;
+  function openClaim(target, claim) {
+    claimTarget = target;
+    const c = claim || {};
     $('cPayer').value = c.payerName || '';
     $('cLast4').value = c.last4 || '';
     $('cNote').value = c.note || '';
@@ -513,29 +606,111 @@
     e.preventDefault();
     const btn = $('claimSubmit');
     btn.disabled = true;
+    const payload = { payerName: $('cPayer').value, last4: $('cLast4').value, note: $('cNote').value, paidAt: new Date($('cWhen').value).getTime() };
     try {
-      const mine = await BlockoAPI.call('claimPromoPayment', {
-        payerName: $('cPayer').value, last4: $('cLast4').value, note: $('cNote').value, paidAt: new Date($('cWhen').value).getTime(),
-      });
+      if (claimTarget && claimTarget.kind === 'invoice') {
+        const inv = await BlockoAPI.call('claimInvoicePayment', { ...payload, id: claimTarget.id });
+        invoices = invoices.map((x) => (x.id === inv.id ? inv : x));
+        renderInvoices();
+        closeInvoice();
+      } else {
+        const mine = await BlockoAPI.call('claimPromoPayment', payload);
+        renderPromo({ ...promo, mine: { ...promo.mine, ...mine } });
+      }
       closeClaim();
-      renderPromo({ ...promo, mine: { ...promo.mine, ...mine } });
       toast('Отправлено на проверку', 'Включим тариф, как только найдём платёж.', true);
     } catch (err) {
       toast('Проверьте данные', BlockoAPI.errorMessage(err) || 'Попробуйте ещё раз.', false);
     } finally { btn.disabled = false; }
   }
 
-  const CHECKOUT_TEXT = {
-    team: 'Тариф «Команда»: $4 в месяц за каждого редактора сверх двух бесплатных (≈ 180 ₴) или $40 в год за место для команд от 10 человек. Помесячная оплата картой подключается. До 31 декабря выгоднее всего — команда на весь 2027 год за $290 (13 100 ₴) вместо $400.',
-    plus10: 'Пакет +10 ГБ — $3 в месяц (≈ 140 ₴) к тарифу «Команда». Оплата пакетов подключается. Если нужно больше места уже сейчас — напишите в Поддержку.',
-    plus100: 'Пакет +100 ГБ — $7 в месяц (≈ 320 ₴) к тарифу «Команда». Оплата пакетов подключается. Если нужно больше места уже сейчас — напишите в Поддержку.',
-  };
-  function openCheckout(kind) {
-    $('checkoutText').textContent = CHECKOUT_TEXT[kind] || CHECKOUT_TEXT.team;
-    $('checkoutModal').classList.remove('hidden');
-    $('checkoutPromo').focus();
+  // ---------- Конструктор счёта «Команда» ----------
+  let invoices = [];
+  let tMonths = 1;
+  const tVal = (id) => Math.max(0, parseInt(id === 'tSeats' ? $('tSeats').value : $(id).textContent, 10) || 0);
+  function tQuote() {
+    const seats = Math.max(1, Math.min(200, tVal('tSeats')));
+    const p10 = tVal('tP10'); const p100 = tVal('tP100');
+    const annual = tMonths === 12 && seats >= 10;
+    const seatsUsd = annual ? seats * B.PRICES.annualSeatUsd : seats * B.PRICES.seatUsd * tMonths;
+    const packsUsd = (p10 * 3 + p100 * 7) * tMonths;
+    return { seats, months: tMonths, plus10: p10, plus100: p100, annual, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: seats * B.PRICES.seatUsd * tMonths + packsUsd };
   }
-  const closeCheckout = () => $('checkoutModal').classList.add('hidden');
+  function renderQuote() {
+    const q = tQuote();
+    document.querySelectorAll('.t-period').forEach((b) => {
+      const on = Number(b.dataset.m) === tMonths;
+      b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('border-blue-600', on); b.classList.toggle('bg-blue-50', on); b.classList.toggle('dark:bg-blue-500/10', on); b.classList.toggle('text-blue-700', on); b.classList.toggle('dark:text-blue-300', on);
+    });
+    const line = (k, v, u) => `<div class="flex justify-between gap-3"><dt class="text-gray-500">${k}</dt><dd class="text-right font-semibold">${v}<span class="block text-[11px] font-normal text-gray-400">${u}</span></dd></div>`;
+    let html = line(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.annual ? '$40 в год' : `$4 × ${monthsText(q.months)}`}`, `$${q.seatsUsd}`, B.uah(q.seatsUsd));
+    if (q.plus10) html += line(`+${q.plus10 * 10} ГБ × ${monthsText(q.months)}`, `$${q.plus10 * 3 * q.months}`, B.uah(q.plus10 * 3 * q.months));
+    if (q.plus100) html += line(`+${q.plus100 * 100} ГБ × ${monthsText(q.months)}`, `$${q.plus100 * 7 * q.months}`, B.uah(q.plus100 * 7 * q.months));
+    $('tLines').innerHTML = html;
+    $('tTotal').textContent = `$${q.usd}`;
+    $('tTotalUah').textContent = B.uah(q.usd);
+    $('tSave').textContent = q.annual ? `Экономия $${q.full - q.usd} против помесячной оплаты` : (tMonths === 12 && q.seats < 10 ? `Цена $40 за место в год — от 10 мест (сейчас ${q.seats})` : '');
+    const promoOn = Date.now() < B.PRICES.promo.endsAt;
+    $('tPromoHint').textContent = promoOn && q.seats >= 4 ? 'До 31 декабря выгоднее акция: 10 мест на весь 2027 год за $290.' : '';
+  }
+  function setSeatsHint(b) {
+    if (!b) return;
+    const need = Math.max(0, b.editorsUsed - b.freeEditors);
+    $('tSeatsHint').textContent = need ? `Сейчас редакторов: ${b.editorsUsed} — нужно ${need} ${B.plural(need, 'платное место', 'платных места', 'платных мест')}` : `Сейчас редакторов: ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
+    if (!setSeatsHint.done) { setSeatsHint.done = true; $('tSeats').value = Math.max(1, need); renderQuote(); }
+  }
+  async function createTariffInvoice() {
+    const q = tQuote();
+    const btn = $('tCreate');
+    btn.disabled = true;
+    try {
+      const inv = await BlockoAPI.call('createInvoice', { seats: q.seats, months: q.months, plus10: q.plus10, plus100: q.plus100 });
+      invoices = [inv, ...invoices];
+      renderInvoices();
+      openInvoice(inv.id);
+    } catch (e) {
+      toast('Не получилось', BlockoAPI.errorMessage(e) || 'Попробуйте ещё раз.', false);
+    } finally { btn.disabled = false; }
+  }
+  const INV_STATUS = {
+    issued: ['Ждёт оплаты', 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'],
+    claimed: ['На проверке', 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300'],
+    paid: ['Оплачен', 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'],
+    rejected: ['Не найден', 'bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300'],
+  };
+  function renderInvoices() {
+    $('tInvoicesWrap').classList.toggle('hidden', !invoices.length);
+    $('tInvoices').innerHTML = invoices.map((inv) => {
+      const st = INV_STATUS[inv.status] || INV_STATUS.issued;
+      const sub = inv.status === 'paid' && inv.paidUntil ? `оплачено до ${new Date(inv.paidUntil).toLocaleDateString('ru-RU')}` : inv.status === 'claimed' ? (inv.thanksAt ? 'ссылка после оплаты получена' : 'проверяем платёж') : inv.status === 'rejected' ? esc(inv.rejectReason || '') : 'оплатите в monobank';
+      return `<li class="py-3 flex items-center gap-3"><span class="font-mono text-xs font-bold">${esc(inv.code)}</span>
+        <div class="min-w-0 flex-1"><p class="text-sm font-semibold truncate">${inv.seats} ${B.plural(inv.seats, 'место', 'места', 'мест')} · ${monthsText(inv.months)} · ${B.fmtUah(inv.uah)} <span class="text-gray-400 font-normal">$${inv.usd}</span></p><p class="text-xs text-gray-400 truncate">${sub}</p></div>
+        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${st[1]}">${st[0]}</span>
+        ${inv.status === 'paid' ? '' : `<button type="button" data-inv="${esc(inv.id)}" class="h-9 px-3 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs font-semibold">${inv.status === 'claimed' ? 'Данные' : 'Открыть'}</button>`}</li>`;
+    }).join('');
+    $('tInvoices').querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => {
+      const inv = invoices.find((x) => x.id === b.dataset.inv);
+      if (inv && inv.status === 'claimed') openClaim({ kind: 'invoice', id: inv.id }, inv.claim); else openInvoice(b.dataset.inv);
+    }));
+  }
+  function openInvoice(id) {
+    const inv = invoices.find((x) => x.id === id);
+    if (!inv) return;
+    const sp = tariffSpec(inv);
+    const body = $('invoiceBody');
+    body.innerHTML = invoiceBlock(sp);
+    bindInvoice(body, sp, { kind: 'invoice', id }, inv.claim);
+    $('invoiceModal').classList.remove('hidden');
+    lucide.createIcons({ root: body });
+  }
+  const closeInvoice = () => $('invoiceModal').classList.add('hidden');
+  function openCheckout(kind) {
+    if (kind === 'plus10') $('tP10').textContent = Math.max(1, tVal('tP10'));
+    if (kind === 'plus100') $('tP100').textContent = Math.max(1, tVal('tP100'));
+    renderQuote();
+    $('payTariff').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   async function load(force) {
     const btn = $('refreshBtn');
@@ -547,6 +722,8 @@
       ]);
       render(b);
       renderPromo(p);
+      setSeatsHint(b);
+      BlockoAPI.call('listInvoices', {}).then((list) => { invoices = list || []; renderInvoices(); }).catch(() => {});
     } catch (e) {
       toast('Не удалось посчитать', BlockoAPI.errorMessage(e) || 'Проверьте интернет и попробуйте ещё раз.', false);
     } finally {
@@ -560,10 +737,20 @@
   $('claimModal').addEventListener('click', (e) => { if (e.target.id === 'claimModal') closeClaim(); });
   B.countdown($('promoTimer'), P.endsAt, () => renderPayPanel());
   document.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
-  $('checkoutClose').addEventListener('click', closeCheckout);
-  $('checkoutPromo').addEventListener('click', () => { closeCheckout(); $('promo').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('checkoutModal').addEventListener('click', (e) => { if (e.target.id === 'checkoutModal') closeCheckout(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeCheckout(); closeClaim(); } });
+  document.querySelectorAll('.t-period').forEach((b) => b.addEventListener('click', () => { tMonths = Number(b.dataset.m); renderQuote(); }));
+  document.querySelectorAll('.t-step').forEach((b) => b.addEventListener('click', () => {
+    const id = b.dataset.t; const max = id === 'tSeats' ? 200 : 20; const min = id === 'tSeats' ? 1 : 0;
+    const v = Math.max(min, Math.min(max, tVal(id) + Number(b.dataset.d)));
+    if (id === 'tSeats') $('tSeats').value = v; else $(id).textContent = v;
+    renderQuote();
+  }));
+  $('tSeats').addEventListener('input', renderQuote);
+  $('tCreate').addEventListener('click', createTariffInvoice);
+  $('invoiceClose').addEventListener('click', closeInvoice);
+  $('invoiceModal').addEventListener('click', (e) => { if (e.target.id === 'invoiceModal') closeInvoice(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInvoice(); closeClaim(); } });
+  renderQuote();
+  if (location.hash === '#payTariff') setTimeout(() => $('payTariff').scrollIntoView({ block: 'start' }), 300);
   $('refreshBtn').addEventListener('click', () => load(true));
 
   lucide.createIcons();

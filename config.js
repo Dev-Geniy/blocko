@@ -110,14 +110,14 @@ const AVAILABLE_TAGS = [
 // ОПЛАТА И ДОНАТЫ (monobank)
 // promoJar — банка «For seat reservation»: от 13 000 ₴ monobank показывает ссылку благодарности
 //            (её создаёт админка → «Тарифы» → «Ссылка благодарности»).
-// tariffJar — банка для обычных оплат тарифа (добавить, когда будет создана).
+// tariffJar — банка «BlockoPro» для обычных оплат тарифа и донатов: от 180 ₴ показывает ссылку благодарности.
 // ==========================================
 window.BLOCKO_PAY = {
   promoJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
   promoCard: '4874 1000 2330 6734',
-  tariffJar: '',
-  tariffCard: '',
-  donateJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
-  donateCard: '4874 1000 2330 6734',
+  tariffJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
+  tariffCard: '4874 1000 2337 2371',
+  donateJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
+  donateCard: '4874 1000 2337 2371',
   usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
 };

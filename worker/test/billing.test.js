@@ -369,3 +369,52 @@ test('ссылки благодарности из админки: новая з
   assert.equal(r.body.error.status, 'permission-denied');
   assert.match(r.body.error.message, /отключена/);
 });
+
+test('счёт на тариф: цена (месяц, год от 10 мест, пакеты), ссылка благодарности, подтверждение продлевает срок', async () => {
+  const { priceInvoice } = await import('../src/billing.js');
+  assert.deepEqual([priceInvoice({ seats: 1, months: 1 }).usd, priceInvoice({ seats: 1, months: 1 }).uah], [4, 180]);
+  assert.equal(priceInvoice({ seats: 3, months: 6 }).usd, 72);
+  assert.equal(priceInvoice({ seats: 10, months: 12 }).usd, 400, 'год от 10 мест — $40 за место');
+  assert.equal(priceInvoice({ seats: 9, months: 12 }).usd, 432, 'меньше 10 мест — помесячная цена');
+  assert.equal(priceInvoice({ seats: 2, months: 3, plus10: 1, plus100: 1 }).usd, 24 + 30);
+  assert.throws(() => priceInvoice({ seats: 0, months: 1 }));
+  assert.throws(() => priceInvoice({ seats: 1, months: 2 }));
+
+  const t = setup();
+  const { createHash } = await import('node:crypto');
+  const key = 'tariffKEY_abcdefghijklmnop';
+  t.g.put('system/billing', { thanksLinks: { tariff: { hash: createHash('sha256').update(key).digest('hex'), active: true } } });
+  t.g.put('system/admins', { emails: ['boss@test.dev'] });
+  let r = await t.call('createInvoice', { seats: 3, months: 1 }, 'c1');
+  const inv = r.body.result;
+  assert.equal(inv.status, 'issued');
+  assert.equal(inv.usd, 12);
+  assert.match(inv.code, /^BL-/);
+  r = await t.call('listInvoices', {}, 'c1');
+  assert.equal(r.body.result.length, 1);
+
+  r = await t.call('promoThanks', { key }, 'c1');
+  assert.equal(r.body.result.kind, 'tariff');
+  assert.equal(r.body.result.invoice.status, 'claimed');
+  assert.ok(r.body.result.invoice.thanksAt);
+
+  r = await t.call('claimInvoicePayment', { id: inv.id, payerName: 'Ольга', paidAt: Date.now() }, 'other');
+  assert.equal(r.body.error.status, 'not-found', 'чужой счёт');
+  r = await t.call('claimInvoicePayment', { id: inv.id, payerName: 'Ольга', paidAt: Date.now() }, 'c1');
+  assert.equal(r.body.result.claim.via, 'thanks+form');
+
+  r = await t.call('adminInvoiceDecision', { id: inv.id, decision: 'confirm' }, 'c1');
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('adminInvoiceDecision', { id: inv.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.result.status, 'paid');
+  const b1 = t.g.read('billing/c1');
+  assert.deepEqual([b1.plan, b1.paidSeats], ['team', 3]);
+  assert.ok(b1.paidUntil > Date.now() + 27 * DAY && b1.paidUntil < Date.now() + 32 * DAY);
+
+  // Второй счёт продлевает от текущей даты окончания
+  r = await t.call('createInvoice', { seats: 3, months: 3 }, 'c1');
+  r = await t.call('adminInvoiceDecision', { id: r.body.result.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.ok(t.g.read('billing/c1').paidUntil > b1.paidUntil + 85 * DAY);
+  r = await t.call('getBilling', { force: true }, 'c1');
+  assert.equal(r.body.result.editorsLimit, 5);
+});
