@@ -150,7 +150,7 @@ export function createFakeGoogle({ projectId = 'blocko-pro', abortCommits = 0 } 
     }
     if (method === 'GET') {
       const documents = [];
-      for (const [p] of docs) if (p.startsWith(`${path}/`) && p.split('/').length === segs.length + 1) documents.push({ name: `${root}/${p}` });
+      for (const [p, f] of docs) if (p.startsWith(`${path}/`) && p.split('/').length === segs.length + 1) documents.push({ name: `${root}/${p}`, fields: f });
       return reply(200, { documents });
     }
     return fail(400, 'INVALID_ARGUMENT', `unsupported ${method} ${rest}`);

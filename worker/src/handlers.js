@@ -125,7 +125,7 @@ async function setBoardPassword(ctx) {
 const BOARD_SUBCOLLECTIONS = ['cards', 'chat', 'presence', 'activity', 'unlocks'];
 
 // Тот же доступ, что у правил canReadContent: участник, а у доски с паролем — ещё и разблокировка
-async function requireBoardReader(db, boardId, uid) {
+export async function requireBoardReader(db, boardId, uid) {
   const board = await db.get(`boards/${boardId}`);
   if (!board) throw err('not-found', 'Проект не найден.');
   const isOwner = board.owner === uid;

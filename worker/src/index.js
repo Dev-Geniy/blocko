@@ -8,6 +8,7 @@ import { FirestoreRest, ApiError } from './firestore.js';
 import { verifyIdToken } from './auth.js';
 import { HANDLERS } from './handlers.js';
 import { handleOAuth } from './oauth.js';
+import { handleMcp } from './mcp.js';
 
 const DEFAULT_ORIGINS = ['https://blocko.cloud', 'https://www.blocko.cloud'];
 
@@ -64,6 +65,14 @@ export async function handle(request, env, deps = {}) {
   // Подключение Claude: OAuth (вход) — свои адреса, свои CORS
   const oauth = await handleOAuth(request, env, () => getDb(env, deps), deps.fetch || ((...a) => fetch(...a)));
   if (oauth) return oauth;
+  if (url.pathname.replace(/\/+$/, '') === '/mcp') {
+    try {
+      return await handleMcp(request, env, () => getDb(env, deps));
+    } catch (e) {
+      console.error('[mcp]', e && e.stack ? e.stack : e);
+      return json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Внутренняя ошибка сервера Blocko.' } }, 500, null);
+    }
+  }
 
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
