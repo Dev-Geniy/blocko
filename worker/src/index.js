@@ -7,6 +7,7 @@
 import { FirestoreRest, ApiError } from './firestore.js';
 import { verifyIdToken } from './auth.js';
 import { HANDLERS } from './handlers.js';
+import { handleOAuth } from './oauth.js';
 
 const DEFAULT_ORIGINS = ['https://blocko.cloud', 'https://www.blocko.cloud'];
 
@@ -59,6 +60,10 @@ function getDb(env, deps) {
 export async function handle(request, env, deps = {}) {
   const url = new URL(request.url);
   const origin = allowedOrigin(request.headers.get('Origin'), env);
+
+  // Подключение Claude: OAuth (вход) — свои адреса, свои CORS
+  const oauth = await handleOAuth(request, env, () => getDb(env, deps), deps.fetch || ((...a) => fetch(...a)));
+  if (oauth) return oauth;
 
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
