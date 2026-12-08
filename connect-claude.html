@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Подключение Claude к Blocko</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0f172a; color: #e2e8f0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; padding: 20px; }
+    main { width: 100%; max-width: 440px; background: #111827; border: 1px solid #1f2937; border-radius: 24px; padding: 32px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    p { color: #94a3b8; line-height: 1.5; margin: 0 0 16px; }
+    ul { margin: 0 0 20px; padding-left: 20px; color: #cbd5e1; line-height: 1.6; }
+    .who { display: flex; align-items: center; gap: 12px; background: #0b1220; border: 1px solid #1f2937; border-radius: 14px; padding: 12px; margin-bottom: 20px; }
+    .who img { width: 36px; height: 36px; border-radius: 50%; }
+    .who b { display: block; color: #fff; }
+    .who span { font-size: 13px; color: #94a3b8; }
+    .row { display: flex; gap: 10px; }
+    button { flex: 1; padding: 14px 18px; border: 0; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .primary { background: #2563eb; color: #fff; }
+    .ghost { background: #1f2937; color: #e2e8f0; }
+    .link { background: none; color: #60a5fa; padding: 8px 0 0; font-size: 13px; font-weight: 500; }
+    .err { color: #fca5a5; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="title">Подключение Claude</h1>
+    <p id="msg">Загрузка…</p>
+
+    <div id="login" hidden>
+      <button id="signIn" class="primary">Войти через Google</button>
+    </div>
+
+    <div id="consent" hidden>
+      <div class="who"><img id="avatar" alt=""><div><b id="userName"></b><span id="userEmail"></span></div></div>
+      <ul>
+        <li>видеть ваши облачные проекты, вкладки, колонки и карточки;</li>
+        <li>создавать и менять доски, карточки, таблицы, списки, сроки;</li>
+        <li>отправлять карточки в архив.</li>
+      </ul>
+      <p>Удалять навсегда, менять участников, роли и пароли Claude не сможет. Офлайн-доски ему недоступны. Отключить доступ можно в любой момент: Blocko → профиль → Claude.</p>
+      <div class="row">
+        <button id="deny" class="ghost">Отмена</button>
+        <button id="allow" class="primary">Разрешить</button>
+      </div>
+      <button id="switch" class="link">Войти в другой аккаунт</button>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var request = (new URLSearchParams(location.hash.slice(1)).get('request') || '').trim();
+      var el = function (id) { return document.getElementById(id); };
+      var msg = el('msg');
+      function show(part) { el('login').hidden = part !== 'login'; el('consent').hidden = part !== 'consent'; }
+      function fail(text) { show(''); msg.className = 'err'; msg.textContent = text; }
+
+      if (!/^[0-9a-f]{32}$/.test(request)) {
+        fail('Эту страницу открывает Claude при подключении Blocko. Начните подключение в Claude: Настройки → Коннекторы.');
+        return;
+      }
+
+      function loadConsent(user) {
+        msg.className = '';
+        msg.textContent = 'Проверяем запрос…';
+        BlockoAPI.call('claudeRequestInfo', { request: request }).then(function (info) {
+          el('title').textContent = (info.clientName || 'Claude') + ' просит доступ к Blocko';
+          msg.textContent = 'Если вы сами подключаете Blocko в Claude, нажмите «Разрешить». Claude сможет:';
+          el('userName').textContent = user.displayName || 'Аккаунт Blocko';
+          el('userEmail').textContent = user.email || '';
+          if (user.photoURL) el('avatar').src = user.photoURL; else el('avatar').hidden = true;
+          show('consent');
+        }).catch(function (e) { fail(BlockoAPI.errorMessage(e) || 'Не удалось проверить запрос. Начните подключение в Claude заново.'); });
+      }
+
+      function decide(allow) {
+        el('allow').disabled = true; el('deny').disabled = true;
+        BlockoAPI.call('approveClaudeConnection', { request: request, allow: allow }).then(function (res) {
+          msg.textContent = allow ? 'Готово. Возвращаемся в Claude…' : 'Доступ не выдан. Возвращаемся в Claude…';
+          show('');
+          location.replace(res.redirect);
+        }).catch(function (e) {
+          el('allow').disabled = false; el('deny').disabled = false;
+          fail(BlockoAPI.errorMessage(e) || 'Не получилось. Попробуйте ещё раз.');
+        });
+      }
+
+      el('signIn').onclick = function () {
+        auth.signInWithPopup(googleProvider).catch(function (e) {
+          if (e && e.code !== 'auth/popup-closed-by-user') fail('Не удалось войти: ' + (e.message || 'ошибка входа'));
+        });
+      };
+      el('allow').onclick = function () { decide(true); };
+      el('deny').onclick = function () { decide(false); };
+      el('switch').onclick = function () { auth.signOut(); };
+
+      auth.onAuthStateChanged(function (user) {
+        if (user) { loadConsent(user); return; }
+        el('title').textContent = 'Подключение Claude';
+        msg.className = '';
+        msg.textContent = 'Войдите в аккаунт Blocko, чтобы разрешить Claude работать с вашими проектами.';
+        show('login');
+      });
+    })();
+  </script>
+</body>
+</html>
