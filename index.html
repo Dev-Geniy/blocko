@@ -760,13 +760,6 @@
   
 <footer class="mt-auto border-t border-gray-200/80 dark:border-gray-800 px-4 sm:px-8 py-6">
   <div class="max-w-7xl mx-auto flex flex-col 2xl:flex-row items-center justify-between gap-4 text-sm text-gray-500 dark:text-gray-400">
-    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-      <span>© <span id="footerYear"></span> Blocko Pro</span>
-      <a href="https://chernov.men/" target="_blank" rel="noopener author" title="Сайт разработчика: chernov.men" class="group inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 mr-1"><span>Разработчик</span><img src="assets/chernov.png" alt="" width="22" height="22" class="rounded-full object-cover ring-2 ring-white dark:ring-gray-950 shadow-[0_0_0_3px_rgba(148,163,184,.35)]" style="width:22px;height:22px"><b class="whitespace-nowrap font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:underline underline-offset-4">Chernov Agency</b></a>
-      <button id="installPwaBtn" class="hidden h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors">
-        <i data-lucide="download" class="w-3.5 h-3.5"></i> Установить приложение
-      </button>
-    </div>
     <nav class="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
       <a href="javascript:void(0)" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</a>
       <a href="javascript:void(0)" onclick="BlockoWelcome.tour()" class="hover:text-gray-900 dark:hover:text-white">Обучение</a>
@@ -776,6 +769,13 @@
       <a href="privacy.html" class="hover:text-gray-900 dark:hover:text-white">Конфиденциальность</a>
       <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>
     </nav>
+    <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+      <span>© <span id="footerYear"></span> Blocko Pro</span>
+      <a href="https://chernov.men/" target="_blank" rel="noopener author" title="Сайт разработчика: chernov.men" class="group inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 mr-1"><span>Разработчик</span><img src="assets/chernov.png" alt="" width="22" height="22" class="rounded-full object-cover ring-2 ring-white dark:ring-gray-950 shadow-[0_0_0_3px_rgba(148,163,184,.35)]" style="width:22px;height:22px"><b class="whitespace-nowrap font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:underline underline-offset-4">Chernov Agency</b></a>
+      <button id="installPwaBtn" class="hidden h-8 px-3 items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-900 text-xs font-medium transition-colors">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i> Установить приложение
+      </button>
+    </div>
   </div>
   <script>document.getElementById('footerYear').textContent = new Date().getFullYear();</script>
 </footer>
