@@ -101,6 +101,8 @@
   const isPanelOpen = () => $('trainingsModal') && !$('trainingsModal').classList.contains('hidden');
   function open() {
     $('trainingsModal').classList.remove('hidden');
+    const help = $('trainingsHelp');
+    if (!help.classList.contains('hidden')) toggleHelp();
     renderPanel();
   }
   function close() { $('trainingsModal').classList.add('hidden'); closeMenus(); }
@@ -207,6 +209,27 @@
     }
     $('trainingsHelp').innerHTML = list.length && canCreate ? helpHtml(false) : '';
     lucide.createIcons({ root: $('trainingsModal') });
+  }
+
+  // «Создать с Claude»: подсказка раскрывается над списком; прокручиваем к ней и подсвечиваем,
+  // иначе при прокрученном вниз списке казалось, что кнопка ничего не делает
+  function toggleHelp() {
+    const help = $('trainingsHelp');
+    const btn = $('trainingsHelpBtn');
+    const show = help.classList.contains('hidden');
+    help.classList.toggle('hidden', !show);
+    btn.setAttribute('aria-expanded', String(show));
+    btn.classList.toggle('bg-blue-50', show); btn.classList.toggle('text-blue-700', show);
+    btn.classList.toggle('dark:bg-blue-500/15', show); btn.classList.toggle('dark:text-blue-300', show);
+    btn.querySelector('span').textContent = show ? 'Скрыть подсказку' : 'Создать с Claude';
+    if (!show) return;
+    if (claude === null) checkClaude();
+    $('trainingsModal').scrollTo({ top: 0, behavior: 'smooth' });
+    const box = help.firstElementChild;
+    if (box) {
+      box.classList.add('ring-2', 'ring-blue-500', 'ring-offset-2', 'ring-offset-gray-50', 'dark:ring-offset-gray-950');
+      setTimeout(() => box.classList.remove('ring-2', 'ring-blue-500', 'ring-offset-2', 'ring-offset-gray-50', 'dark:ring-offset-gray-950'), 1600);
+    }
   }
 
   // ---------- меню действий (шестерёнка) ----------
@@ -436,7 +459,7 @@
       const card = e.target.closest && e.target.closest('[data-open]');
       if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); close(); openViewer(card.dataset.open); }
     });
-    $('trainingsHelpBtn').addEventListener('click', () => $('trainingsHelp').classList.toggle('hidden'));
+    $('trainingsHelpBtn').addEventListener('click', toggleHelp);
     $('tvClose').addEventListener('click', closeViewer);
     $('tvBack').addEventListener('click', () => { closeViewer(); open(); });
     $('tvLike').addEventListener('click', () => { toggleLike($('tvLike').dataset.like); });
