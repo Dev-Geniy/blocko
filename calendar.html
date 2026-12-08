@@ -13,6 +13,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="welcome.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
   <script src="security.js"></script>
@@ -57,9 +58,10 @@
     <p class="hidden sm:block text-xs text-gray-500 dark:text-gray-400 leading-tight">Сроки задач из всех проектов</p>
   </div>
   <div class="ml-auto flex items-center gap-1.5">
-    <button onclick="fetchCalendarTasks(true)" id="syncBtn" class="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
-    <button onclick="exportToICal()" class="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors" title="Скачать в Google / Apple Календарь (.ics)" aria-label="Экспорт в календарь"><i data-lucide="calendar-plus" class="w-[18px] h-[18px]"></i></button>
-    <button onclick="toggleTheme()" aria-label="Сменить тему" class="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">
+    <button onclick="window.BlockoWelcome && BlockoWelcome.tour('calendar')" class="bl-icon-btn" title="Как пользоваться" aria-label="Как пользоваться"><i data-lucide="help-circle" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="fetchCalendarTasks(true)" id="syncBtn" class="bl-icon-btn" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="exportToICal()" id="calIcs" class="bl-icon-btn" title="Скачать в Google / Apple Календарь (.ics)" aria-label="Экспорт в календарь"><i data-lucide="calendar-plus" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="toggleTheme()" aria-label="Сменить тему" class="bl-icon-btn">
       <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i>
     </button>
   </div>
@@ -186,7 +188,7 @@
   async function fetchCalendarTasks(manual) {
     if (!currentUser) return;
     const btn = document.getElementById('syncBtn');
-    btn.classList.add('animate-spin');
+    btn.classList.add('is-busy');
     const tasks = [];
     const meta = {};
     let colorIdx = 0;
@@ -227,7 +229,7 @@
     if (filterBoardId !== 'all' && !boardsMeta[filterBoardId]) filterBoardId = 'all';
     populateFilters();
     render();
-    btn.classList.remove('animate-spin');
+    btn.classList.remove('is-busy');
     if (manual) showSystemToast('Обновлено', `Задач со сроком: ${allTasks.length}.`, 'check-circle', 'text-green-500', 'bg-green-50 dark:bg-green-900/30');
   }
 
@@ -535,6 +537,20 @@
   });
   let lastWidthClass = window.innerWidth < 640;
   window.addEventListener('resize', () => { const now = window.innerWidth < 640; if (now !== lastWidthClass) { lastWidthClass = now; render(); } });
+</script>
+<script src="welcome.js"></script>
+<script>
+  if (window.BlockoWelcome) {
+    BlockoWelcome.register('calendar', [
+      { title: 'Это Календарь', text: 'Здесь собраны все задачи со сроком из всех ваших проектов — облачных и офлайн. Удобно видеть, что и когда горит.' },
+      { el: '#periodTitle', title: 'Листайте период', text: 'Стрелки — назад и вперёд, «Сегодня» — вернуться. Вверху справа — месяц, неделя или список.' },
+      { el: '#calendarViewport', title: 'Переносите сроки', text: 'Перетащите задачу на другой день — срок поменяется в проекте. Двойной клик по дню — быстро добавить задачу.' },
+      { el: '#dayPanel', title: 'Задачи дня', text: 'Нажмите на день: справа список его задач и форма быстрого добавления.' },
+      { el: '#projectFilter', title: 'Только один проект', text: 'Выберите проект, чтобы видеть только его сроки.' },
+      { el: '#calIcs', title: 'В календарь телефона', text: 'Скачайте сроки файлом для Google или Apple Календаря.' },
+    ]);
+    BlockoWelcome.startOnce('calendar');
+  }
 </script>
 </body>
 </html>

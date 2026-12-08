@@ -66,6 +66,15 @@
     },
   };
 
+  // Общая смена темы для всех страниц (страница может объявить свою — она заменит эту)
+  if (typeof window.toggleTheme !== 'function') {
+    window.toggleTheme = function () {
+      const dark = document.documentElement.classList.toggle('dark');
+      try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+      try { window.dispatchEvent(new CustomEvent('blocko:theme', { detail: { dark } })); } catch (e) {}
+    };
+  }
+
   if (typeof window.tailwind !== 'undefined') window.tailwind.config = config;
   window.BLOCKO_TAILWIND_CONFIG = config;
 

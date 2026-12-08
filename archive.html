@@ -62,35 +62,37 @@
   </head>
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 h-[100dvh] w-full flex flex-col transition-colors duration-300">
   
-<header class="px-8 py-5 border-b border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-gray-900/70 backdrop-blur-xl sticky top-0 z-20 flex justify-between items-center">
-  <div class="flex items-center gap-4">
-    <a href="#" onclick="goBackToBoard()" class="p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all text-gray-500" title="Вернуться к доске">
-      <i data-lucide="arrow-left" class="w-5 h-5"></i>
-    </a>
-    <div>
-      <div class="flex items-center gap-2">
-        <h1 id="boardTitle" class="text-xl font-bold tracking-tight">Загрузка...</h1>
-        <span id="roleBadge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-md border border-gray-200 dark:border-gray-700 text-gray-500"></span>
-        <span id="localBadge" class="hidden bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 text-[9px] font-bold px-2 py-0.5 rounded-md"><i data-lucide="hard-drive" class="w-3 h-3 inline pb-0.5"></i> ОФЛАЙН</span>
-      </div>
-      <p class="text-xs text-amber-500 font-bold uppercase tracking-widest mt-0.5 flex items-center gap-1">
-        <i data-lucide="archive" class="w-3 h-3"></i> Хранилище карточек <span id="archiveCountBadge"></span>
-      </p>
-    </div>
+<div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
+  <div class="bl-loader-box">
+    <span class="bl-loader-icon bg-amber-500"><i data-lucide="archive" class="w-7 h-7"></i></span>
+    <span>Открываем архив</span>
+    <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
-  
-  <div class="flex items-center gap-3 hidden sm:flex">
-    <div class="relative">
-      <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
-      <input id="archiveSearch" oninput="renderArchive()" placeholder="Поиск в архиве..." class="pl-9 pr-4 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:ring-2 focus:ring-amber-500 transition-shadow w-64 dark:text-white">
+</div>
+
+<header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl sticky top-0 z-20 flex items-center gap-2 sm:gap-3">
+  <a href="#" onclick="goBackToBoard(); return false;" class="bl-icon-btn" title="Вернуться к доске" aria-label="Вернуться к доске"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <div class="min-w-0">
+    <div class="flex items-center gap-2 min-w-0">
+      <h1 id="boardTitle" class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">Архив</h1>
+      <span id="roleBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-md border border-gray-200 dark:border-gray-700 text-gray-500"></span>
+      <span id="localBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500">На устройстве</span>
     </div>
-    <button id="btnBurnArchive" onclick="burnArchive()" class="hidden p-2.5 bg-red-50 dark:bg-red-900/20 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-xl transition-all shadow-sm hover:scale-105" title="Сжечь архив (Удалить всё)">
-      <i data-lucide="flame" class="w-5 h-5"></i>
-    </button>
+    <p class="hidden sm:flex text-xs text-gray-500 dark:text-gray-400 leading-tight items-center gap-1">Архив карточек <span id="archiveCountBadge"></span></p>
+  </div>
+  <div class="ml-auto flex items-center gap-1.5">
+    <label class="relative hidden sm:block">
+      <span class="sr-only">Поиск в архиве</span>
+      <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+      <input id="archiveSearch" oninput="renderArchive()" placeholder="Поиск в архиве" class="h-10 w-56 pl-9 pr-3 rounded-xl bg-gray-100 dark:bg-gray-900 border border-transparent text-sm outline-none focus:border-blue-500 dark:text-white">
+    </label>
+    <button id="btnBurnArchive" onclick="burnArchive()" class="hidden bl-icon-btn hover:!text-red-500" title="Очистить архив навсегда" aria-label="Очистить архив навсегда"><i data-lucide="flame" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
   </div>
 </header>
 
-<main class="p-8 max-w-7xl mx-auto w-full flex-1 overflow-y-auto hide-scroll">
+<main class="p-4 sm:p-8 max-w-7xl mx-auto w-full flex-1 overflow-y-auto hide-scroll">
+  <input oninput="document.getElementById('archiveSearch').value = this.value; renderArchive()" placeholder="Поиск в архиве" aria-label="Поиск в архиве" class="sm:hidden w-full h-11 mb-4 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-blue-500 dark:text-white">
   <div id="archiveGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
     <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 rounded-3xl shadow-sm animate-pulse flex flex-col h-40">
       <div class="flex justify-between mb-4"><div class="h-4 bg-gray-200 dark:bg-gray-800 rounded w-16"></div><div class="h-4 bg-gray-200 dark:bg-gray-800 rounded w-20"></div></div>
@@ -252,6 +254,8 @@
   }
 
   function renderArchive() {
+    const loader = document.getElementById('globalLoader');
+    if (loader) loader.classList.add('is-done');
     const grid = document.getElementById('archiveGrid');
     const burnBtn = document.getElementById('btnBurnArchive');
     const countBadge = document.getElementById('archiveCountBadge'); 

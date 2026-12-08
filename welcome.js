@@ -193,8 +193,16 @@
     },
     // Другие страницы (Планер и т.п.): своё обучение
     register(name, steps) { TOURS[name] = steps; },
-    startOnce(name, delay = 700) {
-      if (TOURS[name] && !store.get('blocko_tour_' + name)) setTimeout(() => tour(name), delay);
+    // Запуск один раз: ждём, пока уйдёт экран загрузки страницы
+    startOnce(name, delay = 500) {
+      if (!TOURS[name] || store.get('blocko_tour_' + name)) return;
+      const loaderGone = () => {
+        const l = document.getElementById('globalLoader');
+        return !l || l.classList.contains('hidden') || l.classList.contains('is-done') || getComputedStyle(l).opacity === '0';
+      };
+      let tries = 0;
+      const wait = () => (loaderGone() || ++tries > 60 ? setTimeout(() => tour(name), delay) : setTimeout(wait, 250));
+      wait();
     },
   };
 })();

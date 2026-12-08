@@ -12,6 +12,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="welcome.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="security.js"></script>
@@ -56,6 +57,7 @@
   </div>
   <div class="ml-auto flex items-center gap-1.5">
     <select id="boardFilter" class="h-10 max-w-[160px] sm:max-w-[240px] px-3 rounded-xl bg-gray-100 dark:bg-gray-900 border border-transparent text-sm font-medium outline-none focus:border-emerald-500" aria-label="Проект"></select>
+    <button onclick="window.BlockoWelcome && BlockoWelcome.tour('analytics')" class="bl-icon-btn" title="Как пользоваться" aria-label="Как пользоваться"><i data-lucide="help-circle" class="w-[18px] h-[18px]"></i></button>
     <button onclick="App.load(true)" id="syncBtn" class="bl-icon-btn" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
     <button onclick="toggleTheme(); App.renderCharts()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
   </div>
@@ -68,7 +70,7 @@
   <section id="kpis" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3" aria-label="Ключевые показатели"></section>
 
   <!-- Тепловая карта -->
-  <section class="an-in bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-4 sm:p-6">
+  <section id="heatmapCard" class="an-in bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-4 sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
       <div>
         <h2 class="font-semibold">Активность за год</h2>
@@ -94,7 +96,7 @@
 
   <!-- Графики -->
   <section class="grid lg:grid-cols-3 gap-5">
-    <div class="an-in lg:col-span-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-4 sm:p-6">
+    <div id="weeksCard" class="an-in lg:col-span-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-3xl p-4 sm:p-6">
       <div class="flex items-baseline justify-between mb-3"><h2 class="font-semibold">Динамика по неделям</h2><span class="text-xs text-gray-400">последние 12 недель</span></div>
       <div class="relative h-64"><canvas id="weeksChart" aria-label="Создано и изменено задач по неделям"></canvas></div>
     </div>
@@ -455,6 +457,20 @@ auth.onAuthStateChanged(async (user) => {
   App.user = user;
   try { await App.load(); } finally { document.getElementById('globalLoader').classList.add('is-done'); }
 });
+</script>
+<script src="welcome.js"></script>
+<script>
+  if (window.BlockoWelcome) {
+    BlockoWelcome.register('analytics', [
+      { title: 'Это Аналитика', text: 'Сводка по всем вашим проектам: сколько задач в работе и выполнено, что просрочено и как идёт работа во времени.' },
+      { el: '#kpis', title: 'Главные цифры', text: '«Выполнено» — карточки в последней колонке вкладки или в колонке «Готово». «Просрочено» — срок прошёл, а задача ещё не там.' },
+      { el: '#heatmapCard', title: 'Карта активности', text: 'Каждый квадрат — день: чем ярче, тем больше вы создали и изменили задач. Нажмите на день — увидите, что именно делалось.' },
+      { el: '#weeksCard', title: 'Динамика', text: 'Сколько задач создано и сколько изменений было по неделям — видно, ускоряется работа или проседает.' },
+      { el: '#attnTabs', title: 'Требует внимания', text: 'Просроченные задачи и сроки на ближайшую неделю. Нажмите на задачу — откроется её карточка.' },
+      { el: '#boardFilter', title: 'Один проект', text: 'Выберите проект, чтобы вся страница показала только его.' },
+    ]);
+    BlockoWelcome.startOnce('analytics');
+  }
 </script>
 </body>
 </html>
