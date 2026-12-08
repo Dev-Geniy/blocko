@@ -250,7 +250,7 @@
       <button onclick="toggleArchive()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Архив проекта">
         <i data-lucide="archive" class="w-4 h-4"></i>
       </button>
-      <button id="btnTrainings" type="button" onclick="BlockoTrainings.open()" class="hidden w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Обучение команды" aria-label="Обучение команды">
+      <button id="btnTrainings" type="button" onclick="BlockoTrainings.open()" class="hidden sm:flex w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Обучение команды" aria-label="Обучение команды">
         <i data-lucide="graduation-cap" class="w-4 h-4"></i>
         <span id="trainingsDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-gray-950"></span>
       </button>
@@ -323,6 +323,10 @@
   </div>
   <button onclick="toggleArchive(); toggleMobileMenu()" class="w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 font-bold transition-colors">
     <i data-lucide="archive" class="w-4 h-4"></i> Архив проекта
+  </button>
+  <button onclick="BlockoTrainings.open(); toggleMobileMenu()" class="relative w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 font-bold transition-colors">
+    <i data-lucide="graduation-cap" class="w-4 h-4"></i> Обучение команды
+    <span id="trainingsDotMobile" class="hidden w-2 h-2 rounded-full bg-blue-500"></span>
   </button>
   <div class="flex gap-2">
     <button onclick="toggleMembers(); toggleMobileMenu()" class="flex-1 py-3 bg-gray-100 dark:bg-gray-800 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 font-bold transition-colors"><i data-lucide="users" class="w-4 h-4"></i> Команда</button>
