@@ -8,6 +8,7 @@ import { ApiError, FV, buildWrite } from './firestore.js';
 import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
 import { liveLocalBoards, openLocal } from './bridge.js';
+import { TRAINING_TOOLS } from './trainings.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -536,4 +537,5 @@ export const TOOLS = [
       return { ok: true };
     },
   },
+  ...TRAINING_TOOLS,
 ];

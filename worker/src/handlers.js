@@ -6,6 +6,7 @@ import { ApiError, FV, timestamp, buildWrite } from './firestore.js';
 import { hashPassword, verifyPassword, equalsPlain } from './passwords.js';
 import { OAUTH_HANDLERS, revokeAllForUser } from './oauth.js';
 import { BILLING_HANDLERS, seatFor } from './billing.js';
+import { TRAINING_HANDLERS } from './trainings.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -345,4 +346,5 @@ export const HANDLERS = {
   adminModerate,
   ...OAUTH_HANDLERS,
   ...BILLING_HANDLERS,
+  ...TRAINING_HANDLERS,
 };
