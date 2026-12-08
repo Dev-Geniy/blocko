@@ -1,6 +1,6 @@
 /* Меню проекта на главной (шестерёнка на карточке) и перенос между облаком и устройством.
    Требует глобальные функции и данные index.html: currentUser, db, firebase, getLocalBoards, onlineBoards,
-   exportBoard, copyBoardLink, copyBoardId, tryEnterBoard, deleteBoard, leaveBoard, renderBoardsGrid,
+   exportBoard, copyBoardLink, BlockoProjectLook (project-look.js), copyBoardId, tryEnterBoard, deleteBoard, leaveBoard, renderBoardsGrid,
    showSystemToast, BlockoAPI, lucide. */
 (function () {
   'use strict';
@@ -33,6 +33,7 @@
     const role = isLocal ? 'owner' : ((b.users || {})[me().id] || {}).role || 'editor';
     const hasPassword = !!(b.hasPassword || b.password);
     const list = [];
+    if (isOwner && window.BlockoProjectLook) list.push({ icon: 'pencil', label: 'Вид', hint: 'фон, эффект и логотип', run: () => BlockoProjectLook.open(id) }, 'sep');
     if (isOwner) list.push({ icon: 'download', label: 'Скачать резервную копию', run: () => exportBoard(id, isLocal) });
     if (!isLocal && role !== 'viewer') {
       list.push({ icon: 'link', label: 'Скопировать ссылку-приглашение', run: (btn) => copyBoardLink(btn, id) });

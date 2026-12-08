@@ -143,19 +143,41 @@
     });
     renderList();
   }
-  function close() { if (modal) modal.classList.add('hidden'); }
+  function close() { if (modal) modal.classList.add('hidden'); refresh(); }
 
+  // Строка «Claude» в окне профиля: значок, описание и статус подключения
+  var pill = null;
   function mount() {
     var slot = document.getElementById('claudeConnectBlock');
     if (!slot || slot.childNodes.length) return;
-    slot.appendChild(h('label', 'text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block', 'Claude'));
-    var btn = h('button', 'w-full py-3.5 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl text-xs font-bold shadow-lg active:scale-95 transition-all', 'Подключить Claude к Blocko');
+    var btn = h('button', 'w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-gray-50 dark:hover:bg-white/[0.04] transition-colors');
     btn.type = 'button';
     btn.onclick = open;
+    var ic = h('span', 'w-9 h-9 rounded-xl bg-[#d97757]/15 text-[#d97757] flex items-center justify-center flex-none');
+    var i = document.createElement('i');
+    i.setAttribute('data-lucide', 'sparkles');
+    i.className = 'w-4 h-4';
+    ic.appendChild(i);
+    var txt = h('span', 'min-w-0 flex-1');
+    txt.appendChild(h('span', 'block text-sm font-semibold text-gray-900 dark:text-white', 'Claude'));
+    txt.appendChild(h('span', 'block text-xs text-gray-500 dark:text-gray-400 truncate', 'Доски и задачи — перепиской с Claude'));
+    pill = h('span', 'flex-none text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#d97757]/10 text-[#d97757]', 'Подключить');
+    btn.appendChild(ic);
+    btn.appendChild(txt);
+    btn.appendChild(pill);
     slot.appendChild(btn);
-    slot.appendChild(h('p', 'text-[11px] text-gray-400 mt-2', 'Управляйте досками и задачами перепиской со своим Claude.'));
   }
 
-  window.BlockoClaude = { open: open, close: close };
+  /** Обновить статус в строке профиля: «Подключён» или «Подключить» */
+  function refresh() {
+    if (!pill || !window.BlockoAPI || !window.firebase || !firebase.auth().currentUser) return;
+    BlockoAPI.call('listClaudeConnections', {}).then(function (res) {
+      var n = res && Array.isArray(res.connections) ? res.connections.length : 0;
+      pill.textContent = n ? 'Подключён' : 'Подключить';
+      pill.className = 'flex-none text-[11px] font-bold px-2.5 py-1 rounded-full ' + (n ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-[#d97757]/10 text-[#d97757]');
+    }).catch(function () {});
+  }
+
+  window.BlockoClaude = { open: open, close: close, refresh: refresh };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
 })();
