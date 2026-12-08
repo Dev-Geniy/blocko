@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Обучение — Blocko Pro</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="training-frame.js"></script>
+  <style>
+    :root { color-scheme: light dark; --bg: #fff; --fg: #111827; --muted: #6b7280; --line: #e5e7eb; --chip: #f3f4f6; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0b0f19; --fg: #f3f4f6; --muted: #9ca3af; --line: #1f2937; --chip: #111827; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 14px/1.45 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { flex: none; display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+    .logo { width: 32px; height: 32px; border-radius: 9px; background: #2563eb; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; text-decoration: none; flex: none; }
+    .info { min-width: 0; flex: 1; }
+    .info b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .info span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge { flex: none; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--chip); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+    main { flex: 1; display: flex; min-height: 0; }
+    iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+    footer { flex: none; display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+    footer a { color: inherit; }
+    .state { margin: auto; max-width: 420px; padding: 32px 20px; text-align: center; }
+    .state h1 { font-size: 20px; margin: 0 0 8px; }
+    .state p { color: var(--muted); margin: 0; }
+    .toast { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); background: #111827; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; box-shadow: 0 10px 30px rgba(0,0,0,.25); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
+    .toast.on { opacity: 1; }
+    @media (max-width: 560px) { .badge { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="logo" href="https://blocko.cloud" aria-label="Blocko Pro">B</a>
+    <div class="info"><b id="title">Загрузка…</b><span id="meta"></span></div>
+    <span class="badge">Обучающий материал команды</span>
+  </header>
+  <main id="main"><div class="state"><p>Загружаем обучение…</p></div></main>
+  <footer>
+    <span>Информационная страница для обучения сотрудников. Не даёт доступа к проекту и не является предложением или рекламой.</span>
+    <span><a href="https://blocko.cloud/terms.html">Условия</a> · <a href="https://blocko.cloud/index.html?open=support">Пожаловаться</a></span>
+  </footer>
+  <div id="toast" class="toast" role="status"></div>
+<script>
+(function () {
+  'use strict';
+  const pid = new URLSearchParams(location.search).get('p') || '';
+  const main = document.getElementById('main');
+  const toast = (text) => { const t = document.getElementById('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3000); };
+  const fail = (h, p) => {
+    document.getElementById('title').textContent = 'Обучение недоступно';
+    main.innerHTML = '';
+    const box = document.createElement('div'); box.className = 'state';
+    const h1 = document.createElement('h1'); h1.textContent = h;
+    const pp = document.createElement('p'); pp.textContent = p;
+    box.append(h1, pp); main.appendChild(box);
+  };
+  if (!/^[a-f0-9]{8,64}$/.test(pid)) { fail('Ссылка неполная', 'Попросите прислать ссылку на обучение ещё раз.'); return; }
+  firebase.firestore().collection('public_trainings').doc(pid).get().then((d) => {
+    if (!d.exists) { fail('Обучение скрыто', 'Владелец проекта выключил публичную ссылку или удалил материал.'); return; }
+    const t = d.data();
+    document.title = `${t.title} — обучение · Blocko Pro`;
+    document.getElementById('title').textContent = t.title || 'Обучение';
+    document.getElementById('meta').textContent = [t.boardTitle && `Команда «${t.boardTitle}»`, t.audience, t.authorName && `автор: ${t.authorName}`].filter(Boolean).join(' · ');
+    main.innerHTML = '';
+    const frame = document.createElement('iframe');
+    frame.title = t.title || 'Обучение';
+    main.appendChild(frame);
+    BlockoTrainingFrame.mount(frame, t.html || '', () => toast('Карточки проекта видны только его участникам.'));
+  }).catch(() => fail('Не удалось загрузить', 'Проверьте интернет и обновите страницу.'));
+})();
+</script>
+</body>
+</html>

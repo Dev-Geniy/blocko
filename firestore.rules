@@ -48,7 +48,7 @@ service cloud.firestore {
     // Публичная карточка пользователя внутри доски (users.{uid})
     function validUserEntry(entry) {
       return entry is map
-        && entry.keys().hasOnly(['name', 'avatar', 'role', 'customAvatar', 'badgeStatus', 'badgeConfig'])
+        && entry.keys().hasOnly(['name', 'avatar', 'role', 'customAvatar', 'badgeStatus', 'badgeConfig', 'training'])
         && (!('name' in entry) || entry.name == null || (entry.name is string && entry.name.size() <= 100))
         && (!('avatar' in entry) || entry.avatar == null || (entry.avatar is string && entry.avatar.size() <= 2048))
         && (!('customAvatar' in entry) || entry.customAvatar == null || (entry.customAvatar is string && entry.customAvatar.size() <= 2048));
@@ -60,7 +60,9 @@ service cloud.firestore {
       return usersDiff.affectedKeys().hasOnly([uid()])
         && uid() in request.resource.data.users
         && validUserEntry(request.resource.data.users[uid()])
-        && request.resource.data.users[uid()].get('role', null) == resource.data.users[uid()].get('role', null);
+        && request.resource.data.users[uid()].get('role', null) == resource.data.users[uid()].get('role', null)
+        // Назначенное обучение меняет только владелец
+        && request.resource.data.users[uid()].get('training', null) == resource.data.users[uid()].get('training', null);
     }
 
     // ---------- boards ----------
@@ -161,6 +163,34 @@ service cloud.firestore {
         allow update: if canReadContent(boardId)
           && ownerWritable(boardDoc(boardId))
           && changed().hasOnly(['options', 'comments', 'updatedAt']);
+      }
+
+      // Обучения: видит владелец (все), автор (свои), участник — назначенное ему владельцем и публичные.
+      // Создают и меняют через Claude (сервер); на сайте — правка автором/владельцем, лайки.
+      // Публичность и удаление — только через сервер.
+      match /trainings/{trainingId} {
+        function trainingVisible() {
+          let board = boardDoc(boardId);
+          return canReadContent(boardId) && (
+            isOwnerOf(board)
+            || resource.data.authorId == uid()
+            || resource.data.get('public', false) == true
+            || board.get('users', {}).get(uid(), {}).get('training', '') == trainingId);
+        }
+        allow read: if trainingVisible();
+        allow create, delete: if false;
+        // Правка содержимого: автор-редактор или владелец
+        allow update: if canWriteContent(boardId)
+          && (isOwnerOf(boardDoc(boardId)) || resource.data.authorId == uid())
+          && changed().hasOnly(['title', 'summary', 'points', 'audience', 'format', 'html', 'updatedAt', 'via'])
+          && request.resource.data.title is string && request.resource.data.title.size() <= 120
+          && request.resource.data.get('html', '') is string && request.resource.data.get('html', '').size() <= 600000;
+        // Лайк: только свой uid добавить или убрать
+        allow update: if trainingVisible()
+          && changed().hasOnly(['likes'])
+          && request.resource.data.likes is list && request.resource.data.likes.size() <= 1000
+          && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet()).hasOnly([uid()])
+          && resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet()).hasOnly([uid()]);
       }
 
       match /chat/{msgId} {
@@ -302,6 +332,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
     // Переходы по ссылке благодарности monobank — сигнал оплаты для администратора
+    // Публичные копии обучений (только чтение, без доступа к доске); пишет сервер
+    match /public_trainings/{publicId} {
+      allow get: if true;
+      allow list, write: if false;
+    }
     match /pay_signals/{signalId} {
       allow list, get: if isAdmin();
       allow write: if false;

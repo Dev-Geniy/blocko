@@ -35,6 +35,8 @@
   <script src="config.js"></script> 
   <script src="api.js"></script>
   <script src="billing.js"></script>
+  <script src="training-frame.js"></script>
+  <script src="trainings.js"></script>
   
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
@@ -247,6 +249,10 @@
       </button>
       <button onclick="toggleArchive()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Архив проекта">
         <i data-lucide="archive" class="w-4 h-4"></i>
+      </button>
+      <button id="btnTrainings" type="button" onclick="BlockoTrainings.open()" class="hidden w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Обучение команды" aria-label="Обучение команды">
+        <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+        <span id="trainingsDot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-500 ring-2 ring-white dark:ring-gray-950"></span>
       </button>
       <button id="btnTeam" onclick="toggleMembers()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Команда проекта">
         <i data-lucide="users" class="w-4 h-4"></i>
@@ -1027,7 +1033,59 @@
   </div>
 </div>
   
-<div id="globalToast" class="fixed bottom-6 right-6 z-[100] transform translate-y-24 opacity-0 transition-all duration-500 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-2xl flex items-start gap-4 max-w-sm pointer-events-none">
+<!-- ============ ОБУЧЕНИЕ КОМАНДЫ (trainings.js) ============ -->
+<div id="trainingsModal" class="hidden fixed inset-0 z-[900] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-3 sm:px-6 py-6 sm:py-10 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="trainingsTitle">
+  <div class="w-full max-w-6xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-[1.75rem] shadow-2xl overflow-hidden">
+    <div class="flex items-start gap-3 px-5 sm:px-7 pt-6 pb-5 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
+      <span class="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center flex-none"><i data-lucide="graduation-cap" class="w-5 h-5"></i></span>
+      <div class="min-w-0 flex-1">
+        <h2 id="trainingsTitle" class="text-xl font-extrabold tracking-tight">Обучение команды</h2>
+        <p id="trainingsSub" class="text-sm text-gray-500 dark:text-gray-400"></p>
+      </div>
+      <button type="button" id="trainingsHelpBtn" class="hidden h-9 px-3 rounded-lg text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 items-center gap-1.5 sm:inline-flex"><i data-lucide="sparkles" class="w-4 h-4 text-[#d97757]"></i> Создать с Claude</button>
+      <button type="button" onclick="BlockoTrainings.close()" class="w-9 h-9 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <div class="p-5 sm:p-7 space-y-6">
+      <div id="trainingsHelp" class="hidden"></div>
+      <div id="trainingsGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div id="trainingViewer" class="hidden fixed inset-0 z-[950] flex flex-col bg-white dark:bg-gray-950" role="dialog" aria-modal="true" aria-labelledby="tvTitle">
+  <div class="flex items-center gap-2 px-3 sm:px-5 h-14 border-b border-gray-200 dark:border-gray-800 bg-white/90 dark:bg-gray-950/90 backdrop-blur flex-none">
+    <button type="button" id="tvBack" class="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" title="Все обучения" aria-label="Все обучения"><i data-lucide="layout-grid" class="w-4 h-4"></i></button>
+    <div class="min-w-0 flex-1">
+      <h2 id="tvTitle" class="font-bold text-sm sm:text-base truncate"></h2>
+      <p id="tvMeta" class="text-[11px] sm:text-xs text-gray-400 truncate"></p>
+    </div>
+    <button type="button" id="tvLike" aria-label="Нравится"></button>
+    <button type="button" id="tvGear" class="hidden w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Действия"><i data-lucide="settings-2" class="w-4 h-4"></i></button>
+    <button type="button" id="tvClose" class="w-9 h-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
+  </div>
+  <iframe id="tvFrame" title="Обучение" class="flex-1 w-full border-0 bg-white"></iframe>
+</div>
+
+<div id="trainingEditor" class="hidden fixed inset-0 z-[1050] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-3 sm:px-6 py-6 overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="teHead">
+  <form id="trainingEditorForm" class="w-full max-w-3xl bg-white dark:bg-gray-900 rounded-3xl border border-gray-200 dark:border-gray-800 shadow-2xl p-5 sm:p-7 space-y-4">
+    <input type="hidden" id="teId">
+    <div><h2 id="teHead" class="text-xl font-bold">Редактировать обучение</h2><p id="teHint" class="mt-1 text-xs text-[#d97757]"></p></div>
+    <label class="block"><span class="text-sm font-semibold">Название</span><input id="teTitle" required maxlength="120" class="mt-1.5 w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500"></label>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <label class="block"><span class="text-sm font-semibold">Для кого</span><input id="teAudience" maxlength="80" placeholder="Например: менеджер по продажам" class="mt-1.5 w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500"></label>
+      <label class="block"><span class="text-sm font-semibold">Формат</span><select id="teFormat" class="mt-1.5 w-full h-11 px-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500"><option value="guide">Руководство</option><option value="course">Курс</option><option value="script">Скрипт / питч</option><option value="checklist">Регламент</option></select></label>
+    </div>
+    <label class="block"><span class="text-sm font-semibold">Краткое описание</span><textarea id="teSummary" maxlength="400" rows="2" class="mt-1.5 w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500"></textarea></label>
+    <label class="block"><span class="text-sm font-semibold">Тезисы <span class="font-normal text-gray-400">· по одному в строке, до 6</span></span><textarea id="tePoints" rows="4" class="mt-1.5 w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 outline-none focus:border-blue-500"></textarea></label>
+    <label class="block"><span class="text-sm font-semibold">HTML страницы</span><textarea id="teHtml" rows="12" spellcheck="false" class="mt-1.5 w-full px-3 py-2 rounded-xl bg-gray-950 text-emerald-200 border border-gray-800 outline-none focus:border-blue-500 font-mono text-xs"></textarea></label>
+    <div class="flex flex-col-reverse sm:flex-row gap-2 pt-2">
+      <button type="button" id="teCancel" class="flex-1 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">Отмена</button>
+      <button type="submit" id="teSave" class="flex-1 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold">Сохранить</button>
+    </div>
+  </form>
+</div>
+
+<div id="globalToast" class="fixed bottom-6 right-6 z-[1200] transform translate-y-24 opacity-0 transition-all duration-500 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-2xl flex items-start gap-4 max-w-sm pointer-events-none">
   <div id="toastIconBg" class="p-2.5 rounded-full flex-shrink-0 bg-blue-50 dark:bg-blue-900/30">
     <i id="toastIcon" data-lucide="info" class="w-5 h-5 text-blue-500"></i>
   </div>
@@ -1350,6 +1408,15 @@ let currentColumn = null, editingCard = null, viewingCard = null, editingColId =
 let activeTags = [], pendingImageFile = null, activeChecklist = [];
 let selectedColColor = 'default';
 let boardData = {};
+// Первый символ вкладки для свёрнутой панели: эмодзи целиком (не половина суррогатной пары), иначе первая буква
+function spaceInitial(name) {
+  const str = String(name || '').trim();
+  if (!str) return '?';
+  try {
+    const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(str)][0].segment : Array.from(str)[0];
+    return /\p{L}/u.test(seg) ? seg.toUpperCase() : seg;
+  } catch (e) { return Array.from(str)[0] || '?'; }
+}
 let chatListenersStarted = false; // защита от двойной подписки до первого снапшота чата
 // Base64 раздувает файл на ~33%, а документ Firestore ограничен 1 МиБ — оставляем запас
 const MAX_CHAT_FILE_BYTES = 700 * 1024; // в базе (пока не включено хранилище файлов)
@@ -1419,7 +1486,7 @@ function renderSpacesUI() {
        const name = esc(space.name || 'Без названия');
        const menuBtn = manage ? `<button type="button" onclick="event.stopPropagation(); openSpaceMenu(${jsArg(space.id)}, this)" class="space-menu-btn w-5 h-5 -mr-1 flex items-center justify-center rounded text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-gray-700 ${active ? '' : 'opacity-0 group-hover/space:opacity-100'}" title="Действия с вкладкой" aria-label="Действия с вкладкой"><i data-lucide="more-horizontal" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : '';
        if (vertical && spacesRail) {
-           return `<button type="button" role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" class="space-tab-item w-8 h-8 mx-auto flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${active ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm ring-1 ring-gray-200 dark:ring-gray-700' : 'text-gray-500 hover:bg-gray-200/70 dark:hover:bg-gray-800'}" title="${name} · задач: ${count}">${esc(String(space.name || '?').trim().charAt(0).toUpperCase() || '?')}</button>`;
+           return `<button type="button" role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" class="space-tab-item w-8 h-8 mx-auto flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${active ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm ring-1 ring-gray-200 dark:ring-gray-700' : 'text-gray-500 hover:bg-gray-200/70 dark:hover:bg-gray-800'}" title="${name} · задач: ${count}">${esc(spaceInitial(space.name))}</button>`;
        }
        if (vertical) {
            return `<div role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" ondblclick="${manage ? `startRenameSpace(${jsArg(space.id)})` : ''}" class="space-tab-item group/space h-8 pl-2.5 pr-2 flex items-center gap-2 rounded-lg cursor-pointer select-none text-[13px] transition-colors ${active ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium shadow-sm ring-1 ring-gray-200 dark:ring-gray-700' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200/60 dark:hover:bg-gray-800/70 hover:text-gray-900 dark:hover:text-white'}">
@@ -2176,6 +2243,7 @@ function updateBillingBar(data) {
 
 function processBoardData(data) {
   updateBillingBar(data);
+  if (window.BlockoTrainings) setTimeout(() => BlockoTrainings.onBoard(), 0);
   const headerTitle = document.getElementById('boardTitleHeader');
   headerTitle.innerText = data.title;
 
@@ -2784,6 +2852,7 @@ function renderMembersSidebar() {
                 ${deleteBtn}
             </div>
         </div>
+        ${window.BlockoTrainings ? BlockoTrainings.memberSelect(uid, user) : ''}
         <!-- ЭНТЕРПРАЙЗ: Индикация статуса участника -->
         <div id="member_actions_${esc(uid)}" class="hidden flex items-center px-4 pb-3 pt-2 border-t border-gray-100 dark:border-gray-700/50 mt-1 bg-gray-50/50 dark:bg-gray-950/20">
            <div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 italic">

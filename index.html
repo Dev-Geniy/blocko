@@ -484,6 +484,7 @@
               <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="calendar-clock" class="w-5 h-5 text-orange-300 shrink-0"></i><span>«Что у меня горит на этой неделе?»</span></li>
               <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="move-right" class="w-5 h-5 text-orange-300 shrink-0"></i><span>Перенести готовое в «Сделано» и оставить комментарий</span></li>
               <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="shield-check" class="w-5 h-5 text-orange-300 shrink-0"></i><span>Вход через ваш аккаунт; отключить можно в один клик</span></li>
+              <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10 sm:col-span-2"><i data-lucide="graduation-cap" class="w-5 h-5 text-orange-300 shrink-0"></i><span><b>Обучение команды:</b> Claude соберёт по задачам доски интерактивный курс, скрипт звонка или регламент для нужной роли — вы решаете, кому его показать</span></li>
             </ul>
             <button type="button" onclick="loginWithGoogle()" class="mt-8 h-12 px-6 rounded-xl bg-white text-gray-950 font-semibold hover:bg-gray-100 inline-flex items-center gap-2">Начать и подключить Claude <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
           </div>
@@ -1281,6 +1282,14 @@ auth.onAuthStateChanged(async (user) => {
           // Ссылка из документов: открыть поддержку
           window.history.replaceState({}, document.title, window.location.pathname);
           setTimeout(openSupportModal, 500);
+        } else if (urlParams.get('open') === 'claude') {
+          // С доски («Обучение»): открыть профиль на блоке подключения Claude
+          window.history.replaceState({}, document.title, window.location.pathname);
+          setTimeout(async () => {
+            await openProfileSettings();
+            const el = document.getElementById('claudeConnectBlock');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 600);
         }
       } else {
     // Если не авторизован — показываем экран входа без долгого лоадера
