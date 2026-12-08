@@ -60,6 +60,32 @@
     return h('div', { class: 'bw-wallet' }, img, h('div', {}, h('b', {}, WALLET.label), h('code', {}, WALLET.address), copy));
   }
 
+  // Новогодняя акция: команда на 2027 год (до 31 декабря)
+  const PROMO_ENDS = Date.parse('2027-01-01T00:00:00+02:00');
+  function promoBlock() {
+    if (Date.now() >= PROMO_ENDS) return null;
+    const days = Math.ceil((PROMO_ENDS - Date.now()) / 864e5);
+    return h('a', { class: 'bw-promo', href: 'billing.html#promo' },
+      h('span', { class: 'bw-promo-tag' }, `Осталось ${days} дн.`),
+      h('b', {}, 'Команда на весь 2027 год — $290 вместо $400'),
+      h('span', {}, '10 мест редакторов + 2 бесплатных · 13 100 ₴ · только до Нового года →'));
+  }
+
+  // Донат на банку monobank: ссылка (карта любого банка, Apple Pay, Google Pay) и номер карты банки
+  function monoBlock() {
+    const pay = window.BLOCKO_PAY || {};
+    if (!pay.donateJar && !pay.donateCard) return null;
+    const link = pay.donateJar ? h('a', { class: 'bw-mono-btn', href: pay.donateJar, target: '_blank', rel: 'noopener' }, 'Поддержать через monobank') : null;
+    let card = null;
+    if (pay.donateCard) {
+      const copy = h('button', { type: 'button', class: 'bw-chip' }, 'Копировать номер');
+      copy.addEventListener('click', () => navigator.clipboard.writeText(pay.donateCard.replace(/\s+/g, ''))
+        .then(() => { copy.textContent = 'Скопировано ✓'; }, () => { copy.textContent = 'Выделите номер вручную'; }));
+      card = h('div', { class: 'bw-mono-card' }, h('span', {}, 'Карта банки'), h('code', {}, pay.donateCard), copy);
+    }
+    return h('div', { class: 'bw-mono' }, h('b', {}, 'Гривной · monobank'), h('p', {}, 'Картой любого банка, Apple Pay или Google Pay'), link, card);
+  }
+
   function close() {
     if (!overlay) return;
     overlay.remove();
@@ -80,7 +106,9 @@
             perk('Доски и задачи', 'Перетаскивайте карточки между этапами'),
             perk('Команда', 'Приглашения по ссылке, зрители — бесплатно'),
             perk('Офлайн', 'Локальные проекты работают без интернета')),
+          promoBlock(),
           h('p', { class: 'bw-sub' }, 'Если Blocko вам помогает, поддержите развитие донатом. Это по желанию.'),
+          monoBlock(),
           walletBlock(),
           isDesktopApp ? null : h('p', { class: 'bw-desk' }, 'Есть программа для Windows и Linux — ',
             h('a', { href: RELEASES_URL, target: '_blank', rel: 'noopener' }, 'страница релизов')),

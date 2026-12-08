@@ -105,3 +105,19 @@ const AVAILABLE_TAGS = [
   { id: 'urgent', name: 'Urgent', color: 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400 border-amber-200 dark:border-amber-800' },
   { id: 'design', name: 'Design', color: 'bg-purple-100 text-purple-600 dark:bg-purple-900/40 dark:text-purple-400 border-purple-200 dark:border-purple-800' }
 ];
+
+// ==========================================
+// ОПЛАТА И ДОНАТЫ (monobank)
+// promoJar — банка «For seat reservation»: от 13 000 ₴ monobank показывает ссылку благодарности
+//            (её создаёт админка → «Тарифы» → «Ссылка благодарности»).
+// tariffJar — банка для обычных оплат тарифа (добавить, когда будет создана).
+// ==========================================
+window.BLOCKO_PAY = {
+  promoJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
+  promoCard: '4874 1000 2330 6734',
+  tariffJar: '',
+  tariffCard: '',
+  donateJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
+  donateCard: '4874 1000 2330 6734',
+  usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
+};

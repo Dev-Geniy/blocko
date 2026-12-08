@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Спасибо за оплату — Blocko Pro</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="security.js"></script>
+  <script src="api.js"></script>
+  <style>body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }</style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 min-h-[100dvh] flex items-center justify-center px-4 py-10">
+  <main class="w-full max-w-md">
+    <a href="index.html" class="flex items-center justify-center gap-2 mb-8 font-bold"><span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="layers" class="w-5 h-5"></i></span> Blocko Pro</a>
+    <section id="card" class="rounded-[2rem] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl p-7 sm:p-8 text-center" aria-live="polite">
+      <span class="mx-auto w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 flex items-center justify-center"><i data-lucide="loader-2" class="w-7 h-7 animate-spin"></i></span>
+      <p class="mt-4 text-sm text-gray-500">Отмечаем ваш платёж…</p>
+    </section>
+    <p class="mt-6 text-center text-xs text-gray-400">Вопросы по оплате — <a href="index.html?open=support" class="underline">Поддержка</a></p>
+  </main>
+
+<script>
+(function () {
+  'use strict';
+  const card = document.getElementById('card');
+  const esc = window.BlockoSec ? BlockoSec.esc : (s) => String(s == null ? '' : s);
+  const params = new URLSearchParams(location.search);
+  const key = params.get('k') || '';
+  // Ключ не должен оставаться в адресной строке и истории
+  try { history.replaceState(null, '', 'thanks.html'); } catch (e) { /* старый браузер */ }
+
+  function show(icon, tone, title, text, actions) {
+    const tones = { ok: 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300', warn: 'bg-amber-50 dark:bg-amber-500/15 text-amber-600', err: 'bg-red-50 dark:bg-red-500/15 text-red-600', info: 'bg-blue-50 dark:bg-blue-500/15 text-blue-600' };
+    card.innerHTML = `<span class="mx-auto w-16 h-16 rounded-2xl ${tones[tone]} flex items-center justify-center"><i data-lucide="${icon}" class="w-8 h-8"></i></span>
+      <h1 class="mt-5 text-2xl font-extrabold tracking-tight">${title}</h1>
+      <div class="mt-3 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">${text}</div>
+      ${actions ? `<div class="mt-7 grid gap-2">${actions}</div>` : ''}`;
+    lucide.createIcons({ root: card });
+  }
+
+  if (!key) {
+    show('link-2-off', 'err', 'Ссылка неполная', 'Откройте ссылку благодарности со страницы monobank целиком.', '<a href="billing.html#promo" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">К тарифам</a>');
+    return;
+  }
+
+  async function mark() {
+    try {
+      const r = await BlockoAPI.call('promoThanks', { key });
+      const p = r.promo;
+      if (!p) {
+        show('heart-handshake', 'ok', 'Спасибо за оплату!', 'Мы получили отметку о платеже и подтвердим его в ближайшее время.', '<a href="billing.html" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">К тарифу</a>');
+        return;
+      }
+      if (p.status === 'paid') {
+        show('badge-check', 'ok', 'Оплата уже подтверждена', 'Тариф «Команда» активен до 31 декабря 2027 года. Спасибо, что вы с Blocko!', '<a href="index.html" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">В рабочее пространство</a>');
+        return;
+      }
+      const needName = !(p.claim && p.claim.payerName);
+      show('party-popper', 'ok', 'Спасибо за оплату!',
+        `Мы отметили ваш платёж: счёт <b class="text-gray-900 dark:text-white">${esc(p.code)}</b>, ${Number(p.priceUah).toLocaleString('ru-RU')} ₴.<br>Сверим поступление и включим «Команду» на 2027 год — обычно в течение 12 часов.${needName ? '<br><br>Чтобы найти платёж быстрее, укажите имя отправителя.' : ''}`,
+        `${needName ? '<a href="billing.html#promo" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">Указать данные платежа</a>' : ''}
+         <a href="index.html" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">В рабочее пространство</a>`);
+    } catch (e) {
+      const msg = BlockoAPI.errorMessage(e) || 'Не удалось отметить платёж.';
+      show('alert-triangle', 'warn', 'Не получилось отметить', `${esc(msg)}<br><br>Не волнуйтесь: оплата не пропадёт. Напишите в Поддержку — найдём платёж по коду из комментария.`,
+        '<a href="index.html?open=support" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">Написать в Поддержку</a>');
+    }
+  }
+
+  lucide.createIcons();
+  auth.onAuthStateChanged((user) => {
+    if (user) { mark(); return; }
+    // Не вошли: запомним ссылку и вернём сюда после входа
+    try { sessionStorage.setItem('blocko_next', `thanks.html?k=${encodeURIComponent(key)}`); } catch (e) { /* приватный режим */ }
+    show('log-in', 'info', 'Войдите, чтобы отметить оплату', 'Войдите тем же Google-аккаунтом, в котором будет работать команда, — тариф включится именно для него.',
+      '<a href="index.html" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">Войти через Google</a>');
+  });
+})();
+</script>
+</body>
+</html>

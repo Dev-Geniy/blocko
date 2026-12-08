@@ -301,6 +301,11 @@ service cloud.firestore {
     match /files/{fileId} {
       allow read, write: if false;
     }
+    // Переходы по ссылке благодарности monobank — сигнал оплаты для администратора
+    match /pay_signals/{signalId} {
+      allow list, get: if isAdmin();
+      allow write: if false;
+    }
     match /promo/{userId} {
       allow get: if signedIn() && userId == uid();
       allow list: if isAdmin();
