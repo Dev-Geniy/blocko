@@ -110,5 +110,8 @@
     return (err && err.message) || '';
   }
 
-  global.BlockoAPI = { call, errorCode, errorMessage, isBackendUnavailable, BACKEND_DOWN_MESSAGE };
+  /** Адрес сервера Blocko (Cloudflare Worker) или '' — для подключения Claude */
+  const endpoint = () => workerBase();
+
+  global.BlockoAPI = { call, endpoint, errorCode, errorMessage, isBackendUnavailable, BACKEND_DOWN_MESSAGE };
 })(window);

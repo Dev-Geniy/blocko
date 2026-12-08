@@ -9,6 +9,7 @@ workers_dev = true
 [vars]
 FIREBASE_PROJECT_ID = "blocko-pro"
 ALLOWED_ORIGINS = "https://blocko.cloud,https://www.blocko.cloud,https://dev-geniy.github.io"
+SITE_URL = "https://blocko.cloud"
 
 [observability]
 enabled = true

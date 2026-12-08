@@ -4,6 +4,7 @@
 // =====================================================================
 import { ApiError, FV, timestamp, buildWrite } from './firestore.js';
 import { hashPassword, verifyPassword, equalsPlain } from './passwords.js';
+import { OAUTH_HANDLERS, revokeAllForUser } from './oauth.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -124,7 +125,7 @@ async function setBoardPassword(ctx) {
 const BOARD_SUBCOLLECTIONS = ['cards', 'chat', 'presence', 'activity', 'unlocks'];
 
 // Тот же доступ, что у правил canReadContent: участник, а у доски с паролем — ещё и разблокировка
-async function requireBoardReader(db, boardId, uid) {
+export async function requireBoardReader(db, boardId, uid) {
   const board = await db.get(`boards/${boardId}`);
   if (!board) throw err('not-found', 'Проект не найден.');
   const isOwner = board.owner === uid;
@@ -251,6 +252,8 @@ async function banUser(db, admin, uid, reason, admins) {
   await db.set(`banned/${uid}`, record);
   if (email) await db.set(`banned_emails/${email}`, record);
   await db.set(`users/${uid}`, { isBanned: true, banReason: reason, bannedAt: record.at }, { merge: true });
+  // Подключения Claude перестают работать сразу
+  await revokeAllForUser(db, uid);
   let authDisabled = true;
   try { await db.setAuthDisabled(uid, true); } catch (e) { authDisabled = false; }
   // Убираем из всех чужих досок; свои доски остаются, администратор решает о них отдельно
@@ -322,4 +325,5 @@ export const HANDLERS = {
   enterBoard, setBoardPassword,
   burnChatFile, purgeExpiredChatFiles, deleteBoard,
   adminModerate,
+  ...OAUTH_HANDLERS,
 };

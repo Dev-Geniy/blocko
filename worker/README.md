@@ -5,6 +5,16 @@
 - `src/index.js` — приём запросов, CORS, проверка входа (Firebase ID-токен).
 - `src/handlers.js` — вход на доску, пароли досок, файлы чата, удаление проекта.
 - `src/firestore.js` — доступ к Firestore через REST от имени сервисного аккаунта.
+- `src/oauth.js` — вход Claude в Blocko (OAuth 2.1 + PKCE): `/.well-known/oauth-*`, `/oauth/register`, `/oauth/authorize`, `/oauth/token`, операции `claudeRequestInfo`, `approveClaudeConnection`, `listClaudeConnections`, `revokeClaudeConnection`.
+- `src/mcp.js`, `src/tools.js` — сервер MCP для Claude: `POST /mcp`, инструменты для досок, вкладок, колонок и карточек.
+
+## Подключение Claude
+
+Адрес для пользователей: `<адрес Worker>/mcp` (показывается в Blocko: профиль → Claude).
+Страница согласия — `connect-claude.html` на сайте (`SITE_URL`, по умолчанию `https://blocko.cloud`).
+Коллекции Firestore (только сервер): `oauth_clients`, `oauth_requests`, `oauth_codes`, `oauth_grants`.
+Хранятся только SHA-256 хэши токенов. Блокировка аккаунта отзывает все подключения.
+Проект: `docs/superpowers/specs/2026-12-08-claude-connector-design.md`.
 
 Тесты: `npm test` (Node 20+, без установки зависимостей).
 Деплой: GitHub → Actions → «Деплой API (Cloudflare)» → Run workflow. Подробно — `DEPLOY.md`.

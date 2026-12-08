@@ -210,6 +210,20 @@ export class FirestoreRest {
     return ((json && json.documents) || []).map((d) => d.name.split('/').pop());
   }
 
+  /** Документы подколлекции с данными (постранично, не больше max) */
+  async listDocs(collectionPath, max = 500) {
+    const out = [];
+    let pageToken = '';
+    while (out.length < max) {
+      const q = `pageSize=${Math.min(300, max - out.length)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+      const json = await this.req('GET', `${this.base}/${collectionPath}?${q}`);
+      for (const d of (json && json.documents) || []) out.push({ id: d.name.split('/').pop(), data: decodeFields(d.fields || {}) });
+      pageToken = json && json.nextPageToken;
+      if (!pageToken) break;
+    }
+    return out;
+  }
+
   /** Простой запрос: where(field == value), limit */
   async queryEq(collectionId, field, value, limit = 100) {
     const json = await this.req('POST', `${this.base}:runQuery`, {
