@@ -107,6 +107,7 @@
     BlockoAPI.call('listClaudeConnections', {}).then(function (res) {
       listBox.textContent = '';
       var items = (res && res.connections) || [];
+      try { window.dispatchEvent(new CustomEvent('blocko:claude-connections', { detail: { count: items.length } })); } catch (e) {}
       if (!items.length) { listBox.appendChild(h('p', 'text-xs text-gray-400', 'Пока нет подключений.')); return; }
       items.forEach(function (c) {
         var row = h('div', 'flex items-center justify-between gap-3 p-3 rounded-xl border border-gray-200 dark:border-gray-800');
