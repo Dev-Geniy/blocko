@@ -9,6 +9,8 @@ import { verifyIdToken } from './auth.js';
 import { HANDLERS } from './handlers.js';
 import { handleOAuth } from './oauth.js';
 import { handleMcp } from './mcp.js';
+import { uploadFile, serveFile } from './files.js';
+import { billingCron } from './billing.js';
 
 const DEFAULT_ORIGINS = ['https://blocko.cloud', 'https://www.blocko.cloud'];
 
@@ -78,9 +80,14 @@ export async function handle(request, env, deps = {}) {
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
     return json({ ok: true, service: 'blocko-api', operations: Object.keys(HANDLERS) }, 200, origin);
   }
+  // Файлы из хранилища R2: GET /f/<id>
+  const fileMatch = url.pathname.match(/^\/f\/([A-Za-z0-9_-]+)$/);
+  if (fileMatch && (request.method === 'GET' || request.method === 'HEAD')) return serveFile(fileMatch[1], env);
+
   if (request.method !== 'POST') return json({ error: { status: 'not-found', message: 'Not found' } }, 404, origin);
 
   const name = url.pathname.replace(/^\/+|\/+$/g, '');
+  if (name === 'upload') return handleUpload(request, env, deps, origin, url);
   const handler = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : null;
   if (!handler) return json({ error: { status: 'not-found', message: 'Неизвестная операция.' } }, 404, origin);
 
@@ -106,4 +113,38 @@ export async function handle(request, env, deps = {}) {
   }
 }
 
-export default { fetch: (request, env) => handle(request, env) };
+async function authenticate(request, env, deps) {
+  const projectId = env.FIREBASE_PROJECT_ID || 'blocko-pro';
+  const bearer = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const verify = deps.verifyIdToken || verifyIdToken;
+  const token = await verify(bearer, projectId, deps.fetch);
+  const db = getDb(env, deps);
+  if (await db.get(`banned/${token.uid}`)) throw new ApiError('permission-denied', 'Аккаунт заблокирован.');
+  return { token, db };
+}
+
+function errorResponse(e, name, origin) {
+  const code = e instanceof ApiError && PUBLIC_CODES.has(e.code) ? e.code : 'internal';
+  if (code === 'internal') console.error(`[${name}]`, e && e.stack ? e.stack : e);
+  const message = code === 'internal' && !(e && e.expose) ? 'Внутренняя ошибка сервера. Попробуйте ещё раз.' : e.message;
+  return json({ error: { status: code, message } }, HTTP_STATUS[code] || 500, origin);
+}
+
+// Загрузка файла (multipart/form-data): учёт хранилища команды, R2 или imgbb
+async function handleUpload(request, env, deps, origin, url) {
+  try {
+    const { token, db } = await authenticate(request, env, deps);
+    let form;
+    try { form = await request.formData(); } catch (e) { throw new ApiError('invalid-argument', 'Ожидается файл (multipart/form-data).'); }
+    const result = await uploadFile(form, { uid: token.uid, token, db, env, fetch: deps.fetch, origin: url.origin });
+    return json({ result }, 200, origin);
+  } catch (e) {
+    return errorResponse(e, 'upload', origin);
+  }
+}
+
+export default {
+  fetch: (request, env) => handle(request, env),
+  // Ежедневно: команды сверх лимита (через 7 дней — «только чтение», после исправления — снова норма)
+  scheduled: (event, env, ctx) => ctx.waitUntil(billingCron(getDb(env, {}), env).catch((e) => console.error('[cron]', e))),
+};

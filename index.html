@@ -6,7 +6,7 @@
   <title>Blocko Pro — бесплатная канбан-доска для задач, учёбы и команды</title>
 
   <!-- ЭНТЕРПРАЙЗ SEO & SMO (Social Media Optimization) -->
-  <meta name="description" content="Blocko Pro — бесплатные канбан-доски для себя, учёбы и команды. Плавное перетаскивание задач, чек-листы, сроки, чат проекта и офлайн-доски. Без рекламы и ИИ. Браузер, телефон, Windows и Linux.">
+  <meta name="description" content="Blocko Pro — бесплатные канбан-доски для себя, учёбы и команды. Плавное перетаскивание задач, чек-листы, сроки, чат проекта, офлайн-доски и подключение Claude. Без рекламы. Браузер, телефон, Windows и Linux.">
   <meta name="author" content="Chernov Agency">
   <link rel="author" href="https://chernov.men/">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -17,7 +17,7 @@
   
   <!-- Open Graph (Для виральности и превью в Telegram, WhatsApp, VK) -->
   <meta property="og:title" content="Blocko Pro — все задачи на одной простой доске">
-  <meta property="og:description" content="Бесплатные канбан-доски для себя и команды. Без рекламы и ИИ.">
+  <meta property="og:description" content="Канбан-доски для себя и команды: бесплатно для троих, работают с Claude. Без рекламы.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://blocko.cloud/">
   <meta property="og:image" content="https://blocko.cloud/assets/og-image.jpg">
@@ -30,7 +30,7 @@
   <!-- Twitter Cards -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Blocko Pro — все задачи на одной простой доске">
-  <meta name="twitter:description" content="Бесплатные канбан-доски для себя и команды. Без рекламы и ИИ.">
+  <meta name="twitter:description" content="Канбан-доски для себя и команды: бесплатно для троих, работают с Claude. Без рекламы.">
   <meta name="twitter:image" content="https://blocko.cloud/assets/og-image.jpg">
 
   <!-- JSON-LD (Микроразметка для Google Search) -->
@@ -66,14 +66,25 @@
    "inLanguage": "ru",
    "image": "https://blocko.cloud/assets/og-image.jpg",
    "screenshot": "https://blocko.cloud/assets/shots/kanban.webp",
-   "description": "Бесплатные канбан-доски для себя, учёбы и команды: задачи, сроки, чек-листы, чат проекта, календарь и офлайн-доски. Без рекламы и ИИ.",
-   "featureList": "Канбан-доски; перетаскивание задач; чек-листы и сроки; чат проекта; роли участников; календарь; планер; аналитика; офлайн-проекты; программы для Windows и Linux",
+   "description": "Бесплатные канбан-доски для себя, учёбы и команды: задачи, сроки, чек-листы, чат проекта, календарь, офлайн-доски и подключение Claude (MCP). Без рекламы.",
+   "featureList": "Канбан-доски; перетаскивание задач; чек-листы и сроки; чат проекта; роли участников; календарь; планер; аналитика; офлайн-проекты; подключение Claude (MCP); программы для Windows и Linux",
    "downloadUrl": "https://github.com/Dev-Geniy/blocko/releases/latest",
-   "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-   },
+   "offers": [
+    {
+     "@type": "Offer",
+     "name": "Личный",
+     "description": "Владелец и 2 редактора, зрители без ограничений, 10 МБ",
+     "price": "0",
+     "priceCurrency": "USD"
+    },
+    {
+     "@type": "Offer",
+     "name": "Команда",
+     "description": "$4 в месяц за каждого редактора сверх двух бесплатных, 1 ГБ на команду",
+     "price": "4",
+     "priceCurrency": "USD"
+    }
+   ],
    "publisher": {
     "@id": "https://chernov.men/#org"
    },
@@ -99,7 +110,7 @@
      "name": "Это правда бесплатно?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Да. Все функции доступны всем, без пробного периода и платной версии. Поддержать проект можно донатом — по желанию, он ничего не открывает."
+      "text": "Для себя — да, навсегда: вы, два редактора и сколько угодно зрителей, 10 МБ на команду и все функции. Больше редакторов и места — тариф «Команда»: $4 в месяц за каждого редактора сверх двух бесплатных, первый месяц бесплатно."
      }
     },
     {
@@ -136,10 +147,10 @@
     },
     {
      "@type": "Question",
-     "name": "Почему без ИИ?",
+     "name": "Как работает Claude с Blocko?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Blocko — инструмент для ваших собственных планов. Задачи, тексты и картинки добавляете вы сами, а ваши проекты никуда не отправляются для генерации."
+      "text": "Встроенного ИИ в Blocko нет: проекты никуда не отправляются сами. Но вы можете подключить свой Claude (Профиль → «Claude»): после вашего согласия он видит ваши проекты, создаёт и переносит карточки. Отключить можно в любой момент."
      }
     }
    ]
@@ -186,6 +197,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-functions-compat.js"></script>
   <script src="config.js"></script>
   <script src="api.js"></script>
+  <script src="billing.js"></script>
 
   
   <style>
@@ -238,7 +250,8 @@
         <a href="#lpFeatures" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Возможности</a>
         <a href="#lpInside" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Что внутри</a>
         <a href="#lpSteps" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Как начать</a>
-        <a href="#platforms" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Платформы</a>
+        <a href="#lpClaude" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Claude</a>
+        <a href="#lpPricing" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Тарифы</a>
         <a href="#lpFaq" class="px-3 py-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900 hover:text-gray-900 dark:hover:text-white">Вопросы</a>
       </nav>
       <div class="ml-auto flex items-center gap-2">
@@ -256,7 +269,7 @@
       <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 -top-24 h-[520px] bg-[radial-gradient(ellipse_at_center,rgba(37,99,235,0.18),transparent_65%)]"></div>
       <div class="relative max-w-3xl mx-auto">
         <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-gray-200 dark:border-gray-800 bg-white/60 dark:bg-gray-900/60 text-xs sm:text-sm font-medium text-gray-600 dark:text-gray-300">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Бесплатно · без рекламы · без ИИ
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Бесплатно для себя · без рекламы · работает с Claude
         </p>
         <h1 class="mt-6 text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.05]">Все задачи —<br>на одной простой доске</h1>
         <p class="mt-6 text-base sm:text-xl text-gray-500 dark:text-gray-400 leading-relaxed max-w-2xl mx-auto">Бесплатная канбан-доска: колонки, карточки и чек-листы без лишнего. Для своих дел, учёбы и команды — в браузере, на телефоне и на компьютере.</p>
@@ -269,7 +282,7 @@
             <i data-lucide="play-circle" class="w-5 h-5 text-blue-600 dark:text-blue-400"></i> Как это работает
           </a>
         </div>
-        <p class="mt-4 text-xs sm:text-sm text-gray-400">Вход через Google. Без карты, пробных периодов и лимитов.</p>
+        <p class="mt-4 text-xs sm:text-sm text-gray-400">Вход через Google. Вы и двое коллег — бесплатно, без карты.</p>
       </div>
 
       <!-- Видео -->
@@ -321,7 +334,7 @@
           <li class="p-6 rounded-2xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/60">
             <span class="w-11 h-11 rounded-xl bg-sky-100 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center"><i data-lucide="shield-check" class="w-5 h-5"></i></span>
             <h3 class="mt-5 text-lg font-bold">Ваши данные — ваши</h3>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Без рекламы и ИИ: ничего не генерируем за вас и не продаём ваши данные.</p>
+            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Без рекламы и встроенного ИИ: ничего не генерируем за вас и не продаём ваши данные. Claude подключается только по вашему согласию.</p>
           </li>
         </ul>
       </div>
@@ -456,15 +469,110 @@
       </div>
     </section>
 
-    <!-- Бесплатно -->
-    <section class="px-4 sm:px-6 py-20 sm:py-24">
-      <div class="max-w-6xl mx-auto rounded-3xl border border-gray-200 dark:border-gray-800 bg-gradient-to-br from-blue-50 to-white dark:from-blue-950/40 dark:to-gray-950 p-8 sm:p-14 grid md:grid-cols-[1.3fr_1fr] gap-8 items-center">
-        <div>
-          <h2 class="text-3xl sm:text-4xl font-extrabold tracking-tight">Бесплатно — по-настоящему</h2>
-          <p class="mt-4 text-gray-600 dark:text-gray-300 text-base sm:text-lg leading-relaxed">Нет тарифов, платных функций и лимитов на проекты и участников. Blocko развивается на добровольные донаты тех, кому он помогает.</p>
-          <p class="mt-6 text-sm"><a href="https://chernov.men/" target="_blank" rel="noopener author" title="Сайт разработчика: chernov.men" class="group inline-flex items-center gap-2 text-gray-500 dark:text-gray-400 "><span>Разработчик</span><img src="assets/chernov.png" alt="" width="28" height="28" class="rounded-full object-cover ring-2 ring-white dark:ring-gray-950 shadow-[0_0_0_3px_rgba(148,163,184,.35)]" style="width:28px;height:28px"><b class="whitespace-nowrap font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 group-hover:underline underline-offset-4">Chernov Agency</b></a></p>
+    <!-- Claude + Blocko (MCP-коннектор) -->
+    <section id="lpClaude" class="px-4 sm:px-6 py-20 sm:py-28 scroll-mt-16" aria-labelledby="lpClaudeTitle">
+      <div class="max-w-6xl mx-auto relative overflow-hidden rounded-[2rem] bg-gray-950 text-white p-8 sm:p-14">
+        <div aria-hidden="true" class="pointer-events-none absolute -top-40 -right-32 w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(217,119,87,0.35),transparent_65%)]"></div>
+        <div aria-hidden="true" class="pointer-events-none absolute -bottom-40 -left-32 w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(37,99,235,0.35),transparent_65%)]"></div>
+        <div class="relative grid lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-14 items-center">
+          <div>
+            <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold"><i data-lucide="plug-zap" class="w-3.5 h-3.5 text-orange-300"></i> Коннектор MCP · во всех тарифах</p>
+            <h2 id="lpClaudeTitle" class="mt-5 text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05]">Скажите Claude —<br>и задачи уже на доске</h2>
+            <p class="mt-5 text-white/70 text-base sm:text-lg leading-relaxed">Подключите Blocko к Claude за минуту. Claude видит ваши проекты, создаёт и переносит карточки, ставит сроки, пишет комментарии и собирает ваши дедлайны — прямо из разговора.</p>
+            <ul class="mt-7 grid sm:grid-cols-2 gap-3 text-sm">
+              <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="list-plus" class="w-5 h-5 text-orange-300 shrink-0"></i><span>Разбить план из письма или созвона на карточки</span></li>
+              <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="calendar-clock" class="w-5 h-5 text-orange-300 shrink-0"></i><span>«Что у меня горит на этой неделе?»</span></li>
+              <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="move-right" class="w-5 h-5 text-orange-300 shrink-0"></i><span>Перенести готовое в «Сделано» и оставить комментарий</span></li>
+              <li class="flex gap-3 p-4 rounded-2xl bg-white/5 border border-white/10"><i data-lucide="shield-check" class="w-5 h-5 text-orange-300 shrink-0"></i><span>Вход через ваш аккаунт; отключить можно в один клик</span></li>
+            </ul>
+            <button type="button" onclick="loginWithGoogle()" class="mt-8 h-12 px-6 rounded-xl bg-white text-gray-950 font-semibold hover:bg-gray-100 inline-flex items-center gap-2">Начать и подключить Claude <i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+          </div>
+          <div class="rounded-3xl bg-white/[0.04] border border-white/10 p-5 sm:p-6 shadow-2xl" aria-label="Пример разговора с Claude">
+            <div class="flex justify-end"><p class="max-w-[85%] rounded-2xl rounded-br-md bg-blue-600 px-4 py-3 text-sm">Разложи план запуска сайта на задачи в проекте «Сайт», дедлайны — до пятницы</p></div>
+            <div class="mt-4 flex gap-3">
+              <span class="w-8 h-8 rounded-full bg-[#d97757] flex items-center justify-center shrink-0"><i data-lucide="sparkle" class="w-4 h-4"></i></span>
+              <div class="flex-1 min-w-0 space-y-2">
+                <p class="text-xs text-white/50 flex items-center gap-1.5"><i data-lucide="plug" class="w-3.5 h-3.5"></i> Blocko · создать карточку × 4</p>
+                <div class="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2 text-sm">
+                  <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="flex-1 truncate">Тексты для главной</span><span class="text-xs text-white/50">ср</span></div>
+                  <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-amber-400"></span><span class="flex-1 truncate">Фото и иконки</span><span class="text-xs text-white/50">ср</span></div>
+                  <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-blue-400"></span><span class="flex-1 truncate">Форма заявки</span><span class="text-xs text-white/50">чт</span></div>
+                  <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-red-400"></span><span class="flex-1 truncate">Запуск и проверка</span><span class="text-xs text-white/50">пт</span></div>
+                </div>
+                <p class="text-sm text-white/80">Готово: 4 карточки в колонке «Нужно сделать», сроки до пятницы.</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="flex flex-col sm:flex-row md:flex-col gap-3 md:items-end">
+      </div>
+    </section>
+
+    <!-- Тарифы -->
+    <section id="lpPricing" class="px-4 sm:px-6 py-20 sm:py-28 bg-gray-50 dark:bg-gray-900/40 border-y border-gray-200/70 dark:border-gray-800/70 scroll-mt-16" aria-labelledby="lpPricingTitle">
+      <div class="max-w-6xl mx-auto">
+        <div class="max-w-2xl mx-auto text-center">
+          <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Тарифы</p>
+          <h2 id="lpPricingTitle" class="mt-2 text-3xl sm:text-5xl font-extrabold tracking-tight">Платите только за тех, кто редактирует</h2>
+          <p class="mt-4 text-gray-500 dark:text-gray-400 text-base sm:text-lg">Вы и двое коллег — бесплатно навсегда. Зрители не стоят ничего. Все функции, включая Claude, есть в каждом тарифе.</p>
+        </div>
+
+        <!-- Акция -->
+        <div class="mt-10 relative overflow-hidden rounded-3xl p-6 sm:p-8 text-white bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 shadow-xl shadow-blue-900/20">
+          <div aria-hidden="true" class="absolute -right-10 -top-10 w-56 h-56 rounded-full bg-white/10"></div>
+          <div class="relative flex flex-col md:flex-row md:items-center gap-6">
+            <div class="flex-1">
+              <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Предновогодняя акция · до 31 декабря</p>
+              <h3 class="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight">$29 за место в год вместо $48</h3>
+              <p class="mt-1 text-white/80 text-sm">Только первые 100 команд. Цена закрепляется за вами навсегда.</p>
+            </div>
+            <div class="md:w-72">
+              <div class="flex justify-between text-xs font-semibold text-white/80"><span>Забронировано</span><span id="lpPromoCount">из 100</span></div>
+              <div class="mt-2 h-2 rounded-full bg-white/20 overflow-hidden"><i id="lpPromoBar" class="block h-full bg-white rounded-full transition-all duration-700" style="width:0%"></i></div>
+              <button type="button" onclick="try{sessionStorage.setItem('blocko_next','billing.html#grow')}catch(e){};loginWithGoogle()" class="mt-4 w-full h-12 rounded-xl bg-white text-blue-700 font-bold hover:bg-blue-50">Забронировать цену</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Таблица тарифов -->
+        <div class="mt-6 overflow-x-auto rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-950">
+          <table class="w-full min-w-[640px] text-sm">
+            <caption class="sr-only">Сравнение тарифов Blocko</caption>
+            <thead>
+              <tr class="border-b border-gray-200 dark:border-gray-800">
+                <th scope="col" class="text-left p-5 w-[34%] font-medium text-gray-500"></th>
+                <th scope="col" class="p-5 text-left align-top"><div class="text-base font-bold">Личный</div><div class="mt-1 text-2xl font-extrabold">$0</div><div class="text-xs font-medium text-gray-500">навсегда</div></th>
+                <th scope="col" class="p-5 text-left align-top bg-blue-50/60 dark:bg-blue-500/[0.06]"><div class="text-base font-bold text-blue-600 dark:text-blue-400">Команда</div><div class="mt-1 text-2xl font-extrabold">$4</div><div class="text-xs font-medium text-gray-500">за редактора сверх 2 в месяц</div></th>
+                <th scope="col" class="p-5 text-left align-top"><div class="text-base font-bold text-violet-600 dark:text-violet-400">Команда · акция</div><div class="mt-1 text-2xl font-extrabold">$29</div><div class="text-xs font-medium text-gray-500">за место в год</div></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800/70">
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Владелец</th><td class="p-4">Бесплатно</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Бесплатно</td><td class="p-4">Бесплатно</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Редакторы</th><td class="p-4">2 бесплатно</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">2 бесплатно, далее $4 каждый</td><td class="p-4">2 бесплатно, далее $29 в год каждый</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Зрители (просмотр, чат, комментарии)</th><td class="p-4">Без ограничений</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Без ограничений</td><td class="p-4">Без ограничений</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Хранилище на команду</th><td class="p-4">10 МБ</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">1 ГБ · +10 ГБ за $3 · +100 ГБ за $7</td><td class="p-4">1 ГБ · пакеты как в «Команде»</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Все функции: доски, чат, планер, аналитика</th><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Подключение Claude (MCP)</th><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td><td class="p-4"><i data-lucide="check" class="w-5 h-5 text-emerald-500" aria-label="Да"></i></td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Офлайн-доски на устройстве</th><td class="p-4">Без ограничений</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">Без ограничений</td><td class="p-4">Без ограничений</td></tr>
+              <tr><th scope="row" class="text-left p-4 pl-5 font-medium">Пробный период</th><td class="p-4 text-gray-400">—</td><td class="p-4 bg-blue-50/60 dark:bg-blue-500/[0.06]">1 месяц бесплатно, до 10 редакторов</td><td class="p-4">Цена фиксируется при брони</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-3 text-xs text-gray-400">Команда — все ваши облачные проекты: редактор считается один раз, сколько бы проектов он ни редактировал. В пробный месяц со второго месяца пользования начнётся списание; больше 10 редакторов — оплата сразу. Приём оплаты открывается в ближайшее время.</p>
+
+        <!-- Сколько стоит команда -->
+        <div class="mt-12">
+          <h3 class="text-xl sm:text-2xl font-bold tracking-tight">Команда из 6 человек: вы и 5 редакторов</h3>
+          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Сколько это стоит в месяц на первом платном тарифе при оплате за год</p>
+          <ul class="mt-6 space-y-3">
+            <li class="grid grid-cols-[7.5rem_1fr_4.5rem] sm:grid-cols-[10rem_1fr_5rem] items-center gap-3"><span class="font-bold text-blue-600 dark:text-blue-400">Blocko</span><span class="h-3 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"><i class="block h-full rounded-full bg-blue-600" style="width:18%"></i></span><b class="text-right">$12</b></li>
+            <li class="grid grid-cols-[7.5rem_1fr_4.5rem] sm:grid-cols-[10rem_1fr_5rem] items-center gap-3"><span class="font-medium">Trello Standard</span><span class="h-3 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"><i class="block h-full rounded-full bg-gray-400 dark:bg-gray-600" style="width:45%"></i></span><b class="text-right">$30</b></li>
+            <li class="grid grid-cols-[7.5rem_1fr_4.5rem] sm:grid-cols-[10rem_1fr_5rem] items-center gap-3"><span class="font-medium">monday Basic</span><span class="h-3 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"><i class="block h-full rounded-full bg-gray-400 dark:bg-gray-600" style="width:82%"></i></span><b class="text-right">$54</b></li>
+            <li class="grid grid-cols-[7.5rem_1fr_4.5rem] sm:grid-cols-[10rem_1fr_5rem] items-center gap-3"><span class="font-medium">Asana Starter</span><span class="h-3 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden"><i class="block h-full rounded-full bg-gray-400 dark:bg-gray-600" style="width:100%"></i></span><b class="text-right">$66</b></li>
+          </ul>
+          <p class="mt-3 text-xs text-gray-400">По ценам на сайтах сервисов в декабре 2026: Trello $5, monday $9, Asana $10,99 за пользователя в месяц при оплате за год. В Blocko владелец и два редактора бесплатны: 3 × $4 = $12.</p>
+        </div>
+
+        <div class="mt-10 flex flex-col sm:flex-row items-center justify-center gap-3">
           <button type="button" onclick="loginWithGoogle()" class="h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold">Начать бесплатно</button>
           <button type="button" onclick="BlockoWelcome.open()" class="h-12 px-6 rounded-xl border border-gray-300 dark:border-gray-700 hover:bg-white dark:hover:bg-gray-900 font-semibold inline-flex items-center justify-center gap-2"><i data-lucide="heart" class="w-4 h-4 text-rose-500"></i> Поддержать проект</button>
         </div>
@@ -476,12 +584,12 @@
       <div class="max-w-3xl mx-auto">
         <h2 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-center">Частые вопросы</h2>
         <div class="mt-12 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
-          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Это правда бесплатно?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Да. Все функции доступны всем, без пробного периода и платной версии. Поддержать проект можно донатом — по желанию, он ничего не открывает.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Это правда бесплатно?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Для себя — да, навсегда: вы, два редактора и сколько угодно зрителей, 10 МБ на команду и все функции. Больше редакторов и места — тариф «Команда»: $4 в месяц за каждого редактора сверх двух бесплатных, первый месяц бесплатно.</p></details>
           <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Нужен ли интернет?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Для входа и общих досок с командой — да. Офлайн-проекты хранятся на вашем устройстве и работают без сети.</p></details>
           <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Как пригласить команду?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Отправьте ссылку-приглашение из доски. Для каждого участника можно выбрать роль: редактор или наблюдатель. При желании поставьте на проект пароль.</p></details>
           <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Есть ли приложение?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Есть программы для Windows и Linux. На телефоне и Mac Blocko устанавливается из браузера как приложение: меню браузера → «Установить» или «На экран „Домой“».</p></details>
           <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Где хранятся мои задачи?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Облачные проекты — в Google Firebase, офлайн-проекты — только на вашем устройстве. Подробности в <a href="privacy.html" class="underline hover:text-gray-900 dark:hover:text-white">политике конфиденциальности</a>.</p></details>
-          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Почему без ИИ?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Blocko — инструмент для ваших собственных планов. Задачи, тексты и картинки добавляете вы сами, а ваши проекты никуда не отправляются для генерации.</p></details>
+          <details class="group py-5"><summary class="flex items-center justify-between gap-4 cursor-pointer list-none font-semibold text-base sm:text-lg rounded-lg">Как работает Claude с Blocko?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary><p class="mt-3 text-gray-500 dark:text-gray-400 leading-relaxed">Встроенного ИИ в Blocko нет: проекты никуда не отправляются сами. Но вы можете подключить свой Claude (Профиль → «Claude»): после вашего согласия он видит ваши проекты, создаёт и переносит карточки. Отключить можно в любой момент.</p></details>
         </div>
       </div>
     </section>
@@ -716,6 +824,22 @@
   </div>
 
   <!-- модалка вход по id -->
+  <!-- Приглашение в проект: кем войдёт человек и кто платит за место -->
+  <div id="invitePreviewModal" class="hidden fixed inset-0 z-[250] flex items-center justify-center bg-gray-900/70 dark:bg-black/85 glass-modal px-4" role="dialog" aria-modal="true" aria-labelledby="ipTitle">
+    <div class="bg-white dark:bg-gray-900 rounded-[2rem] w-full max-w-md p-7 sm:p-8 shadow-2xl border border-gray-200 dark:border-gray-800 text-center relative">
+      <button type="button" onclick="closeInvitePreview()" class="absolute top-5 right-5 bl-icon-btn" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
+      <div id="ipAvatar" class="mx-auto w-20 h-20 flex items-center justify-center"></div>
+      <p class="mt-4 text-sm text-gray-500 dark:text-gray-400"><b id="ipOwner" class="text-gray-900 dark:text-white"></b> приглашает вас в проект</p>
+      <h2 id="ipTitle" class="mt-1 text-2xl font-extrabold tracking-tight break-words"></h2>
+      <span id="ipRole" class="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold"></span>
+      <div id="ipNote" class="mt-5 rounded-2xl p-4 text-left text-sm flex gap-3"></div>
+      <div class="mt-6 flex flex-col-reverse sm:flex-row gap-2">
+        <button type="button" onclick="closeInvitePreview()" class="flex-1 h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold text-sm">Не сейчас</button>
+        <button type="button" id="ipJoinBtn" onclick="confirmInviteJoin()" class="flex-1 h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm">Присоединиться</button>
+      </div>
+    </div>
+  </div>
+
   <div id="joinBoardModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 dark:bg-black/80 glass-modal opacity-100 transition-opacity px-4">    <div class="bg-white dark:bg-gray-800 p-8 rounded-3xl w-full max-w-md shadow-2xl relative border border-gray-200 dark:border-gray-700">
       <button onclick="closeJoinModal()" class="absolute top-5 right-5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 p-2 rounded-full transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
     
@@ -899,6 +1023,12 @@
 
 
             
+            <!-- Тариф и лимиты (billing.js) -->
+            <a id="profileBillingBlock" href="billing.html" class="block mt-6 pt-6 border-t border-gray-200 dark:border-gray-800 group">
+              <span class="flex items-center justify-between mb-3"><span class="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-2"><i data-lucide="gauge" class="w-4 h-4"></i> Тариф и лимиты</span><span id="profileBillingPlan" class="text-xs font-semibold text-blue-600 dark:text-blue-400 group-hover:underline">Подробнее</span></span>
+              <span id="profileBillingMeters" class="flex flex-col gap-3"><span class="h-14 rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse"></span></span>
+            </a>
+
             <!-- Подключение Claude (claude-connect.js) -->
             <div id="claudeConnectBlock" class="mt-6 pt-6 border-t border-gray-200 dark:border-gray-800"></div>
 
@@ -1097,6 +1227,13 @@ auth.onAuthStateChanged(async (user) => {
         if (welcomeNameEl) welcomeNameEl.innerText = String(currentUser.name || 'друг').split(' ')[0];
 
         subscribeToBoards(user.uid);
+        // Пришли с лендинга по кнопке «Забронировать цену» — сразу на страницу тарифа
+        try {
+          const next = sessionStorage.getItem('blocko_next');
+          if (next === 'billing.html#grow') { sessionStorage.removeItem('blocko_next'); window.location.href = next; return; }
+        } catch (e) { /* приватный режим */ }
+        // Лимиты команды: уведомление со шкалами, если пора (не чаще раза в день на статус)
+        if (window.BlockoBilling) setTimeout(() => BlockoBilling.check(), 2500);
 
         const urlParams = new URLSearchParams(window.location.search);
         
@@ -1143,15 +1280,9 @@ async function uploadProfileAvatarFile(input) {
   showSystemToast('Загрузка', 'Отправляем фото в облако...', 'loader-2', 'text-blue-500 animate-spin', 'bg-blue-50');
   
   try {
-    const fd = new FormData();
-    fd.append('image', file);
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
-    const data = await res.json();
-    
-    if (data.success) {
-      document.getElementById('customAvatarUrl').value = data.data.url;
-      updateProfileAvatar(); // Автосохранение
-    }
+    const up = await BlockoBilling.uploadImage(file, { kind: 'avatar' });
+    document.getElementById('customAvatarUrl').value = up.url;
+    updateProfileAvatar(); // Автосохранение
   } catch (err) {
     showSystemToast('Ошибка', 'Сбой загрузки файла.', 'x-circle', 'text-red-500', 'bg-red-50');
   }
@@ -1704,18 +1835,81 @@ async function joinBoardById(id, requestedRole = 'editor') {
   id = String(id || '').trim();
   if (id.startsWith('local_')) return showSystemToast('Ошибка', 'Это локальный ID, его нельзя найти в сети.', 'x-circle', 'text-red-500', 'bg-red-50');
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return showSystemToast('Не найдено', 'Проект с таким ID не существует.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  const role = requestedRole === 'viewer' ? 'viewer' : 'editor';
   try {
-    // Сервер проверяет пароль
-    const res = await BlockoAPI.call('enterBoard', { boardId: id, role: requestedRole === 'viewer' ? 'viewer' : 'editor' }, legacyEnterBoard);
+    // Сначала — предпросмотр: кем войдёт человек и кто платит за место (сервер ещё не добавляет его в проект)
+    const res = await BlockoAPI.call('enterBoard', { boardId: id, role, dryRun: true }, legacyEnterBoard);
     if (res.status === 'password_required') {
-      openBoardPasswordPrompt(id, 'board', res.preview, requestedRole);
+      openBoardPasswordPrompt(id, 'board', res.preview, role);
       return;
     }
+    if (res.status === 'preview') { openInvitePreview(id, role, res.preview); return; }
     if (res.status === 'joined') showSystemToast('Успех', 'Проект добавлен в ваше рабочее пространство!', 'check-circle', 'text-green-500', 'bg-green-50');
     window.location.href = `board.html?b=${encodeURIComponent(id)}`;
   } catch (e) {
     handleEnterBoardError(e);
   }
+}
+
+// ---------- Экран приглашения ----------
+let invitePending = null;
+const INVITE_NOTES = {
+  free: { tone: 'emerald', icon: 'gift', text: 'Бесплатное место редактора: создавайте и меняйте задачи. Платить ничего не нужно.' },
+  paid: { tone: 'blue', icon: 'shield-check', text: 'Ваше место оплачивает владелец команды. Для вас — бесплатно, карта не нужна.' },
+  existing: { tone: 'emerald', icon: 'check-circle', text: 'Вы уже редактор в команде этого владельца — отдельное место не нужно.' },
+  viewer: { tone: 'emerald', icon: 'eye', text: 'Зритель видит задачи, пишет в чат, комментирует и голосует в опросах. Бесплатно и без ограничений.' },
+  limit: { tone: 'amber', icon: 'users', text: 'Свободных мест редактора в команде нет. Вы войдёте зрителем — бесплатно. Чтобы редактировать, попросите владельца освободить место или увеличить лимит.' },
+};
+const INVITE_TONES = {
+  emerald: 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200',
+  blue: 'bg-blue-50 dark:bg-blue-500/10 text-blue-800 dark:text-blue-200',
+  amber: 'bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100',
+};
+
+function openInvitePreview(id, role, preview) {
+  preview = preview || {};
+  const seat = preview.seat || { kind: role === 'viewer' ? 'viewer' : 'free', role };
+  // Мест нет, но ограничения ещё не включены — сервер пустит редактором, платит владелец
+  let kind = seat.kind;
+  if (kind === 'limit' && seat.role === 'editor') kind = 'paid';
+  const finalRole = kind === 'limit' ? 'viewer' : (seat.role || role);
+  invitePending = { id, role };
+  const owner = preview.owner || { name: 'Владелец' };
+  document.getElementById('ipAvatar').innerHTML = renderUserAvatar(owner, 'w-20 h-20');
+  document.getElementById('ipOwner').textContent = owner.name || 'Владелец';
+  document.getElementById('ipTitle').textContent = preview.title || 'Без названия';
+  const roleEl = document.getElementById('ipRole');
+  roleEl.className = `mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${finalRole === 'editor' ? 'bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300' : 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'}`;
+  roleEl.innerHTML = finalRole === 'editor' ? '<i data-lucide="edit-3" class="w-3.5 h-3.5"></i> Редактор' : '<i data-lucide="eye" class="w-3.5 h-3.5"></i> Зритель';
+  const note = INVITE_NOTES[kind] || INVITE_NOTES.free;
+  const noteEl = document.getElementById('ipNote');
+  noteEl.className = `mt-5 rounded-2xl p-4 text-left text-sm flex gap-3 ${INVITE_TONES[note.tone]}`;
+  noteEl.innerHTML = `<i data-lucide="${note.icon}" class="w-5 h-5 flex-none mt-0.5"></i><span>${esc(note.text)}</span>`;
+  document.getElementById('ipJoinBtn').textContent = kind === 'limit' ? 'Войти зрителем' : 'Присоединиться';
+  document.getElementById('invitePreviewModal').classList.remove('hidden');
+  lucide.createIcons({ root: document.getElementById('invitePreviewModal') });
+  document.getElementById('ipJoinBtn').focus();
+}
+
+function closeInvitePreview() {
+  document.getElementById('invitePreviewModal').classList.add('hidden');
+  invitePending = null;
+}
+
+async function confirmInviteJoin() {
+  if (!invitePending) return;
+  const { id, role } = invitePending;
+  const btn = document.getElementById('ipJoinBtn');
+  btn.disabled = true;
+  try {
+    const res = await BlockoAPI.call('enterBoard', { boardId: id, role }, legacyEnterBoard);
+    if (res.status === 'password_required') { closeInvitePreview(); openBoardPasswordPrompt(id, 'board', res.preview, role); return; }
+    if (res.status === 'joined_as_viewer') showSystemToast('Вы зритель', 'Мест редактора нет — вы вошли зрителем.', 'eye', 'text-emerald-500', 'bg-emerald-50');
+    else if (res.status === 'joined') showSystemToast('Успех', 'Проект добавлен в ваше рабочее пространство!', 'check-circle', 'text-green-500', 'bg-green-50');
+    window.location.href = `board.html?b=${encodeURIComponent(id)}`;
+  } catch (e) {
+    handleEnterBoardError(e);
+  } finally { btn.disabled = false; }
 }
 
 // Запасной вход на доску напрямую через Firestore — пока Cloud Functions не задеплоены.
@@ -2265,6 +2459,15 @@ function renderUserAvatar(userConfig, sizeClass = "w-11 h-11", idAttr = '', oncl
 
 async function openProfileSettings() {
   if (!currentUser) return;
+  if (window.BlockoBilling) {
+    BlockoBilling.get().then((b) => {
+      const box = document.getElementById('profileBillingMeters');
+      if (box) box.innerHTML = BlockoBilling.editorsMeter(b) + BlockoBilling.storageMeter(b);
+      const plan = document.getElementById('profileBillingPlan');
+      if (plan) plan.textContent = (b.plan === 'free' ? 'Личный' : b.plan === 'trial' ? 'Пробный месяц' : 'Команда') + ' · подробнее';
+      if (window.lucide) lucide.createIcons({ root: document.getElementById('profileBillingBlock') });
+    }).catch(() => { const el = document.getElementById('profileBillingBlock'); if (el) el.classList.add('hidden'); });
+  }
   
   const modal = document.getElementById('profileModal');
   const content = document.getElementById('profileContent');

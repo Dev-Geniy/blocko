@@ -91,9 +91,14 @@ service cloud.firestore {
       let board = boardDoc(boardId);
       return isMemberOf(board) && (isOwnerOf(board) || !boardHasPassword(board) || unlocked(boardId));
     }
+    // Тариф владельца: «только чтение», если лимит превышен дольше 7 дней (статус ставит сервер)
+    function ownerWritable(board) {
+      let path = /databases/$(database)/documents/billing/$(board.get('owner', ''));
+      return !exists(path) || get(path).data.get('status', 'ok') != 'readonly';
+    }
     function canWriteContent(boardId) {
       let board = boardDoc(boardId);
-      return canEditBoard(board) && (isOwnerOf(board) || !boardHasPassword(board) || unlocked(boardId));
+      return canEditBoard(board) && ownerWritable(board) && (isOwnerOf(board) || !boardHasPassword(board) || unlocked(boardId));
     }
 
     match /boards/{boardId} {
@@ -111,16 +116,19 @@ service cloud.firestore {
         && request.resource.data.get('hasPassword', false) == false
         && request.resource.data.title is string && request.resource.data.title.size() <= 200;
 
-      // Владелец: всё, кроме смены владельца и флага пароля
+      // Владелец: всё, кроме смены владельца и флага пароля.
+      // В режиме «только чтение» — только состав команды и роли (чтобы вернуться в лимит)
       allow update: if isOwnerOf(resource.data)
         && request.resource.data.owner == resource.data.owner
         && !changed().hasAny(['hasPassword', 'password'])
-        && request.resource.data.members.hasAll([uid()]);
+        && request.resource.data.members.hasAll([uid()])
+        && (ownerWritable(resource.data) || changed().hasOnly(['members', 'users', 'updatedAt']));
 
       // Редактор: контент доски, без управления составом команды и ролями
       allow update: if !isOwnerOf(resource.data)
         && isMemberOf(resource.data)
         && roleIn(resource.data) == 'editor'
+        && ownerWritable(resource.data)
         && changed().hasOnly(['title', 'company', 'columns', 'tags', 'spaces', 'background', 'logRetention', 'description', 'updatedAt', 'users'])
         && (!changed().hasAny(['users']) || selfProfileOnly());
 
@@ -151,6 +159,7 @@ service cloud.firestore {
         allow update: if canWriteContent(boardId);
         // Читатель может голосовать в опросах и комментировать
         allow update: if canReadContent(boardId)
+          && ownerWritable(boardDoc(boardId))
           && changed().hasOnly(['options', 'comments', 'updatedAt']);
       }
 
@@ -280,6 +289,27 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.get('owner', '') == uid()
         && request.resource.data.get('owner', uid()) == uid();
       allow delete: if signedIn() && resource.data.get('owner', '') == uid();
+    }
+
+    // ---------- тарифы (пишет только сервер) ----------
+    // Счётчики команды читает любой вошедший: участникам доски нужен статус владельца («только чтение»)
+    match /billing/{ownerId} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    match /files/{fileId} {
+      allow read, write: if false;
+    }
+    match /promo/{userId} {
+      allow get: if signedIn() && userId == uid();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    // Публичные счётчики (акция «первые 100 команд») — видны и на лендинге без входа
+    match /public/{docId} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // ---------- поддержка ----------

@@ -58,3 +58,15 @@
   }
 })();
 
+
+// Счётчик акции «первые 100 команд» (public/promo читается без входа)
+(function () {
+  const count = document.getElementById('lpPromoCount');
+  const bar = document.getElementById('lpPromoBar');
+  if (!count || !window.firebase || !firebase.firestore) return;
+  firebase.firestore().collection('public').doc('promo').get().then((d) => {
+    const reserved = Math.min(100, d.exists ? Number(d.data().reserved) || 0 : 0);
+    count.textContent = `${reserved} из 100`;
+    if (bar) bar.style.width = `${reserved ? Math.max(3, reserved) : 0}%`;
+  }).catch(() => {});
+})();

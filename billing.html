@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Тариф и лимиты — Blocko Pro</title>
+  <meta name="description" content="Тариф команды в Blocko: места редакторов, хранилище и увеличение лимитов.">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://firestore.googleapis.com">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="security.js"></script>
+  <script src="api.js"></script>
+  <script src="billing.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .glass-modal { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 min-h-[100dvh] transition-colors duration-300">
+
+<div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
+  <div class="bl-loader-box">
+    <span class="bl-loader-icon bg-blue-600"><i data-lucide="gauge" class="w-7 h-7"></i></span>
+    <span>Считаем места и хранилище</span>
+    <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+  </div>
+</div>
+
+<header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl sticky top-0 z-20 flex items-center gap-2 sm:gap-3">
+  <a href="index.html" class="bl-icon-btn" title="В рабочее пространство" aria-label="В рабочее пространство"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <div class="min-w-0">
+    <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Тариф и лимиты</h1>
+    <p class="hidden sm:block text-xs text-gray-500 dark:text-gray-400">Места редакторов и хранилище вашей команды</p>
+  </div>
+  <div class="ml-auto flex items-center gap-1.5">
+    <button id="refreshBtn" type="button" class="bl-icon-btn" title="Пересчитать" aria-label="Пересчитать"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
+    <button type="button" onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+  <div id="statusBanner" class="hidden"></div>
+
+  <!-- Текущий тариф -->
+  <section class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7" aria-labelledby="planTitle">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Ваш тариф</p>
+        <h2 id="planTitle" class="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight">Личный</h2>
+        <p id="planDesc" class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.</p>
+      </div>
+      <a href="#grow" class="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="trending-up" class="w-4 h-4"></i> Увеличить лимит</a>
+    </div>
+    <div id="meters" class="mt-6 grid sm:grid-cols-2 gap-5"></div>
+    <dl id="stats" class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"></dl>
+    <p class="mt-5 text-xs text-gray-400 leading-relaxed">Команда — все ваши облачные проекты. Редактор считается один раз, сколько бы ваших досок он ни редактировал. Вы как владелец и зрители — бесплатно. Хранилище — задачи, чат, голосовые и файлы во всех проектах.</p>
+  </section>
+
+  <!-- Увеличить лимит -->
+  <section id="grow" class="scroll-mt-20" aria-labelledby="growTitle">
+    <h2 id="growTitle" class="text-xl font-bold tracking-tight">Увеличить лимит</h2>
+    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Платите только за редакторов сверх двух бесплатных. Первый месяц — бесплатно, со второго месяца пользования начнётся списание.</p>
+
+    <!-- Акция -->
+    <div class="mt-5 relative overflow-hidden rounded-3xl p-6 sm:p-8 text-white bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 shadow-xl shadow-blue-900/20">
+      <div aria-hidden="true" class="absolute -right-10 -top-10 w-56 h-56 rounded-full bg-white/10"></div>
+      <div aria-hidden="true" class="absolute right-16 -bottom-16 w-40 h-40 rounded-full bg-white/10"></div>
+      <div class="relative grid md:grid-cols-[1.4fr_1fr] gap-6 items-center">
+        <div>
+          <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Предновогодняя акция · до 31 декабря</p>
+          <h3 class="mt-4 text-3xl sm:text-4xl font-extrabold tracking-tight">$29 за место в год</h3>
+          <p class="mt-2 text-white/85 text-sm sm:text-base">Вместо $48 — экономия 40%. Только для первых 100 команд, цена закрепляется за вами навсегда.</p>
+          <div class="mt-5 max-w-sm">
+            <div class="flex justify-between text-xs font-semibold text-white/80"><span>Забронировано</span><span id="promoCount">— из 100</span></div>
+            <div class="mt-2 h-2 rounded-full bg-white/20 overflow-hidden"><i id="promoBar" class="block h-full bg-white rounded-full transition-all duration-700" style="width:0%"></i></div>
+          </div>
+        </div>
+        <div class="rounded-2xl bg-white/10 border border-white/20 p-5">
+          <div id="promoMine" class="hidden"></div>
+          <div id="promoForm">
+            <label for="promoSeats" class="text-sm font-semibold">Сколько мест редактора?</label>
+            <div class="mt-2 flex items-center gap-2">
+              <button type="button" data-step="-1" class="promo-step w-11 h-11 rounded-xl bg-white/15 hover:bg-white/25 font-bold" aria-label="Меньше">−</button>
+              <input id="promoSeats" type="number" min="1" max="100" value="3" class="h-11 w-full rounded-xl bg-white text-gray-900 text-center font-bold outline-none">
+              <button type="button" data-step="1" class="promo-step w-11 h-11 rounded-xl bg-white/15 hover:bg-white/25 font-bold" aria-label="Больше">+</button>
+            </div>
+            <p id="promoTotal" class="mt-2 text-xs text-white/80">$87 в год за команду</p>
+            <button id="promoBtn" type="button" class="mt-4 w-full h-12 rounded-xl bg-white text-blue-700 font-bold hover:bg-blue-50 transition">Забронировать цену</button>
+          </div>
+          <p class="mt-3 text-[11px] leading-relaxed text-white/70">Бронь бесплатна и ни к чему не обязывает. Когда откроется оплата, мы напишем вам на почту аккаунта.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Тарифы -->
+    <div class="mt-5 grid md:grid-cols-3 gap-4">
+      <article class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 flex flex-col">
+        <p class="text-sm font-semibold text-gray-500">Личный</p>
+        <p class="mt-2 text-3xl font-extrabold">$0</p>
+        <ul class="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Вы + 2 редактора</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Зрители без ограничений</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 10 МБ на команду</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Все функции и Claude</li>
+        </ul>
+        <span id="badgeFree" class="mt-auto pt-6 text-sm font-semibold text-gray-400">Текущий тариф</span>
+      </article>
+      <article class="rounded-3xl border-2 border-blue-600 bg-white dark:bg-gray-900 p-6 flex flex-col relative">
+        <span class="absolute -top-3 left-6 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[11px] font-semibold">Для команд</span>
+        <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Команда</p>
+        <p class="mt-2 text-3xl font-extrabold">$4 <span class="text-sm font-medium text-gray-500">/ редактор в месяц</span></p>
+        <ul class="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 2 редактора по-прежнему бесплатно</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 1 ГБ на команду</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Первый месяц бесплатно, до 10 редакторов</li>
+          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Больше 10 — оплата сразу</li>
+        </ul>
+        <div class="pt-6 mt-auto"></div>
+        <button type="button" data-checkout="team" class="checkout h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Подключить Команду</button>
+      </article>
+      <article class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 flex flex-col">
+        <p class="text-sm font-semibold text-gray-500">Пакеты хранилища</p>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">К тарифу Команда, в месяц</p>
+        <div class="mt-4 space-y-2">
+          <button type="button" data-checkout="plus10" class="checkout w-full flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800 hover:border-blue-500 transition text-left">
+            <span class="flex items-center gap-2 font-semibold"><i data-lucide="hard-drive" class="w-4 h-4 text-blue-500"></i> +10 ГБ</span><span class="font-bold">$3</span>
+          </button>
+          <button type="button" data-checkout="plus100" class="checkout w-full flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800 hover:border-blue-500 transition text-left">
+            <span class="flex items-center gap-2 font-semibold"><i data-lucide="database" class="w-4 h-4 text-violet-500"></i> +100 ГБ</span><span class="font-bold">$7</span>
+          </button>
+        </div>
+        <p class="mt-auto pt-6 text-xs text-gray-400">Пакеты суммируются и отключаются в любой момент.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Команда -->
+  <section class="grid lg:grid-cols-2 gap-6">
+    <div class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6">
+      <h2 class="text-lg font-bold">Участники команды</h2>
+      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Роль меняется на доске: «Участники» → Редактор или Зритель.</p>
+      <ul id="peopleList" class="mt-4 divide-y divide-gray-100 dark:divide-gray-800"></ul>
+    </div>
+    <div class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6">
+      <h2 class="text-lg font-bold">Что занимает место</h2>
+      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">По проектам. Удалённые файлы перестают учитываться при следующем пересчёте.</p>
+      <ul id="boardsList" class="mt-4 space-y-3"></ul>
+    </div>
+  </section>
+</main>
+
+<!-- Окно «оплата скоро» -->
+<div id="checkoutModal" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-4" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+  <div class="bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md p-7 border border-gray-200 dark:border-gray-800 shadow-2xl">
+    <span class="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="credit-card" class="w-6 h-6"></i></span>
+    <h2 id="checkoutTitle" class="mt-4 text-xl font-bold">Оплата картой откроется совсем скоро</h2>
+    <p id="checkoutText" class="mt-2 text-sm text-gray-500 dark:text-gray-400 leading-relaxed"></p>
+    <div class="mt-6 flex flex-col sm:flex-row gap-2">
+      <button type="button" id="checkoutPromo" class="flex-1 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Забронировать акцию</button>
+      <button type="button" id="checkoutClose" class="flex-1 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<div id="globalToast" class="fixed bottom-6 right-6 z-[300] transform translate-y-24 opacity-0 transition-all duration-500 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-2xl flex items-start gap-4 max-w-sm pointer-events-none">
+  <div id="toastIconBg" class="p-2.5 rounded-full flex-shrink-0 bg-blue-50 dark:bg-blue-900/30"><i id="toastIcon" data-lucide="info" class="w-5 h-5 text-blue-500"></i></div>
+  <div><h4 id="toastTitle" class="text-sm font-bold text-gray-900 dark:text-white mb-1"></h4><p id="toastDesc" class="text-xs text-gray-500 leading-relaxed"></p></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const B = window.BlockoBilling;
+  const esc = window.BlockoSec ? BlockoSec.esc : (s) => String(s == null ? '' : s);
+  const $ = (id) => document.getElementById(id);
+  let data = null;
+  let promo = null;
+
+  function toast(title, desc, ok) {
+    const t = $('globalToast');
+    $('toastTitle').textContent = title;
+    $('toastDesc').textContent = desc || '';
+    $('toastIcon').setAttribute('data-lucide', ok ? 'check-circle' : 'alert-circle');
+    $('toastIcon').setAttribute('class', `w-5 h-5 ${ok ? 'text-emerald-500' : 'text-red-500'}`);
+    lucide.createIcons({ root: t });
+    t.classList.remove('translate-y-24', 'opacity-0');
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => t.classList.add('translate-y-24', 'opacity-0'), 4000);
+  }
+
+  const PLAN_COPY = {
+    free: ['Личный', 'Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.'],
+    trial: ['Команда · пробный месяц', ''],
+    team: ['Команда', ''],
+  };
+
+  function renderBanner(b) {
+    const el = $('statusBanner');
+    let tone = null; let icon = 'info'; let title = ''; let text = '';
+    if (b.status === 'readonly') {
+      tone = 'red'; icon = 'lock'; title = 'Доски только для чтения';
+      text = 'Лимит превышен больше 7 дней. Уберите лишних редакторов (сделайте их зрителями), освободите место или увеличьте лимит — редактирование вернётся сразу.';
+    } else if (b.status === 'over') {
+      tone = 'red'; icon = 'alert-triangle';
+      title = b.overReason === 'storage' ? 'Хранилище переполнено' : b.overReason === 'editors' ? 'Редакторов больше, чем мест' : 'Превышены места и хранилище';
+      text = b.enforce && b.graceEndsAt
+        ? `До ${B.fmtDate(b.graceEndsAt)} всё работает как обычно, потом доски станут только для чтения. Ничего не удалится.`
+        : 'Приём оплаты скоро откроется. Пока превышение только предупреждает и ничего не блокирует.';
+    } else if (b.status === 'warning') {
+      tone = 'amber'; icon = 'gauge'; title = 'Лимит почти исчерпан';
+      text = b.editorsUsed >= b.editorsLimit ? 'Все места редактора заняты. Новых участников можно приглашать зрителями — бесплатно.' : 'Хранилище заполнено больше чем на 80%.';
+    }
+    if (!tone) { el.className = 'hidden'; el.innerHTML = ''; return; }
+    const cls = tone === 'red'
+      ? 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 text-red-800 dark:text-red-200'
+      : 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100';
+    el.className = `rounded-2xl border p-4 sm:p-5 flex gap-3 ${cls}`;
+    el.innerHTML = `<i data-lucide="${icon}" class="w-5 h-5 mt-0.5 flex-none"></i><div><b class="block">${esc(title)}</b><p class="mt-1 text-sm opacity-90">${esc(text)}</p></div>`;
+  }
+
+  function render(b) {
+    data = b;
+    renderBanner(b);
+    const [title, desc] = PLAN_COPY[b.plan] || PLAN_COPY.free;
+    $('planTitle').textContent = title;
+    let d = desc;
+    if (b.plan === 'trial' && b.trialEndsAt) d = `Бесплатно до ${B.fmtDate(b.trialEndsAt)}. Со второго месяца пользования начнётся списание: $${Math.max(1, b.editorsUsed - b.freeEditors) * B.PRICES.seatUsd}/мес.`;
+    if (b.plan === 'team') d = `${b.paidSeats} ${B.plural(b.paidSeats, 'платное место', 'платных места', 'платных мест')} + ${b.freeEditors} бесплатных, ${B.fmtBytes(b.storageLimit)}.`;
+    $('planDesc').textContent = d;
+    $('badgeFree').textContent = b.plan === 'free' ? 'Текущий тариф' : '';
+    $('meters').innerHTML = B.editorsMeter(b) + B.storageMeter(b);
+    const stat = (k, v) => `<div class="rounded-2xl bg-gray-50 dark:bg-gray-800/50 p-3"><dt class="text-xs text-gray-500">${k}</dt><dd class="mt-1 font-bold">${v}</dd></div>`;
+    const free = Math.max(0, b.editorsLimit - b.editorsUsed);
+    $('stats').innerHTML = stat('Проектов', b.boards) + stat('Зрителей', `${b.viewers} · бесплатно`) + stat('Свободных мест', free) + stat('Файлы / данные', `${B.fmtBytes(b.fileBytes)} / ${B.fmtBytes(b.dataBytes)}`);
+
+    const people = b.people || [];
+    $('peopleList').innerHTML = people.length ? people.map((p) => {
+      const boards = p.boards.map((x) => esc(x.title)).slice(0, 3).join(', ') + (p.boards.length > 3 ? ` и ещё ${p.boards.length - 3}` : '');
+      const av = p.avatar && BlockoSec.safeUrl(p.avatar) ? `<img src="${esc(BlockoSec.safeUrl(p.avatar))}" alt="" class="w-9 h-9 rounded-full object-cover" referrerpolicy="no-referrer">`
+        : `<span class="w-9 h-9 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-sm font-bold text-gray-500">${esc((p.name || '?').slice(0, 1).toUpperCase())}</span>`;
+      const badge = p.editor
+        ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300">Редактор · место</span>'
+        : '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">Зритель · бесплатно</span>';
+      return `<li class="py-3 flex items-center gap-3">${av}<div class="min-w-0 flex-1"><p class="text-sm font-semibold truncate">${esc(p.name)}</p><p class="text-xs text-gray-500 truncate">${boards}</p></div>${badge}</li>`;
+    }).join('') : '<li class="py-6 text-sm text-gray-500 text-center">Пока вы работаете один. Пригласите коллег на доске кнопкой «Пригласить».</li>';
+
+    const list = b.perBoard || [];
+    const maxBytes = Math.max(1, ...list.map((x) => x.bytes));
+    $('boardsList').innerHTML = list.length ? list.slice(0, 12).map((x) => `
+      <li><a href="board.html?b=${encodeURIComponent(x.id)}" class="block group">
+        <div class="flex justify-between gap-3 text-sm"><span class="truncate font-medium group-hover:text-blue-600">${esc(x.title)}</span><span class="text-gray-500 tabular-nums whitespace-nowrap">${B.fmtBytes(x.bytes)}</span></div>
+        <div class="mt-1.5 h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><i class="block h-full rounded-full bg-blue-500/70" style="width:${Math.max(2, Math.round(x.bytes / maxBytes * 100))}%"></i></div>
+        <p class="mt-1 text-[11px] text-gray-400">${x.editors} ${B.plural(x.editors, 'редактор', 'редактора', 'редакторов')} · ${x.viewers} ${B.plural(x.viewers, 'зритель', 'зрителя', 'зрителей')}</p>
+      </a></li>`).join('') : '<li class="text-sm text-gray-500 text-center py-6">Облачных проектов пока нет.</li>';
+    lucide.createIcons();
+  }
+
+  function renderPromo(p) {
+    promo = p;
+    const reserved = Math.min(p.limit, p.reserved || 0);
+    $('promoCount').textContent = `${reserved} из ${p.limit}`;
+    $('promoBar').style.width = `${Math.max(reserved ? 3 : 0, Math.round(reserved / p.limit * 100))}%`;
+    const ended = Date.now() >= p.endsAt || reserved >= p.limit;
+    if (p.mine) {
+      $('promoMine').className = 'mb-4 rounded-xl bg-white/15 p-3 text-sm';
+      $('promoMine').innerHTML = `<b>Цена забронирована</b> — место №${p.mine.position}, ${p.mine.seats} ${B.plural(p.mine.seats, 'редактор', 'редактора', 'редакторов')}. Можно изменить число мест.`;
+      $('promoSeats').value = p.mine.seats;
+      $('promoBtn').textContent = 'Обновить бронь';
+    }
+    if (ended && !p.mine) {
+      $('promoBtn').disabled = true;
+      $('promoBtn').textContent = reserved >= p.limit ? 'Все 100 мест забронированы' : 'Акция завершена';
+      $('promoBtn').classList.add('opacity-60', 'cursor-not-allowed');
+    }
+    updateTotal();
+  }
+
+  function updateTotal() {
+    const n = Math.max(1, Math.min(100, parseInt($('promoSeats').value, 10) || 1));
+    $('promoTotal').textContent = `$${n * B.PRICES.promo.seatYearUsd} в год за ${n} ${B.plural(n, 'место', 'места', 'мест')} · вместо $${n * B.PRICES.seatUsd * 12}`;
+  }
+
+  async function reserve() {
+    const btn = $('promoBtn');
+    const seats = Math.max(1, Math.min(100, parseInt($('promoSeats').value, 10) || 1));
+    btn.disabled = true;
+    try {
+      const r = await BlockoAPI.call('reservePromo', { seats });
+      toast(r.already ? 'Бронь обновлена' : 'Цена забронирована!', `Место №${r.position} из ${r.limit}. Напишем, когда откроется оплата.`, true);
+      renderPromo({ ...promo, reserved: r.reserved, mine: { position: r.position, seats: r.seats } });
+    } catch (e) {
+      toast('Не получилось', BlockoAPI.errorMessage(e) || 'Попробуйте ещё раз.', false);
+    } finally { btn.disabled = false; }
+  }
+
+  const CHECKOUT_TEXT = {
+    team: 'Тариф «Команда»: $4 в месяц за каждого редактора сверх двух бесплатных, 1 ГБ, первый месяц бесплатно. Мы подключаем приём оплаты — до 31 декабря выгоднее забронировать акцию: $29 за место в год.',
+    plus10: 'Пакет +10 ГБ — $3 в месяц к тарифу «Команда». Мы подключаем приём оплаты; забронируйте акцию, и мы напишем, как только можно будет оплатить.',
+    plus100: 'Пакет +100 ГБ — $7 в месяц к тарифу «Команда». Мы подключаем приём оплаты; забронируйте акцию, и мы напишем, как только можно будет оплатить.',
+  };
+  function openCheckout(kind) {
+    $('checkoutText').textContent = CHECKOUT_TEXT[kind] || CHECKOUT_TEXT.team;
+    $('checkoutModal').classList.remove('hidden');
+    $('checkoutPromo').focus();
+  }
+  const closeCheckout = () => $('checkoutModal').classList.add('hidden');
+
+  async function load(force) {
+    const btn = $('refreshBtn');
+    btn.classList.add('is-busy');
+    try {
+      const [b, p] = await Promise.all([
+        B.get({ details: true, force: !!force }),
+        BlockoAPI.call('getPromo', {}).catch(() => ({ reserved: 0, limit: 100, endsAt: B.PRICES.promo.endsAt, mine: null })),
+      ]);
+      render(b);
+      renderPromo(p);
+    } catch (e) {
+      toast('Не удалось посчитать', BlockoAPI.errorMessage(e) || 'Проверьте интернет и попробуйте ещё раз.', false);
+    } finally {
+      btn.classList.remove('is-busy');
+      $('globalLoader').classList.add('is-done');
+    }
+  }
+
+  document.querySelectorAll('.promo-step').forEach((b) => b.addEventListener('click', () => {
+    const inp = $('promoSeats');
+    inp.value = Math.max(1, Math.min(100, (parseInt(inp.value, 10) || 1) + Number(b.dataset.step)));
+    updateTotal();
+  }));
+  $('promoSeats').addEventListener('input', updateTotal);
+  $('promoBtn').addEventListener('click', reserve);
+  document.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
+  $('checkoutClose').addEventListener('click', closeCheckout);
+  $('checkoutPromo').addEventListener('click', () => { closeCheckout(); $('promoSeats').focus(); $('promoSeats').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  $('checkoutModal').addEventListener('click', (e) => { if (e.target.id === 'checkoutModal') closeCheckout(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCheckout(); });
+  $('refreshBtn').addEventListener('click', () => load(true));
+
+  lucide.createIcons();
+  auth.onAuthStateChanged((user) => {
+    if (!user) { window.location.href = 'index.html'; return; }
+    load(false);
+  });
+})();
+</script>
+</body>
+</html>

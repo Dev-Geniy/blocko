@@ -10,6 +10,19 @@ workers_dev = true
 FIREBASE_PROJECT_ID = "blocko-pro"
 ALLOWED_ORIGINS = "https://blocko.cloud,https://www.blocko.cloud,https://dev-geniy.github.io"
 SITE_URL = "https://blocko.cloud"
+# Ключ imgbb уже публичен в config.js сайта; сервер грузит через него картинки, пока не включён R2
+IMGBB_KEY = "22de10db6eb1f3ec3fca012dcc566961"
+
+# Ежедневная проверка команд сверх лимита (05:17 по Киеву)
+[triggers]
+crons = ["17 3 * * *"]
+
+# Хранилище файлов Cloudflare R2 (10 ГБ бесплатно; Cloudflare просит привязать карту, чтобы включить R2).
+# Как включить: Cloudflare → R2 → создать корзину blocko-files → убрать «#» у трёх строк ниже.
+# Пока выключено, картинки уходят на imgbb, а файлы чата до 700 КБ — в базу, как раньше.
+# [[r2_buckets]]
+# binding = "FILES"
+# bucket_name = "blocko-files"
 
 [observability]
 enabled = true

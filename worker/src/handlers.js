@@ -5,6 +5,7 @@
 import { ApiError, FV, timestamp, buildWrite } from './firestore.js';
 import { hashPassword, verifyPassword, equalsPlain } from './passwords.js';
 import { OAUTH_HANDLERS, revokeAllForUser } from './oauth.js';
+import { BILLING_HANDLERS, seatFor } from './billing.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -77,6 +78,22 @@ async function enterBoard(ctx) {
     await db.set(`${boardPath}/unlocks/${uid}`, { expiresAt: timestamp(Date.now() + UNLOCK_TTL_MS) });
   }
 
+  // Какое место займёт новый участник: бесплатное, платное (оплачивает владелец) или зритель
+  let role = requestedRole;
+  let seat = null;
+  if (!isMember && !isOwner) {
+    if (requestedRole === 'editor') {
+      seat = await seatFor(db, ctx.env, board.owner, uid);
+      if (seat.kind === 'limit' && seat.enforce) role = 'viewer';
+    } else {
+      seat = { kind: 'viewer' };
+    }
+    preview.seat = { kind: seat.kind, role, requestedRole, editorsUsed: seat.editorsUsed, editorsLimit: seat.editorsLimit, plan: seat.plan || null };
+    if (data.dryRun === true) return { status: 'preview', preview };
+  } else if (data.dryRun === true) {
+    return { status: 'member', preview };
+  }
+
   if (!isMember && !isOwner) {
     const me = await db.get(`users/${uid}`);
     await db.runTransaction(async (tx) => {
@@ -85,10 +102,11 @@ async function enterBoard(ctx) {
       if (members.includes(uid)) return;
       tx.update(boardPath, {
         members: FV.arrayUnion(uid),
-        [`users.${uid}`]: { ...publicProfile(me || {}, { name: token.name, avatar: token.picture }), role: requestedRole },
+        [`users.${uid}`]: { ...publicProfile(me || {}, { name: token.name, avatar: token.picture }), role },
       });
     });
-    return { status: 'joined', preview };
+    if (role === 'editor') await db.set(`billing/${board.owner}`, { computedAt: 0 }, { merge: true }).catch(() => {});
+    return { status: role === requestedRole ? 'joined' : 'joined_as_viewer', role, preview };
   }
   return { status: 'ok', preview };
 }
@@ -326,4 +344,5 @@ export const HANDLERS = {
   burnChatFile, purgeExpiredChatFiles, deleteBoard,
   adminModerate,
   ...OAUTH_HANDLERS,
+  ...BILLING_HANDLERS,
 };

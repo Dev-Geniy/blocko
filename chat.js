@@ -10,7 +10,7 @@
 //
 // Зависит от глобальных переменных и функций board.html:
 //   db, firebase, currentUser, BOARD_ID, isLocalBoard, boardData, IMGBB_KEY,
-//   MAX_CHAT_FILE_BYTES, esc, safeUrl, jsArg, getAvatarHTML, showSystemToast,
+//   MAX_CHAT_FILE_BYTES, MAX_STORED_FILE_BYTES, BlockoBilling, esc, safeUrl, jsArg, getAvatarHTML, showSystemToast,
 //   openConfirmModal, SidebarManager, lucide.
 // =====================================================================
 (function () {
@@ -1021,8 +1021,9 @@
     }
     if (!file) return;
     if (file.type.startsWith('image/')) { uploadImage(file); return; }
-    if (file.size > MAX_CHAT_FILE_BYTES) {
-      return showSystemToast('Лимит превышен', 'Файл слишком большой. Максимум 700 КБ.', 'alert-circle', 'text-red-500', 'bg-red-50');
+    // До 25 МБ — в хранилище файлов; если оно ещё не включено, в базу помещается до 700 КБ
+    if (file.size > MAX_STORED_FILE_BYTES) {
+      return showSystemToast('Лимит превышен', 'Файл слишком большой. Максимум 25 МБ.', 'alert-circle', 'text-red-500', 'bg-red-50');
     }
     window.pendingChatFile = file;
     const el = $('fileTypeModal');
@@ -1042,17 +1043,14 @@
     S.uploads.set(id, { kind: 'image', name: file.name, preview, ts: Date.now() });
     render({ toBottom: true });
     try {
-      const fd = new FormData();
-      fd.append('image', file);
-      const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!data || !data.success) throw new Error('Не удалось загрузить картинку.');
+      const up = await BlockoBilling.uploadImage(file, { kind: 'chat-image', boardId: BOARD_ID });
       S.uploads.delete(id);
       if (replyTo) S.replyTo = replyTo;
-      writeMessage(id, buildPayload({ attachment: { type: 'image', url: data.data.url, name: file.name } }));
+      writeMessage(id, buildPayload({ attachment: { type: 'image', url: up.url, name: file.name } }));
     } catch (err) {
       S.uploads.delete(id);
       render();
+      if (err && err.handled) return;
       showSystemToast('Ошибка', (err && err.message) || 'Не удалось загрузить картинку.', 'alert-circle', 'text-red-500', 'bg-red-50');
     } finally {
       setTimeout(() => URL.revokeObjectURL(preview), 30000);
@@ -1069,6 +1067,22 @@
     S.uploads.set(id, { kind: 'file', name: file.name, size, ts: Date.now() });
     render({ toBottom: true });
     try {
+      let expiresAtStored = null;
+      if (retentionType === '1day') expiresAtStored = Date.now() + 864e5;
+      if (retentionType === '7days') expiresAtStored = Date.now() + 7 * 864e5;
+      // Хранилище файлов (R2): файл до 25 МБ. null — ещё не включено, сохраняем в базу, как раньше
+      const stored = window.BlockoBilling ? await BlockoBilling.uploadFile(file, { kind: 'chat-file', boardId: BOARD_ID }) : null;
+      if (stored) {
+        S.uploads.delete(id);
+        writeMessage(id, buildPayload({ attachment: { type: 'file', url: stored.url, name: file.name, size, retention: retentionType, expiresAt: expiresAtStored } }));
+        return;
+      }
+      if (file.size > MAX_CHAT_FILE_BYTES) {
+        S.uploads.delete(id);
+        render();
+        showSystemToast('Лимит превышен', 'Файл слишком большой. Максимум 700 КБ.', 'alert-circle', 'text-red-500', 'bg-red-50');
+        return;
+      }
       const base64 = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
@@ -1083,7 +1097,8 @@
     } catch (err) {
       S.uploads.delete(id);
       render();
-      showSystemToast('Ошибка', 'Не удалось обработать файл.', 'alert-circle', 'text-red-500', 'bg-red-50');
+      if (err && err.handled) return;
+      showSystemToast('Ошибка', (err && err.message) || 'Не удалось обработать файл.', 'alert-circle', 'text-red-500', 'bg-red-50');
     }
   }
 

@@ -53,6 +53,7 @@
   <button class="nav-btn active" data-view="users" title="База данных"><i data-lucide="users" class="w-5 h-5"></i><span>База данных</span></button>
   <button class="nav-btn" data-view="boards" title="Доски"><i data-lucide="layout-dashboard" class="w-5 h-5"></i><span>Доски</span></button>
   <button class="nav-btn" data-view="support" title="Саппорт"><i data-lucide="life-buoy" class="w-5 h-5"></i><span>Саппорт</span><i id="supportDot" class="dot hidden"></i></button>
+  <button class="nav-btn" data-view="billing" title="Тарифы"><i data-lucide="gauge" class="w-5 h-5"></i><span>Тарифы</span></button>
   <button class="nav-btn" data-view="logs" title="Логи системы"><i data-lucide="scroll-text" class="w-5 h-5"></i><span>Логи системы</span><i id="logsDot" class="dot hidden"></i></button>
   <div class="flex-1"></div>
   <a href="index.html" class="nav-btn" title="Вернуться в Blocko"><i data-lucide="log-out" class="w-5 h-5"></i><span>В Blocko</span></a>
@@ -121,6 +122,28 @@
         <button class="btn btn-ghost" onclick="loadTickets()"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Обновить</button></div>
       <div class="flex flex-wrap gap-2 mb-4" id="ticketTabs"></div>
       <div id="ticketsList" class="space-y-2"></div>
+    </section>
+
+    <!-- ============ ТАРИФЫ ============ -->
+    <section id="view-billing" class="hidden">
+      <div class="flex items-center justify-between mb-1"><h1 class="text-2xl font-black text-white">Тарифы</h1>
+        <button class="btn btn-ghost" onclick="loadBilling()"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Обновить</button></div>
+      <p class="text-sm text-gray-500 mb-6">Личный: владелец + 2 редактора, 10 МБ. Команда: $4 за редактора сверх двух, 1 ГБ. Пока ограничения выключены, сайт только предупреждает о превышении.</p>
+      <div class="card p-5 mb-6 flex flex-col sm:flex-row sm:items-center gap-4">
+        <div class="flex-1"><div class="font-bold text-white">Ограничения тарифов</div>
+          <div class="text-xs text-gray-500 mt-1">Включайте вместе с приёмом оплаты: сверх лимита новые редакторы входят зрителями, загрузка останавливается при заполненном хранилище, через 7 дней превышения доски становятся «только чтение».</div></div>
+        <button id="enforceBtn" class="btn" onclick="toggleEnforce()">…</button>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div class="card p-4"><div class="text-2xl font-black" id="stPromo">0</div><div class="text-xs text-gray-500 font-bold mt-1">Броней акции из 100</div></div>
+        <div class="card p-4"><div class="text-2xl font-black text-indigo-300" id="stPromoSeats">0</div><div class="text-xs text-gray-500 font-bold mt-1">Мест в бронях</div></div>
+        <div class="card p-4"><div class="text-2xl font-black text-emerald-300" id="stPromoSum">$0</div><div class="text-xs text-gray-500 font-bold mt-1">Сумма броней в год</div></div>
+        <div class="card p-4"><div class="text-2xl font-black text-rose-400" id="stOver">0</div><div class="text-xs text-gray-500 font-bold mt-1">Команд сверх лимита</div></div>
+      </div>
+      <h2 class="font-bold text-white mb-3">Брони акции</h2>
+      <div class="card divide-y divide-gray-800/60 mb-6" id="promoList"></div>
+      <h2 class="font-bold text-white mb-3">Команды сверх лимита или с предупреждением</h2>
+      <div class="card divide-y divide-gray-800/60" id="overList"></div>
     </section>
 
     <!-- ============ ЛОГИ ============ -->
@@ -208,8 +231,46 @@ const userLabel = (uid, fallback) => {
 // ---------------- навигация ----------------
 document.querySelectorAll('.nav-btn[data-view]').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.nav-btn[data-view]').forEach((x) => x.classList.toggle('active', x === b));
-  ['users', 'boards', 'support', 'logs'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
+  ['users', 'boards', 'support', 'billing', 'logs'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
+  if (b.dataset.view === 'billing') loadBilling();
 }));
+
+// ---------------- тарифы ----------------
+let billingEnforce = false;
+async function loadBilling() {
+  try {
+    const [sys, promo, billing] = await Promise.all([
+      db.collection('system').doc('billing').get().catch(() => null),
+      db.collection('promo').orderBy('position').get().catch(() => null),
+      db.collection('billing').where('status', 'in', ['warning', 'over', 'readonly']).get().catch(() => null),
+    ]);
+    billingEnforce = !!(sys && sys.exists && sys.data().enforce === true);
+    const btn = $('enforceBtn');
+    btn.textContent = billingEnforce ? 'Включены — выключить' : 'Выключены — включить';
+    btn.className = `btn ${billingEnforce ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`;
+    const promos = promo ? promo.docs.map((d) => d.data()) : [];
+    const seats = promos.reduce((n, p) => n + (Number(p.seats) || 0), 0);
+    $('stPromo').textContent = promos.length;
+    $('stPromoSeats').textContent = seats;
+    $('stPromoSum').textContent = `$${seats * 29}`;
+    $('promoList').innerHTML = promos.map((p) => `<div class="px-4 py-3 flex items-center gap-3 text-sm"><span class="chip">№${esc(p.position)}</span><div class="min-w-0 flex-1"><div class="font-bold text-white truncate">${esc(p.name || 'Без имени')}</div><div class="text-xs text-gray-500 truncate">${esc(p.email || p.uid)}${p.contact ? ' · ' + esc(p.contact) : ''}</div></div><b>${esc(p.seats)} мест · $${(Number(p.seats) || 0) * 29}/год</b><span class="text-xs text-gray-500">${fmtDate(p.createdAt)}</span></div>`).join('') || '<div class="px-4 py-8 text-center text-gray-500 text-sm">Броней пока нет</div>';
+    const teams = billing ? billing.docs.map((d) => ({ uid: d.id, ...d.data() })) : [];
+    $('stOver').textContent = teams.filter((t) => t.over).length;
+    const mb = (n) => `${((Number(n) || 0) / 1048576).toFixed(1)} МБ`;
+    $('overList').innerHTML = teams.map((t) => { const u = userLabel(t.uid); return `<div class="px-4 py-3 flex items-center gap-3 text-sm"><div class="min-w-0 flex-1"><div class="font-bold text-white truncate">${esc(u.name)}</div><div class="text-xs text-gray-500 truncate">${esc(u.email || t.uid)}</div></div><span>${esc(t.editorsUsed)} / ${esc(t.editorsLimit)} ред.</span><span>${mb(t.storageUsed)} / ${mb(t.storageLimit)}</span><span class="chip ${t.status === 'readonly' ? 'text-rose-300 border-rose-500/40' : t.status === 'over' ? 'text-amber-300 border-amber-500/40' : ''}">${esc(t.status)}</span></div>`; }).join('') || '<div class="px-4 py-8 text-center text-gray-500 text-sm">Все команды в лимите</div>';
+    icons();
+  } catch (e) { toast('Не удалось загрузить тарифы: ' + e.message, true); }
+}
+async function toggleEnforce() {
+  const next = !billingEnforce;
+  if (next && !confirm('Включить ограничения тарифов? Делайте это, когда открыт приём оплаты.')) return;
+  try {
+    await db.collection('system').doc('billing').set({ enforce: next, updatedAt: new Date().toISOString(), by: S.me.email }, { merge: true });
+    await db.collection('system_logs').add({ type: 'admin_action', action: next ? 'billingEnforceOn' : 'billingEnforceOff', target: 'system/billing', reason: '', by: S.me.email, createdAt: new Date().toISOString() }).catch(() => {});
+    toast(next ? 'Ограничения включены' : 'Ограничения выключены');
+    loadBilling();
+  } catch (e) { toast('Ошибка: ' + e.message, true); }
+}
 
 // ---------------- пользователи ----------------
 ['userSearch', 'userFilter'].forEach((id) => $(id).addEventListener('input', renderUsers));

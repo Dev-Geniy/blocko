@@ -1,0 +1,282 @@
+// Тарифы: учёт редакторов и хранилища, места при входе по приглашению, акция, загрузка файлов.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, idToken, BASE } from './helpers.js';
+import { handle } from '../src/index.js';
+import { limitsFor, statusFor, PLANS, billingCron } from '../src/billing.js';
+import { FirestoreRest } from '../src/firestore.js';
+
+const MB = 1024 * 1024;
+const DAY = 864e5;
+
+function board(owner, users, extra = {}) {
+  const all = { [owner]: { name: 'Owner', role: 'owner' }, ...users };
+  return { owner, title: extra.title || 'Доска', members: Object.keys(all), users: all, ...extra };
+}
+
+function fakeR2() {
+  const objects = new Map();
+  return {
+    objects,
+    async put(key, body, opts) { objects.set(key, { body: new Uint8Array(body), ...opts }); },
+    async get(key) {
+      const o = objects.get(key);
+      return o ? { body: o.body, size: o.body.length, httpMetadata: o.httpMetadata, customMetadata: o.customMetadata } : null;
+    },
+  };
+}
+
+async function upload(t, { uid = 'e1', kind = 'cover', boardId = 'b1', bytes = 1000, type = 'image/png', name = 'a.png' } = {}) {
+  const fd = new FormData();
+  fd.append('kind', kind);
+  if (boardId) fd.append('boardId', boardId);
+  fd.append('file', new Blob([new Uint8Array(bytes)], { type }), name);
+  return t.req('/upload', { method: 'POST', headers: { Origin: 'https://blocko.cloud', Authorization: `Bearer ${idToken(uid)}` }, body: fd });
+}
+
+test('limitsFor: бесплатный, пробный, команда, пакеты, закончившийся пробный', () => {
+  const now = Date.now();
+  assert.deepEqual(limitsFor(null, now), { plan: 'free', editorsLimit: 2, storageLimit: 10 * MB });
+  assert.equal(limitsFor({ plan: 'trial', trialEndsAt: now + DAY }, now).editorsLimit, 10);
+  assert.equal(limitsFor({ plan: 'trial', trialEndsAt: now - 1 }, now).plan, 'free');
+  const team = limitsFor({ plan: 'team', paidSeats: 3, packs: { plus10: 1, plus100: 1 } }, now);
+  assert.equal(team.editorsLimit, 5);
+  assert.equal(team.storageLimit, (1 + 10 + 100) * 1024 * MB);
+});
+
+test('statusFor: предупреждение, превышение, «только чтение» после 7 дней и только при включённых ограничениях', () => {
+  const now = Date.now();
+  const base = { editorsLimit: 2, storageLimit: 10 * MB };
+  assert.equal(statusFor({ ...base, editorsUsed: 1, storageUsed: MB }, now).status, 'ok');
+  assert.equal(statusFor({ ...base, editorsUsed: 2, storageUsed: MB }, now).status, 'warning');
+  assert.equal(statusFor({ ...base, editorsUsed: 0, storageUsed: 9 * MB }, now).status, 'warning');
+  const over = statusFor({ ...base, editorsUsed: 3, storageUsed: 11 * MB, enforce: true }, now);
+  assert.equal(over.status, 'over');
+  assert.equal(over.overReason, 'both');
+  assert.equal(over.graceEndsAt, now + 7 * DAY);
+  assert.equal(statusFor({ ...base, editorsUsed: 3, storageUsed: 0, overSince: now - 8 * DAY, enforce: true }, now).status, 'readonly');
+  assert.equal(statusFor({ ...base, editorsUsed: 3, storageUsed: 0, overSince: now - 8 * DAY, enforce: false }, now).status, 'over');
+});
+
+test('getBilling: редактор считается один раз на все доски, зрители отдельно, данные и файлы по ссылкам', async () => {
+  const t = setup();
+  t.g.put('boards/b1', board('u1', { e1: { name: 'Анна', role: 'editor' }, v1: { name: 'Зритель', role: 'viewer' } }, { title: 'Ремонт' }));
+  t.g.put('boards/b2', board('u1', { e1: { name: 'Анна', role: 'editor' }, e2: { name: 'Борис', role: 'editor' } }, { cover: 'https://api.test/f/FILEIDFILEIDFILEID01' }));
+  t.g.put('boards/b3', board('zz', { u1: { name: 'Я', role: 'editor' } })); // чужая доска не в счёт
+  t.g.put('boards/b1/cards/c1', { title: 'x'.repeat(5000) });
+  t.g.put('files/FILEIDFILEIDFILEID01', { owner: 'u1', boardId: 'b2', bytes: 300000, url: 'https://api.test/f/FILEIDFILEIDFILEID01' });
+  t.g.put('files/FILEIDFILEIDFILEID02', { owner: 'u1', boardId: 'b2', bytes: 999999, url: 'https://api.test/f/FILEIDFILEIDFILEID02' }); // ссылки нет
+  const r = await t.call('getBilling', { details: true }, 'u1');
+  assert.equal(r.status, 200);
+  const b = r.body.result;
+  assert.equal(b.plan, 'free');
+  assert.equal(b.editorsUsed, 2);
+  assert.equal(b.editorsLimit, 2);
+  assert.equal(b.viewers, 1);
+  assert.equal(b.boards, 2);
+  assert.equal(b.fileBytes, 300000);
+  assert.ok(b.dataBytes > 5000);
+  assert.equal(b.storageUsed, b.dataBytes + b.fileBytes);
+  assert.equal(b.status, 'warning'); // мест не осталось
+  assert.equal(b.people.length, 3);
+  assert.equal(b.people[0].editor, true);
+  assert.equal(b.perBoard.find((x) => x.id === 'b2').editors, 2);
+  const saved = t.g.read('billing/u1');
+  assert.equal(saved.editorsUsed, 2);
+  assert.equal(saved.over, false);
+});
+
+test('enterBoard: предпросмотр места — бесплатное, платное в пробном месяце, мест нет', async () => {
+  const t = setup();
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' } }));
+  let r = await t.call('enterBoard', { boardId: 'b1', role: 'editor', dryRun: true }, 'n1');
+  assert.equal(r.body.result.status, 'preview');
+  assert.equal(r.body.result.preview.seat.kind, 'free');
+  assert.ok(!t.g.read('boards/b1').members.includes('n1'), 'предпросмотр не вступает');
+
+  r = await t.call('enterBoard', { boardId: 'b1', role: 'viewer', dryRun: true }, 'n1');
+  assert.equal(r.body.result.preview.seat.kind, 'viewer');
+
+  // Второй редактор — последнее бесплатное место; третий — сверх лимита
+  await t.call('enterBoard', { boardId: 'b1', role: 'editor' }, 'n1');
+  r = await t.call('enterBoard', { boardId: 'b1', role: 'editor', dryRun: true }, 'n2');
+  assert.equal(r.body.result.preview.seat.kind, 'limit');
+
+  // Пробный месяц: до 10 редакторов, места сверх двух — платные
+  t.g.put('billing/own', { plan: 'trial', trialEndsAt: Date.now() + 10 * DAY });
+  r = await t.call('enterBoard', { boardId: 'b1', role: 'editor', dryRun: true }, 'n2');
+  assert.equal(r.body.result.preview.seat.kind, 'paid');
+
+  // Уже редактор на другой доске владельца — место не тратится
+  t.g.put('billing/own', { plan: 'free' });
+  t.g.put('boards/b2', board('own', {}));
+  r = await t.call('enterBoard', { boardId: 'b2', role: 'editor', dryRun: true }, 'e1');
+  assert.equal(r.body.result.preview.seat.kind, 'existing');
+
+  // Участник доски: предпросмотр не нужен
+  r = await t.call('enterBoard', { boardId: 'b1', dryRun: true }, 'e1');
+  assert.equal(r.body.result.status, 'member');
+});
+
+test('enterBoard: при включённых ограничениях сверх лимита входят зрителем, без них — редактором', async () => {
+  const t = setup();
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' }, e2: { name: 'B', role: 'editor' } }));
+  let r = await t.call('enterBoard', { boardId: 'b1', role: 'editor' }, 'n1');
+  assert.equal(r.body.result.status, 'joined');
+  assert.equal(t.g.read('boards/b1').users.n1.role, 'editor');
+
+  t.g.put('system/billing', { enforce: true });
+  r = await t.call('enterBoard', { boardId: 'b1', role: 'editor' }, 'n2');
+  assert.equal(r.body.result.status, 'joined_as_viewer');
+  assert.equal(t.g.read('boards/b1').users.n2.role, 'viewer');
+});
+
+test('setMemberRole: только владелец; при включённых ограничениях повышение сверх лимита отклоняется', async () => {
+  const t = setup();
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' }, e2: { name: 'B', role: 'editor' }, v1: { name: 'C', role: 'viewer' } }));
+  let r = await t.call('setMemberRole', { boardId: 'b1', uid: 'v1', role: 'editor' }, 'e1');
+  assert.equal(r.body.error.status, 'permission-denied');
+
+  r = await t.call('setMemberRole', { boardId: 'b1', uid: 'v1', role: 'editor' }, 'own');
+  assert.equal(r.body.result.seat.kind, 'limit');
+  assert.equal(t.g.read('boards/b1').users.v1.role, 'editor'); // ограничения выключены — только предупреждение
+
+  r = await t.call('setMemberRole', { boardId: 'b1', uid: 'v1', role: 'viewer' }, 'own');
+  assert.equal(t.g.read('boards/b1').users.v1.role, 'viewer');
+  assert.equal(t.g.read('boards/b1').users.v1.name, 'C', 'остальной профиль не тронут');
+
+  t.g.put('system/billing', { enforce: true });
+  r = await t.call('setMemberRole', { boardId: 'b1', uid: 'v1', role: 'editor' }, 'own');
+  assert.equal(r.body.error.status, 'resource-exhausted');
+  assert.equal(r.body.error.message, 'seat_limit');
+  assert.equal(t.g.read('boards/b1').users.v1.role, 'viewer');
+});
+
+test('reservePromo: бронь одна на человека, счётчик растёт, после 100 мест — отказ', async () => {
+  const t = setup();
+  let r = await t.call('reservePromo', { seats: 3 }, 'p1');
+  assert.deepEqual([r.body.result.position, r.body.result.reserved, r.body.result.already], [1, 1, false]);
+  r = await t.call('reservePromo', { seats: 5 }, 'p1');
+  assert.equal(r.body.result.already, true);
+  assert.equal(t.g.read('public/promo').reserved, 1);
+  assert.equal(t.g.read('promo/p1').seats, 5);
+  r = await t.call('getPromo', {}, 'p1');
+  assert.deepEqual(r.body.result.mine, { position: 1, seats: 5 });
+  t.g.put('public/promo', { reserved: PLANS.promo.limit });
+  r = await t.call('reservePromo', { seats: 1 }, 'p2');
+  assert.equal(r.body.error.status, 'resource-exhausted');
+});
+
+test('upload: R2 — файл сохраняется и учитывается; раздача с безопасными заголовками', async () => {
+  const t = setup();
+  const r2 = fakeR2();
+  t.env.FILES = r2;
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' }, v1: { name: 'V', role: 'viewer' } }));
+
+  let r = await upload(t, { uid: 'e1', bytes: 2048 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const res = r.body.result;
+  assert.equal(res.store, 'r2');
+  assert.match(res.url, /^https:\/\/api\.test\/f\/[A-Za-z0-9_-]{16,}$/);
+  const id = res.id;
+  assert.ok(r2.objects.has(`f/${id}`));
+  assert.equal(t.g.read(`files/${id}`).owner, 'own', 'расход — у владельца доски');
+  assert.equal(t.g.read(`files/${id}`).bytes, 2048);
+  assert.ok(t.g.read('billing/own').fileBytes >= 2048);
+
+  // Зритель не меняет обложки, но может прислать картинку и файл в чат
+  r = await upload(t, { uid: 'v1', kind: 'cover' });
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await upload(t, { uid: 'v1', kind: 'chat-file', type: 'text/html', name: 'x.html', bytes: 50 });
+  assert.equal(r.status, 200);
+  // Чужой не загружает вовсе
+  r = await upload(t, { uid: 'stranger', kind: 'chat-image' });
+  assert.equal(r.body.error.status, 'permission-denied');
+
+  // HTML отдаётся только как скачивание, картинка — как картинка
+  const fileId = [...r2.objects.keys()].map((k) => k.slice(2)).find((k) => k !== id);
+  const got = await t.req(`/f/${fileId}`);
+  assert.equal(got.status, 200);
+  assert.equal(got.headers.get('Content-Type'), 'application/octet-stream');
+  assert.match(got.headers.get('Content-Disposition'), /^attachment/);
+  assert.equal(got.headers.get('X-Content-Type-Options'), 'nosniff');
+  const img = await t.req(`/f/${id}`);
+  assert.equal(img.headers.get('Content-Type'), 'image/png');
+  assert.equal((await t.req('/f/nope')).status, 404);
+});
+
+test('upload: проверка типа и размера; без R2 файлы чата — в базу (storage_unavailable), картинки — на imgbb', async () => {
+  let imgbbCalls = 0;
+  const t = setup({ extraFetch: async (url) => {
+    if (!url.startsWith('https://api.imgbb.com/')) return null;
+    imgbbCalls++;
+    return new Response(JSON.stringify({ success: true, data: { url: 'https://i.ibb.co/x/a.png', thumb: { url: 'https://i.ibb.co/x/t.png' } } }));
+  } });
+  t.env.IMGBB_KEY = 'k';
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' } }));
+  let r = await upload(t, { kind: 'cover', type: 'text/plain', name: 'a.txt' });
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await upload(t, { kind: 'avatar', boardId: null, bytes: 6 * MB });
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await upload(t, { kind: 'chat-file', type: 'application/zip', name: 'a.zip' });
+  assert.equal(r.body.error.status, 'failed-precondition');
+  assert.equal(r.body.error.message, 'storage_unavailable');
+  r = await upload(t, { kind: 'cover' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.result.store, 'imgbb');
+  assert.equal(r.body.result.thumb, 'https://i.ibb.co/x/t.png');
+  assert.equal(imgbbCalls, 1);
+  // Аватар не считается в хранилище команды
+  r = await upload(t, { kind: 'avatar', boardId: null, uid: 'e1' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.result.storage, null);
+});
+
+test('upload: хранилище заполнено — отказ только при включённых ограничениях', async () => {
+  const t = setup();
+  t.env.FILES = fakeR2();
+  t.g.put('boards/b1', board('own', { e1: { name: 'A', role: 'editor' } }));
+  t.g.put('billing/own', { plan: 'free', storageUsed: 10 * MB - 100 });
+  let r = await upload(t, { bytes: 1000 });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.result.storage.over, true);
+  t.g.put('system/billing', { enforce: true });
+  r = await upload(t, { bytes: 1000 });
+  assert.equal(r.body.error.status, 'resource-exhausted');
+  assert.equal(r.body.error.message, 'storage_full');
+});
+
+test('cron: через 7 дней сверх лимита — «только чтение», после исправления — норма', async () => {
+  const t = setup();
+  t.g.put('system/billing', { enforce: true });
+  t.g.put('boards/b1', board('own', { a: { name: 'A', role: 'editor' }, b: { name: 'B', role: 'editor' }, c: { name: 'C', role: 'editor' } }));
+  t.g.put('billing/own', { plan: 'free', over: true, overSince: Date.now() - 8 * DAY });
+  const db = new FirestoreRest({ projectId: 'blocko-pro', serviceAccount: JSON.parse(t.env.FIREBASE_SERVICE_ACCOUNT), fetchImpl: t.g.fetch });
+  assert.equal(await billingCron(db, t.env), 1);
+  assert.equal(t.g.read('billing/own').status, 'readonly');
+  // Владелец убрал лишнего редактора
+  const bd = t.g.read('boards/b1');
+  bd.users.c.role = 'viewer';
+  t.g.put('boards/b1', bd);
+  await billingCron(db, t.env);
+  const rec = t.g.read('billing/own');
+  assert.equal(rec.status, 'warning');
+  assert.equal(rec.over, false);
+});
+
+test('getBilling: подробности кэшируются 10 минут, force пересчитывает; имена участников не попадают в billing/{uid}', async () => {
+  const t = setup();
+  t.g.put('boards/b1', board('own', { e1: { name: 'Анна', role: 'editor' } }));
+  let r = await t.call('getBilling', { details: true }, 'own');
+  assert.equal(r.body.result.editorsUsed, 1);
+  assert.equal(r.body.result.people[0].name, 'Анна');
+  assert.ok(!('people' in t.g.read('billing/own')), 'в публичном документе только счётчики');
+  const bd = t.g.read('boards/b1');
+  bd.members.push('e2'); bd.users.e2 = { name: 'Борис', role: 'editor' };
+  t.g.put('boards/b1', bd);
+  r = await t.call('getBilling', { details: true }, 'own');
+  assert.equal(r.body.result.editorsUsed, 1, 'из кэша');
+  assert.equal(r.body.result.people.length, 1);
+  r = await t.call('getBilling', { force: true }, 'own');
+  assert.equal(r.body.result.editorsUsed, 2);
+});
