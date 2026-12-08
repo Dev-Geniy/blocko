@@ -17,7 +17,8 @@
 
   const S = { items: new Map(), unsub: [], assignedId: null, started: false, viewer: null, deepLinkDone: false };
   const $ = (id) => document.getElementById(id);
-  const me = () => (global.currentUser && currentUser.id) || '';
+  // db, currentUser, columns и т. п. объявлены в board.html через let/const — их нет в window, проверяем через typeof
+  const me = () => (typeof currentUser !== 'undefined' && currentUser && currentUser.id) || '';
   const isOwner = () => !!(boardData && boardData.owner === me());
   const myRole = () => (isOwner() ? 'owner' : ((boardData.users || {})[me()] || {}).role || 'viewer');
   const canEdit = (t) => isOwner() || (t.authorId === me() && myRole() === 'editor');
@@ -73,7 +74,9 @@
 
   /** Вызывается из processBoardData при каждом обновлении доски */
   function onBoard() {
-    if (isLocalBoard || !global.db || !BOARD_ID) return;
+    if (typeof db === 'undefined' || typeof BOARD_ID === 'undefined' || !BOARD_ID) return;
+    updateButton();
+    if (isLocalBoard) return;
     const key = `${me()}|${isOwner()}`;
     if (!S.started || S.key !== key) { S.started = true; S.key = key; subscribe(); }
     else if (!isOwner()) watchAssigned();
@@ -85,12 +88,13 @@
     const btn = $('btnTrainings');
     if (!btn) return;
     const list = visible();
-    const show = !isLocalBoard && (isOwner() || myRole() === 'editor' || list.length > 0);
-    btn.classList.toggle('hidden', !show);
-    btn.classList.toggle('flex', show);
+    // Кнопка всегда на месте (на телефоне — в меню доски): в шторке обучения или подсказка, как их создать
     const s = new Set(seen());
     const fresh = list.some((t) => !s.has(t.id) && t.authorId !== me());
     $('trainingsDot').classList.toggle('hidden', !fresh);
+    const dm = $('trainingsDotMobile');
+    if (dm) dm.classList.toggle('hidden', !fresh);
+    btn.title = list.length ? `Обучение команды · ${list.length}` : 'Обучение команды';
   }
 
   // ---------- список обучений ----------
@@ -131,6 +135,17 @@
     </article>`;
   }
 
+  let claude = null; // null — неизвестно, true/false — подключён ли Claude у пользователя
+  function checkClaude() {
+    if (claude !== null || checkClaude.busy || typeof BlockoAPI === 'undefined') return;
+    checkClaude.busy = true;
+    BlockoAPI.call('listClaudeConnections', {})
+      .then((r) => { claude = !!(r && r.connections && r.connections.length); })
+      .catch(() => { claude = null; })
+      .finally(() => { checkClaude.busy = false; if (isPanelOpen()) renderPanel(); });
+  }
+  global.addEventListener('blocko:claude-connections', (e) => { claude = !!(e.detail && e.detail.count); });
+
   const PROMPTS = [
     'Сделай в Blocko обучение для нового менеджера по продажам по проекту «{board}»: цели, ежедневные задачи с доски, стандарты и короткий тест в конце.',
     'Сделай пошаговый курс-онбординг для нового сотрудника по проекту «{board}»: 5 шагов, со ссылками на карточки, которые нужно изучить.',
@@ -138,32 +153,54 @@
     'Сделай регламент-чек-лист должностных обязанностей для роли «…» по задачам проекта «{board}».',
   ];
 
+  const step = (n, html) => `<li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center flex-none">${n}</span><span class="pt-0.5">${html}</span></li>`;
+  function promptsHtml(board) {
+    return `<div class="mt-2 grid gap-2">${PROMPTS.map((p) => { const text = p.replace('{board}', board); return `<button type="button" class="tr-prompt group text-left text-[13px] leading-relaxed p-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-blue-400 flex gap-2" data-prompt="${esc(text)}" title="Скопировать запрос"><i data-lucide="copy" class="w-3.5 h-3.5 mt-1 text-gray-400 group-hover:text-blue-500 flex-none"></i><span>${esc(text)}</span></button>`; }).join('')}</div>`;
+  }
+
   function helpHtml(empty) {
     const board = (boardData && boardData.title) || 'Проект';
+    const status = claude === true
+      ? '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-500/10 rounded-full px-2.5 py-1"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Claude подключён</span>'
+      : claude === false
+        ? '<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-500/10 rounded-full px-2.5 py-1"><i data-lucide="plug" class="w-3.5 h-3.5"></i> Claude ещё не подключён</span>'
+        : '';
+    let n = 0;
+    const steps = [];
+    if (claude !== true) {
+      steps.push(step(++n, `<b>Подключите Claude</b> — один раз, около минуты: <a href="index.html?open=claude" class="text-blue-600 dark:text-blue-400 font-semibold underline underline-offset-2">Профиль → Claude</a>. Там ссылка для раздела «Коннекторы» в Claude и короткая инструкция.${claude === null ? ' Если уже подключили — переходите к шагу 2.' : ''}`));
+    }
+    steps.push(step(++n, `<b>Попросите Claude</b> сделать обучение — нажмите на запрос, чтобы скопировать, и вставьте его в чат с Claude:${promptsHtml(board)}`));
+    steps.push(step(++n, isOwner()
+      ? '<b>Назначьте людям:</b> «Команда проекта» → у участника выберите обучение. Вы видите все обучения, автор — свои.'
+      : 'Обучение появится здесь. <b>Владелец проекта</b> решит, кому его показать; своё вы видите всегда.'));
     return `<div class="rounded-2xl ${empty ? 'border-2 border-dashed border-gray-200 dark:border-gray-800 p-6 sm:p-8' : 'bg-gray-50 dark:bg-gray-800/40 p-5'}">
-      ${empty ? `<span class="w-12 h-12 rounded-2xl bg-[#d97757]/15 text-[#d97757] flex items-center justify-center"><i data-lucide="sparkles" class="w-6 h-6"></i></span>
-        <h3 class="mt-4 text-lg font-bold">Обучение команды создаёт Claude</h3>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 max-w-xl">Claude изучит задачи, цели и вкладки этого проекта и соберёт красивую интерактивную страницу: курс, руководство, скрипт звонка или регламент — со ссылками на карточки.</p>` : '<h3 class="font-bold">Как создать обучение</h3>'}
-      <ol class="mt-4 space-y-3 text-sm">
-        <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center flex-none">1</span><span>Подключите Claude: <a href="index.html?open=claude" class="text-blue-600 dark:text-blue-400 font-semibold underline underline-offset-2">Профиль → Claude</a> (один раз).</span></li>
-        <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center flex-none">2</span><span>Попросите Claude — например:</span></li>
-      </ol>
-      <div class="mt-2 ml-9 grid gap-2">${PROMPTS.map((p) => { const text = p.replace('{board}', board); return `<button type="button" class="tr-prompt group text-left text-[13px] leading-relaxed p-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-blue-400 flex gap-2" data-prompt="${esc(text)}"><i data-lucide="copy" class="w-3.5 h-3.5 mt-1 text-gray-400 group-hover:text-blue-500 flex-none"></i><span>${esc(text)}</span></button>`; }).join('')}</div>
-      <ol class="mt-3 space-y-3 text-sm" start="3">
-        <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center flex-none">3</span><span>${isOwner() ? 'Назначьте обучение людям: «Команда проекта» → у участника выберите обучение.' : 'Владелец проекта решит, кому его показать. Своё обучение вы видите всегда.'}</span></li>
-      </ol>
+      ${empty ? `<div class="flex flex-wrap items-start gap-4"><span class="w-12 h-12 rounded-2xl bg-[#d97757]/15 text-[#d97757] flex items-center justify-center flex-none"><i data-lucide="sparkles" class="w-6 h-6"></i></span>
+        <div class="min-w-0 flex-1"><h3 class="text-lg font-bold">Обучение команды создаёт Claude</h3>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 max-w-2xl">Claude изучит задачи, цели и вкладки этого проекта и соберёт красивую интерактивную страницу для нужной роли: курс-онбординг, руководство, скрипт звонка или регламент — со ссылками на карточки.</p>
+        <div class="mt-2">${status}</div></div></div>` : `<div class="flex flex-wrap items-center gap-2"><h3 class="font-bold">Как создать обучение</h3>${status}</div>`}
+      <ol class="mt-5 space-y-4 text-sm">${steps.join('')}</ol>
     </div>`;
+  }
+
+  function lockedHtml(icon, title, text) {
+    return `<div class="text-center py-14 px-6"><span class="mx-auto w-14 h-14 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-400 flex items-center justify-center"><i data-lucide="${icon}" class="w-7 h-7"></i></span>
+      <h3 class="mt-4 font-bold">${title}</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400 max-w-md mx-auto">${text}</p></div>`;
   }
 
   function renderPanel() {
     const list = visible();
-    const canCreate = isOwner() || myRole() === 'editor';
-    $('trainingsSub').textContent = isOwner() ? 'Все обучения проекта. Кому что показывать — в «Команде проекта».' : 'Обучения, которые вам доступны в этом проекте.';
+    const canCreate = !isLocalBoard && (isOwner() || myRole() === 'editor');
+    if (canCreate) checkClaude();
+    $('trainingsSub').textContent = isLocalBoard ? 'Доступно в облачных проектах.' : isOwner() ? 'Все обучения проекта. Кому что показывать — в «Команде проекта».' : 'Обучения, которые вам доступны в этом проекте.';
     $('trainingsHelpBtn').classList.toggle('hidden', !canCreate || !list.length);
     const grid = $('trainingsGrid');
     if (!list.length) {
       grid.className = '';
-      grid.innerHTML = canCreate ? helpHtml(true) : '<p class="text-sm text-gray-500 text-center py-16">Обучений для вас пока нет.</p>';
+      grid.innerHTML = isLocalBoard
+        ? lockedHtml('cloud-off', 'Обучения — в облачных проектах', 'Это офлайн-проект: он хранится только на вашем устройстве, и Claude не может создать для него обучение. Перенесите проект в облако (шестерёнка проекта на главной → «Перенести в облако»), чтобы создавать и назначать обучения.')
+        : canCreate ? helpHtml(true)
+          : lockedHtml('graduation-cap', 'Обучений для вас пока нет', 'Их создают владелец и редакторы проекта с помощью Claude, а владелец решает, кому что показать. Как только вам назначат обучение, здесь появится карточка и синяя точка на кнопке.');
     } else {
       grid.className = 'grid sm:grid-cols-2 xl:grid-cols-3 gap-4';
       grid.innerHTML = list.map(cardHtml).join('');
@@ -281,7 +318,7 @@
   }
 
   function openCardFromTraining(cardId) {
-    const colWith = (global.columns || []).find((c) => (c.cards || []).some((x) => String(x.id) === cardId));
+    const colWith = ((typeof columns !== 'undefined' && columns) || []).find((c) => (c.cards || []).some((x) => String(x.id) === cardId));
     if (!colWith) return showSystemToast('Карточка не найдена', 'Возможно, её перенесли в архив или удалили.', 'search-x', 'text-amber-500', 'bg-amber-50');
     const back = S.viewer && S.viewer.id;
     closeViewer();
