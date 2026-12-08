@@ -59,6 +59,16 @@
     try {
       const r = await BlockoAPI.call('promoThanks', { key });
       const p = r.promo;
+      if (r.kind === 'tariff') {
+        const inv = r.invoice;
+        if (!inv) {
+          show('heart-handshake', 'ok', 'Спасибо за поддержку!', 'Ваш платёж получен. Если вы оплачивали тариф — нажмите «Я оплатил» в своём счёте на странице тарифа, и мы включим его после проверки.', '<a href="billing.html#payTariff" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">К тарифу</a><a href="index.html" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">В рабочее пространство</a>');
+          return;
+        }
+        show('party-popper', 'ok', 'Спасибо за оплату!', `Мы отметили платёж по счёту <b class="text-gray-900 dark:text-white">${esc(inv.code)}</b>, ${Number(inv.uah).toLocaleString('ru-RU')} ₴: «Команда», ${inv.seats} мест на ${inv.months} мес.<br>Сверим поступление и включим тариф — обычно в течение 12 часов.`,
+          '<a href="billing.html#payTariff" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">Мои счета</a><a href="index.html" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">В рабочее пространство</a>');
+        return;
+      }
       if (!p) {
         show('heart-handshake', 'ok', 'Спасибо за оплату!', 'Мы получили отметку о платеже и подтвердим его в ближайшее время.', '<a href="billing.html" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">К тарифу</a>');
         return;

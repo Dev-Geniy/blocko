@@ -152,6 +152,9 @@
         <button class="btn btn-ghost" data-pf="all">Все</button>
       </div>
       <div class="card divide-y divide-gray-800/60 mb-6" id="promoList"></div>
+      <h2 class="font-bold text-white mb-1">Оплаты тарифов (банка BlockoPro)</h2>
+      <p class="text-xs text-gray-500 mb-3">Счета из конструктора на странице тарифа. Сверка — по коду в комментарии и сумме в выписке банки. «Подтвердить» включает «Команду» на оплаченный период (продлевает от текущей даты окончания).</p>
+      <div class="card divide-y divide-gray-800/60 mb-6" id="invoiceList"></div>
       <h2 class="font-bold text-white mb-3">Переходы по ссылкам благодарности</h2>
       <div class="card divide-y divide-gray-800/60 mb-6" id="signalList"></div>
       <h2 class="font-bold text-white mb-3">Команды сверх лимита или с предупреждением</h2>
@@ -268,6 +271,9 @@ async function loadBilling() {
     $('stPromoSeats').textContent = paid.length;
     $('stPromoSum').textContent = `${(paid.length * 13100).toLocaleString('ru-RU')} ₴`;
     renderPromoList();
+    const invSnap = await db.collection('invoices').orderBy('createdAt', 'desc').limit(100).get().catch(() => null);
+    invoiceRows = invSnap ? invSnap.docs.map((d) => ({ id: d.id, ...d.data() })) : [];
+    renderInvoiceList();
     const signals = await db.collection('pay_signals').orderBy('at', 'desc').limit(50).get().catch(() => null);
     $('signalList').innerHTML = signals && signals.docs.length ? signals.docs.map((d) => { const x = d.data(); return `<div class="px-4 py-3 flex items-center gap-3 text-sm"><i data-lucide="link" class="w-4 h-4 text-emerald-400"></i><div class="min-w-0 flex-1"><div class="font-bold text-white truncate">${esc(x.name || 'Без имени')}</div><div class="text-xs text-gray-500 truncate">${esc(x.email || x.uid)}</div></div><span class="chip">${x.kind === 'promo' ? 'акция' : 'тариф'}</span><span class="text-xs text-gray-500">${fmtDate(x.at)}</span></div>`; }).join('') : '<div class="px-4 py-8 text-center text-gray-500 text-sm">Переходов пока нет</div>';
     const teams = billing ? billing.docs.map((d) => ({ uid: d.id, ...d.data() })) : [];
@@ -303,7 +309,7 @@ function renderPromoList() {
   }).join('') || `<div class="px-4 py-8 text-center text-gray-500 text-sm">${promoFilter === 'all' ? 'Броней пока нет' : 'Нечего проверять'}</div>`;
   icons();
 }
-document.querySelectorAll('[data-pf]').forEach((b) => b.addEventListener('click', () => { promoFilter = b.dataset.pf; renderPromoList(); }));
+document.querySelectorAll('[data-pf]').forEach((b) => b.addEventListener('click', () => { promoFilter = b.dataset.pf; renderPromoList(); renderInvoiceList(); }));
 
 async function promoDecision(uid, decision) {
   const row = promoRows.find((p) => p.uid === uid) || {};
@@ -321,12 +327,52 @@ async function promoDecision(uid, decision) {
   } catch (e) { toast('Ошибка: ' + (BlockoAPI.errorMessage(e) || e.message), true); }
 }
 
+// ---------------- счета на тариф ----------------
+let invoiceRows = [];
+function renderInvoiceList() {
+  const rows = invoiceRows.filter((x) => promoFilter === 'all' || x.status === 'claimed' || (x.thanksAt && x.status !== 'paid'));
+  $('invoiceList').innerHTML = rows.map((x) => {
+    const st = PROMO_STATUS[x.status === 'issued' ? 'reserved' : x.status] || PROMO_STATUS.reserved;
+    const c = x.claim || {};
+    const packs = [x.packs && x.packs.plus10 ? `+${x.packs.plus10 * 10} ГБ` : '', x.packs && x.packs.plus100 ? `+${x.packs.plus100 * 100} ГБ` : ''].filter(Boolean).join(', ');
+    const facts = [
+      `<b class="text-white">${Number(x.uah).toLocaleString('ru-RU')} ₴</b> ($${esc(x.usd)}) · ${esc(x.seats)} мест × ${esc(x.months)} мес.${packs ? ' · ' + packs : ''}`,
+      x.thanksAt ? `<span class="text-emerald-300">✓ ссылка благодарности ${fmtDate(x.thanksAt)}</span>` : '',
+      c.payerName ? `отправитель: <b class="text-white">${esc(c.payerName)}</b>${c.last4 ? ` · •••• ${esc(c.last4)}` : ''}` : '',
+      c.paidAt ? `оплата: ${fmtDate(c.paidAt)}` : '',
+      c.note ? `«${esc(c.note)}»` : '',
+      x.paidUntil ? `оплачено до ${fmtDate(x.paidUntil)}` : '',
+      x.rejectReason ? `<span class="text-rose-300">причина: ${esc(x.rejectReason)}</span>` : '',
+    ].filter(Boolean).join(' · ');
+    const actions = x.status === 'paid' ? '' : `<button class="btn bg-emerald-600 hover:bg-emerald-500 text-white" onclick="invoiceDecision('${esc(x.id)}','confirm')">Подтвердить</button><button class="btn btn-ghost" onclick="invoiceDecision('${esc(x.id)}','reject')">Отклонить</button>`;
+    return `<div class="px-4 py-3 text-sm flex flex-col lg:flex-row lg:items-center gap-3">
+      <div class="min-w-0 flex-1"><div class="flex items-center gap-2 flex-wrap"><span class="chip font-mono">${esc(x.code)}</span><b class="text-white">${esc(x.name || 'Без имени')}</b><span class="text-xs text-gray-500">${esc(x.email || x.uid)}</span><span class="chip ${st[1]}">${x.status === 'issued' ? 'Счёт выдан' : st[0]}</span></div>
+        <div class="text-xs text-gray-400 mt-1.5">${facts}</div></div>
+      <div class="flex gap-2 shrink-0">${actions}</div></div>`;
+  }).join('') || `<div class="px-4 py-8 text-center text-gray-500 text-sm">${promoFilter === 'all' ? 'Счетов пока нет' : 'Нечего проверять'}</div>`;
+}
+async function invoiceDecision(id, decision) {
+  const x = invoiceRows.find((r) => r.id === id) || {};
+  let reason = '';
+  if (decision === 'confirm') {
+    if (!confirm(`Подтвердить оплату ${x.code} — ${Number(x.uah).toLocaleString('ru-RU')} ₴ (${x.email || x.uid})?\nВключится «Команда»: ${x.seats} мест на ${x.months} мес.`)) return;
+  } else {
+    reason = prompt('Причина (увидит пользователь):', 'Не нашли поступление с этим кодом');
+    if (!reason) return;
+  }
+  try {
+    await BlockoAPI.call('adminInvoiceDecision', { id, decision, reason });
+    toast(decision === 'confirm' ? 'Оплата подтверждена, тариф включён' : 'Отклонено');
+    loadBilling();
+  } catch (e) { toast('Ошибка: ' + (BlockoAPI.errorMessage(e) || e.message), true); }
+}
+
 // ---------------- ссылки благодарности ----------------
 // Ключ создаётся в браузере. Сервер сверяет только SHA-256; сам ключ хранится в system/billing (читают только администраторы),
 // чтобы ссылку можно было снова скопировать.
 const THANKS_KINDS = [
   { kind: 'promo', title: 'Акция «Команда 2027»', hint: 'банка «For seat reservation», минимум 13 000 ₴' },
-  { kind: 'tariff', title: 'Обычные оплаты тарифа', hint: 'минимум 180 ₴ — понадобится после Нового года' },
+  { kind: 'tariff', title: 'Обычные оплаты тарифа и донаты', hint: 'банка «BlockoPro», минимум 180 ₴' },
 ];
 let billingSys = {};
 const thanksUrl = (key) => `https://blocko.cloud/thanks.html?k=${key}`;

@@ -306,6 +306,11 @@ service cloud.firestore {
       allow list, get: if isAdmin();
       allow write: if false;
     }
+    // Счета на обычную оплату тарифа: создаёт и меняет сервер, список видят администраторы
+    match /invoices/{invoiceId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
     match /promo/{userId} {
       allow get: if signedIn() && userId == uid();
       allow list: if isAdmin();
