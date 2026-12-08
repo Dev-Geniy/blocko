@@ -41,6 +41,7 @@
     .tab.active { background: #1f2937; color: #fff; }
     @media (max-width: 1023px) { .nav-btn span { display: none; } .nav-btn { justify-content: center; padding: .8rem; } .dot { left: auto; right: .5rem; } }
   </style>
+  <link rel="stylesheet" href="ui.css">
 </head>
 <body class="bg-gray-950 text-gray-100 flex">
 
@@ -58,7 +59,13 @@
 </aside>
 
 <main class="flex-1 h-full overflow-y-auto">
-  <div id="loader" class="fixed inset-0 bg-gray-950 z-50 flex items-center justify-center text-gray-500 text-sm font-bold gap-2"><i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> Проверка доступа…</div>
+  <div id="loader" class="bl-loader" role="status" aria-live="polite">
+    <div class="bl-loader-box">
+      <span class="bl-loader-icon bg-gray-700"><i data-lucide="shield" class="w-7 h-7"></i></span>
+      <span>Проверяем доступ</span>
+      <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+  </div>
 
   <div class="max-w-7xl mx-auto p-4 sm:p-8">
     <!-- ============ БАЗА ДАННЫХ ============ -->
