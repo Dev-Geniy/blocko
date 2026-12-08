@@ -15,7 +15,8 @@ const outside = (url) => { if (/^(https?|mailto):/i.test(url)) shell.openExterna
 function createWindow() {
   win = new BrowserWindow({
     width: 1320, height: 860, minWidth: 380, minHeight: 520, backgroundColor: '#0f172a', title: 'Blocko', autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    // backgroundThrottling: false — свёрнутое окно сразу применяет изменения Claude (мост офлайн-досок, claude-bridge.js)
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false },
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (inside(url)) win.loadURL(url); else outside(url);

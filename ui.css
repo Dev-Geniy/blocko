@@ -25,11 +25,7 @@ button:focus:not(:focus-visible), a:focus:not(:focus-visible) { outline: none; }
 img.rounded-full { background-color: rgba(148, 163, 184, .18); }
 
 /* ---------- Главная: карточки проектов ---------- */
-@media (hover: hover) and (pointer: fine) {
-  .project-card .project-actions { opacity: 0; transition: opacity .15s ease; }
-  .project-card:hover .project-actions,
-  .project-card:focus-within .project-actions { opacity: 1; }
-}
+/* Шестерёнка меню проекта видна всегда (project-menu.js) */
 
 /* ---------- Доска ---------- */
 

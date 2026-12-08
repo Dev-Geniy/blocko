@@ -42,7 +42,7 @@
     var head = h('div', 'flex items-start justify-between gap-4 mb-4');
     var titles = h('div');
     titles.appendChild(h('h2', 'text-xl font-bold dark:text-white', 'Подключить Claude'));
-    titles.appendChild(h('p', 'text-xs text-gray-500 dark:text-gray-400 mt-1', 'Ваш Claude сможет читать и менять облачные проекты Blocko: доски, вкладки, колонки, задачи, таблицы и списки. Удалять навсегда не сможет — только отправлять в архив. Офлайн-доски ему недоступны.'));
+    titles.appendChild(h('p', 'text-xs text-gray-500 dark:text-gray-400 mt-1', 'Ваш Claude сможет читать и менять облачные проекты Blocko: доски, вкладки, колонки, задачи, таблицы и списки. Удалять навсегда не сможет — только отправлять в архив. Офлайн-доски — только открытые, с включённым переключателем «Claude» на доске.'));
     head.appendChild(titles);
     var x = h('button', 'w-9 h-9 shrink-0 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 font-bold', '✕');
     x.type = 'button';

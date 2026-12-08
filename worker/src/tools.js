@@ -7,6 +7,7 @@
 import { ApiError, FV, buildWrite } from './firestore.js';
 import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
+import { liveLocalBoards, openLocal } from './bridge.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -59,15 +60,21 @@ function httpUrl(v) {
 }
 
 // ---------- доступ ----------
-async function access(db, uid, boardIdRaw, mode = 'read') {
+async function access(ctx, boardIdRaw, mode = 'read') {
+  const { uid } = ctx;
   const boardId = id(boardIdRaw, 'board_id (из list_boards)');
-  if (boardId.startsWith('local_')) throw err('failed-precondition', 'Это офлайн-доска: она хранится в браузере и Claude недоступна.');
-  const board = await requireBoardReader(db, boardId, uid);
+  if (boardId.startsWith('local_')) {
+    // Офлайн-доска: снимок с устройства через мост, изменения уйдут туда же после инструмента
+    const store = await openLocal(ctx.db, uid, boardId, ctx.bridge);
+    (ctx.locals = ctx.locals || []).push(store);
+    return { boardId, board: store.board(), role: 'owner', db: store, local: true };
+  }
+  const board = await requireBoardReader(ctx.db, boardId, uid);
   const role = board.owner === uid ? 'owner' : ((board.users || {})[uid] || {}).role || 'viewer';
   if (mode === 'write' && !['owner', 'editor'].includes(role)) {
     throw err('permission-denied', `В проекте «${board.title || boardId}» у вас роль «читатель»: менять нельзя, можно только читать и комментировать.`);
   }
-  return { boardId, board, role };
+  return { boardId, board, role, db: ctx.db, local: false };
 }
 
 function author(board, uid) {
@@ -170,23 +177,26 @@ const STR = (description) => ({ type: 'string', description });
 export const TOOLS = [
   {
     name: 'list_boards', title: 'Проекты Blocko', readOnly: true,
-    description: 'Облачные проекты (доски) пользователя: id, название, компания, роль, есть ли пароль.',
+    description: 'Проекты пользователя: облачные и офлайн-доски, открытые сейчас на устройстве с включённым доступом Claude. id, название, роль, есть ли пароль.',
     inputSchema: S({}),
     async run({ db, uid }) {
-      const rows = await db.queryArrayContains('boards', 'members', uid, 200);
-      return { boards: rows.map((r) => ({
+      const [rows, local] = await Promise.all([db.queryArrayContains('boards', 'members', uid, 200), liveLocalBoards(db, uid)]);
+      const cloud = rows.map((r) => ({
         id: r.id, title: r.data.title || 'Без названия', company: r.data.company || undefined,
         role: r.data.owner === uid ? 'owner' : ((r.data.users || {})[uid] || {}).role || 'viewer',
         has_password: r.data.hasPassword === true || (typeof r.data.password === 'string' && !!r.data.password),
-      })) };
+      }));
+      const offline = local.map((b) => ({ id: b.id, title: b.title, role: 'owner', offline: true, note: 'офлайн-доска, открыта сейчас на устройстве пользователя' }));
+      return { boards: cloud.concat(offline) };
     },
   },
   {
     name: 'get_board', title: 'Открыть проект', readOnly: true,
     description: 'Вкладки, колонки и карточки проекта кратко. Колонки и вкладки нужны для создания карточек. По умолчанию без архива.',
     inputSchema: S({ board_id: BOARD, space_id: STR('только эта вкладка (id из spaces)'), include_archived: { type: 'boolean' } }, ['board_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board, role } = await access(db, uid, a.board_id);
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, role, db } = await access(ctx, a.board_id);
       const cards = await loadCards(db, boardId);
       const cols = columnsOf(board).filter((c) => !a.space_id || c.spaceId === String(a.space_id));
       return {
@@ -206,8 +216,9 @@ export const TOOLS = [
     name: 'get_card', title: 'Открыть карточку', readOnly: true,
     description: 'Карточка целиком: описание, чек-лист, комментарии, таблица, варианты опроса, ссылка.',
     inputSchema: S({ board_id: BOARD, card_id: CARD }, ['board_id', 'card_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id);
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id);
       const { cardId, card } = await loadCard(db, boardId, a.card_id);
       const col = columnsOf(board).find((c) => c.id === String(card.columnId));
       const out = {
@@ -229,18 +240,20 @@ export const TOOLS = [
     name: 'search_cards', title: 'Найти карточки', readOnly: true,
     description: 'Поиск по названию, описанию и чек-листу в одном или во всех проектах (до 30 проектов).',
     inputSchema: S({ query: STR('что искать'), board_id: BOARD, include_archived: { type: 'boolean' } }, ['query']),
-    async run({ db, uid }, a) {
+    async run(ctx, a) {
+      const { db, uid } = ctx;
       const q = text(a.query, 'запрос', 200, { required: true }).toLowerCase();
-      const ids = a.board_id ? [String(a.board_id)] : (await db.queryArrayContains('boards', 'members', uid, MAX_BOARDS)).map((r) => r.id);
+      const ids = a.board_id ? [String(a.board_id)] : (await db.queryArrayContains('boards', 'members', uid, MAX_BOARDS)).map((r) => r.id)
+        .concat((await liveLocalBoards(db, uid)).map((b) => b.id));
       const results = [];
       const skipped = [];
       for (const bid of ids.slice(0, MAX_BOARDS)) {
-        let ctx;
-        try { ctx = await access(db, uid, bid); } catch (e) { if (a.board_id) throw e; skipped.push(bid); continue; }
-        for (const c of await loadCards(db, bid)) {
+        let acc;
+        try { acc = await access(ctx, bid); } catch (e) { if (a.board_id) throw e; skipped.push(bid); continue; }
+        for (const c of await loadCards(acc.db, bid)) {
           if (c.archived && a.include_archived !== true) continue;
           const hay = [c.title, c.description, ...(c.checklist || []).map((i) => i.text)].join('\n').toLowerCase();
-          if (hay.includes(q)) results.push({ board_id: bid, board: ctx.board.title || '', card_id: c.id, ...summary(ctx.board, c), id: undefined });
+          if (hay.includes(q)) results.push({ board_id: bid, board: acc.board.title || '', card_id: c.id, ...summary(acc.board, c), id: undefined });
           if (results.length >= 50) break;
         }
         if (results.length >= 50) break;
@@ -252,19 +265,21 @@ export const TOOLS = [
     name: 'my_deadlines', title: 'Мои сроки', readOnly: true,
     description: 'Просроченные задачи и задачи со сроком в ближайшие N дней во всех проектах (без архива).',
     inputSchema: S({ days: { type: 'integer', minimum: 0, maximum: 365, description: 'на сколько дней вперёд, по умолчанию 7' } }),
-    async run({ db, uid }, a) {
+    async run(ctx, a) {
+      const { db, uid } = ctx;
       const days = Number.isInteger(a.days) ? Math.min(Math.max(a.days, 0), 365) : 7;
       const today = new Date().toISOString().slice(0, 10);
       const until = new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
       const tasks = [];
-      for (const r of (await db.queryArrayContains('boards', 'members', uid, MAX_BOARDS)).slice(0, MAX_BOARDS)) {
-        let ctx;
-        try { ctx = await access(db, uid, r.id); } catch (e) { continue; }
-        const cols = columnsOf(ctx.board);
-        for (const c of await loadCards(db, r.id)) {
+      const ids = (await db.queryArrayContains('boards', 'members', uid, MAX_BOARDS)).map((r) => r.id).concat((await liveLocalBoards(db, uid)).map((b) => b.id));
+      for (const bid of ids.slice(0, MAX_BOARDS)) {
+        let acc;
+        try { acc = await access(ctx, bid); } catch (e) { continue; }
+        const cols = columnsOf(acc.board);
+        for (const c of await loadCards(acc.db, bid)) {
           if (c.archived || !c.dueDate || c.dueDate > until) continue;
           const col = cols.find((x) => x.id === String(c.columnId));
-          tasks.push({ board_id: r.id, board: ctx.board.title || '', card_id: c.id, title: c.title || '', column: col ? col.name : null, due_date: c.dueDate, overdue: c.dueDate < today, priority: c.priority || 'normal' });
+          tasks.push({ board_id: bid, board: acc.board.title || '', card_id: c.id, title: c.title || '', column: col ? col.name : null, due_date: c.dueDate, overdue: c.dueDate < today, priority: c.priority || 'normal' });
         }
       }
       tasks.sort((x, y) => x.due_date.localeCompare(y.due_date));
@@ -296,8 +311,9 @@ export const TOOLS = [
     name: 'create_space', title: 'Создать вкладку', readOnly: false,
     description: 'Новая вкладка (отдельный набор колонок) в проекте.',
     inputSchema: S({ board_id: BOARD, name: STR('название вкладки') }, ['board_id', 'name']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const name = text(a.name, 'название вкладки', 60, { required: true });
       const spaceId = `space_${Date.now()}`;
       await db.runTransaction(async (tx) => {
@@ -312,8 +328,9 @@ export const TOOLS = [
     name: 'rename_space', title: 'Переименовать вкладку', readOnly: false,
     description: 'Новое название вкладки.',
     inputSchema: S({ board_id: BOARD, space_id: STR('id вкладки'), name: STR('новое название') }, ['board_id', 'space_id', 'name']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const name = text(a.name, 'название вкладки', 60, { required: true });
       const sid = String(a.space_id);
       await db.runTransaction(async (tx) => {
@@ -331,8 +348,9 @@ export const TOOLS = [
     name: 'create_column', title: 'Создать колонку', readOnly: false,
     description: 'Новая колонка в конце вкладки.',
     inputSchema: S({ board_id: BOARD, name: STR('название'), space_id: STR('id вкладки, по умолчанию «Главная»'), color: { type: 'string', enum: COLORS } }, ['board_id', 'name']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const name = text(a.name, 'название колонки', 100, { required: true });
       const color = choice(a.color, COLORS, 'Цвет') || 'default';
       const spaceId = a.space_id ? String(a.space_id) : 'default';
@@ -350,8 +368,9 @@ export const TOOLS = [
     name: 'update_column', title: 'Изменить колонку', readOnly: false,
     description: 'Название и цвет колонки.',
     inputSchema: S({ board_id: BOARD, column_id: STR('id колонки'), name: STR('название'), color: { type: 'string', enum: COLORS } }, ['board_id', 'column_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const name = text(a.name, 'название колонки', 100);
       const color = choice(a.color, COLORS, 'Цвет');
       await db.runTransaction(async (tx) => {
@@ -379,8 +398,9 @@ export const TOOLS = [
       rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'строки (table)' },
       url: STR('адрес (link)'), target_date: STR('дата и время окончания (timer)'), options: { type: 'array', items: { type: 'string' }, description: 'варианты (poll)' },
     }, ['board_id', 'column_id', 'title']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const col = findColumn(board, a.column_id);
       const type = choice(a.type, CARD_TYPES, 'Тип') || 'task';
       const title = text(a.title, 'название карточки', 300, { required: true });
@@ -428,8 +448,9 @@ export const TOOLS = [
       cells: { type: 'array', items: { type: 'object', properties: { row: { type: 'integer' }, col: { type: 'integer' }, value: { type: 'string' } }, required: ['row', 'col', 'value'] } },
       url: STR('адрес (link)'), target_date: STR('дата окончания (timer)'),
     }, ['board_id', 'card_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const { cardId, card } = await loadCard(db, boardId, a.card_id);
       const upd = {};
       const t = text(a.title, 'название', 300);
@@ -468,17 +489,17 @@ export const TOOLS = [
     name: 'move_card', title: 'Перенести карточку', readOnly: false,
     description: 'Переносит карточку в колонку (можно в другую вкладку) на позицию position (с нуля, по умолчанию в конец).',
     inputSchema: S({ board_id: BOARD, card_id: CARD, column_id: STR('id колонки'), position: { type: 'integer', minimum: 0 } }, ['board_id', 'card_id', 'column_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const { cardId, card } = await loadCard(db, boardId, a.card_id);
       const col = findColumn(board, a.column_id);
       const list = (await loadCards(db, boardId)).filter((c) => String(c.columnId) === col.id && !c.archived && c.id !== cardId)
         .sort((x, y) => (x.order || 0) - (y.order || 0));
       const pos = Number.isInteger(a.position) ? Math.min(Math.max(a.position, 0), list.length) : list.length;
       list.splice(pos, 0, { id: cardId });
-      const writes = list.map((c, i) => buildWrite(db.docName(`boards/${boardId}/cards/${c.id}`),
-        c.id === cardId ? { columnId: col.id, order: i, via: 'claude' } : { order: i }, 'update'));
-      await db.commit(writes);
+      await db.updateMany(list.map((c, i) => ({ path: `boards/${boardId}/cards/${c.id}`,
+        data: c.id === cardId ? { columnId: col.id, order: i, via: 'claude' } : { order: i } })));
       await log(db, boardId, board, uid, `Перенёс(ла) «${card.title || cardId}» в «${col.name}»`, 'move');
       return { ok: true };
     },
@@ -487,8 +508,9 @@ export const TOOLS = [
     name: 'archive_card', title: 'В архив', readOnly: false,
     description: 'Отправляет карточку в архив (archived=true) или возвращает (archived=false). Удалить навсегда нельзя.',
     inputSchema: S({ board_id: BOARD, card_id: CARD, archived: { type: 'boolean' } }, ['board_id', 'card_id']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id, 'write');
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const { cardId, card } = await loadCard(db, boardId, a.card_id);
       const archived = a.archived !== false;
       await db.update(`boards/${boardId}/cards/${cardId}`, { archived, via: 'claude', updatedAt: FV.serverTimestamp() });
@@ -500,8 +522,9 @@ export const TOOLS = [
     name: 'add_comment', title: 'Комментарий', readOnly: false,
     description: 'Добавляет комментарий в карточку от имени пользователя. Доступно и читателям.',
     inputSchema: S({ board_id: BOARD, card_id: CARD, text: STR('текст') }, ['board_id', 'card_id', 'text']),
-    async run({ db, uid }, a) {
-      const { boardId, board } = await access(db, uid, a.board_id);
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id);
       const body = text(a.text, 'текст комментария', 5000, { required: true });
       const path = `boards/${boardId}/cards/${id(a.card_id, 'card_id')}`;
       const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }).format(new Date());

@@ -291,4 +291,6 @@ export class FirestoreRest {
   set(path, data, opts) { return this.commit([buildWrite(this.docName(path), data, opts && opts.merge ? 'merge' : 'set')]); }
   update(path, data) { return this.commit([buildWrite(this.docName(path), data, 'update')]); }
   delete(path) { return this.commit([{ delete: this.docName(path) }]); }
+  /** Несколько update одним commit: [{ path, data }] */
+  updateMany(list) { return this.commit(list.map(({ path, data }) => buildWrite(this.docName(path), data, 'update'))); }
 }

@@ -252,6 +252,25 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- мост Claude ↔ офлайн-доски (claude-bridge.js, worker/src/bridge.js) ----------
+    // Отметка «офлайн-доска открыта с доступом Claude» — пишет и читает только сам пользователь
+    match /users/{userId}/bridge_boards/{boardId} {
+      allow read, delete: if signedIn() && userId == uid();
+      allow create, update: if signedIn() && userId == uid() && boardId.matches('^local_[A-Za-z0-9_-]{1,120}$')
+        && request.resource.data.keys().hasOnly(['title', 'lastSeen', 'device', 'tab'])
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.lastSeen is number;
+    }
+    // Задания Claude создаёт и удаляет только сервер; вкладка доски берёт задание и пишет ответ
+    match /users/{userId}/bridge_jobs/{jobId} {
+      allow read: if signedIn() && userId == uid();
+      allow update: if signedIn() && userId == uid()
+        && changed().hasOnly(['status', 'claimedBy', 'claimedAt', 'result', 'error', 'doneAt'])
+        && request.resource.data.status in ['working', 'done', 'error']
+        && request.resource.data.get('result', '') is string && request.resource.data.get('result', '').size() <= 950000;
+      allow create, delete: if false;
+    }
+
     // ---------- графики (schedule.html) ----------
     // Читать может любой вошедший по ключу (id документа) — так работает «Live-ключ»; менять — только владелец
     match /schedules_v2/{scheduleId} {
