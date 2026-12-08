@@ -141,13 +141,9 @@
         <div class="card p-4"><div class="text-2xl font-black text-rose-400" id="stOver">0</div><div class="text-xs text-gray-500 font-bold mt-1">Команд сверх лимита</div></div>
       </div>
       <div class="card p-5 mb-6">
-        <div class="font-bold text-white">Ссылка благодарности monobank</div>
-        <div class="text-xs text-gray-500 mt-1 leading-relaxed">monobank → банка «For seat reservation» → «Подяка донатерам»: минимальная сумма <b>13 000 ₴</b>, «Посилання на нагороду» — ссылка ниже. Кто оплатит и откроет её, войдя в Blocko, появится в списке со значком «ссылка». Ссылка показывается один раз; новая отменяет старую.</div>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <button class="btn bg-blue-600 hover:bg-blue-500 text-white" onclick="makeThanksLink('promo')">Создать ссылку для акции</button>
-          <button class="btn btn-ghost" onclick="makeThanksLink('tariff')">Создать ссылку для банки тарифов</button>
-        </div>
-        <div id="thanksOut" class="hidden mt-4 rounded-xl bg-gray-950 border border-gray-800 p-3 text-sm"></div>
+        <div class="font-bold text-white">Ссылки благодарности monobank</div>
+        <div class="text-xs text-gray-500 mt-1 leading-relaxed">monobank → банка → «Подяка донатерам» → «Посилання на нагороду». Кто оплатит и откроет ссылку, войдя в Blocko, появится в списке ниже со значком «ссылка». «Пересоздать» выдаёт новую ссылку, старая этого типа перестаёт работать — замените её в банке. «Отключить» временно выключает ссылку без замены.</div>
+        <div id="thanksLinks" class="mt-4 space-y-3"></div>
       </div>
       <h2 class="font-bold text-white mb-1">Оплаты акции</h2>
       <p class="text-xs text-gray-500 mb-3">Сверка: откройте выписку банки в monobank → найдите поступление 13 100 ₴ с кодом из комментария (или по имени отправителя и времени) → «Подтвердить». Тариф «Команда» (10 мест + 2 бесплатных, 1 ГБ) включится до 31.12.2027.</p>
@@ -261,6 +257,8 @@ async function loadBilling() {
       db.collection('billing').where('status', 'in', ['warning', 'over', 'readonly']).get().catch(() => null),
     ]);
     billingEnforce = !!(sys && sys.exists && sys.data().enforce === true);
+    billingSys = sys && sys.exists ? sys.data() : {};
+    renderThanksLinks();
     const btn = $('enforceBtn');
     btn.textContent = billingEnforce ? 'Включены — выключить' : 'Выключены — включить';
     btn.className = `btn ${billingEnforce ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`;
@@ -323,21 +321,69 @@ async function promoDecision(uid, decision) {
   } catch (e) { toast('Ошибка: ' + (BlockoAPI.errorMessage(e) || e.message), true); }
 }
 
-// Ссылка благодарности: ключ создаётся в браузере, в базе хранится только SHA-256
+// ---------------- ссылки благодарности ----------------
+// Ключ создаётся в браузере. Сервер сверяет только SHA-256; сам ключ хранится в system/billing (читают только администраторы),
+// чтобы ссылку можно было снова скопировать.
+const THANKS_KINDS = [
+  { kind: 'promo', title: 'Акция «Команда 2027»', hint: 'банка «For seat reservation», минимум 13 000 ₴' },
+  { kind: 'tariff', title: 'Обычные оплаты тарифа', hint: 'минимум 180 ₴ — понадобится после Нового года' },
+];
+let billingSys = {};
+const thanksUrl = (key) => `https://blocko.cloud/thanks.html?k=${key}`;
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function renderThanksLinks() {
+  const links = billingSys.thanksLinks || {};
+  const legacy = billingSys.thanksKeys || {};
+  $('thanksLinks').innerHTML = THANKS_KINDS.map(({ kind, title, hint }) => {
+    const l = links[kind] || {};
+    const hash = l.hash || legacy[kind];
+    const active = hash && l.active !== false;
+    const chip = !hash ? '<span class="chip">Не создана</span>' : active ? '<span class="chip text-emerald-300 border-emerald-500/40">Работает</span>' : '<span class="chip text-rose-300 border-rose-500/40">Отключена</span>';
+    const linkLine = l.key
+      ? `<div class="mt-2 flex items-center gap-2"><code class="flex-1 min-w-0 truncate text-emerald-300 text-xs">${esc(thanksUrl(l.key))}</code><button class="btn btn-ghost" onclick="copyThanks('${kind}')">Копировать</button></div>`
+      : hash ? `<div class="mt-2 flex items-center gap-2"><input id="imp_${kind}" class="flex-1 min-w-0 bg-gray-950 border border-gray-800 rounded-lg px-2 h-9 text-xs" placeholder="Вставьте текущую ссылку из банки, чтобы видеть её здесь"><button class="btn btn-ghost" onclick="importThanks('${kind}')">Сохранить</button></div>` : '';
+    const buttons = `${hash ? `<button class="btn btn-ghost" onclick="setThanksActive('${kind}', ${!active})">${active ? 'Отключить' : 'Включить'}</button>` : ''}<button class="btn ${hash ? 'btn-ghost' : 'bg-blue-600 hover:bg-blue-500 text-white'}" onclick="makeThanksLink('${kind}')">${hash ? 'Пересоздать' : 'Создать'}</button>`;
+    return `<div class="rounded-xl bg-gray-950/60 border border-gray-800 p-3">
+      <div class="flex flex-wrap items-center gap-2"><b class="text-white text-sm">${title}</b>${chip}<span class="text-xs text-gray-500">${hint}</span>
+        ${l.createdAt ? `<span class="text-xs text-gray-500">· создана ${fmtDate(l.createdAt)}</span>` : ''}<span class="ml-auto flex gap-2">${buttons}</span></div>${linkLine}</div>`;
+  }).join('');
+}
+async function saveThanks(kind, patch) {
+  await db.collection('system').doc('billing').set({ thanksLinks: { [kind]: patch }, updatedAt: new Date().toISOString(), by: S.me.email }, { merge: true });
+  const snap = await db.collection('system').doc('billing').get();
+  billingSys = snap.exists ? snap.data() : {};
+  renderThanksLinks();
+}
 async function makeThanksLink(kind) {
-  if (!confirm('Создать новую ссылку? Старая ссылка этого типа перестанет работать — замените её в банке monobank.')) return;
+  const had = (billingSys.thanksLinks && billingSys.thanksLinks[kind]) || (billingSys.thanksKeys && billingSys.thanksKeys[kind]);
+  if (had && !confirm('Пересоздать ссылку? Текущая ссылка этого типа перестанет работать — замените её в банке monobank.')) return;
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-  const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   try {
-    await db.collection('system').doc('billing').set({ thanksKeys: { [kind]: hash }, updatedAt: new Date().toISOString(), by: S.me.email }, { merge: true });
-    const link = `https://blocko.cloud/thanks.html?k=${key}`;
-    const out = $('thanksOut');
-    out.classList.remove('hidden');
-    out.innerHTML = `<div class="text-xs text-gray-500 mb-1">${kind === 'promo' ? 'Акция (от 13 000 ₴)' : 'Банка тарифов'} — вставьте в «Посилання на нагороду»:</div><code class="block break-all text-emerald-300">${esc(link)}</code><button class="btn btn-ghost mt-2" id="copyThanks">Копировать</button>`;
-    $('copyThanks').onclick = () => navigator.clipboard.writeText(link).then(() => toast('Ссылка скопирована'));
+    await saveThanks(kind, { key, hash: await sha256Hex(key), active: true, createdAt: Date.now() });
+    await db.collection('system_logs').add({ type: 'admin_action', action: 'thanksLinkCreate', target: `system/billing.${kind}`, reason: '', by: S.me.email, createdAt: new Date().toISOString() }).catch(() => {});
+    toast('Ссылка создана — вставьте её в банку');
   } catch (e) { toast('Ошибка: ' + e.message, true); }
+}
+async function setThanksActive(kind, active) {
+  const l = (billingSys.thanksLinks || {})[kind] || {};
+  const hash = l.hash || (billingSys.thanksKeys || {})[kind];
+  try { await saveThanks(kind, { hash, active }); toast(active ? 'Ссылка включена' : 'Ссылка отключена'); } catch (e) { toast('Ошибка: ' + e.message, true); }
+}
+async function importThanks(kind) {
+  const raw = ($('imp_' + kind).value || '').trim();
+  const m = raw.match(/[?&]k=([A-Za-z0-9_-]{16,80})/) || raw.match(/^([A-Za-z0-9_-]{16,80})$/);
+  if (!m) return toast('Вставьте ссылку целиком', true);
+  const hash = (billingSys.thanksKeys || {})[kind] || ((billingSys.thanksLinks || {})[kind] || {}).hash;
+  if (await sha256Hex(m[1]) !== hash) return toast('Это не текущая ссылка этого типа', true);
+  try { await saveThanks(kind, { key: m[1], hash, active: true }); toast('Ссылка сохранена'); } catch (e) { toast('Ошибка: ' + e.message, true); }
+}
+function copyThanks(kind) {
+  const l = (billingSys.thanksLinks || {})[kind];
+  if (l && l.key) navigator.clipboard.writeText(thanksUrl(l.key)).then(() => toast('Ссылка скопирована'));
 }
 
 async function toggleEnforce() {
