@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword, equalsPlain } from './passwords.js';
 import { OAUTH_HANDLERS, revokeAllForUser } from './oauth.js';
 import { BILLING_HANDLERS, seatFor } from './billing.js';
 import { TRAINING_HANDLERS } from './trainings.js';
+import { COMPANY_HANDLERS, dropCompanyProfile } from './company.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -216,6 +217,7 @@ async function purgeBoard(db, boardId) {
       if (ids.length < 300) break;
     }
   }
+  await dropCompanyProfile(db, boardId);
   await db.commit([{ delete: db.docName(`board_secrets/${boardId}`) }, { delete: db.docName(boardPath) }]);
   return { deleted: true, removed };
 }
@@ -347,4 +349,5 @@ export const HANDLERS = {
   ...OAUTH_HANDLERS,
   ...BILLING_HANDLERS,
   ...TRAINING_HANDLERS,
+  ...COMPANY_HANDLERS,
 };

@@ -337,6 +337,18 @@ service cloud.firestore {
       allow get: if true;
       allow list, write: if false;
     }
+    // Профиль компании: черновик и заявки пишет и читает только сервер (Worker),
+    // публичная копия (только числа и тексты владельца) открыта по ссылке
+    match /company_profiles/{boardId} {
+      allow read, write: if false;
+    }
+    match /public_profiles/{publicId} {
+      allow get: if true;
+      allow list, write: if false;
+    }
+    match /access_requests/{requestId} {
+      allow read, write: if false;
+    }
     match /pay_signals/{signalId} {
       allow list, get: if isAdmin();
       allow write: if false;

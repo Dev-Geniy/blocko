@@ -11,6 +11,7 @@ import { handleOAuth } from './oauth.js';
 import { handleMcp } from './mcp.js';
 import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
+import { refreshPublicProfiles } from './company.js';
 
 const DEFAULT_ORIGINS = ['https://blocko.cloud', 'https://www.blocko.cloud'];
 
@@ -146,5 +147,9 @@ async function handleUpload(request, env, deps, origin, url) {
 export default {
   fetch: (request, env) => handle(request, env),
   // Ежедневно: команды сверх лимита (через 7 дней — «только чтение», после исправления — снова норма)
-  scheduled: (event, env, ctx) => ctx.waitUntil(billingCron(getDb(env, {}), env).catch((e) => console.error('[cron]', e))),
+  scheduled: (event, env, ctx) => {
+    const db = getDb(env, {});
+    ctx.waitUntil(billingCron(db, env).catch((e) => console.error('[cron]', e)));
+    ctx.waitUntil(refreshPublicProfiles(db, env).catch((e) => console.error('[cron company]', e)));
+  },
 };

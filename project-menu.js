@@ -33,7 +33,9 @@
     const role = isLocal ? 'owner' : ((b.users || {})[me().id] || {}).role || 'editor';
     const hasPassword = !!(b.hasPassword || b.password);
     const list = [];
-    if (isOwner && window.BlockoProjectLook) list.push({ icon: 'pencil', label: 'Вид', hint: 'фон, эффект и логотип', run: () => BlockoProjectLook.open(id) }, 'sep');
+    if (isOwner && window.BlockoProjectLook) list.push({ icon: 'pencil', label: 'Вид', hint: 'фон, эффект и логотип', run: () => BlockoProjectLook.open(id) });
+    if (isOwner) list.push({ icon: 'building-2', label: 'Профиль компании', hint: 'страница-визитка для клиентов', run: () => openCompanyProfile(id, isLocal) });
+    if (isOwner) list.push('sep');
     if (isOwner) list.push({ icon: 'download', label: 'Скачать резервную копию', run: () => exportBoard(id, isLocal) });
     if (!isLocal && role !== 'viewer') {
       list.push({ icon: 'link', label: 'Скопировать ссылку-приглашение', run: (btn) => copyBoardLink(btn, id) });
@@ -49,6 +51,12 @@
     if (isOwner) list.push({ icon: 'trash-2', label: 'Удалить проект', danger: true, run: () => deleteBoard(id, isLocal) });
     else list.push({ icon: 'log-out', label: 'Покинуть проект', danger: true, run: () => leaveBoard(id) });
     return list;
+  }
+
+  // Профиль компании собирается из облачного проекта (статистика считается на сервере)
+  function openCompanyProfile(id, isLocal) {
+    if (isLocal) { toast('Нужен облачный проект', 'Перенесите проект в облако (пункт ниже в этом меню) — тогда можно собрать профиль компании.', false); return; }
+    window.location.href = 'company-builder.html?b=' + encodeURIComponent(id);
   }
 
   function openProjectMenu(event, id) {

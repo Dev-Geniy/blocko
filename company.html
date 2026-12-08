@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Профиль компании · Blocko</title>
+  <meta name="description" content="Профиль компании в Blocko: команда, портфолио, контакты и показатели работы.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#07090f">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="Профиль компании · Blocko">
+  <meta property="og:description" content="Команда, портфолио, контакты и показатели работы.">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="company-profile.js"></script>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #07090f; }
+    body.classic { background: #f5f6f8; }
+    .st { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; font: 15px/1.5 Inter, system-ui, sans-serif; color: #94a3b8; text-align: center; }
+    .st h1 { color: #f1f5f9; font-size: 22px; margin: 0 0 8px; }
+    .sk { width: min(1000px, 92vw); }
+    .sk i { display: block; border-radius: 24px; background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.08), rgba(255,255,255,.04)); background-size: 200% 100%; animation: sh 1.4s infinite; margin-bottom: 18px; }
+    @keyframes sh { to { background-position: -200% 0; } }
+    .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2,6,23,.7); backdrop-filter: blur(8px); }
+    .modal[hidden] { display: none; }
+    .mbox { width: 100%; max-width: 440px; border-radius: 24px; padding: 24px; background: #0d1117; color: #f1f5f9; border: 1px solid rgba(255,255,255,.08); font: 15px/1.5 Inter, system-ui, sans-serif; box-shadow: 0 30px 60px rgba(0,0,0,.5); }
+    .classic .mbox { background: #fff; color: #0f172a; border-color: #e3e6eb; }
+    .mbox h2 { margin: 0 0 6px; font-size: 20px; }
+    .mbox p { margin: 0 0 16px; color: #94a3b8; font-size: 14px; }
+    .mbox textarea { width: 100%; min-height: 96px; box-sizing: border-box; padding: 12px; border-radius: 14px; border: 1px solid rgba(148,163,184,.3); background: transparent; color: inherit; font: inherit; resize: vertical; outline: none; }
+    .mbox textarea:focus { border-color: #3b82f6; }
+    .mrow { display: flex; gap: 8px; margin-top: 14px; }
+    .mrow button { flex: 1; padding: 12px; border-radius: 14px; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
+    .mrow .no { background: rgba(148,163,184,.15); color: inherit; }
+    .mrow .yes { background: #2563eb; color: #fff; }
+    .mrow button[disabled] { opacity: .6; cursor: default; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: #111827; color: #fff; padding: 11px 16px; border-radius: 12px; font: 14px Inter, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
+    .toast.on { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="st"><div class="sk"><i style="height:300px"></i><i style="height:140px"></i><i style="height:180px"></i></div></div></div>
+
+  <div id="reqModal" class="modal" hidden>
+    <div class="mbox" role="dialog" aria-modal="true" aria-labelledby="reqTitle">
+      <h2 id="reqTitle">Запрос доступа</h2>
+      <p id="reqText">Компания получит заявку и сможет открыть вам доску проекта в режиме просмотра. Мы покажем ей ваше имя и почту из аккаунта Google.</p>
+      <textarea id="reqMsg" maxlength="400" placeholder="Сообщение компании (необязательно): кто вы и по какому проекту"></textarea>
+      <div class="mrow"><button type="button" class="no" data-close>Отмена</button><button type="button" class="yes" id="reqSend">Войти через Google и отправить</button></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+
+<script>
+(function () {
+  'use strict';
+  const pid = new URLSearchParams(location.search).get('p') || '';
+  const app = document.getElementById('app');
+  const toast = (text) => { const t = document.getElementById('toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 3600); };
+  const state = (h, p) => {
+    app.innerHTML = '';
+    const box = document.createElement('div'); box.className = 'st';
+    const inner = document.createElement('div');
+    const h1 = document.createElement('h1'); h1.textContent = h;
+    const pp = document.createElement('p'); pp.textContent = p;
+    const a = document.createElement('a'); a.href = 'https://blocko.cloud'; a.textContent = 'Blocko — проекты и команда'; a.style.color = '#60a5fa';
+    inner.append(h1, pp, a); box.appendChild(inner); app.appendChild(box);
+  };
+  if (!/^[a-f0-9]{24}$/.test(pid)) { state('Ссылка неполная', 'Попросите компанию прислать ссылку на профиль ещё раз.'); return; }
+
+  firebase.firestore().collection('public_profiles').doc(pid).get().then((d) => {
+    if (!d.exists) { state('Профиль скрыт', 'Компания выключила публичную ссылку или удалила профиль.'); return; }
+    const m = d.data();
+    const hero = (m.blocks || []).find((b) => b.type === 'hero');
+    const name = (hero && hero.data && hero.data.name) || (m.defaults && (m.defaults.company || m.defaults.name)) || 'Компания';
+    const tagline = hero && hero.data && hero.data.tagline;
+    document.title = `${name} — профиль компании · Blocko`;
+    const setMeta = (sel, v) => { const el = document.querySelector(sel); if (el && v) el.setAttribute('content', v); };
+    setMeta('meta[property="og:title"]', `${name} — профиль компании`);
+    setMeta('meta[name="description"]', tagline || `${name}: команда, портфолио, контакты и показатели работы.`);
+    setMeta('meta[property="og:description"]', tagline);
+    if (m.theme === 'classic') { document.body.classList.add('classic'); setMeta('meta[name="theme-color"]', '#f5f6f8'); }
+    app.innerHTML = BlockoCompany.render(m, { mode: 'public' });
+    if (window.lucide) lucide.createIcons();
+    app.addEventListener('click', (e) => { if (e.target.closest('[data-cp-action="access"]')) openRequest(); });
+  }).catch(() => state('Не удалось загрузить', 'Проверьте интернет и обновите страницу.'));
+
+  // ---------- заявка на доступ ----------
+  const modal = document.getElementById('reqModal');
+  const send = document.getElementById('reqSend');
+  function openRequest() {
+    const user = firebase.auth().currentUser;
+    send.textContent = user ? 'Отправить заявку' : 'Войти через Google и отправить';
+    modal.hidden = false;
+    setTimeout(() => document.getElementById('reqMsg').focus(), 30);
+  }
+  modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-close]')) modal.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.hidden = true; });
+  send.onclick = async () => {
+    send.disabled = true;
+    try {
+      if (!firebase.auth().currentUser) await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
+      const res = await BlockoAPI.call('requestProfileAccess', { publicId: pid, message: document.getElementById('reqMsg').value.trim() });
+      modal.hidden = true;
+      if (res && res.status === 'member') toast('У вас уже есть доступ — откройте проект на blocko.cloud');
+      else toast('Заявка отправлена. Когда компания её одобрит, проект появится у вас на blocko.cloud');
+    } catch (e) {
+      if (e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request')) toast('Вход отменён');
+      else toast((BlockoAPI.errorMessage && BlockoAPI.errorMessage(e)) || 'Не получилось отправить. Попробуйте ещё раз.');
+    } finally { send.disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>
