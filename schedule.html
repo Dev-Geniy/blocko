@@ -2,1129 +2,913 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Управление планами — Blocko Pro</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Планер — Blocko Pro</title>
   <meta name="robots" content="noindex, follow">
-
+  <meta name="theme-color" content="#0f172a">
   <link rel="icon" href="/favicon.ico" sizes="48x48">
   <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-  
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="ui.css">
-  <script src="https://unpkg.com/lucide@latest"></script>
-  
+  <link rel="stylesheet" href="welcome.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="security.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
   <script src="config.js"></script>
-  <script src="security.js"></script>
-
-  
   <style>
-    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; background-color: #0b0f19; }
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
-    .dark ::-webkit-scrollbar-thumb { background: #334155; }
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    html, body { height: 100dvh; width: 100%; overflow: hidden; overscroll-behavior: none; }
     .hide-scroll::-webkit-scrollbar { display: none; }
     .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-    
-    html, body { height: 100dvh; width: 100%; overflow: hidden; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
-    .glass-modal { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    
-    @keyframes pulse-dot { 0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(244, 63, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); } }
-    .time-indicator-dot { animation: pulse-dot 2s infinite; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 10px; }
+    /* Сетка дня: высота часа задаётся переменной, события позиционируются по минутам */
+    #dayGrid { --hour: 56px; }
+    .pl-hour { height: var(--hour); }
+    .pl-event { position: absolute; border-radius: 10px; padding: 4px 8px; overflow: hidden; font-size: 12px; line-height: 1.25; cursor: pointer; border-left: 3px solid; transition: box-shadow .15s, transform .15s; }
+    .pl-event:hover { box-shadow: 0 6px 16px -6px rgba(0,0,0,.35); transform: translateY(-1px); }
+    .pl-event.ro { cursor: default; }
+    .pl-now { position: absolute; left: 52px; right: 8px; height: 2px; background: #f43f5e; z-index: 20; pointer-events: none; }
+    .pl-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 999px; background: #f43f5e; box-shadow: 0 0 0 4px rgba(244,63,94,.2); }
+    @keyframes plIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+    .pl-in { animation: plIn .2s ease; }
+    @media (prefers-reduced-motion: reduce) { .pl-in { animation: none; } .pl-event { transition: none; } }
   </style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col">
 
-  </head>
-<body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col transition-colors duration-300 relative">
-
-<div id="globalLoader" class="fixed inset-0 z-[2000] flex flex-col items-center justify-center bg-white dark:bg-gray-950 transition-all duration-700">
-  <div class="flex flex-col items-center scale-110">
-    <div class="bg-gradient-to-br from-rose-500 to-orange-500 p-4 rounded-3xl text-white shadow-2xl shadow-rose-500/40 mb-6">
-      <i data-lucide="clock" class="w-12 h-12"></i>
-    </div>
-    <h2 class="text-3xl font-black tracking-tighter mb-4">PLAN <span class="text-rose-500">ENGINE</span></h2>
-    <div class="h-1 w-32 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden relative">
-      <div class="absolute top-0 left-0 h-full w-12 bg-rose-500 rounded-full animate-[pulse_1s_infinite]"></div>
-    </div>
+<div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
+  <div class="bl-loader-box">
+    <span class="bl-loader-icon bg-rose-500"><i data-lucide="calendar-clock" class="w-7 h-7"></i></span>
+    <span>Открываем ваши планы</span>
+    <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
 </div>
 
-<header class="px-4 md:px-6 py-3 md:py-4 border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xl sticky top-0 z-40 flex justify-between items-center flex-shrink-0">
-  <div class="flex items-center gap-3">
-    <button onclick="toggleSidebar()" class="md:hidden p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors">
-      <i data-lucide="menu" class="w-5 h-5"></i>
-    </button>
-    
-    <a href="index.html" class="hidden md:flex p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all text-gray-500 active:scale-95">
-      <i data-lucide="arrow-left" class="w-4 h-4"></i>
-    </a>
-    
-    <div>
-      <h1 class="text-lg md:text-xl font-bold tracking-tight leading-tight">Планы</h1>
-      <p class="text-[9px] md:text-[10px] text-rose-500 font-bold uppercase tracking-widest flex items-center gap-1"><i data-lucide="shield-check" class="w-3 h-3"></i> Sync V2</p>
-    </div>
+<!-- Шапка — как в Календаре -->
+<header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl flex items-center gap-2 sm:gap-3 flex-shrink-0 z-30">
+  <a href="index.html" class="bl-icon-btn" title="На главную" aria-label="На главную"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <button onclick="UI.toggleSidebar()" class="bl-icon-btn md:hidden" aria-label="Мои планы"><i data-lucide="panel-left" class="w-5 h-5"></i></button>
+  <div class="min-w-0">
+    <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Планер</h1>
+    <p class="hidden sm:block text-xs text-gray-500 dark:text-gray-400 leading-tight">Смены, встречи и рабочее время по часам</p>
   </div>
-
-  <div class="flex items-center gap-2 md:gap-3">
-    <button onclick="exportToICal()" class="hidden md:flex items-center gap-2 px-3 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 text-gray-700 dark:text-gray-300 font-bold text-xs rounded-xl transition-all">
-      <i data-lucide="download" class="w-4 h-4"></i> Экспорт
-    </button>
-    <button onclick="toggleTheme()" class="p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400 transition-colors">
-      <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i><i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
-    </button>
+  <div class="ml-auto flex items-center gap-1">
+    <button onclick="UI.help()" class="bl-icon-btn" title="Как пользоваться" aria-label="Как пользоваться"><i data-lucide="help-circle" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="Data.refresh(true)" id="syncBtn" class="bl-icon-btn" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="Data.exportIcs()" id="btnIcs" class="bl-icon-btn" title="Скачать в Google / Apple Календарь (.ics)" aria-label="Экспорт в календарь"><i data-lucide="calendar-plus" class="w-[18px] h-[18px]"></i></button>
+    <button onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
   </div>
 </header>
 
-<div class="flex-1 flex overflow-hidden w-full h-[calc(100vh-65px)] md:h-[calc(100vh-73px)] relative">
-  
-  <div id="mobileOverlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black/50 z-40 hidden md:hidden glass-modal opacity-0 transition-opacity"></div>
+<div class="flex-1 flex min-h-0 relative">
+  <div id="sideOverlay" onclick="UI.toggleSidebar(false)" class="fixed inset-0 bg-black/50 z-40 hidden md:hidden"></div>
 
-  <aside id="mainSidebar" class="absolute inset-y-0 left-0 z-50 w-[280px] md:w-[320px] bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 transform -translate-x-full md:translate-x-0 md:relative transition-transform duration-300 flex flex-col flex-shrink-0 shadow-2xl md:shadow-none">
-    <div class="p-5 flex flex-col h-full overflow-hidden">
-      
-      <div class="flex p-1 bg-gray-100 dark:bg-gray-950 rounded-[14px] mb-5 border border-gray-200/50 dark:border-gray-800/50 shadow-inner">
-         <button onclick="switchSidebarTab('files')" id="tabBtnFiles" class="flex-1 py-1.5 text-[11px] font-bold rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm transition-all">📂 Файлы</button>
-         <button onclick="switchSidebarTab('timeline')" id="tabBtnTimeline" class="flex-1 py-1.5 text-[11px] font-bold rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white transition-all">📋 Хроника</button>
+  <!-- Планы -->
+  <aside id="plansPanel" class="fixed md:static inset-y-0 left-0 z-50 w-[290px] md:w-[300px] bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-800 -translate-x-full md:translate-x-0 transition-transform duration-300 flex flex-col flex-shrink-0">
+    <div class="p-4 pb-2 flex items-center justify-between">
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Мои планы</h2>
+      <div class="flex items-center gap-1">
+        <button onclick="Plans.createFolder()" class="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" title="Новая папка" aria-label="Новая папка"><i data-lucide="folder-plus" class="w-4 h-4"></i></button>
+        <button onclick="Plans.createPlan()" class="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" title="Новый план" aria-label="Новый план"><i data-lucide="file-plus" class="w-4 h-4"></i></button>
       </div>
-
-      <div id="tabContentFiles" class="flex-1 flex flex-col overflow-hidden animate-fade-in">
-        <div class="flex-1 overflow-y-auto hide-scroll pb-2" id="foldersContainer">
-          </div>
-
-        <div class="mt-4 pt-4 border-t border-gray-150 dark:border-gray-800 space-y-3">
-          <div class="bg-gray-50 dark:bg-gray-950/50 p-3.5 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-inner">
-            <label class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block flex items-center gap-1"><i data-lucide="cloud-lightning" class="w-3 h-3 text-amber-500"></i> Подключить Live-план</label>
-            <input type="text" id="shareKeyInput" placeholder="Введите ключ..." class="w-full px-3 py-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl text-xs outline-none dark:text-white focus:border-rose-500 transition-all font-mono mb-2">
-            <button onclick="connectScheduleByKey()" class="w-full py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl font-bold text-xs hover:opacity-90 active:scale-95 transition-all">Подключить</button>
-          </div>
-          
-          <label class="w-full flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-dashed border-gray-300 dark:border-gray-700 hover:border-rose-500 rounded-xl cursor-pointer transition-all bg-gray-50 dark:bg-gray-950">
-            <i data-lucide="upload-cloud" class="w-4 h-4 text-gray-400"></i>
-            <span class="text-xs font-bold text-gray-500">Импорт JSON</span>
-            <input type="file" id="importScheduleInput" accept=".json" class="hidden" onchange="importScheduleFile(event)">
-          </label>
-        </div>
-      </div>
-
-      <div id="tabContentTimeline" class="flex-1 flex flex-col overflow-hidden hidden animate-fade-in">
-        <div class="relative mb-4">
-           <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-3.5 h-3.5 text-gray-400"></i>
-           <input type="text" id="searchTimeline" oninput="filterTimelineList()" placeholder="Поиск событий..." class="w-full bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl pl-9 pr-4 py-2.5 text-xs outline-none dark:text-white focus:border-rose-500 transition-colors">
-        </div>
-        <div id="scheduleTimelineList" class="flex-1 overflow-y-auto hide-scroll space-y-2 pb-2">
-           </div>
-      </div>
+    </div>
+    <nav id="plansTree" class="flex-1 overflow-y-auto thin-scroll px-2 pb-2" aria-label="Планы"></nav>
+    <div id="upcomingBox" class="px-4 py-3 border-t border-gray-100 dark:border-gray-800">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Ближайшее в плане</h3>
+      <div id="upcomingList" class="space-y-1.5 max-h-48 overflow-y-auto thin-scroll"></div>
+    </div>
+    <div class="p-3 border-t border-gray-100 dark:border-gray-800 space-y-2">
+      <form onsubmit="event.preventDefault(); Plans.connect()" class="flex gap-2">
+        <input id="shareKeyInput" placeholder="Ключ чужого плана" class="flex-1 min-w-0 px-3 py-2 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-xs outline-none focus:border-rose-500 font-mono dark:text-white" aria-label="Ключ плана для просмотра">
+        <button class="px-3 py-2 bg-gray-900 dark:bg-white text-white dark:text-gray-900 rounded-xl font-semibold text-xs">Открыть</button>
+      </form>
+      <label class="flex items-center justify-center gap-2 py-2 rounded-xl text-xs text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer">
+        <i data-lucide="upload" class="w-3.5 h-3.5"></i> Импорт плана (.json)
+        <input type="file" accept=".json,application/json" class="hidden" onchange="Data.importJson(event)">
+      </label>
     </div>
   </aside>
 
-  <main class="flex-1 flex flex-col min-w-0 bg-gray-50/30 dark:bg-[#0b0f19]">
-    
-    <div class="px-4 py-3 md:px-6 md:py-4 bg-white/90 dark:bg-gray-900/90 backdrop-blur-md z-20 border-b border-gray-200 dark:border-gray-800 flex flex-col shadow-sm">
-       <div class="flex justify-between items-center mb-3">
-          <div class="flex items-center gap-3">
-             <div class="w-8 h-8 rounded-full bg-gradient-to-br from-rose-400 to-orange-500 flex items-center justify-center text-white shadow-lg shadow-rose-500/20">
-                <i data-lucide="calendar" class="w-4 h-4"></i>
-             </div>
-             <div class="truncate">
-                <h4 id="activeFileName" class="text-sm font-bold dark:text-white truncate leading-none mb-1">Мой первый план</h4>
-                <p class="text-[10px] text-gray-400 font-medium truncate" id="activeFileDesc">Основной проект</p>
-             </div>
-          </div>
-          
-          <button id="btnOpenShiftModal" onclick="openShiftModal()" class="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs shadow-md shadow-rose-500/20 active:scale-95 transition-all flex items-center gap-1.5">
-             <i data-lucide="plus" class="w-4 h-4"></i> <span class="hidden sm:inline">Добавить</span>
-          </button>
-       </div>
+  <!-- План -->
+  <main class="flex-1 min-w-0 flex flex-col">
+    <div id="planEmpty" class="hidden flex-1 overflow-y-auto">
+      <div class="max-w-xl mx-auto px-6 py-14 text-center">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-rose-50 dark:bg-rose-500/10 text-rose-500 flex items-center justify-center mb-5"><i data-lucide="calendar-clock" class="w-8 h-8"></i></div>
+        <h2 class="text-2xl font-bold mb-2">Планируйте время по часам</h2>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mb-8">Планер нужен, когда важны не только задачи, но и <b>когда</b> их делать: смены сотрудников, встречи, уроки, рабочие блоки.</p>
+        <div class="grid sm:grid-cols-2 gap-3 text-left mb-8">
+          <div class="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800"><b class="text-sm block mb-1">График смен</b><span class="text-xs text-gray-500 dark:text-gray-400">Отдельный план на сотрудника, смены повторяются по дням недели.</span></div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800"><b class="text-sm block mb-1">Свой день</b><span class="text-xs text-gray-500 dark:text-gray-400">Блоки времени и сумма часов за день и неделю.</span></div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800"><b class="text-sm block mb-1">Общий доступ</b><span class="text-xs text-gray-500 dark:text-gray-400">Отправьте ключ — коллега увидит план вживую, только просмотр.</span></div>
+          <div class="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800"><b class="text-sm block mb-1">В телефон</b><span class="text-xs text-gray-500 dark:text-gray-400">Экспорт в Google и Apple Календарь одним файлом.</span></div>
+        </div>
+        <button onclick="Plans.createPlan()" class="px-6 py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm shadow-lg shadow-rose-500/20 inline-flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Создать план</button>
+      </div>
+    </div>
 
-       <div class="flex justify-between items-center w-full mb-3">
+    <div id="planView" class="hidden flex-1 min-h-0 flex flex-col">
+      <div class="px-3 sm:px-6 pt-3 pb-2 border-b border-gray-200/80 dark:border-gray-800 bg-white/60 dark:bg-gray-950/60">
+        <div class="flex items-center gap-2 mb-3">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 min-w-0">
+              <h2 id="planTitle" class="text-base sm:text-lg font-semibold truncate"></h2>
+              <span id="planBadge" class="hidden flex-shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-300">Только просмотр · обновляется сам</span>
+            </div>
+            <p id="planMeta" class="text-xs text-gray-500 dark:text-gray-400 truncate"></p>
+          </div>
+          <button id="btnShare" onclick="Plans.share()" class="bl-icon-btn" title="Поделиться" aria-label="Поделиться"><i data-lucide="share-2" class="w-[18px] h-[18px]"></i></button>
+          <button id="btnPlanMenu" onclick="Plans.menu(event, State.currentId)" class="bl-icon-btn" title="Действия с планом" aria-label="Действия с планом"><i data-lucide="more-horizontal" class="w-[18px] h-[18px]"></i></button>
+          <button id="btnAddEvent" onclick="Events.open()" class="h-10 px-3 sm:px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm inline-flex items-center gap-1.5 shadow-sm"><i data-lucide="plus" class="w-4 h-4"></i><span class="hidden sm:inline">Событие</span></button>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
           <div class="flex items-center gap-1">
-             <button onclick="changeViewDate(-1)" class="p-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg hover:text-rose-500 transition-all"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
-             <h3 id="currentGridDateTitle" class="text-xs font-black text-gray-900 dark:text-white tracking-tight w-36 text-center uppercase truncate">Дата</h3>
-             <button onclick="changeViewDate(1)" class="p-1.5 bg-gray-100 dark:bg-gray-800 rounded-lg hover:text-rose-500 transition-all"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            <button onclick="View.shift(-1)" class="bl-icon-btn !w-9 !h-9" aria-label="Назад"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+            <button onclick="View.shift(1)" class="bl-icon-btn !w-9 !h-9" aria-label="Вперёд"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+            <button onclick="View.today()" class="h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-800">Сегодня</button>
           </div>
-          <div class="flex items-center gap-2">
-             <div id="dailyTotalBadge" class="flex items-center gap-1 px-2 py-1 bg-gray-100 dark:bg-gray-800/80 text-gray-600 dark:text-gray-300 rounded-md text-[10px] font-bold">
-                <i data-lucide="clock-4" class="w-3 h-3 text-rose-500"></i> <span id="dailyTotalHours">0 ч</span>
-             </div>
-             <button onclick="setViewToToday()" class="px-2.5 py-1 border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 text-[10px] font-bold rounded-md transition-all">Сегодня</button>
+          <h3 id="viewTitle" class="text-sm font-semibold capitalize"></h3>
+          <span id="viewTotal" class="text-xs text-gray-500 dark:text-gray-400"></span>
+          <div id="viewSwitch" class="ml-auto flex p-1 bg-gray-100 dark:bg-gray-900 rounded-xl text-xs font-semibold" role="tablist">
+            <button data-view="day" onclick="View.set('day')" class="px-3 py-1.5 rounded-lg" role="tab">День</button>
+            <button data-view="week" onclick="View.set('week')" class="px-3 py-1.5 rounded-lg" role="tab">Неделя</button>
           </div>
-       </div>
-
-       <div id="weekDaysBar" class="flex items-center justify-between w-full gap-1.5 overflow-x-auto hide-scroll pb-1 px-1">
-          </div>
+        </div>
+        <div id="weekStrip" class="grid grid-cols-7 gap-1 mt-3"></div>
+      </div>
+      <div id="dayScroll" class="flex-1 overflow-y-auto thin-scroll relative">
+        <div id="dayGrid" class="relative px-2 sm:px-4 py-2"></div>
+      </div>
+      <div id="weekView" class="hidden flex-1 overflow-y-auto thin-scroll p-3 sm:p-5"></div>
     </div>
-
-    <div class="flex-1 overflow-y-auto p-2 sm:p-4 relative hide-scroll" id="hourlyGridWrapper">
-    </div>
-
   </main>
 </div>
 
-<div id="shiftModal" class="fixed inset-0 z-[500] hidden items-center justify-center bg-gray-900/60 dark:bg-black/70 glass-modal opacity-0 transition-opacity duration-300 px-4">
-  <div class="bg-white dark:bg-gray-900 w-full max-w-sm rounded-[2rem] shadow-2xl border border-gray-200 dark:border-gray-800 overflow-hidden transform scale-95 transition-transform duration-300" id="shiftModalContent">
-    
-    <div class="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center bg-gray-50/50 dark:bg-gray-900/50">
-       <h3 id="modalTitle" class="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-2"><i data-lucide="calendar-plus" class="w-4 h-4 text-rose-500"></i> Запланировать</h3>
-       <button onclick="closeShiftModal()" class="text-gray-400 hover:text-gray-700 dark:hover:text-white p-1.5 rounded-full transition-all bg-gray-100 dark:bg-gray-800 hover:bg-gray-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+<!-- Событие -->
+<div id="eventModal" class="fixed inset-0 z-[500] hidden items-end sm:items-center justify-center bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm sm:px-4">
+  <form id="eventForm" onsubmit="event.preventDefault(); Events.save()" class="bg-white dark:bg-gray-900 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 max-h-[92dvh] overflow-y-auto pl-in">
+    <div class="px-5 pt-5 pb-3 flex items-center justify-between">
+      <h3 id="eventModalTitle" class="font-semibold">Новое событие</h3>
+      <button type="button" onclick="Events.close()" class="bl-icon-btn !w-8 !h-8" aria-label="Закрыть"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
-
-    <div class="p-5 space-y-4">
-      <input type="hidden" id="schEditId" value="">
-
+    <div class="px-5 pb-5 space-y-4">
+      <input type="hidden" id="evId">
       <div>
-        <label class="text-[10px] font-bold text-gray-400 uppercase mb-1 block">Название / Задача / Событие</label>
-        <input type="text" id="schTitle" placeholder="Встреча, проект, задача..." class="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none dark:text-white focus:border-rose-500 transition-all font-medium">
+        <label for="evTitle" class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Что</label>
+        <input id="evTitle" maxlength="140" placeholder="Смена, встреча, урок…" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white">
       </div>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="text-[10px] font-bold text-gray-400 uppercase mb-1 block">Дата</label>
-          <input type="date" id="schDate" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none dark:text-white focus:border-rose-500 transition-all font-bold">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="col-span-3 sm:col-span-1">
+          <label for="evDate" class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Дата</label>
+          <input id="evDate" type="date" required class="w-full px-2 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white">
         </div>
-        <div class="flex gap-2">
-          <div>
-            <label class="text-[10px] font-bold text-gray-400 uppercase mb-1 block">Старт</label>
-            <input type="time" id="schStart" value="09:00" class="w-full px-2 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none dark:text-white focus:border-rose-500 transition-all font-bold">
-          </div>
-          <div>
-            <label class="text-[10px] font-bold text-gray-400 uppercase mb-1 block">Конец</label>
-            <input type="time" id="schEnd" value="18:00" class="w-full px-2 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none dark:text-white focus:border-rose-500 transition-all font-bold">
-          </div>
+        <div class="col-span-3 sm:col-span-2 grid grid-cols-2 gap-2">
+          <div><label for="evStart" class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Начало</label><input id="evStart" type="time" required class="w-full px-2 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white"></div>
+          <div><label for="evEnd" class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Конец</label><input id="evEnd" type="time" required class="w-full px-2 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white"></div>
         </div>
       </div>
-
+      <div class="flex flex-wrap items-center gap-1.5" id="durationChips"></div>
+      <p id="evHint" class="text-xs text-gray-500 dark:text-gray-400 -mt-2"></p>
       <div>
-         <label class="text-[10px] font-bold text-gray-400 uppercase mb-2 block">Цвет метки</label>
-         <div class="flex gap-3 justify-between" id="colorPickerContainer">
-            <button onclick="selectShiftColor('rose')" data-color="rose" class="color-btn w-7 h-7 rounded-full bg-rose-500 border-2 border-transparent hover:scale-110 transition-transform ring-offset-2 dark:ring-offset-gray-900 ring-2 ring-rose-500"></button>
-            <button onclick="selectShiftColor('blue')" data-color="blue" class="color-btn w-7 h-7 rounded-full bg-blue-500 border-2 border-transparent hover:scale-110 transition-transform ring-offset-2 dark:ring-offset-gray-900"></button>
-            <button onclick="selectShiftColor('emerald')" data-color="emerald" class="color-btn w-7 h-7 rounded-full bg-emerald-500 border-2 border-transparent hover:scale-110 transition-transform ring-offset-2 dark:ring-offset-gray-900"></button>
-            <button onclick="selectShiftColor('amber')" data-color="amber" class="color-btn w-7 h-7 rounded-full bg-amber-500 border-2 border-transparent hover:scale-110 transition-transform ring-offset-2 dark:ring-offset-gray-900"></button>
-            <button onclick="selectShiftColor('purple')" data-color="purple" class="color-btn w-7 h-7 rounded-full bg-purple-500 border-2 border-transparent hover:scale-110 transition-transform ring-offset-2 dark:ring-offset-gray-900"></button>
-         </div>
+        <span class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 block">Цвет</span>
+        <div class="flex gap-3" id="colorPicker"></div>
       </div>
-
-      <div id="duplicationBlock" class="bg-indigo-50/50 dark:bg-indigo-900/10 p-3 rounded-2xl border border-indigo-100 dark:border-indigo-900/30">
-        <label class="text-[9px] font-black text-indigo-500 dark:text-indigo-400 uppercase tracking-widest mb-2 block flex items-center gap-1"><i data-lucide="copy-check" class="w-3 h-3"></i> Размножить событие на неделю</label>
-        <div class="flex justify-between gap-1" id="duplicationDaysWrapper"></div>
+      <div>
+        <label for="evNote" class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 block">Заметка</label>
+        <textarea id="evNote" rows="2" maxlength="1000" placeholder="Необязательно" class="w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white resize-none"></textarea>
       </div>
-
-      <button id="btnSaveShift" onclick="saveScheduleItem()" class="w-full py-3.5 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-sm shadow-lg shadow-rose-500/30 active:scale-95 transition-all flex items-center justify-center gap-2">
-        <i data-lucide="check" class="w-4 h-4"></i> Сохранить
-      </button>
+      <div id="repeatBlock" class="p-3 rounded-2xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800">
+        <span class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 block">Повторить в эти дни недели</span>
+        <div class="grid grid-cols-7 gap-1 mb-2" id="repeatDays"></div>
+        <label class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2">Сколько недель
+          <select id="repeatWeeks" class="px-2 py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-xs dark:text-white">
+            <option value="1">1 (эта)</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="12">12</option>
+          </select>
+        </label>
+      </div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" id="evDelete" onclick="Events.remove()" class="hidden h-11 px-4 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 font-semibold text-sm">Удалить</button>
+        <button type="submit" class="flex-1 h-11 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm">Сохранить</button>
+      </div>
     </div>
-  </div>
+  </form>
 </div>
 
-<div id="customDialogOverlay" class="fixed inset-0 z-[1000] hidden items-center justify-center bg-gray-900/60 dark:bg-black/70 glass-modal opacity-0 transition-opacity duration-300 px-4">
-  <div class="bg-white dark:bg-gray-900 w-full max-w-sm rounded-[2rem] shadow-2xl border border-gray-200 dark:border-gray-800 p-6 transform scale-95 transition-transform duration-300 flex flex-col" id="customDialogContent">
-    <div class="flex items-center gap-3 mb-3" id="dialogHeader">
-        </div>
-    <p id="dialogMessage" class="text-sm text-gray-500 dark:text-gray-400 mb-5 leading-relaxed"></p>
-    
-    <input type="text" id="dialogInput" class="hidden w-full px-4 py-3 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none dark:text-white focus:border-rose-500 transition-all mb-5">
-    
-    <div class="flex gap-3 justify-end mt-auto" id="dialogButtons">
-       </div>
-  </div>
+<!-- Диалог -->
+<div id="dialog" class="fixed inset-0 z-[1000] hidden items-center justify-center bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm px-4">
+  <form id="dialogForm" class="bg-white dark:bg-gray-900 w-full max-w-sm rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 p-6 pl-in">
+    <h3 id="dialogTitle" class="font-semibold mb-1"></h3>
+    <p id="dialogText" class="text-sm text-gray-500 dark:text-gray-400 mb-4"></p>
+    <input id="dialogInput" maxlength="80" class="hidden w-full px-3 py-2.5 bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl text-sm outline-none focus:border-rose-500 dark:text-white mb-4">
+    <div id="dialogCode" class="hidden mb-4 flex gap-2"><code id="dialogCodeText" class="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-950 border border-gray-200 dark:border-gray-800 text-xs break-all"></code></div>
+    <div class="flex gap-2 justify-end">
+      <button type="button" id="dialogCancel" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">Отмена</button>
+      <button type="submit" id="dialogOk" class="h-10 px-4 rounded-xl text-white text-sm font-semibold">ОК</button>
+    </div>
+  </form>
 </div>
 
-<div id="globalToast" class="fixed bottom-6 right-6 z-[1000] transform translate-y-24 opacity-0 transition-all duration-500 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-2xl flex items-start gap-3 max-w-[300px] pointer-events-none">
-  <div id="toastIconBg" class="p-2 rounded-full flex-shrink-0 bg-rose-50 dark:bg-rose-900/30"><i id="toastIcon" data-lucide="info" class="w-4 h-4 text-rose-500"></i></div>
-  <div><h4 id="toastTitle" class="text-[13px] font-bold text-gray-900 dark:text-white mb-0.5 leading-tight">Уведомление</h4><p id="toastDesc" class="text-[11px] text-gray-500 leading-tight"></p></div>
+<div id="toast" class="fixed bottom-6 right-6 left-6 sm:left-auto z-[1100] translate-y-24 opacity-0 transition-all duration-300 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 px-4 py-3 rounded-2xl shadow-2xl sm:max-w-sm pointer-events-none">
+  <b id="toastTitle" class="block text-sm"></b><span id="toastText" class="text-xs text-gray-500 dark:text-gray-400"></span>
 </div>
 
+<script src="welcome.js"></script>
 <script>
-  let currentUser = null;
-  let folders = JSON.parse(localStorage.getItem('blocko_sch_folders')) || {};
-  let currentFileId = localStorage.getItem('blocko_sch_current_id') || 'primary';
-  // «Мой первый план» есть у каждого пользователя с id 'primary'. В облаке он хранился в ОДНОМ
-  // общем документе schedules_v2/primary — пользователи видели и перезаписывали чужие планы.
-  // Теперь у каждого свой документ primary_<uid>.
-  function scheduleDocId(id) {
-      return id === 'primary' && currentUser ? 'primary_' + currentUser.uid : id;
-  }
-  let activeScheduleData = { id: 'primary', title: 'Мой первый план', folder: 'Основной Проект', items: [], owner: '' };
-  
-  let unsubSharedStream = null; 
-  let selectedDuplicationDays = [];
-  let viewDate = new Date();
-  let currentSelectedColor = 'rose';
+'use strict';
+// =====================================================================
+// ПЛАНЕР. Данные совместимы с прежней версией:
+//   users/{uid}.scheduleFolders = { "Папка": [{ id, title, isShared }] }  — структура (заменяется целиком)
+//   schedules_v2/{docId} = { id, title, folder, owner, items: [{ id, title, date, timeStart, timeEnd, color, note }], updatedAt }
+//   «Мой первый план» (id 'primary') хранится в schedules_v2/primary_<uid>.
+//   Кэш: localStorage blocko_sch_folders, blocko_sch_current_id, blocko_sch_data_<id>.
+// =====================================================================
+const COLORS = {
+  rose:    { dot: 'bg-rose-500',    ev: 'bg-rose-500/10 border-rose-500 text-rose-700 dark:text-rose-300' },
+  blue:    { dot: 'bg-blue-500',    ev: 'bg-blue-500/10 border-blue-500 text-blue-700 dark:text-blue-300' },
+  emerald: { dot: 'bg-emerald-500', ev: 'bg-emerald-500/10 border-emerald-500 text-emerald-700 dark:text-emerald-300' },
+  amber:   { dot: 'bg-amber-500',   ev: 'bg-amber-500/15 border-amber-500 text-amber-800 dark:text-amber-300' },
+  purple:  { dot: 'bg-purple-500',  ev: 'bg-purple-500/10 border-purple-500 text-purple-700 dark:text-purple-300' },
+};
+const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const SHARED_FOLDER = 'Подключённые';
+const LEGACY_SHARED = 'Подключенные графики';
+const LS = { folders: 'blocko_sch_folders', current: 'blocko_sch_current_id', view: 'blocko_sch_view', data: (id) => 'blocko_sch_data_' + id };
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = {
+  get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
 
-  const UI_COLORS = {
-     rose: { border: 'border-rose-500', bg: 'bg-rose-500/10 dark:bg-rose-500/20', text: 'text-rose-600 dark:text-rose-400' },
-     blue: { border: 'border-blue-500', bg: 'bg-blue-500/10 dark:bg-blue-500/20', text: 'text-blue-600 dark:text-blue-400' },
-     emerald: { border: 'border-emerald-500', bg: 'bg-emerald-500/10 dark:bg-emerald-500/20', text: 'text-emerald-600 dark:text-emerald-400' },
-     amber: { border: 'border-amber-500', bg: 'bg-amber-500/10 dark:bg-amber-500/20', text: 'text-amber-600 dark:text-amber-400' },
-     purple: { border: 'border-purple-500', bg: 'bg-purple-500/10 dark:bg-purple-500/20', text: 'text-purple-600 dark:text-purple-400' }
-  };
+// ---------- даты: только местное время (раньше UTC сдвигал день после полуночи) ----------
+const D = {
+  ymd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; },
+  parse(s) { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1, 12); },
+  add(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; },
+  monday(d) { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); const wd = (x.getDay() + 6) % 7; return D.add(x, -wd); },
+  min(t) { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); },
+  dur(it) { let s = D.min(it.timeStart), e = D.min(it.timeEnd); if (e <= s) e += 1440; return e - s; },
+  hm(min) { const h = Math.floor(min / 60), m = min % 60; return [h ? `${h} ч` : '', m ? `${m} мин` : ''].filter(Boolean).join(' ') || '0 ч'; },
+  nice(s, opts = { weekday: 'short', day: 'numeric', month: 'short' }) { return D.parse(s).toLocaleDateString('ru-RU', opts); },
+};
 
-  const escapeHTML = (str) => str ? String(str).replace(/[&<>'"]/g, t => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[t] || t)) : '';
+const State = { user: null, folders: {}, currentId: null, plan: null, view: ls.get(LS.view, 'day'), date: new Date(), unsub: null };
 
-  document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('schDate').value = viewDate.toISOString().split('T')[0];
-    lucide.createIcons();
-    renderDuplicationButtons();
-    setInterval(updateTimeIndicator, 60000); 
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-            const shiftModal = document.getElementById('shiftModal');
-            const customDialog = document.getElementById('customDialogOverlay');
-            if (!shiftModal.classList.contains('hidden')) closeShiftModal();
-            if (!customDialog.classList.contains('hidden')) closeCustomDialog();
-        }
+// ---------- уведомления и диалоги ----------
+const UI = {
+  toast(title, text = '') {
+    const t = document.getElementById('toast');
+    document.getElementById('toastTitle').textContent = title;
+    document.getElementById('toastText').textContent = text;
+    t.classList.remove('translate-y-24', 'opacity-0');
+    clearTimeout(UI._t);
+    UI._t = setTimeout(() => t.classList.add('translate-y-24', 'opacity-0'), 3500);
+  },
+  /** { title, text, input, value, code, ok, danger, cancel:false } → Promise<string|true|null> */
+  dialog(o) {
+    return new Promise((resolve) => {
+      const wrap = document.getElementById('dialog'), form = document.getElementById('dialogForm');
+      const input = document.getElementById('dialogInput'), ok = document.getElementById('dialogOk'), cancel = document.getElementById('dialogCancel');
+      document.getElementById('dialogTitle').textContent = o.title;
+      document.getElementById('dialogText').textContent = o.text || '';
+      input.classList.toggle('hidden', !o.input);
+      input.value = o.value || '';
+      input.placeholder = o.placeholder || '';
+      document.getElementById('dialogCode').classList.toggle('hidden', !o.code);
+      document.getElementById('dialogCodeText').textContent = o.code || '';
+      ok.textContent = o.ok || 'ОК';
+      ok.className = 'h-10 px-4 rounded-xl text-white text-sm font-semibold ' + (o.danger ? 'bg-red-600 hover:bg-red-500' : 'bg-rose-600 hover:bg-rose-500');
+      cancel.classList.toggle('hidden', o.cancel === false);
+      wrap.classList.remove('hidden'); wrap.classList.add('flex');
+      setTimeout(() => (o.input ? input : ok).focus(), 30);
+      const done = (v) => { wrap.classList.add('hidden'); wrap.classList.remove('flex'); form.onsubmit = null; cancel.onclick = null; wrap.onclick = null; document.removeEventListener('keydown', onKey); resolve(v); };
+      const onKey = (e) => { if (e.key === 'Escape') done(null); };
+      document.addEventListener('keydown', onKey);
+      form.onsubmit = (e) => { e.preventDefault(); if (o.input) { const v = input.value.trim(); if (!v) { input.focus(); return; } done(v); } else done(true); };
+      cancel.onclick = () => done(null);
+      wrap.onclick = (e) => { if (e.target === wrap) done(null); };
     });
-  });
+  },
+  menu(anchor, items) {
+    UI.closeMenu();
+    const m = document.createElement('div');
+    m.id = 'plMenu';
+    m.setAttribute('role', 'menu');
+    m.className = 'fixed z-[600] w-56 p-1.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-xl';
+    items.forEach((it) => {
+      if (it === 'sep') { m.insertAdjacentHTML('beforeend', '<hr class="my-1 border-gray-100 dark:border-gray-800">'); return; }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.className = 'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left text-sm ' + (it.danger ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30' : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800');
+      b.innerHTML = `<i data-lucide="${esc(it.icon)}" class="w-4 h-4 shrink-0"></i><span>${esc(it.label)}</span>`;
+      b.onclick = (e) => { e.stopPropagation(); UI.closeMenu(); it.run(); };
+      m.appendChild(b);
+    });
+    document.body.appendChild(m);
+    lucide.createIcons({ root: m });
+    const r = anchor.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + 'px';
+    m.style.top = (r.bottom + 6 + m.offsetHeight > innerHeight ? Math.max(8, r.top - m.offsetHeight - 6) : r.bottom + 6) + 'px';
+    setTimeout(() => document.addEventListener('click', UI.closeMenu, { once: true }), 0);
+  },
+  closeMenu() { const m = document.getElementById('plMenu'); if (m) m.remove(); },
+  toggleSidebar(force) {
+    const p = document.getElementById('plansPanel'), o = document.getElementById('sideOverlay');
+    const open = force !== undefined ? force : p.classList.contains('-translate-x-full');
+    p.classList.toggle('-translate-x-full', !open);
+    o.classList.toggle('hidden', !open);
+  },
+  help() { if (window.BlockoWelcome) BlockoWelcome.tour('planner'); },
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { UI.closeMenu(); Events.close(); } });
 
-  // ==========================================
-  // ДВИЖОК КАСТОМНЫХ ДИАЛОГОВ
-  // ==========================================
-  let dialogCallback = null;
+// ---------- данные ----------
+const docId = (id) => (id === 'primary' && State.user ? 'primary_' + State.user.uid : id);
+const planRef = (id) => db.collection('schedules_v2').doc(docId(id));
+const userRef = () => db.collection('users').doc(State.user.uid);
+const allPlans = () => Object.entries(State.folders).flatMap(([folder, list]) => (list || []).map((p) => ({ ...p, folder })));
+const findPlan = (id) => allPlans().find((p) => p.id === id) || null;
 
-  function closeCustomDialog() {
-      const overlay = document.getElementById('customDialogOverlay');
-      const content = document.getElementById('customDialogContent');
-      overlay.classList.add('opacity-0');
-      content.classList.remove('scale-100');
-      content.classList.add('scale-95');
-      setTimeout(() => {
-          overlay.classList.remove('flex');
-          overlay.classList.add('hidden');
-          document.getElementById('dialogInput').value = '';
-          dialogCallback = null;
-      }, 300);
-  }
-
-  function showCustomDialogBase(options) {
-      const overlay = document.getElementById('customDialogOverlay');
-      const content = document.getElementById('customDialogContent');
-      
-      document.getElementById('dialogHeader').innerHTML = `
-         <div class="p-2 rounded-xl bg-${options.color || 'rose'}-100 dark:bg-${options.color || 'rose'}-900/30 text-${options.color || 'rose'}-500">
-            <i data-lucide="${options.icon || 'info'}" class="w-5 h-5"></i>
-         </div>
-         <h3 class="text-base font-bold text-gray-900 dark:text-white">${options.title}</h3>
-      `;
-      document.getElementById('dialogMessage').innerHTML = options.message;
-      
-      const input = document.getElementById('dialogInput');
-      if (options.type === 'prompt') {
-          input.classList.remove('hidden');
-          input.placeholder = options.placeholder || '';
-          setTimeout(() => input.focus(), 300);
-      } else {
-          input.classList.add('hidden');
-      }
-
-      let buttonsHtml = `<button onclick="closeCustomDialog()" class="px-4 py-2 text-sm font-bold text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors bg-gray-100 dark:bg-gray-800 rounded-xl">Отмена</button>`;
-      
-      if (options.type === 'alert') buttonsHtml = ''; 
-      
-      buttonsHtml += `<button id="btnDialogAction" class="px-4 py-2 text-sm font-bold bg-${options.color || 'rose'}-600 hover:bg-${options.color || 'rose'}-500 text-white rounded-xl shadow-lg shadow-${options.color || 'rose'}-500/30 transition-all active:scale-95">${options.confirmText || 'ОК'}</button>`;
-      
-      document.getElementById('dialogButtons').innerHTML = buttonsHtml;
-      lucide.createIcons({ root: document.getElementById('dialogHeader') });
-
-      dialogCallback = options.callback;
-
-      document.getElementById('btnDialogAction').onclick = () => {
-          if (options.type === 'prompt') {
-              const val = input.value.trim();
-              if (dialogCallback) dialogCallback(val);
-          } else {
-              if (dialogCallback) dialogCallback(true);
-          }
-          closeCustomDialog();
-      };
-
-      overlay.classList.remove('hidden');
-      overlay.classList.add('flex');
-      setTimeout(() => {
-          overlay.classList.remove('opacity-0');
-          content.classList.remove('scale-95');
-          content.classList.add('scale-100');
-      }, 10);
-  }
-
-  const SysDialog = {
-      confirm: (title, message, onConfirm, isDanger = false) => {
-          showCustomDialogBase({ type: 'confirm', title, message, color: isDanger ? 'red' : 'rose', icon: isDanger ? 'alert-triangle' : 'help-circle', confirmText: isDanger ? 'Удалить' : 'Продолжить', callback: onConfirm });
-      },
-      prompt: (title, message, placeholder, onSubmit) => {
-          showCustomDialogBase({ type: 'prompt', title, message, placeholder, color: 'indigo', icon: 'edit-3', confirmText: 'Сохранить', callback: onSubmit });
-      },
-      alert: (title, message) => {
-          showCustomDialogBase({ type: 'alert', title, message, color: 'amber', icon: 'info', confirmText: 'Понятно' });
-      }
-  };
-
-  // --- УПРАВЛЕНИЕ UI И САЙДБАРОМ ---
-  function toggleSidebar() {
-      const sidebar = document.getElementById('mainSidebar');
-      const overlay = document.getElementById('mobileOverlay');
-      if (sidebar.classList.contains('-translate-x-full')) {
-          sidebar.classList.remove('-translate-x-full');
-          overlay.classList.remove('hidden');
-          setTimeout(() => overlay.classList.remove('opacity-0'), 10);
-      } else {
-          sidebar.classList.add('-translate-x-full');
-          overlay.classList.add('opacity-0');
-          setTimeout(() => overlay.classList.add('hidden'), 300);
-      }
-  }
-
-  function switchSidebarTab(tab) {
-      const btnFiles = document.getElementById('tabBtnFiles');
-      const btnTimeline = document.getElementById('tabBtnTimeline');
-      const contentFiles = document.getElementById('tabContentFiles');
-      const contentTimeline = document.getElementById('tabContentTimeline');
-
-      const activeClass = "flex-1 py-1.5 text-[11px] font-bold rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm transition-all";
-      const inactiveClass = "flex-1 py-1.5 text-[11px] font-bold rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white transition-all";
-
-      if (tab === 'files') {
-          btnFiles.className = activeClass; btnTimeline.className = inactiveClass;
-          contentFiles.classList.remove('hidden'); contentTimeline.classList.add('hidden');
-      } else {
-          btnTimeline.className = activeClass; btnFiles.className = inactiveClass;
-          contentTimeline.classList.remove('hidden'); contentFiles.classList.add('hidden');
-      }
-  }
-
-  function renderDuplicationButtons() {
-     const wrap = document.getElementById('duplicationDaysWrapper');
-     if(wrap) {
-        wrap.innerHTML = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((d, i) => `
-          <button type="button" onclick="toggleDuplicationDay(${i+1})" data-day="${i+1}" class="dup-day-btn w-8 h-8 sm:w-9 sm:h-9 text-[10px] sm:text-xs font-bold rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-500 transition-all hover:border-indigo-400 focus:outline-none">${d}</button>
-        `).join('');
-     }
-  }
-
-  // --- ИНИЦИАЛИЗАЦИЯ И СИНХРОНИЗАЦИЯ ---
-  auth.onAuthStateChanged(async (user) => {
-    const loader = document.getElementById('globalLoader');
-    if (user) {
-      currentUser = user;
-      activeScheduleData.owner = user.uid;
-      
-      await loadStructureFromCloud();
-      await selectScheduleFile(currentFileId);
-
-      loader.style.opacity = '0';
-      setTimeout(() => loader.classList.add('hidden'), 500);
-    } else {
-      window.location.href = 'index.html';
+const Data = {
+  /** Структура: облако — источник правды. Поле есть (даже пустое) — значит, первый план уже создавали. */
+  async loadStructure() {
+    State.folders = ls.get(LS.folders, {}) || {};
+    let cloud;
+    try { cloud = await userRef().get(); } catch (e) { cloud = null; }
+    if (cloud && cloud.exists && cloud.data().scheduleFolders && typeof cloud.data().scheduleFolders === 'object') {
+      State.folders = cloud.data().scheduleFolders;
+    } else if (cloud) {
+      // Первый вход в Планер
+      if (!Object.keys(State.folders).length) State.folders = { 'Мои планы': [{ id: 'primary', title: 'Мой первый план', isShared: false }] };
+      Data.saveStructure();
     }
+    // Старое имя папки подключённых планов
+    if (State.folders[LEGACY_SHARED] && !State.folders[SHARED_FOLDER]) {
+      State.folders[SHARED_FOLDER] = State.folders[LEGACY_SHARED].map((p) => ({ ...p, title: String(p.title || '').replace(/ \(Копия\)$/, '') }));
+      delete State.folders[LEGACY_SHARED];
+      Data.saveStructure();
+    }
+    ls.set(LS.folders, State.folders);
+  },
+  /** Сохраняем структуру ЦЕЛИКОМ (update заменяет поле). merge:true склеивал карты — удалённые папки возвращались. */
+  saveStructure() {
+    ls.set(LS.folders, State.folders);
+    Render.tree();
+    userRef().update({ scheduleFolders: State.folders })
+      .catch(() => userRef().set({ scheduleFolders: State.folders }, { merge: true }))
+      .catch((e) => console.warn('scheduleFolders', e));
+  },
+  isOwn(id) { const p = findPlan(id); return !!p && !p.isShared; },
+
+  async open(id) {
+    if (State.unsub) { State.unsub(); State.unsub = null; }
+    const meta = findPlan(id);
+    if (!meta) { State.currentId = null; State.plan = null; ls.del(LS.current); Render.all(); return; }
+    State.currentId = id;
+    ls.set(LS.current, id);
+    const cached = ls.get(LS.data(id));
+    State.plan = cached && Array.isArray(cached.items) ? cached : { id, title: meta.title, folder: meta.folder, items: [], owner: meta.isShared ? '' : State.user.uid };
+    Render.all();
+    if (innerWidth < 768) UI.toggleSidebar(false);
+
+    // Живая синхронизация: изменения с другого устройства или от владельца видны сразу
+    State.unsub = planRef(id).onSnapshot((snap) => {
+      if (State.currentId !== id) return;
+      if (!snap.exists) {
+        if (meta.isShared) { UI.toast('План недоступен', 'Владелец удалил его или закрыл доступ.'); State.plan = { ...State.plan, items: [] }; Render.all(); }
+        else Data.push(id, State.plan); // новый план или старый «первый план» без облачной копии
+        return;
+      }
+      const cloud = snap.data();
+      if (meta.isShared) { State.plan = cloud; ls.set(LS.data(id), cloud); Render.all(); return; }
+      const local = State.plan;
+      const lt = Number(local.updatedAt) || 0, ct = Number(cloud.updatedAt) || 0;
+      // Старые данные без отметки времени: побеждает версия, где больше событий (облачная копия «первого плана» раньше не обновлялась)
+      const localWins = lt || ct ? lt > ct : (local.items || []).length > (cloud.items || []).length;
+      if (localWins) Data.push(id, local);
+      else if (snap.metadata.hasPendingWrites === false || ct >= lt) { State.plan = { ...cloud, items: cloud.items || [] }; ls.set(LS.data(id), State.plan); Render.all(); }
+    }, (e) => {
+      console.warn('plan stream', e);
+      if (meta.isShared) UI.toast('Нет доступа', 'Не удалось открыть план по ключу.');
+    });
+  },
+  push(id, plan) {
+    if (!Data.isOwn(id)) return;
+    const meta = findPlan(id);
+    const doc = { id, title: meta ? meta.title : plan.title, folder: meta ? meta.folder : (plan.folder || ''), owner: State.user.uid, items: plan.items || [], updatedAt: plan.updatedAt || Date.now() };
+    planRef(id).set(doc).catch((e) => { console.warn('save plan', e); UI.toast('Не сохранилось в облаке', 'Изменения остались на устройстве и уйдут при следующем сохранении.'); });
+  },
+  commit() {
+    const p = State.plan;
+    p.updatedAt = Date.now();
+    p.owner = State.user.uid;
+    ls.set(LS.data(State.currentId), p);
+    Render.all();
+    Data.push(State.currentId, p);
+  },
+  async refresh(manual) {
+    const btn = document.getElementById('syncBtn');
+    btn.classList.add('is-busy');
+    try {
+      await Data.loadStructure();
+      Render.tree();
+      if (State.currentId) await Data.open(findPlan(State.currentId) ? State.currentId : (allPlans()[0] || {}).id);
+      if (manual) UI.toast('Обновлено', 'Планы синхронизированы с облаком.');
+    } finally { btn.classList.remove('is-busy'); }
+  },
+  exportIcs() {
+    const items = (State.plan && State.plan.items) || [];
+    if (!items.length) { UI.toast('Нечего выгружать', 'В этом плане пока нет событий.'); return; }
+    const pad = (n) => String(n).padStart(2, '0');
+    const stamp = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
+    const icsEsc = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const now = new Date();
+    const dtstamp = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}00Z`;
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Blocko//Planner//RU', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + icsEsc(State.plan.title)];
+    items.forEach((i) => {
+      const endDate = D.min(i.timeEnd) <= D.min(i.timeStart) ? D.ymd(D.add(D.parse(i.date), 1)) : i.date; // ночная смена
+      lines.push('BEGIN:VEVENT', `UID:${i.id}@blocko.cloud`, 'DTSTAMP:' + dtstamp, 'DTSTART:' + stamp(i.date, i.timeStart), 'DTEND:' + stamp(endDate, i.timeEnd), 'SUMMARY:' + icsEsc(i.title));
+      if (i.note) lines.push('DESCRIPTION:' + icsEsc(i.note));
+      lines.push('END:VEVENT');
+    });
+    lines.push('END:VCALENDAR');
+    Data.download(new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' }), `${State.plan.title || 'plan'}.ics`);
+  },
+  exportJson() {
+    const p = State.plan;
+    Data.download(new Blob([JSON.stringify({ title: p.title, items: p.items || [] }, null, 2)], { type: 'application/json' }), `${p.title || 'plan'}.json`);
+  },
+  download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: String(name).replace(/[\\/:*?"<>|]+/g, '_') });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  importJson(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    file.text().then((text) => {
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.items)) throw new Error();
+      const items = data.items.filter((i) => i && /^\d{4}-\d{2}-\d{2}$/.test(i.date) && /^\d{2}:\d{2}$/.test(i.timeStart) && /^\d{2}:\d{2}$/.test(i.timeEnd))
+        .map((i) => ({ id: Events.newId(), title: String(i.title || 'Событие').slice(0, 140), date: i.date, timeStart: i.timeStart, timeEnd: i.timeEnd, color: COLORS[i.color] ? i.color : 'rose', ...(i.note ? { note: String(i.note).slice(0, 1000) } : {}) }));
+      const id = 'sch_file_' + Date.now();
+      const folder = Object.keys(State.folders).find((f) => f !== SHARED_FOLDER) || 'Мои планы';
+      (State.folders[folder] = State.folders[folder] || []).push({ id, title: String(data.title || 'Импорт').slice(0, 80), isShared: false });
+      ls.set(LS.data(id), { id, title: data.title, folder, items, owner: State.user.uid, updatedAt: Date.now() });
+      Data.saveStructure();
+      Data.open(id);
+      UI.toast('План загружен', `Событий: ${items.length}.`);
+    }).catch(() => UI.toast('Не тот файл', 'Нужен файл плана Blocko (.json).'));
+  },
+};
+
+// ---------- планы и папки ----------
+const Plans = {
+  async createPlan(folder) {
+    const title = await UI.dialog({ title: 'Новый план', text: 'Например: «Смены Анны», «Мой день», «Уроки 9-А».', input: true, placeholder: 'Название плана', ok: 'Создать' });
+    if (!title) return;
+    const own = Object.keys(State.folders).filter((f) => f !== SHARED_FOLDER);
+    const target = folder || own[0] || 'Мои планы';
+    const id = 'sch_file_' + Date.now();
+    (State.folders[target] = State.folders[target] || []).push({ id, title: title.slice(0, 80), isShared: false });
+    Data.saveStructure();
+    Data.open(id);
+  },
+  async createFolder() {
+    const name = await UI.dialog({ title: 'Новая папка', text: 'Группируйте планы: по отделу, проекту или сотруднику.', input: true, placeholder: 'Название папки', ok: 'Создать' });
+    if (!name) return;
+    if (State.folders[name]) { UI.toast('Такая папка уже есть'); return; }
+    State.folders[name] = [];
+    Data.saveStructure();
+  },
+  async renameFolder(folder) {
+    const name = await UI.dialog({ title: 'Переименовать папку', input: true, value: folder, ok: 'Сохранить' });
+    if (!name || name === folder) return;
+    if (State.folders[name]) { UI.toast('Такая папка уже есть'); return; }
+    // Сохраняем порядок папок
+    State.folders = Object.fromEntries(Object.entries(State.folders).map(([k, v]) => [k === folder ? name : k, v]));
+    Data.saveStructure();
+    Render.header();
+  },
+  async deleteFolder(folder) {
+    const list = State.folders[folder] || [];
+    const own = list.filter((p) => !p.isShared).length;
+    const ok = await UI.dialog({ title: `Удалить папку «${folder}»?`, text: list.length ? `Вместе с ней удалятся планы (${own}) и отключатся чужие (${list.length - own}). Отменить нельзя.` : 'Папка пустая.', ok: 'Удалить', danger: true });
+    if (!ok) return;
+    list.forEach((p) => Plans.dropData(p));
+    delete State.folders[folder];
+    Data.saveStructure();
+    if (list.some((p) => p.id === State.currentId)) Data.open((allPlans()[0] || {}).id);
+    UI.toast('Папка удалена');
+  },
+  dropData(p) {
+    ls.del(LS.data(p.id));
+    if (!p.isShared) planRef(p.id).delete().catch((e) => console.warn('delete plan', e));
+  },
+  async rename(id) {
+    const p = findPlan(id);
+    const title = await UI.dialog({ title: 'Переименовать план', input: true, value: p.title, ok: 'Сохранить' });
+    if (!title || title === p.title) return;
+    State.folders[p.folder].find((x) => x.id === id).title = title.slice(0, 80);
+    Data.saveStructure();
+    if (id === State.currentId) { State.plan.title = title; Data.commit(); }
+  },
+  async move(id) {
+    const p = findPlan(id);
+    const others = Object.keys(State.folders).filter((f) => f !== p.folder && f !== SHARED_FOLDER);
+    if (!others.length) { UI.toast('Некуда перемещать', 'Сначала создайте вторую папку.'); return; }
+    const anchor = document.querySelector(`[data-plan="${CSS.escape(id)}"] [data-more]`) || document.getElementById('btnPlanMenu');
+    UI.menu(anchor, others.map((f) => ({ icon: 'folder', label: f, run: () => {
+      State.folders[p.folder] = State.folders[p.folder].filter((x) => x.id !== id);
+      State.folders[f].push({ id, title: p.title, isShared: false });
+      Data.saveStructure();
+      if (id === State.currentId) { State.plan.folder = f; Data.commit(); }
+    } })));
+  },
+  async remove(id) {
+    const p = findPlan(id);
+    if (!p) return;
+    const ok = p.isShared
+      ? await UI.dialog({ title: `Отключить «${p.title}»?`, text: 'План пропадёт из вашего списка. У владельца он останется.', ok: 'Отключить', danger: true })
+      : await UI.dialog({ title: `Удалить «${p.title}»?`, text: 'План и все его события удалятся с этого и других ваших устройств. Те, кому вы давали ключ, тоже потеряют доступ.', ok: 'Удалить', danger: true });
+    if (!ok) return;
+    Plans.dropData(p);
+    State.folders[p.folder] = State.folders[p.folder].filter((x) => x.id !== id);
+    if (p.folder === SHARED_FOLDER && !State.folders[p.folder].length) delete State.folders[p.folder];
+    Data.saveStructure();
+    if (id === State.currentId) Data.open((allPlans()[0] || {}).id);
+    UI.toast(p.isShared ? 'План отключён' : 'План удалён');
+  },
+  async share(id = State.currentId) {
+    const p = findPlan(id);
+    if (!p) return;
+    if (p.isShared) { UI.toast('Это чужой план', 'Поделиться им может только владелец.'); return; }
+    const key = docId(id);
+    // У плана должна быть облачная копия, иначе по ключу ничего не найдётся
+    if (id === State.currentId) Data.push(id, State.plan);
+    const ok = await UI.dialog({ title: 'Поделиться планом', text: 'Отправьте ключ коллеге. Он вставит его в «Ключ чужого плана» и будет видеть план вживую, без права менять.', code: key, ok: 'Скопировать ключ' });
+    if (ok) navigator.clipboard.writeText(key).then(() => UI.toast('Ключ скопирован'), () => UI.toast('Скопируйте ключ вручную'));
+  },
+  async connect() {
+    const input = document.getElementById('shareKeyInput');
+    const key = input.value.trim();
+    if (!key) return;
+    if (!/^[A-Za-z0-9_-]{3,128}$/.test(key) || key === 'primary') { UI.toast('Неверный ключ', 'Ключ — это строка вида sch_file_…'); return; }
+    if (allPlans().some((p) => p.id === key || docId(p.id) === key)) { UI.toast('Уже в списке'); return; }
+    try {
+      const snap = await db.collection('schedules_v2').doc(key).get();
+      if (!snap.exists) { UI.toast('План не найден', 'Проверьте ключ.'); return; }
+      const data = snap.data();
+      if (data.owner === State.user.uid) { UI.toast('Это ваш план', 'Он уже есть в «Мои планы».'); return; }
+      (State.folders[SHARED_FOLDER] = State.folders[SHARED_FOLDER] || []).push({ id: key, title: String(data.title || 'План').slice(0, 80), isShared: true });
+      input.value = '';
+      Data.saveStructure();
+      Data.open(key);
+      UI.toast('План подключён', 'Вы видите его вживую, менять может только владелец.');
+    } catch (e) { UI.toast('Нет доступа', 'Не удалось открыть план по ключу.'); }
+  },
+  menu(event, id) {
+    event.stopPropagation();
+    const p = findPlan(id);
+    if (!p) return;
+    const anchor = event.currentTarget;
+    const items = p.isShared
+      ? [{ icon: 'link-2-off', label: 'Отключить', danger: true, run: () => Plans.remove(id) }]
+      : [
+        { icon: 'pencil', label: 'Переименовать', run: () => Plans.rename(id) },
+        { icon: 'folder-input', label: 'Переместить в папку', run: () => Plans.move(id) },
+        { icon: 'share-2', label: 'Поделиться ключом', run: () => Plans.share(id) },
+        ...(id === State.currentId ? [{ icon: 'download', label: 'Скачать (.json)', run: () => Data.exportJson() }] : []),
+        'sep',
+        { icon: 'trash-2', label: 'Удалить план', danger: true, run: () => Plans.remove(id) },
+      ];
+    UI.menu(anchor, items);
+  },
+  folderMenu(event, folder) {
+    event.stopPropagation();
+    const items = folder === SHARED_FOLDER
+      ? [{ icon: 'trash-2', label: 'Отключить все', danger: true, run: () => Plans.deleteFolder(folder) }]
+      : [
+        { icon: 'file-plus', label: 'Новый план здесь', run: () => Plans.createPlan(folder) },
+        { icon: 'pencil', label: 'Переименовать', run: () => Plans.renameFolder(folder) },
+        'sep',
+        { icon: 'trash-2', label: 'Удалить папку', danger: true, run: () => Plans.deleteFolder(folder) },
+      ];
+    UI.menu(event.currentTarget, items);
+  },
+};
+
+// ---------- события ----------
+const Events = {
+  color: 'rose', repeat: new Set(),
+  newId() { return 'shift_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7); },
+  canEdit() { return !!State.currentId && Data.isOwn(State.currentId); },
+  open(id, preset = {}) {
+    if (!Events.canEdit()) { UI.toast('Только просмотр', 'Менять этот план может только владелец.'); return; }
+    const it = id ? (State.plan.items || []).find((x) => x.id === id) : null;
+    document.getElementById('evId').value = it ? it.id : '';
+    document.getElementById('eventModalTitle').textContent = it ? 'Событие' : 'Новое событие';
+    document.getElementById('evTitle').value = it ? it.title : '';
+    document.getElementById('evDate').value = it ? it.date : (preset.date || D.ymd(State.date));
+    document.getElementById('evStart').value = it ? it.timeStart : (preset.start || '09:00');
+    document.getElementById('evEnd').value = it ? it.timeEnd : (preset.end || '10:00');
+    document.getElementById('evNote').value = it ? (it.note || '') : '';
+    document.getElementById('evDelete').classList.toggle('hidden', !it);
+    document.getElementById('repeatBlock').classList.toggle('hidden', !!it);
+    document.getElementById('repeatWeeks').value = '1';
+    Events.repeat = new Set();
+    Events.setColor(it ? (it.color || 'rose') : 'rose');
+    Events.renderRepeat();
+    Events.hint();
+    const m = document.getElementById('eventModal');
+    m.classList.remove('hidden'); m.classList.add('flex');
+    setTimeout(() => document.getElementById('evTitle').focus(), 30);
+  },
+  close() { const m = document.getElementById('eventModal'); m.classList.add('hidden'); m.classList.remove('flex'); },
+  setColor(c) {
+    Events.color = c;
+    document.querySelectorAll('#colorPicker button').forEach((b) => b.classList.toggle('ring-2', b.dataset.color === c));
+  },
+  renderRepeat() {
+    document.getElementById('repeatDays').innerHTML = DAYS.map((d, i) => `<button type="button" data-day="${i}" class="h-8 rounded-lg text-xs font-semibold border ${Events.repeat.has(i) ? 'bg-rose-600 border-rose-600 text-white' : 'border-gray-200 dark:border-gray-700 text-gray-500'}">${d}</button>`).join('');
+  },
+  hint() {
+    const s = document.getElementById('evStart').value, e = document.getElementById('evEnd').value;
+    const el = document.getElementById('evHint');
+    if (!s || !e) { el.textContent = ''; return; }
+    if (s === e) { el.textContent = 'Начало и конец совпадают — выберите другое время.'; return; }
+    const d = D.dur({ timeStart: s, timeEnd: e });
+    el.textContent = `Длительность: ${D.hm(d)}` + (D.min(e) < D.min(s) ? ' · закончится на следующий день' : '');
+  },
+  setDuration(min) {
+    const s = D.min(document.getElementById('evStart').value || '09:00');
+    const e = (s + min) % 1440;
+    document.getElementById('evEnd').value = `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`;
+    Events.hint();
+  },
+  save() {
+    const id = document.getElementById('evId').value;
+    const title = document.getElementById('evTitle').value.trim() || 'Событие';
+    const date = document.getElementById('evDate').value;
+    const timeStart = document.getElementById('evStart').value, timeEnd = document.getElementById('evEnd').value;
+    const note = document.getElementById('evNote').value.trim();
+    if (!date || !timeStart || !timeEnd) { UI.toast('Заполните дату и время'); return; }
+    if (timeStart === timeEnd) { UI.toast('Начало и конец совпадают'); return; }
+    const items = State.plan.items = State.plan.items || [];
+    const base = { title, timeStart, timeEnd, color: Events.color, ...(note ? { note } : {}) };
+    let added = 1;
+    if (id) {
+      const i = items.findIndex((x) => x.id === id);
+      if (i >= 0) { items[i] = { id, date, ...base }; if (!note) delete items[i].note; }
+    } else {
+      items.push({ id: Events.newId(), date, ...base });
+      if (Events.repeat.size) {
+        const weeks = Number(document.getElementById('repeatWeeks').value) || 1;
+        const mon = D.monday(D.parse(date));
+        for (let w = 0; w < weeks; w++) {
+          Events.repeat.forEach((wd) => {
+            const d = D.ymd(D.add(mon, w * 7 + wd));
+            if (d !== date && d > date && !items.some((x) => x.date === d && x.timeStart === timeStart && x.title === title)) { items.push({ id: Events.newId(), date: d, ...base }); added++; }
+          });
+        }
+      }
+    }
+    State.date = D.parse(date);
+    Data.commit();
+    Events.close();
+    UI.toast(id ? 'Событие обновлено' : (added > 1 ? `Добавлено событий: ${added}` : 'Событие добавлено'));
+  },
+  async remove(id = document.getElementById('evId').value) {
+    const it = (State.plan.items || []).find((x) => x.id === id);
+    if (!it) return;
+    const same = (State.plan.items || []).filter((x) => x.id !== id && x.title === it.title && x.timeStart === it.timeStart && x.timeEnd === it.timeEnd && x.date > it.date);
+    Events.close();
+    const ok = await UI.dialog({ title: `Удалить «${it.title}»?`, text: `${D.nice(it.date, { day: 'numeric', month: 'long' })}, ${it.timeStart}–${it.timeEnd}`, ok: 'Удалить', danger: true });
+    if (!ok) return;
+    let drop = new Set([id]);
+    if (same.length && await UI.dialog({ title: 'Удалить и повторы?', text: `Есть ещё ${same.length} таких же событий позже. Удалить их тоже?`, ok: 'Удалить все', danger: true })) same.forEach((x) => drop.add(x.id));
+    State.plan.items = State.plan.items.filter((x) => !drop.has(x.id));
+    Data.commit();
+    UI.toast(drop.size > 1 ? `Удалено событий: ${drop.size}` : 'Событие удалено');
+  },
+};
+
+// ---------- вид ----------
+const View = {
+  set(v) { State.view = v; ls.set(LS.view, v); Render.all(); },
+  shift(n) { State.date = D.add(State.date, State.view === 'week' ? n * 7 : n); Render.all(); },
+  today() { State.date = new Date(); Render.all(); Render.scrollToNow(); },
+  pick(ymd) { State.date = D.parse(ymd); if (State.view === 'week') State.view = 'day'; ls.set(LS.view, State.view); Render.all(); },
+};
+
+/** События дня, включая хвост ночной смены со вчера */
+function dayEvents(ymd) {
+  const prev = D.ymd(D.add(D.parse(ymd), -1));
+  const out = [];
+  (State.plan.items || []).forEach((it) => {
+    const s = D.min(it.timeStart), e = D.min(it.timeEnd), night = e <= s;
+    if (it.date === ymd) out.push({ it, from: s, to: night ? 1440 : e, cont: false, night });
+    else if (night && it.date === prev && e > 0) out.push({ it, from: 0, to: e, cont: true, night });
   });
+  return out.sort((a, b) => a.from - b.from || b.to - a.to);
+}
+/** Минуты дня (для суммы часов: событие считается в день начала) */
+const dayMinutes = (ymd) => (State.plan.items || []).filter((x) => x.date === ymd).reduce((n, x) => n + D.dur(x), 0);
 
-  function toggleTheme() {
-    document.documentElement.classList.toggle('dark');
-    localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-  }
-
-  async function loadStructureFromCloud() {
-      let isFirstTime = false;
-      if (navigator.onLine && currentUser) {
-          try {
-              const doc = await db.collection('users').doc(currentUser.uid).get();
-              if (doc.exists && doc.data().scheduleFolders) {
-                  folders = Object.assign({}, doc.data().scheduleFolders);
-                  localStorage.setItem('blocko_sch_folders', JSON.stringify(folders));
-              } else {
-                  isFirstTime = true;
-              }
-          } catch(e) {}
-      } else {
-          if (!localStorage.getItem('blocko_sch_folders')) isFirstTime = true;
-      }
-
-      if(!folders["Основной Проект"]) folders["Основной Проект"] = [];
-      if (folders["Основной Проект"].length === 0 || isFirstTime) {
-          folders["Основной Проект"].push({ id: 'primary', title: 'Мой первый план', isShared: false });
-          saveStructureToCloud();
-      }
-
-      renderFoldersTree();
-  }
-
-  async function saveStructureToCloud() {
-      localStorage.setItem('blocko_sch_folders', JSON.stringify(folders));
-      renderFoldersTree();
-      if (navigator.onLine && currentUser) {
-          try { await db.collection('users').doc(currentUser.uid).set({ scheduleFolders: folders }, { merge: true }); } catch(e) {}
-      }
-  }
-
-  function renderFoldersTree() {
-      const container = document.getElementById('foldersContainer');
-      let html = '';
-      Object.keys(folders).forEach(folderName => {
-          
-          let filesHtml = folders[folderName].map(file => {
-              const isSelected = currentFileId === file.id;
-              const activeClass = isSelected ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400 font-bold shadow-sm border border-rose-100 dark:border-rose-900/50' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 border border-transparent';
-              const fileIcon = file.isShared ? 'cloud-lightning' : 'file-text';
-              return `
-                <div onclick="selectScheduleFile(${jsArg(file.id)})" class="flex items-center justify-between pl-8 pr-2 py-2 rounded-xl text-xs cursor-pointer transition-all group/file ${activeClass} mb-0.5">
-                   <div class="flex items-center gap-2 truncate pr-2">
-                     <i data-lucide="${fileIcon}" class="w-3.5 h-3.5 flex-shrink-0 ${file.isShared ? 'text-indigo-500' : ''}"></i>
-                     <span class="truncate">${escapeHTML(file.title)}</span>
-                   </div>
-                   
-                   <div class="flex items-center gap-0.5 opacity-0 group-hover/file:opacity-100 transition-opacity">
-                      ${!file.isShared ? `
-                          <button onclick="event.stopPropagation(); renameFile(${jsArg(folderName)}, ${jsArg(file.id)}, ${jsArg(file.title)})" class="text-gray-400 hover:text-blue-500 p-1 focus:outline-none" title="Переименовать"><i data-lucide="edit-2" class="w-3 h-3"></i></button>
-                      ` : ''}
-                      ${!file.isShared && file.id !== 'primary' ? `
-                          <button onclick="event.stopPropagation(); copyFileShareKey(${jsArg(file.id)})" class="text-gray-400 hover:text-indigo-500 p-1 focus:outline-none" title="Live-Ключ доступа"><i data-lucide="share-2" class="w-3 h-3"></i></button>
-                      ` : ''}
-                      ${(folders[folderName].length > 1 && file.id !== 'primary') || file.isShared ? `
-                          <button onclick="event.stopPropagation(); deleteFile(${jsArg(folderName)}, ${jsArg(file.id)})" class="text-gray-400 hover:text-red-500 p-1 focus:outline-none" title="Удалить"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
-                      ` : ''}
-                   </div>
-                </div>
-              `;
-          }).join('');
-
-          if (folders[folderName].length === 0) {
-              filesHtml = `<div class="text-[10px] text-gray-400 italic pl-8 py-1">Папка пуста</div>`;
-          }
-
-          const deleteFolderBtn = folderName !== 'Основной Проект' && folderName !== 'Подключенные графики' 
-              ? `<button onclick="deleteFolder(${jsArg(folderName)})" class="text-gray-400 hover:text-red-500 p-1 transition-colors opacity-0 group-hover/folder:opacity-100 focus:outline-none" title="Удалить папку"><i data-lucide="trash-2" class="w-3 h-3"></i></button>`
-              : '';
-
-          html += `
-            <div class="mb-2 group/folder">
-              <div class="flex items-center justify-between p-1.5 rounded-xl bg-transparent hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors mb-1">
-                 <div class="flex items-center gap-2 text-[11px] font-bold text-gray-800 dark:text-gray-300 uppercase tracking-wider">
-                    <i data-lucide="folder" class="w-3.5 h-3.5 text-amber-500 fill-current"></i>
-                    <span>${escapeHTML(folderName)}</span>
-                 </div>
-                 <div class="flex items-center gap-0.5">
-                    <button onclick="createNewFileInFolder(${jsArg(folderName)})" class="text-gray-400 hover:text-rose-500 p-1 transition-colors focus:outline-none" title="Создать план"><i data-lucide="file-plus" class="w-3.5 h-3.5"></i></button>
-                    ${deleteFolderBtn}
-                 </div>
-              </div>
-              <div class="space-y-0.5">${filesHtml}</div>
-            </div>
-          `;
-      });
-      
-      html += `<button onclick="createNewFolder()" class="mt-2 w-full flex items-center justify-center gap-1.5 py-2 text-[10px] font-bold text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/50 rounded-xl transition-all uppercase tracking-widest"><i data-lucide="folder-plus" class="w-3 h-3"></i> Новая папка</button>`;
-      
-      container.innerHTML = html;
-      lucide.createIcons({ root: container });
-  }
-
-  function renameFile(folderName, fileId, currentTitle) {
-      SysDialog.prompt("Переименовать план", "Введите новое название:", currentTitle, async (newTitle) => {
-          if (!newTitle || newTitle === currentTitle) return;
-          const file = folders[folderName].find(f => f.id === fileId);
-          if (file) {
-              file.title = newTitle;
-              await saveStructureToCloud();
-              
-              if (currentFileId === fileId) {
-                  document.getElementById('activeFileName').innerText = newTitle;
-                  activeScheduleData.title = newTitle;
-                  localStorage.setItem('blocko_sch_data_' + fileId, JSON.stringify(activeScheduleData));
-                  if (navigator.onLine && fileId !== 'primary') {
-                      try { await db.collection('schedules_v2').doc(scheduleDocId(fileId)).set({ title: newTitle }, { merge: true }); } catch(e) {}
-                  }
-              }
-              showSystemToast("Успех", "План переименован.", "edit-2", "text-blue-500", "bg-blue-50");
-          }
-      });
-  }
-
-  function copyFileShareKey(fileId) {
-      navigator.clipboard.writeText(fileId);
-      showSystemToast("Ключ скопирован", "Передайте этот ID коллегам для подключения.", "copy", "text-indigo-500", "bg-indigo-50");
-  }
-
-  function createNewFolder() {
-      SysDialog.prompt("Новая папка", "Придумайте название для нового проекта или отдела:", "Например: Дизайн отдел", (name) => {
-          if (!name) return;
-          if (folders[name]) return showSystemToast("Внимание", "Папка уже существует.", "alert-circle", "text-amber-500", "bg-amber-50");
-          folders[name] = [];
-          saveStructureToCloud();
-          showSystemToast("Успех", `Папка "${name}" создана.`, "folder", "text-emerald-500", "bg-emerald-50");
-      });
-  }
-
-  function deleteFolder(folderName) {
-      if(folderName === 'Основной Проект') return;
-      SysDialog.confirm("Удалить папку?", `Вы собираетесь удалить папку <b>${escapeHTML(folderName)}</b> и все планы внутри неё. Это действие необратимо.`, async () => {
-          if(navigator.onLine && folders[folderName]) {
-              for(let file of folders[folderName]) {
-                  if(!file.isShared) { try { await db.collection('schedules_v2').doc(scheduleDocId(file.id)).delete(); } catch(e){} }
-                  localStorage.removeItem('blocko_sch_data_' + file.id);
-              }
-          }
-          let isCurrentFileDeleted = folders[folderName].some(f => f.id === currentFileId);
-          delete folders[folderName];
-          saveStructureToCloud();
-
-          if(isCurrentFileDeleted) selectScheduleFile('primary');
-          showSystemToast("Папка удалена", "Все данные успешно стерты.", "trash-2", "text-gray-500", "bg-gray-100");
-      }, true);
-  }
-
-  function createNewFileInFolder(folderName) {
-      SysDialog.prompt("Новый план", "Введите имя сотрудника или название плана:", "Например: Маркетинг план", (title) => {
-          if (!title) return;
-          const fileId = 'sch_file_' + Date.now();
-          folders[folderName].push({ id: fileId, title: title, isShared: false });
-          saveStructureToCloud();
-          selectScheduleFile(fileId, title, folderName);
-      });
-  }
-
-  function deleteFile(folderName, fileId) {
-      SysDialog.confirm("Удалить план?", "Этот файл будет удален навсегда.", async () => {
-          folders[folderName] = folders[folderName].filter(f => f.id !== fileId);
-          if(navigator.onLine) { try { await db.collection('schedules_v2').doc(scheduleDocId(fileId)).delete(); } catch(e){} }
-          localStorage.removeItem('blocko_sch_data_' + fileId);
-          saveStructureToCloud();
-          if(currentFileId === fileId) selectScheduleFile('primary');
-          showSystemToast("Файл удален", "План был удален.", "trash", "text-gray-500", "bg-gray-100");
-      }, true);
-  }
-
-  // --- ЛОГИКА ЗАГРУЗКИ ФАЙЛА ---
-  async function selectScheduleFile(fileId, forcedTitle = '', forcedFolder = '') {
-      currentFileId = fileId;
-      localStorage.setItem('blocko_sch_current_id', fileId);
-      
-      const btnAdd = document.getElementById('btnOpenShiftModal');
-      
-      if (unsubSharedStream) {
-          unsubSharedStream();
-          unsubSharedStream = null;
-      }
-
-      // На телефоне после выбора файла закрываем панель (раньше она открывалась сама при загрузке страницы)
-      if (window.innerWidth < 768 && !document.getElementById('mainSidebar').classList.contains('-translate-x-full')) toggleSidebar();
-
-      let fileMeta = null;
-      Object.keys(folders).forEach(fol => {
-          const found = folders[fol].find(f => f.id === fileId);
-          if (found) { fileMeta = found; fileMeta.folder = fol; }
-      });
-
-      const title = fileMeta ? fileMeta.title : forcedTitle || 'Мой план';
-      const folderName = fileMeta ? fileMeta.folder : forcedFolder || 'Основной Проект';
-      
-      document.getElementById('activeFileName').innerText = title;
-      document.getElementById('activeFileDesc').innerText = folderName;
-
-      if (fileMeta && fileMeta.isShared) {
-          document.getElementById('activeFileName').innerText = `👀 ${title}`;
-          btnAdd.classList.add('hidden'); 
-          
-          showSystemToast("Синхронизация", "Загрузка данных...", "refresh-cw", "text-blue-500 animate-spin", "bg-blue-50");
-          
-          if (navigator.onLine) {
-             unsubSharedStream = db.collection('schedules_v2').doc(scheduleDocId(fileId)).onSnapshot((doc) => {
-                 if (doc.exists) {
-                     activeScheduleData = doc.data();
-                     renderActiveSchedule();
-                 } else {
-                     SysDialog.alert("Ошибка доступа", "Владелец удалил этот план или закрыл доступ.");
-                     activeScheduleData = { id: fileId, title: title, items: [], owner: '' };
-                     renderActiveSchedule();
-                 }
-             }, () => {
-                 showSystemToast("Ошибка", "Нет прав для чтения плана.", "shield-alert", "text-red-500", "bg-red-50");
-             });
-          } else {
-             let cached = localStorage.getItem('blocko_sch_data_' + fileId);
-             activeScheduleData = cached ? JSON.parse(cached) : { id: fileId, title: title, items: [] };
-             renderActiveSchedule();
-          }
-          if(typeof renderFoldersTree === 'function') renderFoldersTree();
-          return;
-      }
-
-      btnAdd.classList.remove('hidden');
-
-      let cached = localStorage.getItem('blocko_sch_data_' + fileId);
-      if (cached) activeScheduleData = JSON.parse(cached);
-      else activeScheduleData = { id: fileId, title: title, folder: folderName, items: [], owner: currentUser.uid };
-
-      if (navigator.onLine) {
-          try {
-              const doc = await db.collection('schedules_v2').doc(scheduleDocId(fileId)).get();
-              if (doc.exists) {
-                  activeScheduleData = doc.data();
-                  localStorage.setItem('blocko_sch_data_' + fileId, JSON.stringify(activeScheduleData));
-              } else {
-                  await db.collection('schedules_v2').doc(scheduleDocId(fileId)).set(activeScheduleData);
-              }
-          } catch(e){}
-      }
-      renderActiveSchedule();
-      if(typeof renderFoldersTree === 'function') renderFoldersTree();
-  }
-
-  async function connectScheduleByKey() {
-      const key = document.getElementById('shareKeyInput').value.trim();
-      if(!key) return;
-      
-      showSystemToast("Проверка...", "Ищем план в облаке...", "loader-2", "text-blue-500 animate-spin", "bg-blue-50");
-      if (!navigator.onLine) return SysDialog.alert("Нет сети", "Для подключения плана нужен интернет.");
-
-      try {
-          const doc = await db.collection('schedules_v2').doc(scheduleDocId(key)).get();
-          if (!doc.exists) return SysDialog.alert("Неверный ключ", "Файл не найден. Проверьте правильность ключа доступа.");
-          
-          const remoteData = doc.data();
-          if (!folders["Подключенные графики"]) folders["Подключенные графики"] = [];
-          
-          if(!folders["Подключенные графики"].some(f => f.id === key)) {
-              folders["Подключенные графики"].push({ id: key, title: remoteData.title + ' (Копия)', isShared: true });
-              saveStructureToCloud();
-          }
-          
-          document.getElementById('shareKeyInput').value = '';
-          showSystemToast("Успех!", `План "${remoteData.title}" подключен.`, "check", "text-emerald-500", "bg-emerald-50");
-          selectScheduleFile(key);
-      } catch(err) {
-          SysDialog.alert("Ошибка доступа", "У вас нет прав на просмотр этого файла.");
-      }
-  }
-
-  function selectShiftColor(colorKey) {
-      currentSelectedColor = colorKey;
-      document.querySelectorAll('.color-btn').forEach(btn => {
-          btn.classList.remove('ring-2');
-          if(btn.dataset.color === colorKey) btn.classList.add('ring-2');
-      });
-  }
-
-  function openShiftModal(editId = null) {
-      const modal = document.getElementById('shiftModal');
-      const content = document.getElementById('shiftModalContent');
-      const btnSave = document.getElementById('btnSaveShift');
-      const dupBlock = document.getElementById('duplicationBlock');
-      const titleEl = document.getElementById('modalTitle');
-      
-      document.getElementById('schEditId').value = editId || '';
-
-      if (editId) {
-          const shift = (activeScheduleData.items || []).find(s => s.id === editId);
-          if (shift) {
-              document.getElementById('schTitle').value = shift.title;
-              document.getElementById('schDate').value = shift.date;
-              document.getElementById('schStart').value = shift.timeStart;
-              document.getElementById('schEnd').value = shift.timeEnd;
-              selectShiftColor(shift.color || 'rose');
-              titleEl.innerHTML = `<i data-lucide="edit-3" class="w-4 h-4 text-rose-500"></i> Редактировать`;
-              btnSave.innerHTML = `<i data-lucide="save" class="w-4 h-4"></i> Обновить данные`;
-              dupBlock.classList.add('hidden'); 
-          }
-      } else {
-          document.getElementById('schTitle').value = '';
-          document.getElementById('schDate').value = viewDate.toISOString().split('T')[0];
-          selectShiftColor('rose');
-          titleEl.innerHTML = `<i data-lucide="calendar-plus" class="w-4 h-4 text-rose-500"></i> Запланировать`;
-          btnSave.innerHTML = `<i data-lucide="check" class="w-4 h-4"></i> Сохранить`;
-          dupBlock.classList.remove('hidden');
-          
-          selectedDuplicationDays = [];
-          document.querySelectorAll('.dup-day-btn').forEach(b => {
-             b.className = "dup-day-btn w-8 h-8 sm:w-9 sm:h-9 text-[10px] sm:text-xs font-bold rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-gray-500 transition-all hover:border-indigo-400 focus:outline-none";
-          });
-      }
-
-      lucide.createIcons({ root: content });
-      
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-      
-      setTimeout(() => { 
-          modal.classList.remove('opacity-0'); 
-          content.classList.remove('scale-95'); 
-          content.classList.add('scale-100'); 
-      }, 10);
-  }
-
-  function closeShiftModal() {
-      const modal = document.getElementById('shiftModal');
-      const content = document.getElementById('shiftModalContent');
-      modal.classList.add('opacity-0');
-      content.classList.remove('scale-100');
-      content.classList.add('scale-95');
-      setTimeout(() => { 
-          modal.classList.remove('flex');
-          modal.classList.add('hidden'); 
-      }, 300);
-  }
-
-  function renderActiveSchedule() {
-      filterTimelineList(); 
-      renderHourlyGrid();   
-      renderWeekBar();      
-  }
-
-  function filterTimelineList() {
-      const list = document.getElementById('scheduleTimelineList');
-      const query = document.getElementById('searchTimeline').value.toLowerCase();
-      const items = activeScheduleData.items || [];
-      
-      items.sort((a,b) => new Date(a.date + 'T' + a.timeStart) - new Date(b.date + 'T' + b.timeStart));
-      let filtered = items;
-      
-      if(query) {
-         filtered = items.filter(i => i.title.toLowerCase().includes(query) || i.date.includes(query));
-      } else {
-         const todayStr = new Date().toISOString().split('T')[0];
-         filtered = items.filter(i => i.date >= todayStr);
-      }
-
-      if (filtered.length === 0) {
-          list.innerHTML = '<div class="text-center text-gray-400 py-10 text-xs font-medium">Ничего не найдено.</div>';
-          return;
-      }
-
-      list.innerHTML = filtered.slice(0, 30).map(i => {
-        const style = UI_COLORS[i.color || 'rose'];
-        const canEdit = activeScheduleData.owner === currentUser.uid || currentFileId === 'primary';
-        
-        return `
-        <div ${canEdit ? `onclick="openShiftModal(${jsArg(i.id)})"` : ''} class="p-2.5 bg-white dark:bg-gray-800/40 rounded-xl border border-gray-100 dark:border-gray-800/80 flex justify-between items-center group/item transition-all hover:border-gray-300 dark:hover:border-gray-600 ${canEdit ? 'cursor-pointer hover:shadow-md' : ''} shadow-sm">
-          <div class="flex items-center gap-2.5 truncate pr-2">
-            <div class="w-1.5 h-7 rounded-full ${style.bg.split(' ')[0]} border ${style.border}"></div>
-            <div class="truncate">
-              <h5 class="font-bold text-gray-800 dark:text-gray-200 truncate leading-tight text-xs">${escapeHTML(i.title)}</h5>
-              <p class="text-[9px] text-gray-400 font-bold mt-0.5 flex items-center gap-1"><i data-lucide="clock" class="w-2.5 h-2.5"></i> ${i.date.split('-').reverse().join('.')} | ${i.timeStart}-${i.timeEnd}</p>
-            </div>
-          </div>
-          ${canEdit ? `
-            <button onclick="event.stopPropagation(); deleteShiftItem(${jsArg(i.id)})" class="text-gray-300 hover:text-red-500 p-1.5 opacity-0 group-hover/item:opacity-100 transition-opacity bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700 focus:outline-none"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-          ` : ''}
+const Render = {
+  all() {
+    const has = !!State.plan && !!State.currentId;
+    document.getElementById('planEmpty').classList.toggle('hidden', has);
+    document.getElementById('planView').classList.toggle('hidden', !has);
+    document.getElementById('upcomingBox').classList.toggle('hidden', !has);
+    Render.tree();
+    if (!has) return;
+    Render.header();
+    Render.strip();
+    const week = State.view === 'week';
+    document.getElementById('dayScroll').classList.toggle('hidden', week);
+    document.getElementById('weekView').classList.toggle('hidden', !week);
+    document.querySelectorAll('#viewSwitch button').forEach((b) => {
+      const on = b.dataset.view === State.view;
+      b.className = 'px-3 py-1.5 rounded-lg ' + (on ? 'bg-white dark:bg-gray-800 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500');
+      b.setAttribute('aria-selected', on);
+    });
+    if (week) Render.week(); else Render.day();
+    Render.upcoming();
+    lucide.createIcons();
+  },
+  tree() {
+    const box = document.getElementById('plansTree');
+    const folders = Object.entries(State.folders);
+    if (!folders.length) { box.innerHTML = '<p class="px-3 py-4 text-xs text-gray-400">Пока нет планов.</p>'; return; }
+    box.innerHTML = folders.map(([folder, list]) => `
+      <div class="mb-2">
+        <div class="flex items-center gap-1 px-2 py-1.5 group">
+          <i data-lucide="${folder === SHARED_FOLDER ? 'users' : 'folder'}" class="w-3.5 h-3.5 text-gray-400"></i>
+          <span class="flex-1 truncate text-xs font-semibold text-gray-600 dark:text-gray-300">${esc(folder)}</span>
+          <button onclick="Plans.folderMenu(event, ${jsArg(folder)})" class="p-1 rounded-md text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Действия с папкой ${esc(folder)}"><i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i></button>
         </div>
-      `}).join('');
-      lucide.createIcons({ root: list });
+        ${(list || []).length ? list.map((p) => `
+          <div data-plan="${esc(p.id)}" onclick="Data.open(${jsArg(p.id)})" class="flex items-center gap-2 pl-6 pr-1 py-1.5 rounded-xl cursor-pointer text-sm ${p.id === State.currentId ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 font-semibold' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800/60'}">
+            <i data-lucide="${p.isShared ? 'eye' : 'calendar-range'}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="flex-1 truncate">${esc(p.title)}</span>
+            <button data-more onclick="Plans.menu(event, ${jsArg(p.id)})" class="p-1 rounded-md text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-white dark:hover:bg-gray-900" aria-label="Действия с планом ${esc(p.title)}"><i data-lucide="more-horizontal" class="w-3.5 h-3.5"></i></button>
+          </div>`).join('') : `<button onclick="Plans.createPlan(${jsArg(folder)})" class="ml-6 text-xs text-gray-400 hover:text-rose-500 py-1">+ План в этой папке</button>`}
+      </div>`).join('');
+    lucide.createIcons({ root: box });
+  },
+  header() {
+    const meta = findPlan(State.currentId);
+    document.getElementById('planTitle').textContent = meta ? meta.title : State.plan.title;
+    const own = Data.isOwn(State.currentId);
+    document.getElementById('planBadge').classList.toggle('hidden', own);
+    document.getElementById('btnAddEvent').classList.toggle('hidden', !own);
+    document.getElementById('btnShare').classList.toggle('hidden', !own);
+    const n = (State.plan.items || []).length;
+    document.getElementById('planMeta').textContent = `${meta ? meta.folder : ''} · ${n ? `событий: ${n}` : 'пока пусто — нажмите на час или «Событие»'}`;
+    const week = State.view === 'week';
+    const mon = D.monday(State.date);
+    document.getElementById('viewTitle').textContent = week
+      ? `${mon.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} – ${D.add(mon, 6).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}`
+      : State.date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    let total = 0;
+    if (week) for (let i = 0; i < 7; i++) total += dayMinutes(D.ymd(D.add(mon, i)));
+    else total = dayMinutes(D.ymd(State.date));
+    document.getElementById('viewTotal').textContent = total ? `· ${D.hm(total)}` : '';
+  },
+  strip() {
+    const mon = D.monday(State.date), today = D.ymd(new Date()), cur = D.ymd(State.date);
+    document.getElementById('weekStrip').innerHTML = DAYS.map((d, i) => {
+      const ymd = D.ymd(D.add(mon, i)), min = dayMinutes(ymd);
+      const sel = ymd === cur && State.view === 'day';
+      return `<button onclick="View.pick(${jsArg(ymd)})" class="py-1.5 rounded-xl text-center border ${sel ? 'bg-rose-600 border-rose-600 text-white' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-900'} ${ymd === today && !sel ? 'text-rose-600 dark:text-rose-400' : ''}">
+        <span class="block text-[10px] uppercase ${sel ? 'opacity-90' : 'text-gray-400'}">${d}</span>
+        <span class="block text-sm font-semibold">${D.add(mon, i).getDate()}</span>
+        <span class="block text-[10px] h-3 ${sel ? 'opacity-90' : 'text-gray-400'}">${min ? D.hm(min).replace(' мин', 'м').replace(' ч', 'ч') : ''}</span>
+      </button>`;
+    }).join('');
+  },
+  day() {
+    const grid = document.getElementById('dayGrid');
+    const ymd = D.ymd(State.date), H = 56, own = Data.isOwn(State.currentId);
+    let html = '';
+    for (let h = 0; h < 24; h++) {
+      html += `<div class="pl-hour flex border-t border-gray-100 dark:border-gray-800/70 ${own ? 'cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-900/50' : ''}" ${own ? `onclick="Render.slot(${h})"` : ''}><span class="w-12 -mt-2 pr-2 text-right text-[11px] text-gray-400 tabular-nums select-none">${String(h).padStart(2, '0')}:00</span></div>`;
+    }
+    // Раскладка пересекающихся событий по дорожкам
+    const evs = dayEvents(ymd);
+    const lanes = [];
+    const placed = evs.map((e) => {
+      let lane = lanes.findIndex((end) => end <= e.from);
+      if (lane < 0) { lane = lanes.length; lanes.push(0); }
+      lanes[lane] = e.to;
+      return { ...e, lane };
+    });
+    placed.forEach((e) => {
+      const overl = placed.filter((x) => x.from < e.to && x.to > e.from);
+      e.cols = Math.max(...overl.map((x) => x.lane)) + 1;
+    });
+    html += placed.map((e) => {
+      const c = COLORS[e.it.color] || COLORS.rose;
+      const top = (e.from / 60) * H, height = Math.max(22, ((e.to - e.from) / 60) * H - 2);
+      const w = `calc((100% - 60px) / ${e.cols})`;
+      return `<div class="pl-event pl-in ${c.ev} ${own ? '' : 'ro'}" style="top:${top + 8}px;height:${height}px;left:calc(56px + ${w} * ${e.lane});width:calc(${w} - 4px)" ${own ? `onclick="event.stopPropagation(); Events.open(${jsArg(e.it.id)})"` : ''} title="${esc(e.it.title)} ${esc(e.it.timeStart)}–${esc(e.it.timeEnd)}">
+        <b class="block truncate">${e.cont ? '↳ ' : ''}${esc(e.it.title)}</b>
+        <span class="opacity-75 tabular-nums">${esc(e.it.timeStart)}–${esc(e.it.timeEnd)}${e.night && !e.cont ? ' (+1 день)' : ''}</span>
+        ${e.it.note && height > 50 ? `<span class="block opacity-70 truncate">${esc(e.it.note)}</span>` : ''}
+      </div>`;
+    }).join('');
+    if (!evs.length) html += `<div class="absolute left-14 right-4 top-[calc(8px+56px*9)] text-center text-xs text-gray-400 pointer-events-none">Свободный день. ${own ? 'Нажмите на нужный час, чтобы добавить событие.' : ''}</div>`;
+    if (ymd === D.ymd(new Date())) { const n = new Date(); html += `<div class="pl-now" style="top:${8 + ((n.getHours() * 60 + n.getMinutes()) / 60) * H}px"></div>`; }
+    grid.innerHTML = html;
+    if (!Render._scrolled) { Render._scrolled = true; Render.scrollToNow(); }
+  },
+  scrollToNow() {
+    const sc = document.getElementById('dayScroll');
+    const ymd = D.ymd(State.date), first = dayEvents(ymd)[0];
+    const hour = ymd === D.ymd(new Date()) ? Math.max(0, new Date().getHours() - 1) : first ? Math.floor(first.from / 60) : 8;
+    sc.scrollTo({ top: Math.max(0, hour * 56 - 8) });
+  },
+  slot(h) {
+    const pad = (n) => String(n).padStart(2, '0');
+    Events.open(null, { date: D.ymd(State.date), start: `${pad(h)}:00`, end: h === 23 ? '23:59' : `${pad(h + 1)}:00` });
+  },
+  week() {
+    const mon = D.monday(State.date), today = D.ymd(new Date()), own = Data.isOwn(State.currentId);
+    document.getElementById('weekView').innerHTML = `<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">${DAYS.map((d, i) => {
+      const day = D.add(mon, i), ymd = D.ymd(day);
+      const items = (State.plan.items || []).filter((x) => x.date === ymd).sort((a, b) => D.min(a.timeStart) - D.min(b.timeStart));
+      const min = items.reduce((n, x) => n + D.dur(x), 0);
+      return `<section class="rounded-2xl bg-white dark:bg-gray-900 border ${ymd === today ? 'border-rose-300 dark:border-rose-500/40' : 'border-gray-200 dark:border-gray-800'} p-3 flex flex-col">
+        <button onclick="View.pick(${jsArg(ymd)})" class="flex items-baseline justify-between text-left mb-2">
+          <span class="text-sm font-semibold capitalize">${day.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric' })}</span>
+          <span class="text-xs text-gray-400">${min ? D.hm(min) : ''}</span>
+        </button>
+        <div class="space-y-1.5 flex-1">${items.map((x) => {
+          const c = COLORS[x.color] || COLORS.rose;
+          return `<div class="pl-event !static ${c.ev} ${own ? '' : 'ro'}" ${own ? `onclick="Events.open(${jsArg(x.id)})"` : ''}><b class="block truncate">${esc(x.title)}</b><span class="opacity-75 tabular-nums">${esc(x.timeStart)}–${esc(x.timeEnd)}</span></div>`;
+        }).join('') || '<p class="text-xs text-gray-400">Свободно</p>'}</div>
+        ${own ? `<button onclick="Events.open(null, { date: ${jsArg(ymd)} })" class="mt-2 text-xs text-gray-400 hover:text-rose-500 text-left">+ Добавить</button>` : ''}
+      </section>`;
+    }).join('')}</div>`;
+  },
+  upcoming() {
+    const now = new Date(), today = D.ymd(now), nowMin = now.getHours() * 60 + now.getMinutes();
+    const list = (State.plan.items || []).filter((x) => x.date > today || (x.date === today && D.min(x.timeEnd) > nowMin) || (x.date === today && D.min(x.timeEnd) <= D.min(x.timeStart)))
+      .sort((a, b) => a.date.localeCompare(b.date) || D.min(a.timeStart) - D.min(b.timeStart)).slice(0, 8);
+    document.getElementById('upcomingList').innerHTML = list.length ? list.map((x) => `
+      <button onclick="View.pick(${jsArg(x.date)})" class="w-full flex items-center gap-2 text-left text-xs py-1 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/60 px-1">
+        <span class="w-2 h-2 rounded-full shrink-0 ${(COLORS[x.color] || COLORS.rose).dot}"></span>
+        <span class="flex-1 truncate">${esc(x.title)}</span>
+        <span class="text-gray-400 tabular-nums shrink-0">${x.date === today ? 'сегодня' : D.nice(x.date, { day: 'numeric', month: 'short' })} ${esc(x.timeStart)}</span>
+      </button>`).join('') : '<p class="text-xs text-gray-400">Впереди ничего не запланировано.</p>';
+  },
+};
+
+// ---------- старт ----------
+document.getElementById('colorPicker').innerHTML = Object.entries(COLORS).map(([k, c]) => `<button type="button" data-color="${k}" onclick="Events.setColor('${k}')" class="w-8 h-8 rounded-full ${c.dot} ring-offset-2 ring-gray-400 dark:ring-offset-gray-900" aria-label="Цвет ${k}"></button>`).join('');
+document.getElementById('durationChips').innerHTML = [[30, '30 мин'], [60, '1 ч'], [120, '2 ч'], [240, '4 ч'], [480, '8 ч'], [720, '12 ч']]
+  .map(([m, l]) => `<button type="button" onclick="Events.setDuration(${m})" class="px-2.5 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 hover:border-rose-400">${l}</button>`).join('');
+document.getElementById('repeatDays').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-day]');
+  if (!b) return;
+  const d = Number(b.dataset.day);
+  Events.repeat.has(d) ? Events.repeat.delete(d) : Events.repeat.add(d);
+  Events.renderRepeat();
+});
+['evStart', 'evEnd'].forEach((id) => document.getElementById(id).addEventListener('input', Events.hint));
+document.getElementById('eventModal').addEventListener('click', (e) => { if (e.target.id === 'eventModal') Events.close(); });
+setInterval(() => { if (State.plan && State.view === 'day') Render.day(); }, 60000);
+lucide.createIcons();
+
+auth.onAuthStateChanged(async (user) => {
+  if (!user) { location.href = 'index.html'; return; }
+  State.user = user;
+  try {
+    await Data.loadStructure();
+    const saved = ls.get(LS.current);
+    await Data.open(findPlan(saved) ? saved : (allPlans()[0] || {}).id);
+  } finally {
+    document.getElementById('globalLoader').classList.add('is-done');
+    if (window.BlockoWelcome) BlockoWelcome.startOnce('planner', 500);
   }
+});
 
-  function calculateDailyHours(dayShifts) {
-      let totalMin = 0;
-      dayShifts.forEach(s => {
-          let [startH, startM] = s.timeStart.split(':').map(Number);
-          let [endH, endM] = s.timeEnd.split(':').map(Number);
-          let startTotal = startH * 60 + startM;
-          let endTotal = endH * 60 + endM;
-          if(endTotal < startTotal) endTotal += 24 * 60; 
-          totalMin += (endTotal - startTotal);
-      });
-      let h = Math.floor(totalMin / 60);
-      let m = totalMin % 60;
-      let res = [];
-      if(h > 0) res.push(`${h} ч`);
-      if(m > 0) res.push(`${m} мин`);
-      return res.length > 0 ? res.join(' ') : '0 ч';
-  }
-
-  function renderWeekBar() {
-      const bar = document.getElementById('weekDaysBar');
-      if(!bar) return;
-
-      const currentDay = new Date(viewDate);
-      const dayOfWeek = currentDay.getDay();
-      const distanceToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-      
-      const monday = new Date(currentDay);
-      monday.setDate(currentDay.getDate() + distanceToMonday);
-
-      let html = '';
-      const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-      
-      for(let i = 0; i < 7; i++) {
-          const iterDate = new Date(monday);
-          iterDate.setDate(monday.getDate() + i);
-          const iterDateStr = iterDate.toISOString().split('T')[0];
-          const isSelected = iterDateStr === viewDate.toISOString().split('T')[0];
-          
-          const activeClass = isSelected 
-              ? 'bg-rose-500 text-white shadow-md shadow-rose-500/30' 
-              : 'bg-white dark:bg-gray-800 text-gray-500 border border-gray-200 dark:border-gray-700 hover:border-rose-300 dark:hover:border-rose-700';
-
-          html += `
-             <button onclick="setSpecificDate(${jsArg(iterDateStr)})" class="flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all active:scale-95 min-w-[38px] ${activeClass}">
-                <span class="text-[8px] sm:text-[9px] uppercase font-bold opacity-80 mb-0.5">${dayNames[i]}</span>
-                <span class="text-xs sm:text-sm font-black leading-none">${iterDate.getDate()}</span>
-             </button>
-          `;
-      }
-      bar.innerHTML = html;
-  }
-
-  function setSpecificDate(dateStr) {
-      viewDate = new Date(dateStr);
-      renderHourlyGrid();
-      renderWeekBar();
-  }
-
-  function renderHourlyGrid() {
-      const grid = document.getElementById('hourlyGridWrapper');
-      const dateStr = viewDate.toISOString().split('T')[0];
-      
-      const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
-      document.getElementById('currentGridDateTitle').innerText = viewDate.toLocaleDateString('ru-RU', options);
-
-      const dayShifts = (activeScheduleData.items || []).filter(s => s.date === dateStr);
-      document.getElementById('dailyTotalHours').innerText = calculateDailyHours(dayShifts);
-
-      let html = '';
-      const canEditAll = activeScheduleData.owner === currentUser.uid || currentFileId === 'primary';
-      
-      if (dayShifts.length === 0) {
-         html = `
-           <div class="absolute inset-0 flex flex-col items-center justify-center opacity-50 pointer-events-none z-0">
-              <i data-lucide="coffee" class="w-12 h-12 text-gray-300 dark:text-gray-700 mb-3"></i>
-              <p class="text-xs font-bold text-gray-400 dark:text-gray-600">Свободный день</p>
-           </div>
-         `;
-      }
-      
-      for (let hour = 0; hour < 24; hour++) {
-          const currentHourStr = String(hour).padStart(2, '0') + ':00';
-          
-          const shiftsInThisHour = dayShifts.filter(s => {
-              const startH = parseInt(s.timeStart.split(':')[0]);
-              const [endH, endM] = s.timeEnd.split(':').map(Number);
-              // Смена до 08:00 заканчивается в 07:59 и в строке 08:00 не показывается; ночная — до полуночи
-              const lastH = endM > 0 ? endH : endH - 1;
-              if (endH * 60 + (endM || 0) <= startH * 60) return hour >= startH;
-              return hour >= startH && hour <= lastH;
-          });
-
-          let blocksHtml = shiftsInThisHour.map(s => {
-              const isStartHour = parseInt(s.timeStart.split(':')[0]) === hour;
-              const style = UI_COLORS[s.color || 'rose'];
-              
-              return `
-                <div ${canEditAll ? `onclick="event.stopPropagation(); openShiftModal(${jsArg(s.id)})"` : ''} class="${style.bg} ${style.text} border-l-[3px] ${style.border} px-3 py-1.5 sm:py-2 rounded-r-xl text-xs flex items-center justify-between shadow-sm animate-fade-in w-full backdrop-blur-sm ${canEditAll ? 'cursor-pointer hover:opacity-90' : ''}">
-                  <div class="truncate">
-                     <span class="font-extrabold block truncate text-xs sm:text-[13px]">${isStartHour ? escapeHTML(s.title) : '<span class="opacity-60 font-medium">... продолжение</span>'}</span>
-                     <span class="text-[9px] sm:text-[10px] opacity-80 font-bold">${escapeHTML(s.timeStart)} - ${escapeHTML(s.timeEnd)}</span>
-                  </div>
-                  ${canEditAll && isStartHour ? `
-                     <button onclick="event.stopPropagation(); deleteShiftItem(${jsArg(s.id)})" class="p-1 hover:text-red-500 transition-colors bg-white/50 dark:bg-gray-900/50 rounded-md focus:outline-none"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-                  ` : ''}
-                </div>
-              `;
-          }).join('');
-
-          html += `
-            <div onclick="setFormTimeSlot(${hour})" class="flex items-start gap-3 p-1.5 sm:p-2 min-h-[60px] sm:min-h-[68px] border-b border-gray-200/50 dark:border-gray-800/50 hover:bg-white dark:hover:bg-gray-900/40 transition-colors cursor-pointer group relative z-10">
-               <div class="w-10 sm:w-12 text-right text-[10px] sm:text-xs font-black text-gray-300 dark:text-gray-700 group-hover:text-rose-400 transition-colors tabular-nums pt-1">${currentHourStr}</div>
-               <div class="flex-1 flex flex-col gap-1 w-full pointer-events-auto">
-                  ${blocksHtml}
-               </div>
-            </div>
-          `;
-      }
-
-      grid.innerHTML = html;
-      lucide.createIcons({ root: grid });
-      
-      if (grid.scrollTop === 0) {
-          const rowElements = grid.querySelectorAll('.flex.items-start');
-          if (rowElements && rowElements[8]) {
-             grid.scrollTo({ top: rowElements[8].offsetTop - 20, behavior: 'auto' });
-          }
-      }
-
-      updateTimeIndicator();
-  }
-
-  function updateTimeIndicator() {
-      const grid = document.getElementById('hourlyGridWrapper');
-      if(!grid) return;
-      
-      const oldInd = document.getElementById('currentTimeIndicator');
-      if(oldInd) oldInd.remove();
-
-      const todayStr = new Date().toISOString().split('T')[0];
-      const viewStr = viewDate.toISOString().split('T')[0];
-      if (todayStr !== viewStr) return;
-
-      const now = new Date();
-      const h = now.getHours();
-      const m = now.getMinutes();
-      
-      const rowElements = grid.querySelectorAll('.flex.items-start.gap-3');
-      if(rowElements && rowElements[h]) {
-         const targetRow = rowElements[h];
-         const percentOfHour = m / 60;
-         const rowHeight = targetRow.offsetHeight;
-         const topOffset = targetRow.offsetTop + (rowHeight * percentOfHour);
-
-         const indicator = document.createElement('div');
-         indicator.id = 'currentTimeIndicator';
-         indicator.className = 'absolute left-2 sm:left-4 right-2 sm:right-4 z-20 flex items-center pointer-events-none transition-all duration-1000';
-         indicator.style.top = `${topOffset}px`;
-         
-         indicator.innerHTML = `
-            <div class="time-indicator-dot w-2 h-2 rounded-full bg-rose-500 -ml-1"></div>
-            <div class="h-[1.5px] bg-rose-500/70 w-full shadow-[0_0_8px_rgba(244,63,94,0.6)]"></div>
-         `;
-         grid.appendChild(indicator);
-      }
-  }
-
-  function setFormTimeSlot(hour) {
-      if (document.getElementById('btnOpenShiftModal').classList.contains('hidden')) return; 
-      const startH = String(hour).padStart(2, '0') + ':00';
-      const endH = String(Math.min(hour + 1, 23)).padStart(2, '0') + ':00';
-      document.getElementById('schStart').value = startH;
-      document.getElementById('schEnd').value = endH;
-      openShiftModal();
-  }
-
-  function toggleDuplicationDay(dayNum) {
-      const btn = document.querySelector(`[data-day="${dayNum}"]`);
-      if (selectedDuplicationDays.includes(dayNum)) {
-          selectedDuplicationDays = selectedDuplicationDays.filter(d => d !== dayNum);
-          btn.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
-          btn.classList.add('bg-white', 'dark:bg-gray-900', 'text-gray-500');
-      } else {
-          selectedDuplicationDays.push(dayNum);
-          btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
-          btn.classList.remove('bg-white', 'dark:bg-gray-900', 'text-gray-500');
-      }
-  }
-
-  async function saveScheduleItem() {
-      const title = document.getElementById('schTitle').value.trim() || 'Событие';
-      const baseDateStr = document.getElementById('schDate').value;
-      const timeStart = document.getElementById('schStart').value;
-      const timeEnd = document.getElementById('schEnd').value;
-      const editId = document.getElementById('schEditId').value;
-
-      if (!baseDateStr) return showSystemToast("Ошибка", "Выберите дату.", "alert-circle", "text-red-500", "bg-red-50");
-      if (!activeScheduleData.items) activeScheduleData.items = [];
-
-      if (editId) {
-          const index = activeScheduleData.items.findIndex(s => s.id === editId);
-          if (index !== -1) {
-              activeScheduleData.items[index] = { ...activeScheduleData.items[index], title, date: baseDateStr, timeStart, timeEnd, color: currentSelectedColor };
-          }
-      } else {
-          const baseId = 'shift_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
-          activeScheduleData.items.push({ id: baseId, title, date: baseDateStr, timeStart, timeEnd, color: currentSelectedColor });
-
-          if (selectedDuplicationDays.length > 0) {
-              const currentBaseDate = new Date(baseDateStr);
-              const currentDayOfWeek = currentBaseDate.getDay(); 
-              const distanceToMonday = currentDayOfWeek === 0 ? -6 : 1 - currentDayOfWeek;
-              
-              const mondayDate = new Date(currentBaseDate);
-              mondayDate.setDate(currentBaseDate.getDate() + distanceToMonday);
-
-              selectedDuplicationDays.forEach(dayIndex => {
-                  const targetDate = new Date(mondayDate);
-                  targetDate.setDate(mondayDate.getDate() + (dayIndex - 1));
-                  const targetDateStr = targetDate.toISOString().split('T')[0];
-                  
-                  if (targetDateStr !== baseDateStr) {
-                      const duplicatedId = 'shift_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
-                      activeScheduleData.items.push({
-                          id: duplicatedId, title: title, date: targetDateStr, timeStart: timeStart, timeEnd: timeEnd, color: currentSelectedColor
-                      });
-                  }
-              });
-          }
-      }
-
-      await commitActiveSchedule();
-      closeShiftModal();
-      showSystemToast("Готово", editId ? "Событие обновлено." : "События добавлены.", "check-circle", "text-emerald-500", "bg-emerald-50");
-  }
-
-  function deleteShiftItem(id) {
-      SysDialog.confirm("Удалить запись?", "Это событие будет стерто из плана.", async () => {
-          activeScheduleData.items = (activeScheduleData.items || []).filter(s => s.id !== id);
-          await commitActiveSchedule();
-          showSystemToast("Удалено", "Запись стерта.", "trash-2", "text-gray-500", "bg-gray-100");
-      }, true);
-  }
-
-  async function commitActiveSchedule() {
-      localStorage.setItem('blocko_sch_data_' + currentFileId, JSON.stringify(activeScheduleData));
-      renderActiveSchedule();
-      if (navigator.onLine && currentFileId !== 'primary') {
-          try { await db.collection('schedules_v2').doc(scheduleDocId(currentFileId)).set(activeScheduleData, { merge: true }); } catch(e) {}
-      }
-  }
-
-  function changeViewDate(offset) { viewDate.setDate(viewDate.getDate() + offset); renderHourlyGrid(); renderWeekBar(); }
-  function setViewToToday() { viewDate = new Date(); renderHourlyGrid(); renderWeekBar(); }
-
-  function downloadActiveSchedule() {
-      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(activeScheduleData));
-      const dlAnchor = document.createElement('a'); dlAnchor.setAttribute("href", dataStr); dlAnchor.setAttribute("download", `blocko_plan.json`);
-      document.body.appendChild(dlAnchor); dlAnchor.click(); dlAnchor.remove();
-  }
-
-  function importScheduleFile(event) {
-      const file = event.target.files[0]; if (!file) return;
-      const reader = new FileReader();
-      reader.onload = async function(e) {
-          try {
-              const imported = JSON.parse(e.target.result);
-              if (!imported.title || !Array.isArray(imported.items)) throw new Error();
-              const newId = 'sch_file_' + Date.now();
-              imported.id = newId; imported.owner = currentUser.uid;
-
-              const firstFolder = Object.keys(folders)[0] || "Импортированные";
-              if(!folders[firstFolder]) folders[firstFolder] = [];
-              folders[firstFolder].push({ id: newId, title: imported.title, isShared: false });
-              
-              localStorage.setItem('blocko_sch_data_' + newId, JSON.stringify(imported));
-              await saveStructureToCloud(); await selectScheduleFile(newId);
-              showSystemToast("Импорт", "План загружен.", "check", "text-emerald-500", "bg-emerald-50");
-          } catch(err) { SysDialog.alert("Ошибка файла", "Файл поврежден или имеет неверный формат."); }
-      };
-      reader.readAsText(file);
-  }
-
-  function exportToICal() {
-      const items = activeScheduleData.items || [];
-      if (items.length === 0) return SysDialog.alert("Пустой план", "В этом файле нет событий для экспорта.");
-      let ics = "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Blocko Pro//Schedule Engine//RU\nCALSCALE:GREGORIAN\n";
-      items.forEach(i => {
-          const start = i.date.replace(/-/g, '') + 'T' + i.timeStart.replace(/:/g, '') + '00';
-          const end = i.date.replace(/-/g, '') + 'T' + i.timeEnd.replace(/:/g, '') + '00';
-          ics += `BEGIN:VEVENT\nUID:${i.id}@blocko.pro\nDTSTART:${start}\nDTEND:${end}\nSUMMARY:${i.title}\nEND:VEVENT\n`;
-      });
-      ics += "END:VCALENDAR";
-      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a'); a.href = url; a.download = `Plan.ics`;
-      document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
-  }
-
-  function showSystemToast(title, desc, iconName, iconColor, bgColor) {
-      const toast = document.getElementById('globalToast');
-      document.getElementById('toastTitle').innerText = title;
-      document.getElementById('toastDesc').innerText = desc;
-      const iconEl = document.getElementById('toastIcon');
-      iconEl.setAttribute('data-lucide', iconName);
-      iconEl.className = `w-4 h-4 ${iconColor}`;
-      document.getElementById('toastIconBg').className = `p-2 rounded-full flex-shrink-0 ${bgColor}`;
-      lucide.createIcons({ root: toast });
-
-      toast.classList.remove('translate-y-24', 'opacity-0');
-      setTimeout(() => toast.classList.add('translate-y-24', 'opacity-0'), 4000);
-  }
+if (window.BlockoWelcome) BlockoWelcome.register('planner', [
+  { title: 'Это Планер', text: 'Здесь планируют время по часам: смены сотрудников, встречи, уроки, свой рабочий день. Задачи живут на досках, а Планер отвечает на вопрос «когда».' },
+  { el: '#plansPanel', title: 'Ваши планы', text: 'Отдельный план на человека или направление: «Смены Анны», «Мой день». Папки группируют планы. Меню «⋯» — переименовать, переместить, удалить.' },
+  { el: '#btnAddEvent', fallback: '#planEmpty button', title: 'Добавьте событие', text: 'Или просто нажмите на нужный час. Можно сразу повторить событие по дням недели на несколько недель — удобно для смен.' },
+  { el: '#viewSwitch', title: 'День и неделя', text: 'День — расписание по часам. Неделя — обзор и сумма часов за каждый день.' },
+  { el: '#btnShare', title: 'Поделитесь ключом', text: 'Коллега вставит ключ в «Ключ чужого плана» и увидит план вживую. Менять сможете только вы.' },
+  { el: '#btnIcs', title: 'В календарь телефона', text: 'Скачайте план для Google или Apple Календаря — события появятся у вас в телефоне.' },
+]);
 </script>
 </body>
 </html>

@@ -41,10 +41,11 @@
 </head>
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col">
 
-<div id="globalLoader" class="fixed inset-0 z-[200] flex items-center justify-center bg-gray-50 dark:bg-gray-950 transition-opacity duration-500">
-  <div class="flex flex-col items-center gap-4 text-gray-400">
-    <span class="bg-blue-600 p-3 rounded-2xl text-white"><i data-lucide="calendar-days" class="w-7 h-7"></i></span>
-    <span class="text-sm">Собираем сроки со всех проектов…</span>
+<div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
+  <div class="bl-loader-box">
+    <span class="bl-loader-icon bg-blue-600"><i data-lucide="calendar-days" class="w-7 h-7"></i></span>
+    <span>Собираем сроки со всех проектов</span>
+    <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
 </div>
 

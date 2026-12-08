@@ -133,3 +133,26 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 
 /* Кнопки «добавить» в колонках и шапка колонок — без рамок */
 .board-column .col-handle { border: 0 !important; }
+
+/* ---------- Экран загрузки инструментов (Календарь, Планер, Аналитика) ---------- */
+.bl-loader { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: #f9fafb; transition: opacity .35s ease, visibility .35s; }
+.dark .bl-loader { background: #030712; }
+.bl-loader.is-done { opacity: 0; visibility: hidden; pointer-events: none; }
+.bl-loader-box { display: flex; flex-direction: column; align-items: center; gap: 14px; color: #9ca3af; font-size: 14px; }
+.bl-loader-icon { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; color: #fff; animation: blLoaderIn .5s cubic-bezier(.2,.8,.2,1) both, blLoaderBreath 2.4s ease-in-out .5s infinite; }
+.bl-loader-dots { display: flex; gap: 6px; }
+.bl-loader-dots i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; opacity: .25; animation: blLoaderDot 1.2s ease-in-out infinite; }
+.bl-loader-dots i:nth-child(2) { animation-delay: .15s; }
+.bl-loader-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes blLoaderIn { from { opacity: 0; transform: scale(.85) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes blLoaderBreath { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes blLoaderDot { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .bl-loader-icon, .bl-loader-dots i { animation: none; } }
+
+/* Кнопки-значки в шапке инструментов (как в Календаре) */
+.bl-icon-btn { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: #6b7280; transition: background-color .15s, color .15s; }
+.bl-icon-btn:hover { background: #f3f4f6; color: #111827; }
+.dark .bl-icon-btn:hover { background: #1f2937; color: #fff; }
+.bl-icon-btn:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+.bl-icon-btn.is-busy svg { animation: blSpin .8s linear infinite; }
+@keyframes blSpin { to { transform: rotate(360deg); } }
