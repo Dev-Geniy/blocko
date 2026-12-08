@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Профиль компании — конструктор · Blocko Pro</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.json">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="security.js"></script>
+  <script src="api.js"></script>
+  <script src="billing.js"></script>
+  <script src="company-profile.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .hide-scroll::-webkit-scrollbar { display: none; } .hide-scroll { scrollbar-width: none; }
+    .cb-cell { position: relative; border-radius: 26px; outline: 2px solid transparent; outline-offset: 4px; transition: outline-color .15s; cursor: pointer; }
+    .cb-cell:hover { outline-color: rgba(59,130,246,.35); }
+    .cb-cell.sel { outline-color: #3b82f6; }
+    .cb-cell .cb-tools { position: absolute; top: -14px; right: 14px; z-index: 5; display: none; gap: 2px; padding: 3px; border-radius: 12px; background: #0f172a; border: 1px solid rgba(255,255,255,.12); box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+    .cb-cell:hover .cb-tools, .cb-cell.sel .cb-tools { display: flex; }
+    .cb-tools button { width: 28px; height: 28px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #cbd5e1; }
+    .cb-tools button:hover { background: rgba(255,255,255,.1); color: #fff; }
+    .cb-tools button.danger:hover { background: rgba(239,68,68,.2); color: #fca5a5; }
+    .cb-tools .cb-handle { cursor: grab; }
+    .cb-tag { position: absolute; top: -12px; left: 16px; z-index: 5; display: none; padding: 3px 9px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 11px; font-weight: 700; }
+    .cb-cell.sel .cb-tag { display: block; }
+    .cb-cell a, .cb-cell button.cp-btn { pointer-events: none; }
+    .cb-ghost { opacity: .35; }
+    .cb-drop .cp-grid { min-height: 220px; }
+    .cp-grid > .pal-tile { grid-column: 1 / -1; height: 64px; border-radius: 22px; border: 2px dashed #3b82f6; background: rgba(59,130,246,.08); color: transparent; overflow: hidden; }
+    .pal-tile { cursor: grab; }
+    .pal-tile:active { cursor: grabbing; }
+    .cb-field label { display: block; font-size: 11px; font-weight: 700; color: rgb(107 114 128); margin-bottom: 6px; }
+    .cb-input { width: 100%; padding: .6rem .8rem; border-radius: .75rem; font-size: 13px; outline: none; background: rgb(249 250 251); border: 1px solid rgb(229 231 235); color: rgb(17 24 39); }
+    .dark .cb-input { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.08); color: #f3f4f6; }
+    .cb-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.2); }
+    textarea.cb-input { resize: vertical; min-height: 120px; line-height: 1.5; }
+  </style>
+</head>
+<body class="bg-gray-100 dark:bg-[#06080d] text-gray-900 dark:text-gray-100 h-screen overflow-hidden flex flex-col">
+
+  <!-- Верхняя панель -->
+  <header class="flex-none h-16 px-3 sm:px-5 flex items-center gap-3 border-b border-gray-200 dark:border-white/[0.06] bg-white/90 dark:bg-[#0b0e14]/90 backdrop-blur-xl z-20">
+    <a href="index.html" class="w-9 h-9 rounded-xl flex items-center justify-center text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/5" aria-label="На главную" title="На главную"><i data-lucide="arrow-left" class="w-4 h-4"></i></a>
+    <div class="min-w-0">
+      <div class="flex items-center gap-2"><h1 class="font-extrabold tracking-tight truncate">Профиль компании</h1><span id="cbStatus" class="hidden sm:inline-flex text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 dark:bg-white/5 text-gray-500">Черновик</span></div>
+      <p id="cbBoard" class="text-xs text-gray-500 truncate">Загрузка…</p>
+    </div>
+    <span class="flex-1"></span>
+
+    <div class="hidden md:flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-white/[0.04] border border-gray-200 dark:border-white/[0.06]" role="radiogroup" aria-label="Стиль страницы">
+      <button type="button" data-theme-pick="modern" class="px-3 h-8 rounded-lg text-xs font-bold">Современный</button>
+      <button type="button" data-theme-pick="classic" class="px-3 h-8 rounded-lg text-xs font-bold">Деловой</button>
+    </div>
+    <div id="cbAccents" class="hidden lg:flex items-center gap-1.5 px-2" role="radiogroup" aria-label="Цвет акцента"></div>
+
+    <button type="button" id="cbPublishBtn" class="h-10 px-3 sm:px-4 rounded-xl text-sm font-bold border border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4"></i><span class="hidden sm:inline">Публичная ссылка</span></button>
+    <button type="button" id="cbSave" class="h-10 px-4 sm:px-5 rounded-xl text-sm font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-600/25 active:scale-95 transition-all disabled:opacity-50 flex items-center gap-2"><i data-lucide="save" class="w-4 h-4"></i><span>Сохранить</span></button>
+  </header>
+
+  <div class="flex-1 min-h-0 flex flex-col lg:flex-row">
+    <!-- Левая панель: блоки, настройки, заявки -->
+    <aside class="flex-none lg:w-[360px] max-h-[45vh] lg:max-h-none border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-white/[0.06] bg-white dark:bg-[#0b0e14] flex flex-col min-h-0">
+      <div class="flex-none p-3 flex gap-1 border-b border-gray-100 dark:border-white/[0.05]" role="tablist">
+        <button type="button" data-tab="blocks" class="flex-1 h-9 rounded-lg text-xs font-bold">Блоки</button>
+        <button type="button" data-tab="edit" class="flex-1 h-9 rounded-lg text-xs font-bold">Настройки</button>
+        <button type="button" data-tab="requests" class="flex-1 h-9 rounded-lg text-xs font-bold relative">Заявки <span id="cbReqCount" class="hidden ml-1 px-1.5 rounded-full bg-rose-500 text-white text-[10px]"></span></button>
+      </div>
+      <div class="flex-1 overflow-y-auto hide-scroll p-4">
+        <div data-panel="blocks">
+          <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Перетащите блок на страницу справа или нажмите на него. Каждый блок можно сделать на всю ширину или половину — два «половинных» встанут рядом.</p>
+          <div id="cbPalette" class="space-y-5"></div>
+        </div>
+        <div data-panel="edit" class="hidden"><div id="cbEditor"></div></div>
+        <div data-panel="requests" class="hidden"><div id="cbRequests"></div></div>
+      </div>
+    </aside>
+
+    <!-- Холст -->
+    <main id="cbCanvasScroll" class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 lg:p-8">
+      <div class="max-w-[1100px] mx-auto rounded-[28px] overflow-hidden border border-gray-200 dark:border-white/[0.08] shadow-2xl shadow-black/20">
+        <div class="h-10 px-4 flex items-center gap-2 bg-gray-50 dark:bg-[#0d1117] border-b border-gray-200 dark:border-white/[0.06]">
+          <span class="w-3 h-3 rounded-full bg-rose-400/80"></span><span class="w-3 h-3 rounded-full bg-amber-400/80"></span><span class="w-3 h-3 rounded-full bg-emerald-400/80"></span>
+          <span id="cbUrl" class="ml-3 flex-1 min-w-0 truncate text-[11px] text-gray-500 bg-white dark:bg-white/[0.04] rounded-md px-3 py-1">blocko.cloud/company.html · черновик</span>
+        </div>
+        <div id="cbCanvas" class="cb-drop"><div class="p-16 text-center text-sm text-gray-500">Загружаем данные проекта…</div></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Окно публикации -->
+  <div id="cbPublishModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 backdrop-blur-md px-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#0d1117] border border-gray-200 dark:border-white/[0.08] rounded-[1.75rem] p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="cbPubTitle">
+      <div class="flex items-start gap-3">
+        <span class="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center flex-none"><i data-lucide="globe" class="w-5 h-5"></i></span>
+        <div class="min-w-0 flex-1"><h2 id="cbPubTitle" class="text-lg font-extrabold">Публичная ссылка</h2><p class="text-xs text-gray-500">Страницу увидит любой, у кого есть ссылка. Задачи, колонки и тексты доски на ней не показываются — только то, что вы собрали, и общие числа.</p></div>
+      </div>
+      <label class="mt-5 flex items-center justify-between gap-3 p-4 rounded-2xl bg-gray-50 dark:bg-white/[0.03] border border-gray-200 dark:border-white/[0.06] cursor-pointer">
+        <span><b class="block text-sm">Ссылка включена</b><span id="cbPubHint" class="block text-xs text-gray-500">Выключите — страница сразу перестанет открываться</span></span>
+        <input type="checkbox" id="cbPubToggle" class="w-5 h-5 accent-blue-600">
+      </label>
+      <div id="cbPubLinkBox" class="hidden mt-3 flex gap-2">
+        <input id="cbPubLink" readonly class="cb-input flex-1 min-w-0">
+        <button type="button" id="cbPubCopy" class="px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white" aria-label="Скопировать"><i data-lucide="copy" class="w-4 h-4"></i></button>
+        <a id="cbPubOpen" target="_blank" rel="noopener" class="px-3 rounded-xl border border-gray-200 dark:border-white/10 flex items-center" aria-label="Открыть"><i data-lucide="external-link" class="w-4 h-4"></i></a>
+      </div>
+      <button type="button" data-close-modal class="mt-5 w-full py-3 rounded-xl text-sm font-bold bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10">Готово</button>
+    </div>
+  </div>
+
+  <!-- Предупреждение о ссылке на доску -->
+  <div id="cbWarnModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-gray-950/70 backdrop-blur-md px-4">
+    <div class="w-full max-w-md bg-white dark:bg-[#0d1117] border border-amber-300/40 rounded-[1.75rem] p-6 shadow-2xl" role="alertdialog" aria-modal="true" aria-labelledby="cbWarnTitle">
+      <span class="w-11 h-11 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center"><i data-lucide="alert-triangle" class="w-5 h-5"></i></span>
+      <h2 id="cbWarnTitle" class="mt-4 text-lg font-extrabold">Открыть доску всем посетителям?</h2>
+      <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Блок «Ссылка на доску» даёт любому, кто откроет страницу, вход в проект зрителем: он увидит задачи, комментарии и ход работы. Не рекомендуем распространять такую страницу широко — для клиентов лучше блок «Запрос доступа», где вы сами одобряете каждого.</p>
+      <div class="mt-5 flex gap-2">
+        <button type="button" data-warn="no" class="flex-1 py-3 rounded-xl text-sm font-bold bg-gray-100 dark:bg-white/5">Отмена</button>
+        <button type="button" data-warn="yes" class="flex-1 py-3 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-white">Понимаю, добавить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="cbToast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-gray-900 text-white text-sm shadow-2xl opacity-0 pointer-events-none transition-opacity" role="status"></div>
+
+<script src="company-builder.js"></script>
+</body>
+</html>
