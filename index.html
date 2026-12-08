@@ -1316,17 +1316,8 @@ grid.innerHTML = filtered.map(data => {
       ? plural(allCards.length, 'задача', 'задачи', 'задач')
       : plural(columnsList.length, 'колонка', 'колонки', 'колонок');
 
-    // Действия: на телефоне видны всегда, на ПК — при наведении
-    const iconBtn = (onclick, icon, title, extra = '') => `<button onclick="event.stopPropagation(); ${onclick}" class="p-2 rounded-xl text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors ${extra}" title="${esc(title)}" aria-label="${esc(title)}"><i data-lucide="${icon}" class="w-4 h-4"></i></button>`;
-    let actions = '';
-    if (isLocal || isOwner) actions += iconBtn(`exportBoard(${jsArg(data.id)}, ${isLocal})`, 'download', 'Скачать резервную копию');
-    if (!isLocal && !isViewer) {
-      actions += iconBtn(`copyBoardLink(this, ${jsArg(data.id)})`, 'link', 'Скопировать ссылку-приглашение');
-      actions += iconBtn(`copyBoardId(this, ${jsArg(data.id)})`, 'hash', 'Скопировать ID');
-    }
-    actions += iconBtn(`tryEnterBoard(${jsArg(data.id)}, ${hasPassword}, 'archive')`, 'archive', 'Архив проекта');
-    if (isLocal || isOwner) actions += iconBtn(`deleteBoard(${jsArg(data.id)}, ${isLocal})`, 'trash-2', 'Удалить проект', 'hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-900/30');
-    else actions += iconBtn(`leaveBoard(${jsArg(data.id)})`, 'log-out', 'Покинуть проект', 'hover:!text-orange-500');
+    // Все действия — в меню шестерёнки (project-menu.js): видна всегда, на ПК и на телефоне
+    const actions = `<button type="button" onclick="openProjectMenu(event, ${jsArg(data.id)})" class="p-2 rounded-xl text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Настройки проекта" aria-label="Настройки проекта" aria-haspopup="menu"><i data-lucide="settings" class="w-4 h-4"></i></button>`;
 
     const typePill = isLocal
       ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400"><i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>На устройстве</span>`
@@ -1346,7 +1337,7 @@ grid.innerHTML = filtered.map(data => {
          class="project-card group relative flex flex-col gap-4 p-5 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
       <div class="flex items-center justify-between gap-2 min-h-[32px]">
         <div class="flex items-center gap-3 min-w-0">${typePill}${lockPill}${rolePill}</div>
-        <div class="project-actions flex items-center -mr-1.5">${actions}</div>
+        <div class="project-gear flex items-center -mr-1.5">${actions}</div>
       </div>
 
       <div class="min-w-0">
@@ -2765,6 +2756,7 @@ document.addEventListener('keydown', (e) => {
 
 <script src="home.js"></script>
 <script src="claude-connect.js"></script>
+<script src="project-menu.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
 <script src="platforms.js"></script>

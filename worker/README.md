@@ -13,7 +13,8 @@
 Адрес для пользователей: `<адрес Worker>/mcp` (показывается в Blocko: профиль → Claude).
 Страница согласия — `connect-claude.html` на сайте (`SITE_URL`, по умолчанию `https://blocko.cloud`).
 Коллекции Firestore (только сервер): `oauth_clients`, `oauth_requests`, `oauth_codes`, `oauth_grants`.
-Хранятся только SHA-256 хэши токенов. Блокировка аккаунта отзывает все подключения.
+Хранятся только SHA-256 хэши токенов.
+Офлайн-доски: `src/bridge.js` + `claude-bridge.js` на сайте (задания в `users/{uid}/bridge_jobs`, отметки открытых досок в `users/{uid}/bridge_boards`), проект: `docs/superpowers/specs/2026-12-08-offline-bridge-design.md`. Блокировка аккаунта отзывает все подключения.
 Проект: `docs/superpowers/specs/2026-12-08-claude-connector-design.md`.
 
 Тесты: `npm test` (Node 20+, без установки зависимостей).

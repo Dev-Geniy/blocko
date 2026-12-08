@@ -1834,6 +1834,18 @@ let renderFrameId = null;
       `);
     }
 
+// Офлайн-доска изменилась извне: другая вкладка, окно программы Blocko или Claude через мост (claude-bridge.js)
+function reloadLocalBoardFromStorage() {
+  if (!isLocalBoard) return;
+  let data = null;
+  try { data = (JSON.parse(localStorage.getItem('blocko_local_boards')) || {})[BOARD_ID]; } catch (e) { data = null; }
+  if (!data) return;
+  boardData = data;
+  columns = data.columns || [];
+  processBoardData(boardData);
+}
+window.addEventListener('storage', (e) => { if (e.key === 'blocko_local_boards') reloadLocalBoardFromStorage(); });
+
 function loadBoard() {
   updateBoardStatusBadge(); // Инициализация UI сетевого статуса
 
@@ -5705,5 +5717,6 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="mobile.js"></script>
 <script src="claude-connect.js"></script>
 <script src="claude-banner.js"></script>
+<script src="claude-bridge.js"></script>
 </body>
 </html>
