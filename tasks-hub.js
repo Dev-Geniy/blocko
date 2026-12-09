@@ -9,7 +9,8 @@
 //   «Со сроком»    — всё, где стоит срок;
 //   «Все»          — все открытые карточки.
 // «Выполнено» — последняя колонка вкладки (если в ней больше одной колонки) или колонка «Готово».
-// Окно открывается из пульса, меню «Инструменты» и по ссылке index.html?tasks=mine|urgent|dated|all.
+// Это вкладка «Задачи» панели инструментов (tools-hub.js): открывается из пульса, меню «Инструменты»
+// и по ссылке index.html?tool=tasks&scope=mine|urgent|dated|all (старая ?tasks=… тоже работает).
 //
 // Зависит от index.html: db, onlineBoards, getLocalBoards, currentUser, esc, safeUrl, initialsAvatar, lucide.
 // =====================================================================
@@ -172,23 +173,15 @@
   // ---------------------------------------------------------------
   // Окно
   // ---------------------------------------------------------------
-  const S = { open: false, scope: 'mine', bucket: 'all', project: 'all', q: '', showDone: false, group: 'due', full: false, limit: 90, pushed: false, lastFocus: null };
-  try { const saved = JSON.parse(localStorage.getItem('blocko_tasks_view') || '{}'); if (saved.group === 'project') S.group = 'project'; if (saved.full === true) S.full = true; } catch (e) { /* нет настроек */ }
-  const saveView = () => { try { localStorage.setItem('blocko_tasks_view', JSON.stringify({ group: S.group, full: S.full })); } catch (e) { /* приватный режим */ } };
+  const S = { open: false, scope: 'mine', bucket: 'all', project: 'all', q: '', showDone: false, group: 'due', limit: 90 };
+  try { const saved = JSON.parse(localStorage.getItem('blocko_tasks_view') || '{}'); if (saved.group === 'project') S.group = 'project'; } catch (e) { /* нет настроек */ }
+  const saveView = () => { try { localStorage.setItem('blocko_tasks_view', JSON.stringify({ group: S.group })); } catch (e) { /* приватный режим */ } };
 
-  function ensureDom() {
-    if ($('tasksHub')) return;
+  /** Содержимое вкладки «Задачи» в панели инструментов (tools-hub.js) */
+  function ensureDom(host) {
+    if ($('thRoot')) { if (host && $('thRoot').parentNode !== host) host.appendChild($('thRoot')); return; }
     const css = document.createElement('style');
     css.textContent = `
-      #tasksHub{position:fixed;inset:0;z-index:950;display:flex;align-items:center;justify-content:center;padding:16px}
-      #tasksHub[hidden]{display:none}
-      #tasksHub .th-back{position:absolute;inset:0;background:rgba(3,7,18,.55);backdrop-filter:blur(10px) saturate(120%);-webkit-backdrop-filter:blur(10px) saturate(120%);opacity:0;transition:opacity .25s ease}
-      #tasksHub.on .th-back{opacity:1}
-      #tasksHub .th-box{position:relative;width:min(1180px,100%);height:min(88vh,980px);display:flex;flex-direction:column;border-radius:28px;overflow:hidden;opacity:0;transform:translateY(14px) scale(.98);transition:opacity .25s ease,transform .3s cubic-bezier(.2,.7,.2,1),width .35s cubic-bezier(.2,.7,.2,1),height .35s cubic-bezier(.2,.7,.2,1),border-radius .35s}
-      #tasksHub.on .th-box{opacity:1;transform:none}
-      #tasksHub.full{padding:0}
-      #tasksHub.full .th-box{width:100%;height:100%;border-radius:0}
-      @media (max-width:640px){#tasksHub{padding:0;align-items:flex-end}#tasksHub .th-box{height:94dvh;border-radius:24px 24px 0 0;transform:translateY(40px)}#tasksHub.full .th-box{height:100dvh}}
       .th-card{transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
       .th-card:hover{transform:translateY(-2px)}
       .th-in{animation:thIn .35s cubic-bezier(.2,.7,.2,1) both}
@@ -196,37 +189,26 @@
       .th-sk{background:linear-gradient(90deg,rgba(148,163,184,.10),rgba(148,163,184,.22),rgba(148,163,184,.10));background-size:200% 100%;animation:thSk 1.2s linear infinite}
       @keyframes thSk{to{background-position:-200% 0}}
       #thProject{color-scheme:light}.dark #thProject{color-scheme:dark}
-      @media (prefers-reduced-motion:reduce){#tasksHub .th-back,#tasksHub .th-box,.th-card{transition:none}.th-in,.th-sk{animation:none}}
+      @media (prefers-reduced-motion:reduce){.th-card{transition:none}.th-in,.th-sk{animation:none}}
     `;
     document.head.appendChild(css);
     const el = document.createElement('div');
-    el.id = 'tasksHub';
-    el.hidden = true;
+    el.id = 'thRoot';
+    el.className = 'h-full flex flex-col bg-gray-50 dark:bg-gray-950';
     el.innerHTML = `
-      <div class="th-back" data-close></div>
-      <div class="th-box bg-gray-50 dark:bg-gray-950 border border-gray-200/80 dark:border-gray-800 shadow-2xl shadow-black/40" role="dialog" aria-modal="true" aria-labelledby="thTitle">
-        <header class="flex-none px-4 sm:px-6 pt-4 sm:pt-5 pb-3 bg-white/80 dark:bg-gray-900/70 backdrop-blur-xl border-b border-gray-200/80 dark:border-gray-800">
-          <div class="flex items-center gap-3">
-            <span class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center flex-none shadow-lg shadow-indigo-600/25">${icon('list-checks', 'w-5 h-5')}</span>
-            <div class="min-w-0 flex-1">
-              <h2 id="thTitle" class="text-lg font-extrabold tracking-tight leading-tight">Задачи</h2>
-              <p id="thSub" class="text-xs text-gray-500 dark:text-gray-400 truncate">Собираем задачи из ваших проектов…</p>
-            </div>
-            <button type="button" id="thRefresh" class="bl-icon-btn" title="Обновить" aria-label="Обновить">${icon('refresh-cw', 'w-[18px] h-[18px]')}</button>
-            <button type="button" id="thFull" class="bl-icon-btn hidden sm:inline-flex" title="Во весь экран" aria-label="Во весь экран">${icon('maximize-2', 'w-[18px] h-[18px]')}</button>
-            <button type="button" data-close class="bl-icon-btn" title="Закрыть (Esc)" aria-label="Закрыть">${icon('x', 'w-5 h-5')}</button>
-          </div>
-          <div class="mt-4 flex flex-col lg:flex-row lg:items-center gap-2.5">
+        <header class="flex-none px-4 sm:px-6 pt-3.5 pb-3 bg-white/80 dark:bg-gray-900/60 backdrop-blur-xl border-b border-gray-200/80 dark:border-gray-800">
+          <div class="flex flex-col lg:flex-row lg:items-center gap-2.5">
             <div id="thScopes" class="flex gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-800/70 overflow-x-auto hide-scroll flex-none" role="tablist" aria-label="Какие задачи"></div>
             <div class="flex gap-2 flex-1 min-w-0">
               <label class="relative flex-1 min-w-0"><span class="sr-only">Поиск</span>
                 ${icon('search', 'w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400')}
                 <input id="thSearch" type="search" placeholder="Найти задачу  /" class="w-full h-10 pl-9 pr-3 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:text-white">
               </label>
-              <label class="relative w-40 sm:w-52 flex-none"><span class="sr-only">Проект</span>
+              <label class="relative w-36 sm:w-52 flex-none"><span class="sr-only">Проект</span>
                 <select id="thProject" class="w-full h-10 pl-3 pr-8 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-indigo-500 appearance-none dark:text-white truncate"></select>
                 ${icon('chevrons-up-down', 'w-4 h-4 text-gray-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none')}
               </label>
+              <button type="button" id="thRefresh" class="bl-icon-btn flex-none" title="Обновить" aria-label="Обновить задачи">${icon('refresh-cw', 'w-[18px] h-[18px]')}</button>
             </div>
           </div>
           <div class="mt-2.5 flex items-center gap-2">
@@ -239,19 +221,18 @@
               </div>
             </div>
           </div>
+          <p id="thSub" class="mt-2 text-[11px] text-gray-500 dark:text-gray-400 truncate">Собираем задачи из ваших проектов…</p>
         </header>
-        <div id="thBody" class="flex-1 overflow-y-auto px-4 sm:px-6 py-5" aria-live="polite"></div>
-      </div>`;
-    document.body.appendChild(el);
+        <div id="thBody" class="flex-1 overflow-y-auto px-4 sm:px-6 py-5" aria-live="polite"></div>`;
+    (host || document.body).appendChild(el);
     icons(el);
     bind(el);
   }
 
   function bind(el) {
     el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-close]')) { close(); return; }
       const sc = e.target.closest('[data-scope]');
-      if (sc) { S.scope = sc.dataset.scope; S.bucket = 'all'; S.limit = 90; render(); updateUrl(); $('thBody').scrollTop = 0; return; }
+      if (sc) { setScope(sc.dataset.scope); return; }
       const bk = e.target.closest('[data-bucket]');
       if (bk) { S.bucket = bk.dataset.bucket; S.limit = 90; render(); $('thBody').scrollTop = 0; return; }
       const gr = e.target.closest('[data-group]');
@@ -259,45 +240,25 @@
       if (e.target.closest('#thMore')) { S.limit += 120; render(); return; }
       if (e.target.closest('#thReset')) { S.q = ''; S.project = 'all'; S.bucket = 'all'; $('thSearch').value = ''; render(); return; }
       const go = e.target.closest('[data-go-scope]');
-      if (go) { S.scope = go.dataset.goScope; S.bucket = 'all'; render(); updateUrl(); }
+      if (go) setScope(go.dataset.goScope);
     });
     $('thSearch').addEventListener('input', (e) => { S.q = e.target.value.trim().toLowerCase(); S.limit = 90; render(); });
     $('thProject').addEventListener('change', (e) => { S.project = e.target.value; S.limit = 90; render(); });
     $('thDone').addEventListener('change', (e) => { S.showDone = e.target.checked; render(); });
     $('thRefresh').addEventListener('click', () => load(true));
-    $('thFull').addEventListener('click', () => { S.full = !S.full; saveView(); applyFull(); });
     document.addEventListener('keydown', (e) => {
-      if (!S.open) return;
-      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-      if (e.key === '/' && document.activeElement !== $('thSearch')) { e.preventDefault(); $('thSearch').focus(); return; }
-      if (e.key === 'Tab') trapFocus(e);
+      if (!S.open || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = document.activeElement;
+      if (e.key === '/' && t !== $('thSearch') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t && t.tagName)) { e.preventDefault(); $('thSearch').focus(); }
     });
-    window.addEventListener('popstate', () => { if (S.open && !new URLSearchParams(location.search).get('tasks')) { S.pushed = false; close(true); } });
   }
 
-  function trapFocus(e) {
-    const box = $('tasksHub').querySelector('.th-box');
-    const f = [...box.querySelectorAll('a[href],button:not([disabled]),input,select')].filter((x) => x.offsetParent !== null);
-    if (!f.length) return;
-    const first = f[0], last = f[f.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-  }
-
-  function applyFull() {
-    $('tasksHub').classList.toggle('full', S.full);
-    const b = $('thFull');
-    b.innerHTML = icon(S.full ? 'minimize-2' : 'maximize-2', 'w-[18px] h-[18px]');
-    b.title = S.full ? 'Окном' : 'Во весь экран';
-    icons(b);
-  }
-
-  function updateUrl() {
-    try {
-      const u = new URL(location.href);
-      u.searchParams.set('tasks', S.scope);
-      if (!S.pushed && !S.fromUrl) { history.pushState({ tasksHub: true }, '', u); S.pushed = true; } else history.replaceState({ tasksHub: true }, '', u);
-    } catch (e) { /* file:// и старые браузеры */ }
+  function setScope(scope) {
+    if (!SCOPES.some(([k]) => k === scope)) return;
+    S.scope = scope; S.bucket = 'all'; S.limit = 90;
+    render();
+    $('thBody').scrollTop = 0;
+    if (window.BlockoTools && BlockoTools.syncUrl) BlockoTools.syncUrl();
   }
 
   function skeleton() {
@@ -375,7 +336,7 @@
     body.innerHTML = groups.map((g, gi) => `
       <section class="mb-7 th-in" style="animation-delay:${reduceMotion() ? 0 : Math.min(gi, 5) * 40}ms">
         <h3 class="sticky top-0 z-[1] -mx-1 px-1 py-1.5 mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider bg-gray-50/90 dark:bg-gray-950/90 backdrop-blur ${g.tone || 'text-gray-500 dark:text-gray-400'}">${icon(g.icon, 'w-3.5 h-3.5')}${esc(g.label)}<span class="opacity-60 tabular-nums">${g.items.length}</span></h3>
-        <div class="grid sm:grid-cols-2 ${S.full ? 'xl:grid-cols-4' : 'xl:grid-cols-3'} gap-3">${g.items.map((c) => cardHtml(c, b)).join('')}</div>
+        <div class="grid sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">${g.items.map((c) => cardHtml(c, b)).join('')}</div>
       </section>`).join('') +
       (total > shown.length ? `<div class="text-center pb-4"><button type="button" id="thMore" class="h-10 px-5 rounded-xl text-sm font-semibold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-indigo-400">Показать ещё ${Math.min(120, total - shown.length)} из ${total - shown.length}</button></div>` : '');
     icons(body);
@@ -431,59 +392,33 @@
   }
 
   // ---------------------------------------------------------------
-  // Открыть / закрыть
+  // Показ во вкладке панели инструментов
   // ---------------------------------------------------------------
-  function open(scope) {
+  /** Вкладка «Задачи» стала видимой (вызывает tools-hub.js) */
+  function show(host, scope) {
     if (!myId()) return;
-    ensureDom();
-    if (SCOPES.some(([k]) => k === scope)) S.scope = scope;
-    S.bucket = 'all'; S.limit = 90;
-    const el = $('tasksHub');
-    if (!S.open) {
-      S.lastFocus = document.activeElement;
-      S.open = true;
-      el.hidden = false;
-      applyFull();
-      document.documentElement.style.overflow = 'hidden';
-      requestAnimationFrame(() => el.classList.add('on'));
-      setTimeout(() => { if (window.matchMedia('(min-width: 640px)').matches) $('thSearch').focus(); }, 60);
-    }
-    updateUrl();
+    ensureDom(host);
+    if (SCOPES.some(([k]) => k === scope)) { S.scope = scope; S.bucket = 'all'; S.limit = 90; }
+    S.open = true;
     render();
     if (!D.cards) load(false);
     else if (Date.now() - D.ts > TTL) collect(true).then(render).catch(() => {});
-    // Если облачные проекты ещё грузятся — дождаться их (onBoards)
     if (!boardsList().length) D.waitBoards = true;
+    if (window.matchMedia('(min-width: 640px)').matches) setTimeout(() => { if (S.open) $('thSearch').focus({ preventScroll: true }); }, 80);
   }
+  /** Вкладка скрыта или панель закрыта */
+  function hide() { S.open = false; }
 
-  function close(fromHistory) {
-    if (!S.open) return;
-    const el = $('tasksHub');
-    S.open = false;
-    el.classList.remove('on');
-    document.documentElement.style.overflow = '';
-    setTimeout(() => { if (!S.open) el.hidden = true; }, reduceMotion() ? 0 : 260);
-    if (!fromHistory && S.pushed) { S.pushed = false; history.back(); }
-    else {
-      try { const u = new URL(location.href); if (u.searchParams.has('tasks')) { u.searchParams.delete('tasks'); history.replaceState(null, '', u); } } catch (e) { /* file:// */ }
-    }
-    if (S.lastFocus && S.lastFocus.focus) S.lastFocus.focus();
+  /** Открыть панель на вкладке «Задачи» (из полосы над приветствием и меню) */
+  function open(scope) {
+    if (window.BlockoTools) BlockoTools.open('tasks', { scope });
   }
+  function close() { if (window.BlockoTools) BlockoTools.close(); }
 
   /** Облачные проекты загрузились или изменились */
   function onBoards() {
     if (D.waitBoards && S.open) { D.waitBoards = false; load(true); }
   }
 
-  // Ссылка index.html?tasks=… (в том числе переадресация со старой страницы my-tasks.html)
-  function openFromUrl() {
-    const scope = new URLSearchParams(location.search).get('tasks');
-    if (!scope) return;
-    // Открыли по ссылке — истории «назад» нет, поэтому закрытие просто убирает ?tasks из адреса
-    const tryOpen = (n) => { if (myId()) { S.fromUrl = true; open(scope); } else if (n > 0) setTimeout(() => tryOpen(n - 1), 300); };
-    tryOpen(40);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', openFromUrl); else openFromUrl();
-
-  window.BlockoTasks = { open, close, collect, onBoards, dueLabel: (c) => dueText(c, dayBounds()), inScope: (c, s) => inScope(c, s, dayBounds()), get cards() { return D.cards; } };
+  window.BlockoTasks = { open, close, show, hide, collect, onBoards, dueLabel: (c) => dueText(c, dayBounds()), inScope: (c, s) => inScope(c, s, dayBounds()), get cards() { return D.cards; }, get scope() { return S.scope; } };
 })();
