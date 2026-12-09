@@ -83,7 +83,9 @@
         .then(() => { copy.textContent = 'Скопировано ✓'; }, () => { copy.textContent = 'Выделите номер вручную'; }));
       card = h('div', { class: 'bw-mono-card' }, h('span', {}, 'Карта банки'), h('code', {}, pay.donateCard), copy);
     }
-    return h('div', { class: 'bw-mono' }, h('b', {}, 'Гривной · monobank'), h('p', {}, 'Картой любого банка, Apple Pay или Google Pay'), link, card);
+    // Сколько уже собрано на развитие (банка monobank, mono-widget.js)
+    const bar = window.BlockoMonoWidget ? BlockoMonoWidget.progress('onDark') : null;
+    return h('div', { class: 'bw-mono' }, h('b', {}, 'Гривной · monobank'), h('p', {}, 'Картой любого банка, Apple Pay или Google Pay'), bar, link, card);
   }
 
   function close() {

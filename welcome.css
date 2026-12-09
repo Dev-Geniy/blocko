@@ -49,6 +49,7 @@
 .bw-mono-card { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: rgba(255,255,255,.6); }
 .bw-mono-card code { color: #fff; font-size: 13px; letter-spacing: .04em; }
 .bw-mono .bw-chip { margin-left: auto; }
+.bw-mono .mw-slot { margin: 4px 0 6px; color: #fff; }
 
 /* Новогодняя акция в приветствии */
 .bw-promo { display: flex; flex-direction: column; gap: 4px; margin: 14px 0 4px; padding: 14px 16px; border-radius: 16px; text-align: left; text-decoration: none; color: #fff;

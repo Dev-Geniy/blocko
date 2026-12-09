@@ -110,14 +110,26 @@ const AVAILABLE_TAGS = [
 // ОПЛАТА И ДОНАТЫ (monobank)
 // promoJar — банка «For seat reservation»: от 13 000 ₴ monobank показывает ссылку благодарности
 //            (её создаёт админка → «Тарифы» → «Ссылка благодарности»).
-// tariffJar — банка «BlockoPro» для обычных оплат тарифа и донатов: от 180 ₴ показывает ссылку благодарности.
+// tariffJar — банка «BlockoPro» для обычных оплат тарифа: от 180 ₴ показывает ссылку благодарности.
+// donateJar — отдельная банка «На поддержку проекта» (донаты, цель 9 000 ₴).
 // ==========================================
 window.BLOCKO_PAY = {
   promoJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
   promoCard: '4874 1000 2330 6734',
   tariffJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
   tariffCard: '4874 1000 2337 2371',
-  donateJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
-  donateCard: '4874 1000 2337 2371',
+  donateJar: 'https://send.monobank.ua/jar/r7jWtZfHL',
+  donateCard: '4874 1000 2358 9347',
   usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
+  // Полоса сбора банки «На поддержку проекта» (mono-widget.js): внизу главной и в окне «Поддержать проект».
+  // jar — длинный id именно этой банки (longJarId в конструкторе виджетов monobank); сумму и цель берём
+  //       из открытого API api.monobank.ua/bank/jar/<jar>. sendId — короткий id банки: полоса показывается, только
+  //       если API вернул эту банку (иначе были бы чужие цифры — например, банки оплат тарифа).
+  // goalUah — запасная цель, если в банке её нет. Виджеты send.monobank.ua встроить на сайт нельзя (X-Frame-Options).
+    // id — из конструктора виджетов банки: send.monobank.ua/widget/builder.html?longJarId=…&sendId=r7jWtZfHL
+  // goalNote — мелкая подпись под полосой: что значит цель.
+  jarWidget: {
+    jar: 'ohoZdpcikMBsvXRjU4gTEHUF7oPYxs', sendId: 'r7jWtZfHL', goalUah: 9000,
+    goalNote: 'Цель — содержание Blocko на 1 месяц: сервер, домен, хранилище, налоги, бухгалтер и техподдержка. Каждый донат продлевает работу сервиса для всех.',
+  },
 };
