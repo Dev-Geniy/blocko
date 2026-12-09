@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
-import { cleanBlocks, computeStats, refreshPublicProfiles } from '../src/company.js';
+import { cleanBlocks, cleanStyle, computeStats, refreshPublicProfiles } from '../src/company.js';
 import { FirestoreRest } from '../src/firestore.js';
 
 const DAY = 86400000;
@@ -48,6 +48,21 @@ test('cleanBlocks: известные типы, https, шапка первая, 
   assert.throws(() => cleanBlocks('nope'));
 });
 
+test('стиль, услуги, выделение и вид шапки', () => {
+  const b = cleanBlocks([
+    { type: 'hero', data: { layout: 'overlay', cta: 'Обсудить проект', hl: true } },
+    { type: 'services', data: { hl: true, items: [{ icon: 'rocket', title: 'Сайты', price: 'от $500' }, { icon: 'evil', title: 'SEO' }, { title: '' }] } },
+    { type: 'kpis', data: { hl: 'yes' } },
+  ]);
+  assert.equal(b[0].data.layout, 'overlay');
+  assert.equal(b[0].data.cta, 'Обсудить проект');
+  assert.equal(b[0].data.hl, undefined);
+  assert.equal(b[1].data.hl, true);
+  assert.deepEqual(b[1].data.items, [{ icon: 'rocket', title: 'Сайты', text: '', price: 'от $500' }, { icon: 'sparkles', title: 'SEO', text: '', price: '' }]);
+  assert.equal(b[2].data.hl, undefined);
+  assert.deepEqual(cleanStyle({ bg: 'mesh', cards: 'glass', radius: 'x', font: 'serif', motion: 'off', evil: 1 }), { bg: 'mesh', cards: 'glass', radius: 'soft', font: 'serif', motion: 'off' });
+});
+
 test('computeStats: только числа, готово — последняя колонка, архив не считается', () => {
   const now = Date.now();
   const s = computeStats({ columns: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }], members: ['a', 'b'], users: {} }, [
@@ -78,11 +93,14 @@ test('профиль: только владелец, публикация без
   r = await t.call('setCompanyProfilePublic', { boardId: 'b1', public: true }, 'u1');
   assert.equal(r.status, 400);
 
-  r = await t.call('saveCompanyProfile', { boardId: 'b1', profile: { theme: 'classic', accent: 'pink', blocks: BLOCKS } }, 'u1');
+  r = await t.call('saveCompanyProfile', { boardId: 'b1', profile: { theme: 'glass', accent: '#FF8800', style: { bg: 'grid' }, blocks: BLOCKS } }, 'u1');
+  assert.equal(r.body.result.accent, '#ff8800');
+  r = await t.call('saveCompanyProfile', { boardId: 'b1', profile: { theme: 'classic', accent: 'pink', style: { bg: 'grid', cards: 'elevated' }, blocks: BLOCKS } }, 'u1');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.result.publicUrl, null);
   const saved = t.g.read('company_profiles/b1');
   assert.deepEqual([saved.theme, saved.accent, saved.public, saved.blocks.length], ['classic', 'blue', false, 7]);
+  assert.deepEqual(saved.style, { bg: 'grid', cards: 'elevated', radius: 'soft', font: 'sans', motion: 'on' });
 
   r = await t.call('getCompanyProfile', { boardId: 'b1' }, 'u1');
   assert.equal(r.status, 200);
@@ -106,6 +124,7 @@ test('профиль: только владелец, публикация без
   assert.equal(pub.boardId, 'b1'); // есть блок «Запрос доступа»
   assert.equal(pub.team.length, 2);
   assert.equal(pub.stats.total, 3);
+  assert.equal(pub.style.cards, 'elevated');
 
   // Блок «Ссылка на доску» — добавляет ссылку для зрителя
   r = await t.call('saveCompanyProfile', { boardId: 'b1', profile: { blocks: [...BLOCKS, { type: 'boardlink', data: { title: 'Ход работ' } }] } }, 'u1');
