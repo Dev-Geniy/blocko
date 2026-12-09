@@ -126,6 +126,10 @@ window.BLOCKO_PAY = {
   //       из открытого API api.monobank.ua/bank/jar/<jar>. sendId — короткий id банки: полоса показывается, только
   //       если API вернул эту банку (иначе были бы чужие цифры — например, банки оплат тарифа).
   // goalUah — запасная цель, если в банке её нет. Виджеты send.monobank.ua встроить на сайт нельзя (X-Frame-Options).
-  // id — из конструктора виджетов банки: send.monobank.ua/widget/builder.html?longJarId=…&sendId=r7jWtZfHL
-  jarWidget: { jar: 'ohoZdpcikMBsvXRjU4gTEHUF7oPYxs', sendId: 'r7jWtZfHL', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
+    // id — из конструктора виджетов банки: send.monobank.ua/widget/builder.html?longJarId=…&sendId=r7jWtZfHL
+  // goalNote — мелкая подпись под полосой: что значит цель.
+  jarWidget: {
+    jar: 'ohoZdpcikMBsvXRjU4gTEHUF7oPYxs', sendId: 'r7jWtZfHL', goalUah: 9000,
+    goalNote: 'Цель — содержание Blocko на 1 месяц: сервер, домен и хранилище. Каждый донат продлевает работу сервиса для всех.',
+  },
 };

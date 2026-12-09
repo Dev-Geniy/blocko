@@ -54,8 +54,9 @@
     const shown = d.goal ? Math.max(pct, d.amount > 0 ? 2 : 0) : 0;
     const muted = tone === 'onDark' ? 'rgba(255,255,255,.6)' : '';
     return `<div class="mw-bar" data-tone="${tone || ''}">
-      <div class="mw-row"><span><b>${fmt(d.amount)}</b>${d.goal ? ` <span class="mw-muted"${muted ? ` style="color:${muted}"` : ''}>из ${fmt(d.goal)}${!d.goalFromJar && c.goalLabel ? ` ${escHtml(c.goalLabel)}` : ''}</span>` : ' <span class="mw-muted">собрано</span>'}</span>${d.goal ? `<span class="mw-pct">${pct < 1 && d.amount > 0 ? '<1' : Math.floor(pct)}%</span>` : ''}</div>
-      <div class="mw-track" role="progressbar" aria-label="Сбор на развитие Blocko" aria-valuemin="0" aria-valuemax="${Math.round(d.goal || d.amount)}" aria-valuenow="${Math.round(d.amount)}"><i style="--w:${shown.toFixed(2)}%"></i></div>
+      <div class="mw-row"><span><b>${fmt(d.amount)}</b>${d.goal ? ` <span class="mw-muted"${muted ? ` style="color:${muted}"` : ''}>из ${fmt(d.goal)}</span>` : ' <span class="mw-muted">собрано</span>'}</span>${d.goal ? `<span class="mw-pct">${pct < 1 && d.amount > 0 ? '<1' : Math.floor(pct)}%</span>` : ''}</div>
+      <div class="mw-track" role="progressbar" aria-label="Сбор на содержание Blocko" aria-valuemin="0" aria-valuemax="${Math.round(d.goal || d.amount)}" aria-valuenow="${Math.round(d.amount)}"><i style="--w:${shown.toFixed(2)}%"></i></div>
+      ${d.goal && c.goalNote ? `<p class="mw-note"${muted ? ` style="color:${muted}"` : ''}>${escHtml(c.goalNote)}</p>` : ''}
     </div>`;
   }
 
@@ -68,6 +69,8 @@
     .dark .mw-muted{color:#9ca3af}
     .mw-pct{font-weight:700;font-size:12px;font-variant-numeric:tabular-nums;color:#0057b7}
     .dark .mw-pct,.mw-bar[data-tone=onDark] .mw-pct{color:#7cc4ff}
+    .mw-note{margin:7px 0 0;font-size:11px;line-height:1.45;color:#9ca3af}
+    .dark .mw-note{color:#6b7280}
     .mw-track{position:relative;height:12px;border-radius:999px;overflow:hidden;background:rgba(148,163,184,.2)}
     .mw-bar[data-tone=onDark] .mw-track{background:rgba(255,255,255,.12)}
     .mw-track i{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;background:linear-gradient(90deg,#0057b7,#3b8dde 45%,#ffd500);animation:mwGrow 1.2s cubic-bezier(.2,.7,.2,1) .15s forwards}
