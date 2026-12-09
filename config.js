@@ -120,4 +120,9 @@ window.BLOCKO_PAY = {
   donateJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
   donateCard: '4874 1000 2337 2371',
   usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
+  // Полоса сбора банки «BlockoPro» (mono-widget.js): внизу главной и в окне «Поддержать проект».
+  // jar — длинный id банки из ссылки на виджет monobank; сумму берём из открытого API api.monobank.ua/bank/jar/<jar>.
+  // goalUah — цель, если в самой банке её нет (если задать цель в приложении monobank — возьмём её).
+  // Виджеты send.monobank.ua/widget.html встроить на сайт нельзя: monobank запрещает показ во фрейме (X-Frame-Options).
+  jarWidget: { jar: '2ju2CUWZdo1PCLrsGpAeJbX8zas4swsb', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
 };
