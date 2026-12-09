@@ -651,7 +651,7 @@
         <i data-lucide="layout-grid" class="w-4 h-4"></i><span class="hidden lg:inline">Инструменты</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 opacity-50 hidden lg:block"></i>
       </button>
       <div id="toolsMenuPanel" role="menu" class="hidden absolute top-full right-0 mt-2 w-60 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-xl shadow-gray-900/5 p-1.5 z-50">
-        <a role="menuitem" href="my-tasks.html" class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200"><i data-lucide="list-checks" class="w-4 h-4 text-indigo-500"></i> Мои задачи</a>
+        <button role="menuitem" type="button" onclick="BlockoTasks.open('mine'); toggleToolsMenu(event)" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200"><i data-lucide="list-checks" class="w-4 h-4 text-indigo-500"></i> Задачи</button>
         <a role="menuitem" href="calendar.html" class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200"><i data-lucide="calendar-days" class="w-4 h-4 text-purple-500"></i> Календарь</a>
         <a role="menuitem" href="schedule.html" class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200"><i data-lucide="calendar-clock" class="w-4 h-4 text-rose-500"></i> Планер</a>
         <a role="menuitem" href="analytics.html" class="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-gray-700 dark:text-gray-200"><i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-500"></i> Аналитика</a>
@@ -3006,6 +3006,7 @@ document.addEventListener('keydown', (e) => {
 });
 </script>
 
+<script src="tasks-hub.js"></script>
 <script src="home.js"></script>
 <script src="claude-connect.js"></script>
 <script src="project-menu.js"></script>

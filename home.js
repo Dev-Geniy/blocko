@@ -30,17 +30,9 @@
   // 1. ПУЛЬС ЗАДАЧ
   // =================================================================
   const PULSE_TTL = 3 * 60 * 1000;
-  const DONE_COL = /готов|done|выполн|закрыт|complete|archive/i;
   let pulseTimer = null;
   let pulseLoading = false;
 
-  function dueTime(due) {
-    if (!due) return null;
-    const s = String(due);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59).getTime(); }
-    const t = Date.parse(s);
-    return Number.isNaN(t) ? null : t;
-  }
   function dueLabel(t) {
     const diff = t - Date.now();
     if (diff < 0) {
@@ -54,67 +46,18 @@
     return { text: `${d} д`, tone: 'gray' };
   }
 
-  function isMine(card, board) {
-    const uid = myId();
-    const myName = (me() && me().name) || '';
-    return (card.tags || []).some((tId) => {
-      if (tId === `tag_user_${uid}`) return true;
-      const tag = (board.tags || []).find((t) => t.id === tId);
-      return !!(tag && myName && tag.name === myName);
-    });
-  }
-
-  async function collectCards(boards) {
-    const out = [];
-    const push = (board, boardId, card, col, isLocal) => {
-      if (!card || card.archived) return;
-      out.push({
-        id: String(card.id), title: String(card.title || 'Без названия'), boardId, isLocal,
-        boardTitle: board.title || 'Проект', colName: (col && col.name) || '', done: !!(col && DONE_COL.test(col.name || '')),
-        due: dueTime(card.dueDate), mine: isMine(card, board),
-      });
-    };
-    await Promise.all(boards.map(async (board) => {
-      try {
-        const snap = await db.collection('boards').doc(board.id).collection('cards').where('archived', '==', false).get();
-        const cols = new Map((board.columns || []).map((c) => [String(c.id), c]));
-        snap.docs.forEach((d) => { const c = { id: d.id, ...d.data() }; push(board, board.id, c, cols.get(String(c.columnId)), false); });
-      } catch (e) { /* доска с паролем без недавнего ввода — пропускаем */ }
-    }));
-    try {
-      const local = (typeof getLocalBoards === 'function' ? getLocalBoards() : {}) || {};
-      Object.values(local).forEach((board) => {
-        if (!board || (board.members && !board.members.includes(myId()))) return;
-        (board.columns || []).forEach((col) => (col.cards || []).forEach((c) => push(board, board.id, c, col, true)));
-      });
-    } catch (e) { /* повреждённые локальные данные */ }
-    return out;
-  }
-
+  // Данные собирает tasks-hub.js — общий источник для пульса и окна «Задачи» (с кэшем на 3 минуты)
   async function loadPulse(force) {
-    if (!myId() || pulseLoading) return;
-    const boards = (typeof onlineBoards !== 'undefined' ? onlineBoards : []) || [];
-    const key = `blocko_pulse_${myId()}`;
-    const boardsKey = boards.map((b) => b.id).sort().join(',');
-    if (!force) {
-      try {
-        const cached = JSON.parse(sessionStorage.getItem(key) || 'null');
-        if (cached && cached.boardsKey === boardsKey && Date.now() - cached.ts < PULSE_TTL) { renderPulse(cached.cards); return; }
-      } catch (e) { /* нет кэша */ }
-    }
+    if (!myId() || pulseLoading || !window.BlockoTasks) return;
     pulseLoading = true;
-    try {
-      const cards = await collectCards(boards);
-      try { sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), boardsKey, cards })); } catch (e) { /* переполнено */ }
-      renderPulse(cards);
-    } finally { pulseLoading = false; }
+    try { renderPulse(await BlockoTasks.collect(force)); } catch (e) { /* сеть: покажем в следующий раз */ } finally { pulseLoading = false; }
   }
 
   function chip(c) {
     const href = c.isLocal ? `board.html?b=${encodeURIComponent(c.boardId)}` : `board.html?b=${encodeURIComponent(c.boardId)}&c=${encodeURIComponent(c.id)}`;
     const lab = c.due ? dueLabel(c.due) : null;
     const dot = !lab ? 'bg-gray-300 dark:bg-gray-600' : lab.tone === 'red' ? 'bg-red-500' : lab.tone === 'amber' ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600';
-    const title = `${c.title} · ${c.boardTitle}${c.colName ? ` / ${c.colName}` : ''}${lab ? ` · срок: ${lab.text}` : ''}`;
+    const title = `${c.title} · ${c.boardTitle}${c.col ? ` / ${c.col}` : ''}${lab ? ` · срок: ${lab.text}` : ''}`;
     return `<a href="${esc(href)}" title="${esc(title)}" class="flex-shrink-0 inline-flex items-center gap-1.5 h-7 pl-2 pr-2.5 rounded-full border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 hover:border-gray-300 dark:hover:border-gray-700 text-gray-700 dark:text-gray-200 transition-colors max-w-[240px]">
       <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${dot}"></span>
       <span class="truncate">${esc(c.title)}</span>
@@ -132,12 +75,13 @@
     // Срочные — без повторов: мои задачи уже видны в первой группе со своим сроком
     const hot = open.filter((c) => c.due && c.due - now < DAY && !c.mine).sort(byDue);
     if (!mine.length && !hot.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-    const label = (ic, text, n, tone) => `<span class="flex-shrink-0 inline-flex items-center gap-1.5 h-7 pr-1 text-gray-500 dark:text-gray-400"><span class="${tone}">${icon(ic, 'w-3.5 h-3.5')}</span>${text}<span class="font-semibold text-gray-900 dark:text-white tabular-nums">${n}</span></span>`;
+    // Подпись группы — кнопка: открывает окно «Задачи» сразу на нужном разделе
+    const label = (ic, text, n, tone, scope) => `<button type="button" onclick="BlockoTasks.open('${scope}')" title="Открыть все: ${text}" class="flex-shrink-0 inline-flex items-center gap-1.5 h-7 pl-1.5 pr-2 rounded-full text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><span class="${tone}">${icon(ic, 'w-3.5 h-3.5')}</span>${text}<span class="font-semibold text-gray-900 dark:text-white tabular-nums">${n}</span></button>`;
     const parts = [];
-    if (mine.length) parts.push(label('user-round', 'Мои', mine.length, 'text-blue-600 dark:text-blue-400') + mine.slice(0, 6).map(chip).join(''));
-    if (hot.length) parts.push(label('alarm-clock', 'Срок < 24 ч', hot.length, 'text-red-500') + hot.slice(0, 6).map(chip).join(''));
+    if (mine.length) parts.push(label('user-round', 'Мои', mine.length, 'text-blue-600 dark:text-blue-400', 'mine') + mine.slice(0, 6).map(chip).join(''));
+    if (hot.length) parts.push(label('alarm-clock', 'Срок &lt; 24 ч', hot.length, 'text-red-500', 'urgent') + hot.slice(0, 6).map(chip).join(''));
     box.innerHTML = `${parts.join('<span class="flex-shrink-0 w-px h-4 bg-gray-200 dark:bg-gray-800 mx-1.5"></span>')}
-      <a href="my-tasks.html" class="flex-shrink-0 inline-flex items-center gap-1 h-7 px-2 text-gray-500 hover:text-gray-900 dark:hover:text-white">Все ${icon('arrow-right', 'w-3.5 h-3.5')}</a>`;
+      <button type="button" onclick="BlockoTasks.open('${mine.length ? 'mine' : 'urgent'}')" class="flex-shrink-0 inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Все ${icon('arrow-right', 'w-3.5 h-3.5')}</button>`;
     box.classList.remove('hidden');
     icons(box);
   }
@@ -607,6 +551,7 @@
   // Запуск
   // =================================================================
   function onBoards() {
+    if (window.BlockoTasks) BlockoTasks.onBoards();
     clearTimeout(pulseTimer);
     pulseTimer = setTimeout(() => loadPulse(false), 500);
     rebuildContacts();
@@ -621,5 +566,5 @@
   }
   setInterval(() => { if (pageVisible()) loadPulse(false); }, PULSE_TTL + 5000);
 
-  window.BlockoHome = { onBoards, openMessages, closeMessages, openThread, refreshPulse: () => loadPulse(true), _state: D };
+  window.BlockoHome = { onBoards, openMessages, closeMessages, openThread, refreshPulse: () => loadPulse(true), renderPulseFrom: renderPulse, _state: D };
 })();
