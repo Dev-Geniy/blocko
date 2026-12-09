@@ -8,6 +8,7 @@ import { OAUTH_HANDLERS, revokeAllForUser } from './oauth.js';
 import { BILLING_HANDLERS, seatFor } from './billing.js';
 import { TRAINING_HANDLERS } from './trainings.js';
 import { COMPANY_HANDLERS, dropCompanyProfile } from './company.js';
+import { MAIL_HANDLERS } from './mail.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -350,4 +351,5 @@ export const HANDLERS = {
   ...BILLING_HANDLERS,
   ...TRAINING_HANDLERS,
   ...COMPANY_HANDLERS,
+  ...MAIL_HANDLERS,
 };

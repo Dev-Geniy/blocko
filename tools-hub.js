@@ -21,6 +21,7 @@
     { id: 'calendar', label: 'Календарь', icon: 'calendar-days', src: 'calendar.html' },
     { id: 'planner', label: 'Планер', icon: 'calendar-clock', src: 'schedule.html' },
     { id: 'analytics', label: 'Аналитика', icon: 'bar-chart-3', src: 'analytics.html' },
+    { id: 'mailings', label: 'Рассылки', icon: 'send', src: 'mailings.html' },
   ];
   const byId = (id) => TOOLS.find((t) => t.id === id);
   const KEEP_FRAMES = 3;

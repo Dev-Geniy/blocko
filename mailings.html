@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Рассылки — Blocko Pro</title>
+  <meta name="robots" content="noindex, follow">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <script src="embed.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="security.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="billing.js"></script>
+  <script src="mail-builder.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    html, body { height: 100dvh; width: 100%; overflow: hidden; overscroll-behavior: none; }
+    :root { color-scheme: light; } html.dark { color-scheme: dark; }
+    .hide-scroll::-webkit-scrollbar { display: none; } .hide-scroll { scrollbar-width: none; }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; } .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 10px; }
+    .ml-in { animation: mlIn .25s cubic-bezier(.2,.7,.2,1) both; }
+    @keyframes mlIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    .ml-input { width: 100%; height: 40px; padding: 0 12px; border-radius: 12px; font-size: 14px; outline: none; background: #fff; border: 1px solid rgb(228 228 231); color: rgb(24 24 27); transition: border-color .15s, box-shadow .15s; }
+    textarea.ml-input { height: auto; min-height: 110px; padding: 10px 12px; line-height: 1.5; resize: vertical; }
+    .dark .ml-input { background: rgb(24 24 27); border-color: rgb(39 39 42); color: rgb(244 244 245); }
+    .ml-input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+    select.ml-input option { background: #fff; color: #18181b; } .dark select.ml-input option { background: #18181b; color: #f4f4f5; }
+    .ml-label { display: block; font-size: 12px; font-weight: 600; color: rgb(113 113 122); margin-bottom: 6px; }
+    .ml-seg { display: grid; gap: 3px; padding: 3px; border-radius: 12px; background: rgb(244 244 245); } .dark .ml-seg { background: rgb(39 39 42 / .7); }
+    .ml-seg button { height: 32px; border-radius: 9px; font-size: 12px; font-weight: 600; color: rgb(113 113 122); transition: background .15s, color .15s; }
+    .ml-seg button.on { background: #fff; color: #18181b; box-shadow: 0 1px 3px rgba(0,0,0,.1); } .dark .ml-seg button.on { background: rgb(24 24 27); color: #fff; }
+    .ml-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14px; font-weight: 600; transition: background .15s, transform .1s, opacity .15s; white-space: nowrap; }
+    .ml-btn:active { transform: scale(.98); } .ml-btn[disabled] { opacity: .5; pointer-events: none; }
+    .ml-btn.primary { background: #2563eb; color: #fff; box-shadow: 0 8px 20px -10px rgba(37,99,235,.8); } .ml-btn.primary:hover { background: #1d4ed8; }
+    .ml-btn.ghost { background: rgb(244 244 245); color: rgb(39 39 42); } .ml-btn.ghost:hover { background: rgb(228 228 231); }
+    .dark .ml-btn.ghost { background: rgb(39 39 42); color: rgb(228 228 231); } .dark .ml-btn.ghost:hover { background: rgb(63 63 70); }
+    .ml-btn.danger { color: #e11d48; background: rgba(225,29,72,.08); } .ml-btn.danger:hover { background: rgba(225,29,72,.14); }
+    .ml-card { border-radius: 20px; background: #fff; border: 1px solid rgb(228 228 231); } .dark .ml-card { background: rgb(24 24 27); border-color: rgb(39 39 42); }
+    .ml-nav button { display: flex; align-items: center; gap: 10px; width: 100%; height: 40px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 500; color: rgb(82 82 91); transition: background .15s, color .15s; white-space: nowrap; }
+    .dark .ml-nav button { color: rgb(161 161 170); }
+    .ml-nav button:hover { background: rgb(244 244 245); color: rgb(24 24 27); } .dark .ml-nav button:hover { background: rgb(39 39 42); color: #fff; }
+    .ml-nav button.on { background: rgba(37,99,235,.1); color: #2563eb; font-weight: 600; } .dark .ml-nav button.on { color: #60a5fa; }
+    .ml-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    #mlPreview { transition: width .35s cubic-bezier(.2,.7,.2,1); }
+    .ml-block { transition: border-color .15s, background .15s; }
+    @media (prefers-reduced-motion: reduce) { .ml-in { animation: none; } #mlPreview { transition: none; } }
+  </style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col">
+
+<div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
+  <div class="bl-loader-box">
+    <span class="bl-loader-icon bg-blue-600"><i data-lucide="send" class="w-7 h-7"></i></span>
+    <span>Открываем рассылки</span>
+    <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+  </div>
+</div>
+
+<header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl flex items-center gap-2 sm:gap-3 flex-shrink-0 z-30">
+  <a href="index.html" data-embed-hide class="bl-icon-btn" title="На главную" aria-label="На главную"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <div class="min-w-0">
+    <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Рассылки</h1>
+    <p class="hidden sm:block text-xs text-gray-500 dark:text-gray-400 leading-tight">Письма клиентам: списки, красивые письма, статистика</p>
+  </div>
+  <nav id="mlChannels" class="ml-4 hidden md:flex items-center gap-1 p-1 rounded-xl bg-gray-100 dark:bg-gray-900" aria-label="Канал рассылки"></nav>
+  <div class="ml-auto flex items-center gap-1">
+    <button onclick="Mail.refresh()" id="syncBtn" class="bl-icon-btn" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
+    <button data-embed-hide onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
+  </div>
+</header>
+<nav id="mlChannelsMobile" class="md:hidden flex gap-1 px-3 py-2 overflow-x-auto hide-scroll border-b border-gray-200/80 dark:border-gray-800 bg-white/60 dark:bg-gray-950/60 flex-shrink-0" aria-label="Канал рассылки"></nav>
+
+<main id="mlApp" class="flex-1 min-h-0 flex"></main>
+
+<div id="mlToast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[80] px-4 py-2.5 rounded-xl bg-gray-900/95 text-white text-sm shadow-2xl opacity-0 translate-y-2 pointer-events-none transition-all duration-300 max-w-[calc(100vw-32px)]" role="status"></div>
+
+<script src="mailings.js"></script>
+</body>
+</html>

@@ -245,6 +245,18 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // ---------- рассылки (mailings.html) ----------
+    // Ключ Brevo — только сервер; черновики писем — только владелец
+    match /mail_secrets/{userId} {
+      allow read, write: if false;
+    }
+    match /mail_drafts/{userId}/items/{draftId} {
+      allow read, delete: if signedIn() && uid() == userId;
+      allow create, update: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['kind', 'name', 'subject', 'previewText', 'senderId', 'replyTo', 'listIds', 'to', 'doc', 'brevoId', 'updatedAt'])
+        && request.resource.data.kind in ['campaign', 'single'];
+    }
+
     // ---------- users ----------
     // ---------- личные сообщения (главная → «Сообщения») ----------
     // id диалога = uidA_uidB (по алфавиту): читать и писать могут только эти двое
