@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
+  <script src="embed.js"></script>
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="welcome.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
@@ -51,7 +52,7 @@
 
 <!-- Шапка — как в Календаре -->
 <header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl flex items-center gap-2 sm:gap-3 flex-shrink-0 z-30">
-  <a href="index.html" class="bl-icon-btn" title="На главную" aria-label="На главную"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <a href="index.html" data-embed-hide class="bl-icon-btn" title="На главную" aria-label="На главную"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
   <button onclick="UI.toggleSidebar()" class="bl-icon-btn md:hidden" aria-label="Мои планы"><i data-lucide="panel-left" class="w-5 h-5"></i></button>
   <div class="min-w-0">
     <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Планер</h1>
@@ -61,7 +62,7 @@
     <button onclick="UI.help()" class="bl-icon-btn" title="Как пользоваться" aria-label="Как пользоваться"><i data-lucide="help-circle" class="w-[18px] h-[18px]"></i></button>
     <button onclick="Data.refresh(true)" id="syncBtn" class="bl-icon-btn" title="Обновить" aria-label="Обновить"><i data-lucide="refresh-cw" class="w-[18px] h-[18px]"></i></button>
     <button onclick="Data.exportIcs()" id="btnIcs" class="bl-icon-btn" title="Скачать в Google / Apple Календарь (.ics)" aria-label="Экспорт в календарь"><i data-lucide="calendar-plus" class="w-[18px] h-[18px]"></i></button>
-    <button onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
+    <button data-embed-hide onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
   </div>
 </header>
 
