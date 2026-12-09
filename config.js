@@ -110,19 +110,22 @@ const AVAILABLE_TAGS = [
 // ОПЛАТА И ДОНАТЫ (monobank)
 // promoJar — банка «For seat reservation»: от 13 000 ₴ monobank показывает ссылку благодарности
 //            (её создаёт админка → «Тарифы» → «Ссылка благодарности»).
-// tariffJar — банка «BlockoPro» для обычных оплат тарифа и донатов: от 180 ₴ показывает ссылку благодарности.
+// tariffJar — банка «BlockoPro» для обычных оплат тарифа: от 180 ₴ показывает ссылку благодарности.
+// donateJar — отдельная банка «На поддержку проекта» (донаты, цель 9 000 ₴).
 // ==========================================
 window.BLOCKO_PAY = {
   promoJar: 'https://send.monobank.ua/jar/34xjYXsEV5',
   promoCard: '4874 1000 2330 6734',
   tariffJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
   tariffCard: '4874 1000 2337 2371',
-  donateJar: 'https://send.monobank.ua/jar/5tg8raJMWa',
-  donateCard: '4874 1000 2337 2371',
+  donateJar: 'https://send.monobank.ua/jar/r7jWtZfHL',
+  donateCard: '4874 1000 2358 9347',
   usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
-  // Полоса сбора банки «BlockoPro» (mono-widget.js): внизу главной и в окне «Поддержать проект».
-  // jar — длинный id банки из ссылки на виджет monobank; сумму берём из открытого API api.monobank.ua/bank/jar/<jar>.
-  // goalUah — цель, если в самой банке её нет (если задать цель в приложении monobank — возьмём её).
-  // Виджеты send.monobank.ua/widget.html встроить на сайт нельзя: monobank запрещает показ во фрейме (X-Frame-Options).
-  jarWidget: { jar: '2ju2CUWZdo1PCLrsGpAeJbX8zas4swsb', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
+  // Полоса сбора банки «На поддержку проекта» (mono-widget.js): внизу главной и в окне «Поддержать проект».
+  // jar — длинный id из ссылки «Віджет» именно этой банки (send.monobank.ua/widget.html?jar=…); сумму и цель берём
+  //       из открытого API api.monobank.ua/bank/jar/<jar>. sendId — короткий id банки: полоса показывается, только
+  //       если API вернул эту банку (иначе были бы чужие цифры — например, банки оплат тарифа).
+  // goalUah — запасная цель, если в банке её нет. Виджеты send.monobank.ua встроить на сайт нельзя (X-Frame-Options).
+  // ВНИМАНИЕ: id ниже сейчас ведёт на банку 5tg8raJMWa (оплаты тарифа) — замените на id из виджета банки r7jWtZfHL.
+  jarWidget: { jar: '2ju2CUWZdo1PCLrsGpAeJbX8zas4swsb', sendId: 'r7jWtZfHL', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
 };

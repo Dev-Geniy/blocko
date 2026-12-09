@@ -3,6 +3,7 @@
 // Виджеты send.monobank.ua встроить на сайт нельзя (X-Frame-Options: SAMEORIGIN — они для стримов),
 // поэтому полосу рисуем сами по открытому API: api.monobank.ua/bank/jar/<id> → { amount, goal?, title }
 // (суммы в копейках). Кэш — 5 минут, при ошибке сети блок просто не показывается.
+// Полоса показывается, только если API вернул банку BLOCKO_PAY.jarWidget.sendId.
 //   • карточка внизу главной (#supportCard), можно скрыть на 30 дней;
 //   • полоса в окне «Поддержать проект» (welcome.js → BlockoMonoWidget.progress()).
 // Настройки — BLOCKO_PAY.jarWidget в config.js.
@@ -25,7 +26,7 @@
     const c = cfg();
     if (!c || !/^[A-Za-z0-9]{10,64}$/.test(c.jar || '')) return Promise.resolve(null);
     if (!force) {
-      try { const x = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); if (x && x.jar === c.jar && Date.now() - x.ts < TTL) return Promise.resolve(x.data); } catch (e) { /* нет кэша */ }
+      try { const x = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null'); if (x && x.jar === c.jar && x.sendId === c.sendId && Date.now() - x.ts < TTL) return Promise.resolve(x.data); } catch (e) { /* нет кэша */ }
     }
     if (pending) return pending;
     const ctrl = 'AbortController' in window ? new AbortController() : null;
@@ -34,9 +35,11 @@
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!j || typeof j.amount !== 'number') return null;
+        // Только своя банка: если id виджета ведёт на другую банку — не показываем чужие цифры
+        if (c.sendId && j.jarId && j.jarId !== c.sendId) { console.warn('[Blocko] jarWidget.jar ведёт на банку', j.jarId, 'а ожидается', c.sendId); return null; }
         const goal = Number(j.goal) > 0 ? j.goal / 100 : Number(c.goalUah) || 0;
         const data = { amount: j.amount / 100, goal, goalFromJar: Number(j.goal) > 0, title: j.title || 'Blocko', closed: !!j.closed };
-        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ jar: c.jar, ts: Date.now(), data })); } catch (e) { /* приватный режим */ }
+        try { sessionStorage.setItem(CACHE_KEY, JSON.stringify({ jar: c.jar, sendId: c.sendId, ts: Date.now(), data })); } catch (e) { /* приватный режим */ }
         return data;
       })
       .catch(() => null)
