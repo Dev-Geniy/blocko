@@ -122,10 +122,10 @@ window.BLOCKO_PAY = {
   donateCard: '4874 1000 2358 9347',
   usdRate: 45.11, // ориентир для подписи «≈ ₴» (НБУ, 7.12.2026)
   // Полоса сбора банки «На поддержку проекта» (mono-widget.js): внизу главной и в окне «Поддержать проект».
-  // jar — длинный id из ссылки «Віджет» именно этой банки (send.monobank.ua/widget.html?jar=…); сумму и цель берём
+  // jar — длинный id именно этой банки (longJarId в конструкторе виджетов monobank); сумму и цель берём
   //       из открытого API api.monobank.ua/bank/jar/<jar>. sendId — короткий id банки: полоса показывается, только
   //       если API вернул эту банку (иначе были бы чужие цифры — например, банки оплат тарифа).
   // goalUah — запасная цель, если в банке её нет. Виджеты send.monobank.ua встроить на сайт нельзя (X-Frame-Options).
-  // ВНИМАНИЕ: id ниже сейчас ведёт на банку 5tg8raJMWa (оплаты тарифа) — замените на id из виджета банки r7jWtZfHL.
-  jarWidget: { jar: '2ju2CUWZdo1PCLrsGpAeJbX8zas4swsb', sendId: 'r7jWtZfHL', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
+  // id — из конструктора виджетов банки: send.monobank.ua/widget/builder.html?longJarId=…&sendId=r7jWtZfHL
+  jarWidget: { jar: 'ohoZdpcikMBsvXRjU4gTEHUF7oPYxs', sendId: 'r7jWtZfHL', goalUah: 9000, goalLabel: 'на месяц работы сервиса' },
 };
