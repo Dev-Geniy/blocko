@@ -42,6 +42,20 @@
     .mrow button[disabled] { opacity: .6; cursor: default; }
     .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; background: #111827; color: #fff; padding: 11px 16px; border-radius: 12px; font: 14px Inter, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.35); opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
     .toast.on { opacity: 1; }
+    /* верхняя панель: появляется, когда шапка ушла из вида */
+    .topbar { position: fixed; top: 12px; left: 50%; z-index: 40; width: min(1040px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 10px; border-radius: 18px;
+      background: rgba(13,17,23,.72); color: #f1f5f9; border: 1px solid rgba(255,255,255,.1); backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+      box-shadow: 0 18px 40px -18px rgba(0,0,0,.6); font: 600 14px Inter, system-ui, sans-serif; transform: translate(-50%, -140%); opacity: 0; transition: transform .45s cubic-bezier(.2,.7,.2,1), opacity .3s; }
+    .topbar.on { transform: translate(-50%, 0); opacity: 1; }
+    body.light .topbar { background: rgba(255,255,255,.78); color: #0f172a; border-color: rgba(15,23,42,.08); box-shadow: 0 18px 40px -20px rgba(15,23,42,.35); }
+    .topbar .lg { width: 34px; height: 34px; border-radius: 10px; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; background: linear-gradient(135deg, var(--ac, #3b82f6), var(--ac2, #6366f1)); }
+    .topbar .lg img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+    .topbar .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar button, .topbar a { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 11px; border: 0; font: inherit; font-size: 13px; cursor: pointer; color: inherit; background: rgba(148,163,184,.14); text-decoration: none; white-space: nowrap; }
+    .topbar .main { color: #fff; background: linear-gradient(135deg, var(--ac, #3b82f6), var(--ac2, #6366f1)); }
+    .topbar svg { width: 16px; height: 16px; }
+    @media (max-width: 520px) { .topbar .lbl { display: none; } .topbar button, .topbar a { padding: 0 11px; } }
+    @media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
   </style>
 </head>
 <body>
@@ -56,6 +70,11 @@
     </div>
   </div>
   <div id="toast" class="toast" role="status"></div>
+  <div id="topbar" class="topbar" aria-hidden="true">
+    <span class="lg" id="tbLogo"></span><span class="nm" id="tbName"></span>
+    <button type="button" id="tbShare" aria-label="Поделиться"><i data-lucide="share-2"></i><span class="lbl">Поделиться</span></button>
+    <a href="#cp-contacts" id="tbMain" class="main" hidden><i data-lucide="message-circle"></i><span class="lbl">Связаться</span></a>
+  </div>
 
 <script>
 (function () {
@@ -85,11 +104,58 @@
     setMeta('meta[property="og:title"]', `${name} — профиль компании`);
     setMeta('meta[name="description"]', tagline || `${name}: команда, портфолио, контакты и показатели работы.`);
     setMeta('meta[property="og:description"]', tagline);
-    if (m.theme === 'classic') { document.body.classList.add('classic'); setMeta('meta[name="theme-color"]', '#f5f6f8'); }
+    const light = m.theme === 'classic' || m.theme === 'minimal';
+    const bgColor = { classic: '#f4f5f7', minimal: '#ffffff', glass: '#0b1020' }[m.theme] || '#07090f';
+    document.documentElement.style.background = bgColor;
+    document.body.style.background = bgColor;
+    if (light) { document.body.classList.add('light', 'classic'); }
+    setMeta('meta[name="theme-color"]', bgColor);
+    const cover = hero && hero.data && BlockoCompany.url(hero.data.cover);
+    if (cover) { const og = document.createElement('meta'); og.setAttribute('property', 'og:image'); og.setAttribute('content', cover); document.head.appendChild(og); }
     app.innerHTML = BlockoCompany.render(m, { mode: 'public' });
+    BlockoCompany.animate(app);
+    setupTopbar(m, hero, name);
     if (window.lucide) lucide.createIcons();
     app.addEventListener('click', (e) => { if (e.target.closest('[data-cp-action="access"]')) openRequest(); });
   }).catch(() => state('Не удалось загрузить', 'Проверьте интернет и обновите страницу.'));
+
+  // ---------- верхняя панель ----------
+  function setupTopbar(m, hero, name) {
+    const bar = document.getElementById('topbar');
+    const cp = app.querySelector('.cp');
+    bar.style.setProperty('--ac', cp.style.getPropertyValue('--ac'));
+    bar.style.setProperty('--ac2', cp.style.getPropertyValue('--ac2'));
+    const logo = hero && hero.data && BlockoCompany.url(hero.data.logo);
+    const lg = document.getElementById('tbLogo');
+    if (logo) { const img = document.createElement('img'); img.src = logo; img.alt = ''; img.referrerPolicy = 'no-referrer'; lg.appendChild(img); }
+    else lg.textContent = String(name).trim().charAt(0).toUpperCase();
+    document.getElementById('tbName').textContent = name;
+    const main = document.getElementById('tbMain');
+    const blocks = m.blocks || [];
+    if (blocks.some((b) => b.type === 'contacts')) {
+      main.hidden = false;
+      main.onclick = (e) => { const t = document.getElementById('cp-contacts'); if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+    } else if (blocks.some((b) => b.type === 'access')) {
+      main.hidden = false;
+      main.removeAttribute('href');
+      main.querySelector('.lbl').textContent = 'Ход работы';
+      main.onclick = (e) => { e.preventDefault(); openRequest(); };
+    }
+    document.getElementById('tbShare').onclick = async () => {
+      const data = { title: document.title, url: location.href };
+      try {
+        if (navigator.share) await navigator.share(data);
+        else { await navigator.clipboard.writeText(location.href); toast('Ссылка скопирована'); }
+      } catch (e) { /* пользователь закрыл окно «Поделиться» */ }
+    };
+    const heroEl = app.querySelector('.cp-hero');
+    if (!heroEl || !('IntersectionObserver' in window)) return;
+    new IntersectionObserver(([en]) => {
+      const on = !en.isIntersecting;
+      bar.classList.toggle('on', on);
+      bar.setAttribute('aria-hidden', String(!on));
+    }, { threshold: 0, rootMargin: '-80px 0px 0px 0px' }).observe(heroEl);
+  }
 
   // ---------- заявка на доступ ----------
   const modal = document.getElementById('reqModal');

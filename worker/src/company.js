@@ -15,15 +15,20 @@ const PUBLIC_RE = /^[a-f0-9]{24}$/;
 const DAY = 86400000;
 const DONE_RE = /готов|done|заверш|выполн|closed|закрыт/i;
 
-export const THEMES = ['modern', 'classic'];
+export const THEMES = ['modern', 'classic', 'glass', 'minimal'];
 export const ACCENTS = ['blue', 'violet', 'emerald', 'orange', 'rose', 'slate'];
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+// Оформление страницы: фон, карточки, скругление, шрифт заголовков, анимации
+export const STYLE = { bg: ['glow', 'mesh', 'grid', 'plain'], cards: ['solid', 'glass', 'outline', 'elevated'], radius: ['soft', 'round', 'sharp'], font: ['sans', 'serif'], motion: ['on', 'off'] };
+export const SERVICE_ICONS = ['sparkles', 'code', 'palette', 'megaphone', 'trending-up', 'search', 'shopping-cart', 'smartphone', 'camera', 'pen-tool', 'bot', 'settings', 'headphones', 'shield-check', 'rocket', 'briefcase'];
 export const KPI_KEYS = ['total', 'done', 'inProgress', 'rate', 'members', 'activeDays', 'created30', 'done30'];
 export const SOCIALS = ['telegram', 'instagram', 'linkedin', 'facebook', 'youtube', 'tiktok', 'x', 'behance', 'dribbble', 'github', 'whatsapp', 'website'];
 const MAX_BLOCKS = 30;
 
 // Поля каждого типа блока: [имя, максимум символов]; url — только https
 const SCHEMA = {
-  hero: { text: [['name', 80], ['tagline', 160], ['location', 80]], url: ['logo', 'cover'], one: true },
+  hero: { text: [['name', 80], ['tagline', 160], ['location', 80], ['cta', 40]], url: ['logo', 'cover'], pick: { layout: ['split', 'center', 'overlay'] }, one: true },
+  services: { text: [['title', 80]] },
   about: { text: [['title', 80], ['text', 3000]] },
   text: { text: [['title', 80], ['text', 3000]] },
   kpis: { text: [['title', 80]] },
@@ -64,6 +69,7 @@ export function cleanBlocks(input) {
     for (const [k, max] of s.text || []) { const v = str(src[k], max); if (v) data[k] = v; }
     for (const k of s.url || []) { const v = httpsUrl(src[k]); if (v) data[k] = v; }
     for (const k of s.flag || []) if (src[k] === true) data[k] = true;
+    if (src.hl === true && type !== 'hero') data.hl = true; // выделенный (акцентный) блок
     for (const [k, allowed] of Object.entries(s.pick || {})) { const v = String(src[k] || ''); data[k] = allowed.includes(v) ? v : allowed[0]; }
     if (type === 'contacts' && data.email && !EMAIL_RE.test(data.email)) delete data.email;
     if (type === 'contacts' && data.phone) data.phone = data.phone.replace(/[^\d+()\-\s]/g, '').slice(0, 40);
@@ -76,6 +82,11 @@ export function cleanBlocks(input) {
       data.items = (Array.isArray(src.items) ? src.items : []).slice(0, 12).map((it) => ({
         title: str(it && it.title, 80), text: str(it && it.text, 300), image: httpsUrl(it && it.image), url: httpsUrl(it && it.url),
       })).filter((it) => it.title || it.image);
+    }
+    if (type === 'services') {
+      data.items = (Array.isArray(src.items) ? src.items : []).slice(0, 12).map((it) => ({
+        icon: SERVICE_ICONS.includes(it && it.icon) ? it.icon : 'sparkles', title: str(it && it.title, 80), text: str(it && it.text, 300), price: str(it && it.price, 40),
+      })).filter((it) => it.title);
     }
     if (type === 'socials') {
       data.items = (Array.isArray(src.items) ? src.items : []).slice(0, 12).map((it) => ({
@@ -194,7 +205,7 @@ export async function buildPublic(db, env, boardId, board, profile, now = Date.n
   const cards = await loadCards(db, boardId);
   const stats = computeStats(board, cards, now);
   const doc = {
-    boardOwner: board.owner, theme: profile.theme, accent: profile.accent,
+    boardOwner: board.owner, theme: profile.theme, accent: profile.accent, style: cleanStyle(profile.style),
     blocks: blocks.map((b) => (b.type === 'boardlink' ? { ...b, data: { ...b.data, joinUrl: `${siteUrl(env)}/?join=${encodeURIComponent(boardId)}&r=viewer` } } : b)),
     stats, defaults: defaults(board), updatedAt: now, statsAt: now,
   };
@@ -204,11 +215,19 @@ export async function buildPublic(db, env, boardId, board, profile, now = Date.n
   return doc;
 }
 
+export function cleanStyle(v) {
+  const src = v && typeof v === 'object' ? v : {};
+  const out = {};
+  for (const [k, allowed] of Object.entries(STYLE)) out[k] = allowed.includes(src[k]) ? src[k] : allowed[0];
+  return out;
+}
+
 function cleanProfile(p) {
   const src = p && typeof p === 'object' ? p : {};
   return {
     theme: THEMES.includes(src.theme) ? src.theme : 'modern',
-    accent: ACCENTS.includes(src.accent) ? src.accent : 'blue',
+    accent: ACCENTS.includes(src.accent) || HEX_RE.test(String(src.accent || '')) ? String(src.accent).toLowerCase() : 'blue',
+    style: cleanStyle(src.style),
     blocks: cleanBlocks(src.blocks || []),
   };
 }
@@ -223,7 +242,7 @@ async function getCompanyProfile(ctx) {
     db.queryEq('access_requests', 'boardId', boardId, 100),
   ]);
   return {
-    profile: profile ? { theme: profile.theme, accent: profile.accent, blocks: profile.blocks || [], public: !!profile.public, updatedAt: profile.updatedAt || null } : null,
+    profile: profile ? { theme: profile.theme, accent: profile.accent, style: cleanStyle(profile.style), blocks: profile.blocks || [], public: !!profile.public, updatedAt: profile.updatedAt || null } : null,
     publicUrl: profile && profile.public && profile.publicId ? publicUrlFor(env, profile.publicId) : null,
     stats: computeStats(board, cards),
     team: teamOf(board),
@@ -242,7 +261,7 @@ async function saveCompanyProfile(ctx) {
   const rec = { ...clean, owner: uid, boardId, public: !!prev.public, publicId: prev.publicId || null, updatedAt: Date.now() };
   await db.set(`company_profiles/${boardId}`, rec);
   if (rec.public && rec.publicId) await buildPublic(db, env, boardId, board, rec);
-  return { ok: true, blocks: clean.blocks, publicUrl: rec.public ? publicUrlFor(env, rec.publicId) : null };
+  return { ok: true, blocks: clean.blocks, style: clean.style, accent: clean.accent, theme: clean.theme, publicUrl: rec.public ? publicUrlFor(env, rec.publicId) : null };
 }
 
 async function setCompanyProfilePublic(ctx) {
