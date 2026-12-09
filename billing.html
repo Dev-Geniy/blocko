@@ -33,6 +33,56 @@
     .bl-tbox span { display: block; margin-top: .35rem; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.55); }
     .bl-tsep { padding-bottom: 1.6rem; font-size: 1.5rem; font-weight: 700; color: rgba(255,255,255,.35); }
     @media (max-width: 420px) { .bl-tbox { min-width: 3.4rem; } .bl-tbox b { font-size: 1.5rem; } .bl-tsep { display: none; } }
+    .pr-nav { display: inline-flex; gap: .25rem; padding: .3rem; border-radius: 1rem; background: rgb(243 244 246); }
+    .dark .pr-nav { background: rgb(17 24 39); }
+    .pr-nav a { padding: .45rem .8rem; border-radius: .75rem; font-size: 13px; font-weight: 600; color: rgb(107 114 128); white-space: nowrap; }
+    .pr-nav a:hover { background: #fff; color: rgb(17 24 39); } .dark .pr-nav a:hover { background: rgb(31 41 55); color: #fff; }
+    .pr-nav a.is-hot b { margin-left: .2rem; padding: .05rem .35rem; border-radius: .4rem; background: rgb(244 63 94); color: #fff; font-size: 11px; }
+    .pr-card { border-radius: 1.75rem; border: 1px solid rgb(229 231 235); background: #fff; }
+    .dark .pr-card { border-color: rgb(31 41 55); background: rgb(17 24 39); }
+    .pr-card--main { border: 2px solid rgb(37 99 235); box-shadow: 0 25px 50px -20px rgba(37,99,235,.35); }
+    .pr-kicker { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: rgb(107 114 128); }
+    .pr-list { display: grid; gap: .65rem; font-size: 14px; color: rgb(55 65 81); } .dark .pr-list { color: rgb(209 213 219); }
+    .pr-list li { display: flex; gap: .6rem; align-items: flex-start; }
+    .pr-list svg { width: 1.05rem; height: 1.05rem; flex: none; margin-top: .15rem; color: rgb(16 185 129); }
+    .pr-toggle { display: inline-flex; padding: .25rem; border-radius: .9rem; background: rgb(243 244 246); } .dark .pr-toggle { background: rgb(31 41 55); }
+    .pr-toggle button { height: 2.1rem; padding: 0 .85rem; border-radius: .7rem; font-size: 13px; font-weight: 600; color: rgb(107 114 128); }
+    .pr-toggle button span { margin-left: .2rem; font-size: 11px; font-weight: 800; color: rgb(5 150 105); }
+    .pr-toggle button[aria-checked="true"] { background: #fff; color: rgb(17 24 39); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    .dark .pr-toggle button[aria-checked="true"] { background: rgb(55 65 81); color: #fff; }
+    .pr-promo-link { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-radius: .9rem; font-size: 13px; color: rgb(190 18 60); background: rgb(255 241 242); }
+    .dark .pr-promo-link { color: rgb(253 164 175); background: rgba(244,63,94,.12); }
+    .pr-promo-link s { opacity: .6; } .pr-promo-link:hover { filter: brightness(.97); }
+    .pr-old { position: relative; font-size: 2.6rem; font-weight: 800; color: rgba(255,255,255,.4); text-decoration: none; line-height: 1; padding-bottom: .35rem; }
+    .pr-old::after { content: ""; position: absolute; left: -6%; right: -6%; top: 42%; height: .3rem; border-radius: 1rem; background: rgb(244 63 94); transform: rotate(-12deg); }
+    .pr-ladder { display: grid; gap: .5rem; }
+    .pr-ladder li { position: relative; display: flex; align-items: center; gap: 1rem; min-height: 3.5rem; padding: .55rem 1rem; border-radius: 1rem; overflow: hidden; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+    .pr-ladder__bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--w); border-radius: 0 3px 3px 0; background: rgba(255,255,255,.28); }
+    .pr-new { background: linear-gradient(90deg, #fde68a, #fcd34d 45%, #fda4af); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .pr-ladder__label { position: relative; flex: 1; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.75); }
+    .pr-ladder__label small { display: block; font-size: 11.5px; font-weight: 500; color: rgba(255,255,255,.45); }
+    .pr-ladder li > s, .pr-ladder li > b { position: relative; font-size: 1.15rem; font-weight: 800; }
+    .pr-ladder li > s { color: rgba(255,255,255,.45); }
+    .pr-ladder li.is-best { background: #fff; border-color: #fff; box-shadow: 0 12px 30px -10px rgba(251,191,36,.45); }
+    .pr-ladder li.is-best .pr-ladder__bar { height: 4px; background: linear-gradient(90deg, rgb(251 191 36), rgb(244 63 94)); }
+    .pr-ladder li.is-best .pr-ladder__label { color: rgb(17 24 39); } .pr-ladder li.is-best .pr-ladder__label small { color: rgb(190 18 60); font-weight: 700; }
+    .pr-ladder li.is-best > b { font-size: 1.5rem; color: rgb(17 24 39); }
+    .pr-perks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    @media (min-width: 768px) { .pr-perks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 1100px) { .pr-perks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .pr-perks li { padding: 1rem; border-radius: 1.1rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); min-width: 0; }
+    .pr-perks svg, .pr-perks__x { display: inline-flex; height: 2.1rem; align-items: center; margin-bottom: .55rem; }
+    .pr-perks svg { width: 1.35rem; color: rgb(147 197 253); }
+    .pr-perks__x { font-size: 1.7rem; font-weight: 900; letter-spacing: -.03em; background: linear-gradient(90deg, rgb(253 230 138), rgb(253 164 175)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .pr-perks b { display: block; font-size: 14px; } .pr-perks small { display: block; margin-top: .15rem; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.5); }
+    .pr-perks li:nth-child(-n+2) { background: rgba(251,191,36,.08); border-color: rgba(251,191,36,.25); }
+    .pr-extra { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 1.25rem; border-radius: 1.5rem; border: 1px solid rgb(229 231 235); background: #fff; transition: border-color .15s, transform .15s, box-shadow .15s; }
+    .dark .pr-extra { border-color: rgb(31 41 55); background: rgb(17 24 39); }
+    .pr-extra:hover { border-color: rgb(59 130 246); transform: translateY(-2px); box-shadow: 0 14px 30px -18px rgba(37,99,235,.5); }
+    .pr-extra__ic { width: 2.6rem; height: 2.6rem; border-radius: .9rem; display: flex; align-items: center; justify-content: center; margin-bottom: .9rem; }
+    .pr-extra b { font-size: 15px; } .pr-extra small { font-size: 12.5px; color: rgb(107 114 128); margin-top: .1rem; }
+    .pr-extra__price { margin-top: 1rem; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; } .pr-extra__price span { font-size: 13px; font-weight: 500; color: rgb(107 114 128); }
+    .pr-extra__uah { font-size: 11px; color: rgb(156 163 175); }
     .inv-row { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px dashed rgb(229 231 235); }
     .dark .inv-row { border-color: rgb(31 41 55); }
     .inv-row dt { width: 6.5rem; flex: none; font-size: 12px; color: rgb(107 114 128); }
@@ -82,104 +132,170 @@
     <p class="mt-5 text-xs text-gray-400 leading-relaxed">Команда — все ваши облачные проекты. Редактор считается один раз, сколько бы ваших досок он ни редактировал. Вы как владелец и зрители — бесплатно. Хранилище — задачи, чат, голосовые и файлы во всех проектах.</p>
   </section>
 
-  <!-- Увеличить лимит -->
+  <!-- Тарифы: прайс · акция · доп. услуги · оплата -->
   <section id="grow" class="scroll-mt-20" aria-labelledby="growTitle">
-    <h2 id="growTitle" class="text-xl font-bold tracking-tight">Увеличить лимит</h2>
-    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Платите только за редакторов сверх двух бесплатных. Первый месяц — бесплатно, со второго месяца пользования начнётся списание.</p>
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h2 id="growTitle" class="text-2xl font-extrabold tracking-tight">Тарифы</h2>
+        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Начните бесплатно. Платите, когда команде станет тесно.</p>
+      </div>
+      <nav class="pr-nav" aria-label="Разделы тарифов">
+        <a href="#price">Прайс</a>
+        <a href="#promo" class="is-hot">Акция <b>−40%</b></a>
+        <a href="#extras">Доп. услуги</a>
+        <a href="#payTariff">Оплата</a>
+      </nav>
+    </div>
 
-    <!-- Новогодняя акция: команда на 2027 год -->
-    <div id="promo" class="mt-5 scroll-mt-20 relative overflow-hidden rounded-[2rem] text-white bg-[#0b1024] shadow-2xl shadow-blue-950/30">
-      <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(37,99,235,.55),transparent_60%),radial-gradient(50%_70%_at_100%_100%,rgba(124,58,237,.5),transparent_60%),radial-gradient(30%_40%_at_80%_10%,rgba(244,63,94,.25),transparent_70%)]"></div>
-      <div aria-hidden="true" class="pointer-events-none absolute inset-0 opacity-[.07] bg-[radial-gradient(circle_at_1px_1px,#fff_1px,transparent_0)] [background-size:22px_22px]"></div>
-      <div class="relative grid lg:grid-cols-[1.1fr_1fr] gap-8 p-6 sm:p-10">
-        <div>
-          <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Новогоднее предложение · только до 31 декабря</p>
-          <h3 class="mt-4 text-3xl sm:text-[2.6rem] leading-[1.05] font-extrabold tracking-tight">Команда на весь 2027 год</h3>
-          <p class="mt-3 text-white/75 text-sm sm:text-base max-w-lg">10 мест редакторов + 2 бесплатных, 1 ГБ на команду, все функции и Claude. Одна оплата — и целый год без подписок и списаний.</p>
+    <!-- 1. Прайс -->
+    <div id="price" class="mt-6 scroll-mt-20 grid md:grid-cols-[1fr_1.35fr] gap-4">
+      <article class="pr-card p-6 sm:p-7 flex flex-col">
+        <div class="flex items-center justify-between"><p class="pr-kicker">Личный</p><span id="badgeFree" class="empty:hidden text-[11px] font-semibold px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500"></span></div>
+        <p class="mt-4 flex items-baseline gap-2"><span class="text-5xl font-extrabold tracking-tight">$0</span><span class="text-sm text-gray-400">навсегда</span></p>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Чтобы попробовать Blocko самому или с парой коллег.</p>
+        <ul class="pr-list mt-6">
+          <li><i data-lucide="check"></i>Вы и 2 редактора</li>
+          <li><i data-lucide="check"></i>Зрители без ограничений</li>
+          <li><i data-lucide="check"></i>10 МБ на файлы и данные</li>
+          <li><i data-lucide="check"></i>Все инструменты и Claude</li>
+        </ul>
+      </article>
 
-          <div id="promoTimer" class="mt-6 flex items-end gap-2 sm:gap-3" role="timer" aria-label="До конца акции">
+      <article class="pr-card pr-card--main p-6 sm:p-7 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <p class="pr-kicker text-blue-600 dark:text-blue-400">Команда</p>
+          <div class="pr-toggle" role="radiogroup" aria-label="Как платить">
+            <button type="button" role="radio" data-bill="1" aria-checked="false">Помесячно</button>
+            <button type="button" role="radio" data-bill="12" aria-checked="true">За год <span>−17%</span></button>
+          </div>
+        </div>
+        <div class="mt-4 flex flex-wrap items-end gap-x-3 gap-y-1">
+          <span id="teamPrice" class="text-5xl font-extrabold tracking-tight">$400</span>
+          <span id="teamPer" class="pb-1.5 text-sm text-gray-500 dark:text-gray-400">за команду в год</span>
+        </div>
+        <p id="teamSub" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
+        <div class="mt-6 grid sm:grid-cols-2 gap-x-6">
+          <ul class="pr-list">
+            <li><i data-lucide="check"></i>Места редакторов для всей команды</li>
+            <li><i data-lucide="check"></i><span><b>1 ГБ</b> — в 100 раз больше места</span></li>
+            <li><i data-lucide="check"></i>Зрители без ограничений</li>
+          </ul>
+          <ul class="pr-list">
+            <li><i data-lucide="check"></i>Все инструменты, рассылки и Claude</li>
+            <li><i data-lucide="check"></i>Без подписок и автосписаний</li>
+            <li><i data-lucide="check"></i>Первый месяц бесплатно</li>
+          </ul>
+        </div>
+        <div class="mt-auto pt-6 flex flex-col sm:flex-row sm:items-center gap-3">
+          <button type="button" id="teamBuy" class="whitespace-nowrap h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold">Оформить Команду</button>
+          <a href="#promo" class="pr-promo-link"><i data-lucide="gift" class="w-4 h-4"></i><span>До 31 декабря — <s>$400</s> <b>$290</b> за весь год</span><i data-lucide="arrow-right" class="w-4 h-4"></i></a>
+        </div>
+      </article>
+    </div>
+
+    <!-- 2. Акционное окно -->
+    <div id="promo" class="mt-10 scroll-mt-20 relative overflow-hidden rounded-[2rem] text-white bg-[#0a0f22] shadow-2xl shadow-blue-950/30">
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(37,99,235,.5),transparent_60%),radial-gradient(50%_70%_at_100%_100%,rgba(124,58,237,.45),transparent_60%),radial-gradient(30%_40%_at_85%_5%,rgba(244,63,94,.28),transparent_70%)]"></div>
+      <div aria-hidden="true" class="pointer-events-none absolute inset-0 opacity-[.06] bg-[radial-gradient(circle_at_1px_1px,#fff_1px,transparent_0)] [background-size:22px_22px]"></div>
+
+      <div class="relative p-6 sm:p-10">
+        <div class="flex flex-wrap items-center justify-between gap-5">
+          <p class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Предновогодняя предоплата · только первым 100 командам</p>
+          <div id="promoTimer" class="flex items-end gap-1.5 sm:gap-2" role="timer" aria-label="До конца акции">
             <div class="bl-tbox"><b data-t="d">0</b><span>дней</span></div><span class="bl-tsep">:</span>
             <div class="bl-tbox"><b data-t="h">00</b><span>часов</span></div><span class="bl-tsep">:</span>
             <div class="bl-tbox"><b data-t="m">00</b><span>минут</span></div><span class="bl-tsep">:</span>
             <div class="bl-tbox"><b data-t="s">00</b><span>секунд</span></div>
           </div>
+        </div>
 
-          <ul class="mt-7 space-y-2 text-sm" aria-label="Сравнение цены за год">
-            <li class="flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
-              <span class="flex-1 text-white/70">Помесячно <span class="text-white/40">· $4 × 10 мест × 12</span></span>
-              <span class="text-right"><s class="font-semibold text-white/60">$480</s><span class="block text-[11px] text-white/35" data-uah="480"></span></span>
-            </li>
-            <li class="flex items-center gap-3 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
-              <span class="flex-1 text-white/70">Годовой после 1 января <span class="text-white/40">· $40 × 10</span></span>
-              <span class="text-right"><s class="font-semibold text-white/60">$400</s><span class="block text-[11px] text-white/35" data-uah="400"></span></span>
-            </li>
-            <li class="flex items-center gap-3 rounded-2xl bg-white text-gray-950 px-4 py-3.5 shadow-lg">
-              <span class="flex-1 font-semibold">До Нового года <span class="text-gray-400 font-normal">· $29 × 10</span></span>
-              <span class="px-2 py-0.5 rounded-md bg-rose-500 text-white text-[11px] font-bold">−40%</span>
-              <span class="text-right"><b class="text-xl font-extrabold">$290</b><span class="block text-[11px] text-gray-400">13 100 ₴</span></span>
-            </li>
-          </ul>
-          <p class="mt-3 text-sm text-emerald-300 font-semibold flex items-center gap-2"><i data-lucide="piggy-bank" class="w-4 h-4"></i> Экономия $190 за год — почти 5 месяцев бесплатно</p>
+        <div class="mt-8 grid lg:grid-cols-[1.25fr_1fr] gap-8 lg:gap-10">
+          <div class="min-w-0">
+            <h3 class="text-3xl sm:text-5xl leading-[1.02] font-extrabold tracking-tight">Весь 2027 год<br>для вашей команды</h3>
+            <p class="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
+              <s class="pr-old">$400</s>
+              <span class="pr-new text-6xl sm:text-7xl font-black tracking-tight leading-none">$290</span>
+              <span class="pb-2 text-sm text-white/60">за 12 месяцев<br><span data-promo-uah></span></span>
+            </p>
+            <p class="mt-5 text-white/75 text-sm sm:text-base max-w-xl">Перед Новым годом мы щедро раздаём скидку тем, кто с нами с самого начала. Для небольшой команды это <b class="text-white">самый выгодный вариант</b>: один платёж — и целый год работы без оплат и продлений.</p>
 
-          <div class="mt-6 max-w-sm">
-            <div class="flex justify-between text-xs font-semibold text-white/70"><span>Мест по акции занято</span><span id="promoCount">— из 100</span></div>
-            <div class="mt-2 h-2 rounded-full bg-white/15 overflow-hidden"><i id="promoBar" class="block h-full bg-gradient-to-r from-amber-300 to-rose-400 rounded-full transition-all duration-700" style="width:0%"></i></div>
+            <div class="mt-6 flex gap-3 rounded-2xl bg-amber-300/10 border border-amber-300/25 p-4 text-sm">
+              <i data-lucide="badge-info" class="w-5 h-5 flex-none text-amber-300"></i>
+              <p class="text-white/85"><b class="text-white">Акция заменяет прайс.</b> Участвуете — и до 31 декабря 2027 года не платите ни помесячно, ни за год по обычной цене. Всё уже включено.</p>
+            </div>
+
+            <!-- Лестница цены -->
+            <div class="mt-7" aria-label="Сколько стоит год">
+              <p class="text-xs font-semibold uppercase tracking-wider text-white/50">Сколько стоит год «Команды»</p>
+              <ol class="pr-ladder mt-3">
+                <li><span class="pr-ladder__bar" style="--w:100%"></span><span class="pr-ladder__label">Помесячно<small>12 × $40</small></span><s>$480</s></li>
+                <li><span class="pr-ladder__bar" style="--w:83%"></span><span class="pr-ladder__label">Сразу за год<small>скидка за предоплату −$80</small></span><s>$400</s></li>
+                <li class="is-best"><span class="pr-ladder__bar" style="--w:60%"></span><span class="pr-ladder__label">До Нового года<small>−$190 · почти 5 месяцев в подарок</small></span><b>$290</b></li>
+              </ol>
+            </div>
+          </div>
+
+          <!-- Панель оплаты: счёт → «Я оплатил» → проверка → оплачено -->
+          <div class="flex flex-col gap-4 min-w-0">
+            <div id="payPanel" class="rounded-3xl bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100 p-5 sm:p-6 shadow-2xl" aria-live="polite"></div>
+            <div class="rounded-2xl bg-white/5 border border-white/10 p-4">
+              <div class="flex items-baseline justify-between gap-3 text-sm"><span class="font-semibold"><span id="promoTaken">22</span> забронировано</span><span class="text-amber-300 font-bold">осталось <span id="promoLeft">78</span></span></div>
+              <div class="mt-2.5 h-2 rounded-full bg-white/15 overflow-hidden"><i id="promoBar" class="block h-full bg-gradient-to-r from-amber-300 to-rose-400 rounded-full transition-all duration-700" style="width:22%"></i></div>
+              <p id="promoCount" class="mt-2 text-xs text-white/50">Цена действует для первых 100 команд</p>
+            </div>
           </div>
         </div>
 
-        <!-- Панель оплаты: счёт → «Я оплатил» → проверка → оплачено -->
-        <div id="payPanel" class="rounded-3xl bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100 p-5 sm:p-6 shadow-2xl self-start" aria-live="polite"></div>
+        <!-- Что входит -->
+        <div class="mt-10 pt-8 border-t border-white/10">
+          <p class="text-xs font-semibold uppercase tracking-wider text-white/50">Что входит</p>
+          <ul class="pr-perks mt-4">
+            <li><span class="pr-perks__x">×10</span><b>мест редакторов</b><small>плюс 2 бесплатных и вы</small></li>
+            <li><span class="pr-perks__x">×100</span><b>больше хранилища</b><small>1 ГБ вместо 10 МБ</small></li>
+            <li><i data-lucide="eye"></i><b>Зрители без лимита</b><small>клиенты, руководители, подрядчики</small></li>
+            <li><i data-lucide="layout-dashboard"></i><b>Задачи и доски</b><small>карточки, таблицы, списки, опросы</small></li>
+            <li><i data-lucide="calendar-range"></i><b>Календарь и планер</b><small>сроки и расписание команды</small></li>
+            <li><i data-lucide="bar-chart-3"></i><b>Аналитика</b><small>кто что сделал и где буксует</small></li>
+            <li><i data-lucide="send"></i><b>Рассылки</b><small>письма клиентам через ваш Brevo</small></li>
+            <li><i data-lucide="sparkles"></i><b>Claude в проектах</b><small>ИИ разбирает задачи и пишет за вас</small></li>
+            <li><i data-lucide="messages-square"></i><b>Чат и голосовые</b><small>обсуждения прямо в задачах</small></li>
+            <li><i data-lucide="building-2"></i><b>Профиль компании</b><small>страница с услугами и контактами</small></li>
+            <li><i data-lucide="graduation-cap"></i><b>Обучения</b><small>инструкции для новых сотрудников</small></li>
+            <li><i data-lucide="lock"></i><b>Цена закреплена</b><small>без автосписаний до конца 2027</small></li>
+          </ul>
+          <p class="mt-6 text-xs text-white/45">После акции — по обычному прайсу: $400 за год или $480 при помесячной оплате. Условия тарифа — в <a href="terms.html" class="underline hover:text-white/70">договоре оферты</a>.</p>
+        </div>
       </div>
     </div>
 
-    <!-- Тарифы -->
-    <div class="mt-5 grid md:grid-cols-3 gap-4">
-      <article class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 flex flex-col">
-        <p class="text-sm font-semibold text-gray-500">Личный</p>
-        <p class="mt-2 text-3xl font-extrabold">$0</p>
-        <p class="text-xs text-gray-400">навсегда</p>
-        <ul class="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Вы + 2 редактора</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Зрители без ограничений</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 10 МБ на команду</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Все функции и Claude</li>
-        </ul>
-        <span id="badgeFree" class="mt-auto pt-6 text-sm font-semibold text-gray-400">Текущий тариф</span>
-      </article>
-      <article class="rounded-3xl border-2 border-blue-600 bg-white dark:bg-gray-900 p-6 flex flex-col relative">
-        <span class="absolute -top-3 left-6 px-2.5 py-0.5 rounded-full bg-blue-600 text-white text-[11px] font-semibold">Для команд</span>
-        <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Команда</p>
-        <p class="mt-2 text-3xl font-extrabold">$4 <span class="text-sm font-medium text-gray-500">/ редактор в месяц</span></p>
-        <p class="text-xs text-gray-400">≈ 180 ₴ · или $40 в год за место при команде от 10 человек</p>
-        <ul class="mt-4 space-y-2 text-sm text-gray-600 dark:text-gray-300">
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 2 редактора по-прежнему бесплатно</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> 1 ГБ на команду</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Первый месяц бесплатно, до 10 редакторов</li>
-          <li class="flex gap-2"><i data-lucide="check" class="w-4 h-4 mt-0.5 text-emerald-500"></i> Больше 10 — оплата сразу</li>
-        </ul>
-        <div class="pt-6 mt-auto"></div>
-        <button type="button" data-checkout="team" class="checkout h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Оплатить Команду</button>
-      </article>
-      <article class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-6 flex flex-col">
-        <p class="text-sm font-semibold text-gray-500">Пакеты хранилища</p>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">К тарифу Команда, в месяц</p>
-        <div class="mt-4 space-y-2">
-          <button type="button" data-checkout="plus10" class="checkout w-full flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800 hover:border-blue-500 transition text-left">
-            <span class="flex items-center gap-2 font-semibold"><i data-lucide="hard-drive" class="w-4 h-4 text-blue-500"></i> +10 ГБ</span><span class="text-right"><b>$3</b><span class="block text-[11px] font-normal text-gray-400">≈ 140 ₴</span></span>
-          </button>
-          <button type="button" data-checkout="plus100" class="checkout w-full flex items-center justify-between gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800 hover:border-blue-500 transition text-left">
-            <span class="flex items-center gap-2 font-semibold"><i data-lucide="database" class="w-4 h-4 text-violet-500"></i> +100 ГБ</span><span class="text-right"><b>$7</b><span class="block text-[11px] font-normal text-gray-400">≈ 320 ₴</span></span>
-          </button>
-        </div>
-        <p class="mt-auto pt-6 text-xs text-gray-400">Пакеты суммируются и отключаются в любой момент.</p>
-      </article>
+    <!-- 3. Доп. услуги -->
+    <div id="extras" class="mt-10 scroll-mt-20">
+      <h3 class="text-xl font-bold tracking-tight">Доп. услуги</h3>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Добавляются к тарифу «Команда», когда нужно больше. Отключаются в любой момент.</p>
+      <div class="mt-4 grid sm:grid-cols-3 gap-3">
+        <button type="button" data-checkout="seat" class="checkout pr-extra">
+          <span class="pr-extra__ic bg-blue-500/10 text-blue-600 dark:text-blue-400"><i data-lucide="user-plus" class="w-5 h-5"></i></span>
+          <b>Ещё редактор</b><small>Новый сотрудник или подрядчик</small>
+          <span class="pr-extra__price">$4<span> / мес</span></span><span class="pr-extra__uah" data-uah="4"></span>
+        </button>
+        <button type="button" data-checkout="plus10" class="checkout pr-extra">
+          <span class="pr-extra__ic bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"><i data-lucide="hard-drive" class="w-5 h-5"></i></span>
+          <b>+10 ГБ</b><small>Для файлов, фото и голосовых</small>
+          <span class="pr-extra__price">$3<span> / мес</span></span><span class="pr-extra__uah" data-uah="3"></span>
+        </button>
+        <button type="button" data-checkout="plus100" class="checkout pr-extra">
+          <span class="pr-extra__ic bg-violet-500/10 text-violet-600 dark:text-violet-400"><i data-lucide="database" class="w-5 h-5"></i></span>
+          <b>+100 ГБ</b><small>Для видео и больших архивов</small>
+          <span class="pr-extra__price">$7<span> / мес</span></span><span class="pr-extra__uah" data-uah="7"></span>
+        </button>
+      </div>
     </div>
 
     <!-- Оплата тарифа «Команда»: конструктор счёта -->
     <div id="payTariff" class="mt-5 scroll-mt-20 rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 class="text-xl font-bold tracking-tight">Оплатить «Команду»</h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Без подписок и автосписаний: оплачиваете период вперёд одним платежом в monobank.</p></div>
+        <div><h3 class="text-xl font-bold tracking-tight">Оплата</h3>
+          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Соберите счёт под свою команду: места, период и хранилище. Один платёж в monobank — без подписок и автосписаний.</p></div>
         <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 bg-gray-100 dark:bg-gray-800 rounded-full px-3 py-1"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i> Карта любого банка · Apple Pay · Google Pay</span>
       </div>
       <div class="mt-6 grid lg:grid-cols-[1.2fr_1fr] gap-6">
@@ -384,10 +500,14 @@
 
   function renderPromo(p) {
     promo = p;
-    const reserved = Math.min(p.limit, p.reserved || 0);
-    $('promoCount').textContent = `${reserved} из ${p.limit}`;
-    $('promoBar').style.width = `${reserved ? Math.max(3, Math.round(reserved / p.limit * 100)) : 0}%`;
+    // Показываем не меньше брони, уже собранной вне сайта (PRICES.promo.reservedFloor)
+    const taken = Math.min(p.limit, Math.max(P.reservedFloor || 0, p.reserved || 0));
+    $('promoTaken').textContent = taken;
+    $('promoLeft').textContent = Math.max(0, p.limit - taken);
+    $('promoBar').style.width = `${Math.max(3, Math.round(taken / p.limit * 100))}%`;
+    $('promoCount').textContent = `Цена действует для первых ${p.limit} команд`;
     document.querySelectorAll('[data-uah]').forEach((el) => { el.textContent = B.uah(Number(el.dataset.uah)); });
+    document.querySelectorAll('[data-promo-uah]').forEach((el) => { el.textContent = B.fmtUah(P.priceUah); });
     renderPayPanel();
   }
 
@@ -419,20 +539,20 @@
       html = invoiceBlock(promoSpec(mine));
     } else if (ended) {
       html = `<h4 class="text-lg font-bold">Акция завершилась</h4>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Годовой тариф для команд от 10 человек — $40 за место в год <span class="text-gray-400">(${B.uah(400)} за 10 мест)</span>, помесячно — $4 за место.</p>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Тариф «Команда» по обычному прайсу: $400 за год или $40 в месяц.</p>
         <button type="button" class="checkout mt-5 w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold" data-checkout="team">Подключить Команду</button>`;
     } else {
       const full = p && p.reserved >= p.limit;
       html = `<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Ваша цена на 2027 год</p>
-        <p class="mt-2 flex items-baseline gap-2"><span class="text-5xl font-extrabold tracking-tight">$290</span><s class="text-lg text-gray-400">$400</s></p>
-        <p class="text-sm text-gray-400">13 100 ₴ · $29 за место в год</p>
-        <ul class="mt-5 space-y-2.5 text-sm">
-          <li class="flex gap-2.5"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 text-xs font-bold flex items-center justify-center flex-none">1</span> Получите счёт с личным кодом</li>
-          <li class="flex gap-2.5"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 text-xs font-bold flex items-center justify-center flex-none">2</span> Оплатите в monobank — картой любого банка, Apple Pay, Google Pay</li>
-          <li class="flex gap-2.5"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 text-xs font-bold flex items-center justify-center flex-none">3</span> Нажмите «Я оплатил» — тариф включится после проверки</li>
-        </ul>
-        <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-6 w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">${full ? 'Все 100 мест заняты' : 'Получить счёт и оплатить'}</button>
-        <p class="mt-3 text-[11px] text-gray-400 text-center">Без автосписаний: платите один раз за весь 2027 год</p>`;
+        <p class="mt-2 flex items-end gap-3"><span class="text-5xl font-extrabold tracking-tight leading-none">$290</span><span class="pb-1"><s class="block text-base font-semibold text-gray-400 leading-none">$400</s><span class="text-xs font-bold text-rose-600 dark:text-rose-400">−$110 к годовому</span></span></p>
+        <p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">${B.fmtUah(P.priceUah)} · один платёж за 12 месяцев</p>
+        <ol class="mt-5 space-y-3 text-sm">
+          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">1</span><span>Получите счёт с личным кодом</span></li>
+          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">2</span><span>Оплатите в monobank — картой любого банка, Apple Pay или Google Pay</span></li>
+          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">3</span><span>Нажмите «Я оплатил» — тариф включится после проверки</span></li>
+        </ol>
+        <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-6 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все места по акции заняты' : 'Забронировать за $290'}</button>
+        <p class="mt-3 text-[11px] text-gray-400 text-center flex items-center justify-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>Без автосписаний · счёт и чек для бухгалтерии</p>`;
     }
     box.innerHTML = html;
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
@@ -652,7 +772,7 @@
     $('tTotalUah').textContent = B.uah(q.usd);
     $('tSave').textContent = q.annual ? `Экономия $${q.full - q.usd} против помесячной оплаты` : (tMonths === 12 && q.seats < 10 ? `Цена $40 за место в год — от 10 мест (сейчас ${q.seats})` : '');
     const promoOn = Date.now() < B.PRICES.promo.endsAt;
-    $('tPromoHint').textContent = promoOn && q.seats >= 4 ? 'До 31 декабря выгоднее акция: 10 мест на весь 2027 год за $290.' : '';
+    $('tPromoHint').textContent = promoOn && q.seats >= 4 ? 'До 31 декабря выгоднее акция: команда на весь 2027 год за $290 вместо $400.' : '';
   }
   function setSeatsHint(b) {
     if (!b) return;
@@ -705,7 +825,12 @@
     lucide.createIcons({ root: body });
   }
   const closeInvoice = () => $('invoiceModal').classList.add('hidden');
-  function openCheckout(kind) {
+  function openCheckout(kind, months) {
+    if (kind === 'team') {
+      $('tSeats').value = Math.max(10, tVal('tSeats'));
+      tMonths = months || tMonths;
+    }
+    if (kind === 'seat') $('tSeats').value = Math.min(200, tVal('tSeats') + 1);
     if (kind === 'plus10') $('tP10').textContent = Math.max(1, tVal('tP10'));
     if (kind === 'plus100') $('tP100').textContent = Math.max(1, tVal('tP100'));
     renderQuote();
@@ -736,6 +861,20 @@
   $('claimCancel').addEventListener('click', closeClaim);
   $('claimModal').addEventListener('click', (e) => { if (e.target.id === 'claimModal') closeClaim(); });
   B.countdown($('promoTimer'), P.endsAt, () => renderPayPanel());
+  // Прайс «Команда»: помесячно / за год
+  let teamBill = 12;
+  function renderTeamPrice() {
+    const y = teamBill === 12;
+    document.querySelectorAll('[data-bill]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.bill) === teamBill)));
+    $('teamPrice').textContent = y ? '$400' : '$40';
+    $('teamPer').textContent = y ? 'за команду в год' : 'за команду в месяц';
+    $('teamSub').innerHTML = y
+      ? `${B.uah(400)} · <span class="text-emerald-600 dark:text-emerald-400 font-semibold">2 месяца в подарок</span> против помесячной оплаты ($480)`
+      : `${B.uah(40)} в месяц · $480 за год`;
+  }
+  document.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', () => { teamBill = Number(b.dataset.bill); renderTeamPrice(); }));
+  $('teamBuy').addEventListener('click', () => openCheckout('team', teamBill));
+  renderTeamPrice();
   document.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
   document.querySelectorAll('.t-period').forEach((b) => b.addEventListener('click', () => { tMonths = Number(b.dataset.m); renderQuote(); }));
   document.querySelectorAll('.t-step').forEach((b) => b.addEventListener('click', () => {
