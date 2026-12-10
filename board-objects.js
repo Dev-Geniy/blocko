@@ -118,7 +118,7 @@
       el.classList.remove('is-playing', 'is-active');
       const btn = el.querySelector('.bo-voice__btn'); btn.innerHTML = SVG.play; btn.dataset.state = 'play';
       el.querySelectorAll('.bo-voice__wave i').forEach((b) => b.classList.remove('on'));
-      const c = id === 'draft' ? P.draft : findCard(id).card;
+      const c = voiceData(id);
       const t = el.querySelector('.bo-voice__time'); if (t && c) t.textContent = c.duration ? fmtDur(c.duration) : '';
     });
   }
@@ -129,7 +129,8 @@
   });
   P.audio.addEventListener('error', () => { if (P.id) { toast('Не воспроизводится', 'Файл повреждён или формат не поддерживается этим браузером.', 'alert-triangle', 'text-red-500', 'bg-red-50'); resetVoice(P.id); P.id = null; } });
 
-  function voiceData(id) { return id === 'draft' ? P.draft : findCard(id).card; }
+  const EXT = new Map(); // голосовые вне доски (чат): id → { duration, wave, audioUrl | audioData }
+  function voiceData(id) { return id === 'draft' ? P.draft : EXT.get(String(id)) || findCard(id).card; }
   function playVoice(id, at) {
     const c = voiceData(id);
     const src = c && (c.__src || srcOf(c));
@@ -238,11 +239,11 @@
     const sums = m.heads.map((_, k) => { let s = 0, n = 0, all = true; for (let r = 0; r < m.rows; r++) { const v = m.cell(r, k); if (!v.trim()) continue; const x = num(v); if (x == null) { all = false; break; } s += x; n++; } return all && n > 1 ? s : null; });
     const hasSum = sums.some((v) => v != null);
     const fmt = (v) => Number.isInteger(v) ? v.toLocaleString('ru-RU') : v.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-    return `<div class="bo-tablewrap"><table class="bo-table">
+    return `<div class="bo-tablebox">${canEdit() ? `<button type="button" class="bo-tedit" data-bo="edit-table" aria-label="Редактировать таблицу">${icon('pencil', 'w-4 h-4')}<span>Редактировать</span></button>` : ''}<div class="bo-tablewrap"><table class="bo-table">
       <thead><tr><th class="bo-rh">#</th>${m.heads.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${Array.from({ length: m.rows }, (_, r) => `<tr><th class="bo-rh">${esc(m.rowHeads[r])}</th>${Array.from({ length: m.cols }, (_, k) => { const v = m.cell(r, k); return `<td class="${num(v) != null ? 'is-num' : ''}">${esc(v)}</td>`; }).join('')}</tr>`).join('')}</tbody>
       ${hasSum ? `<tfoot><tr><th class="bo-rh">Σ</th>${sums.map((s) => `<td class="is-num">${s == null ? '' : fmt(s)}</td>`).join('')}</tr></tfoot>` : ''}
-    </table></div>`;
+    </table></div></div>`;
   }
   function tableToText(c, sep) {
     const m = tableModel(c);
@@ -529,6 +530,7 @@
       case 'todo-reset': todoEdit(id, (l) => l.map((x) => ({ ...x, isCompleted: false }))); break;
       case 'csv': download(fileName(card.title, 'csv'), tableToText(card, ','), 'text/csv;charset=utf-8'); break;
       case 'tsv': navigator.clipboard.writeText(tableToText(card, '\t')).then(() => toast('Скопировано', 'Вставьте в Excel или Google Таблицы — колонки встанут на место.', 'check', 'text-emerald-500', 'bg-emerald-50')); break;
+      case 'edit-table': if (typeof openEditModalFromView === 'function') openEditModalFromView(); break;
       case 'ics': download(fileName(card.title, 'ics'), icsFor(card), 'text/calendar;charset=utf-8'); break;
       case 'copy-link': navigator.clipboard.writeText(card.url || '').then(() => toast('Скопировано', 'Ссылка в буфере обмена.', 'check', 'text-emerald-500', 'bg-emerald-50')); break;
     }
@@ -550,6 +552,10 @@
   });
   // Закрыли окно просмотра — голосовое из него продолжает играть в карточке; таймер окна перестаёт тикать сам
   BO.hydrate = function () { paintVoice(); };
+  /** Плеер голосового для любого места (чат): obj = { id, duration, wave, audioUrl | audioData } */
+  BO.voice = function (obj, size = '') { EXT.set(String(obj.id), obj); return voiceHtml(obj, size); };
+  BO.fmtDur = fmtDur;
+  BO.BARS = BARS;
 
   // ------------------------------------------------------------------
   // Запись голосового

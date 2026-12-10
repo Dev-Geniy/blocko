@@ -243,3 +243,12 @@
 .bo-switch:disabled { opacity: .5; cursor: not-allowed; }
 
 .bo-pc__row input:focus, .bo-todo__add input:focus { outline: none !important; box-shadow: none !important; }
+
+/* Таблица в окне: карандаш в углу, при наведении — «Редактировать» */
+.bo-tablebox { position: relative; }
+.bo-tedit { position: absolute; top: 6px; right: 6px; z-index: 4; display: inline-flex; align-items: center; height: 32px; min-width: 32px; padding: 0 8px; border-radius: 10px; gap: 0; color: rgb(37 99 235); background: rgb(255 255 255 / .95); border: 1px solid rgb(219 234 254); box-shadow: 0 4px 14px -6px rgba(37,99,235,.45); font-size: 12.5px; font-weight: 600; overflow: hidden; transition: gap .2s, padding .2s, background .2s; }
+.dark .bo-tedit { color: rgb(147 197 253); background: rgb(17 24 39 / .95); border-color: rgb(30 58 138); }
+.bo-tedit span { max-width: 0; opacity: 0; white-space: nowrap; transition: max-width .25s ease, opacity .2s; }
+.bo-tedit:hover, .bo-tedit:focus-visible { gap: 6px; padding: 0 11px 0 9px; background: rgb(37 99 235); color: #fff; border-color: rgb(37 99 235); }
+.bo-tedit:hover span, .bo-tedit:focus-visible span { max-width: 120px; opacity: 1; }
+@media (hover: none) { .bo-tedit { gap: 6px; padding: 0 11px 0 9px; } .bo-tedit span { max-width: 120px; opacity: 1; } }

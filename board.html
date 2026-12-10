@@ -384,6 +384,7 @@
       <div id="chatTyping" class="invisible h-5 text-[11px] text-gray-500 dark:text-gray-400 truncate">&nbsp;</div>
       <div id="chatMentionBox" class="hidden absolute left-3 right-3 bottom-full mb-1 p-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-20 max-h-60 overflow-y-auto"></div>
       <div id="chatEmojiPanel" class="hidden absolute left-3 right-3 bottom-full mb-1 p-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl z-20"></div>
+      <div id="chatAttachMenu" class="chat-attach hidden" role="menu" aria-label="Прикрепить"></div>
       <div id="chatReplyBar" class="hidden mb-2 flex items-center gap-2 pl-2.5 pr-1 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800/60 border-l-2 border-blue-500">
         <span id="chatReplyIcon" class="text-blue-600 dark:text-blue-400 flex-shrink-0"></span>
         <div class="flex-1 min-w-0 leading-tight">
@@ -392,16 +393,22 @@
         </div>
         <button onclick="BlockoChat.cancelCompose()" class="w-7 h-7 flex items-center justify-center rounded-md text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-gray-700" title="Отмена (Esc)" aria-label="Отменить"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <div class="flex items-end gap-1.5">
-        <label id="chatAttachBtn" class="cursor-pointer w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0" title="Фото или файл (до 700 КБ)">
-          <i data-lucide="paperclip" class="w-5 h-5"></i>
-          <input type="file" class="hidden" onchange="handleChatAttachment(event)" />
-        </label>
+      <div id="chatRecBar" class="chat-rec hidden" aria-live="polite">
+        <button type="button" class="chat-rec__x" onclick="BlockoChat.cancelRecord()" title="Удалить запись" aria-label="Удалить запись"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+        <span class="chat-rec__dot"></span><span id="chatRecTime" class="chat-rec__time">0:00</span>
+        <canvas id="chatRecWave" class="chat-rec__wave" aria-hidden="true"></canvas>
+        <button type="button" class="chat-rec__send" onclick="BlockoChat.sendRecord()" title="Отправить голосовое" aria-label="Отправить голосовое"><i data-lucide="send-horizontal" class="w-5 h-5"></i></button>
+      </div>
+      <div id="chatComposeRow" class="flex items-end gap-1.5">
+        <button id="chatAttachBtn" type="button" onclick="BlockoChat.toggleAttach()" aria-haspopup="menu" aria-expanded="false" class="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0" title="Прикрепить" aria-label="Прикрепить"><i data-lucide="paperclip" class="w-5 h-5"></i></button>
+        <input id="chatFilePhoto" type="file" accept="image/*" multiple class="hidden" onchange="handleChatAttachment(event)" />
+        <input id="chatFileCamera" type="file" accept="image/*" capture="environment" class="hidden" onchange="handleChatAttachment(event)" />
+        <input id="chatFileAny" type="file" class="hidden" onchange="handleChatAttachment(event)" />
         <div class="flex-1 min-w-0 flex items-end bg-gray-100 dark:bg-gray-800 rounded-2xl focus-within:ring-2 focus-within:ring-blue-500/60 transition-shadow">
           <textarea id="chatInput" rows="1" maxlength="5200" placeholder="Сообщение…" aria-label="Сообщение" class="flex-1 min-w-0 bg-transparent px-3.5 py-2.5 outline-none text-[16px] sm:text-sm leading-5 text-gray-900 dark:text-white placeholder-gray-400"></textarea>
           <button id="chatEmojiBtn" type="button" onclick="BlockoChat.toggleEmoji()" class="w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-white flex-shrink-0" title="Эмодзи и стикеры"><i data-lucide="smile" class="w-5 h-5"></i></button>
         </div>
-        <button id="chatMicBtn" onclick="toggleChatVoiceInput()" class="hidden w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0" title="Голосовой ввод"><i data-lucide="mic" class="w-5 h-5"></i></button>
+        <button id="chatMicBtn" type="button" onclick="BlockoChat.toggleRecord()" class="hidden w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0" title="Голосовое сообщение" aria-label="Записать голосовое"><i data-lucide="mic" class="w-5 h-5"></i></button>
         <button id="chatSendBtn" onclick="sendChatMessage()" class="w-10 h-10 flex items-center justify-center rounded-xl bg-blue-600 hover:bg-blue-500 text-white transition-colors flex-shrink-0 active:scale-95" title="Отправить (Enter)" aria-label="Отправить"><i data-lucide="send-horizontal" class="w-5 h-5"></i></button>
       </div>
       <div class="flex justify-between mt-1 px-1 text-[10px] text-gray-400">
@@ -846,7 +853,7 @@
     
     <h2 class="text-xl font-bold mb-2 text-gray-900 dark:text-white">Быстрый обмен файлами</h2>
     <p class="text-xs text-gray-500 mb-6 bg-gray-50 dark:bg-gray-900/50 p-3 rounded-xl border border-gray-100 dark:border-gray-800">
-      Файлы до <b>1 МБ</b> передаются мгновенно. Выберите срок хранения документа в базе данных.
+      Файлы до <b>25 МБ</b>. Выберите, сколько хранить файл в чате.
     </p>
     
     <div class="flex flex-col gap-3">

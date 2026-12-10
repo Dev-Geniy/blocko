@@ -3,7 +3,9 @@
 //
 // • Мгновенная отправка: сообщение появляется сразу (локальная запись Firestore),
 //   статус: ⏱ отправляется → ✓ доставлено → ✓✓ прочитано; при ошибке — «Повторить».
-// • Ответы (цитаты), реакции эмодзи, редактирование и удаление своих сообщений,
+// • Ответы (цитаты), реакции эмодзи, редактирование и удаление своих сообщений, «В задачу»,
+// • Скрепка — меню: фото (несколько), камера, файл, голосовое, диктовка; перетаскивание файлов в чат,
+// • Голосовые сообщения: запись с живой волной, плеер из board-objects.js (BO.voice),
 //   упоминания @имя, ссылки, большие эмодзи, группировка, разделители дней.
 // • «Печатает…», кто в сети, счётчик непрочитанного (значок, заголовок вкладки),
 //   всплывашки, звук и системные уведомления, когда вкладка свёрнута.
@@ -165,7 +167,46 @@
       @keyframes chatSpin{to{transform:rotate(360deg)}}
       #chatInput{resize:none;max-height:140px}
       #chatInput:focus,#chatInput:focus-visible{outline:none!important;box-shadow:none!important}
-      @media (prefers-reduced-motion:reduce){.chat-typing-dots i,.chat-row.flash .chat-bubble,.chat-spin{animation:none}}
+            .chat-react{animation:chatPop .25s ease}
+      @keyframes chatPop{0%{transform:scale(.6)}70%{transform:scale(1.12)}100%{transform:scale(1)}}
+      .chat-picker{animation:chatRise .16s ease-out}
+      @keyframes chatRise{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+      .chat-attach{position:absolute;left:10px;bottom:calc(100% - 4px);z-index:25;width:236px;padding:6px;border-radius:18px;background:#fff;border:1px solid #e4e4e7;box-shadow:0 18px 40px -12px rgb(0 0 0 / .28);transform-origin:bottom left;animation:chatRise .18s cubic-bezier(.2,.8,.2,1)}
+      .dark .chat-attach{background:#18181b;border-color:#3f3f46}
+      .chat-attach button{width:100%;display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;text-align:left;color:#18181b}
+      .dark .chat-attach button{color:#f4f4f5}
+      .chat-attach button:hover,.chat-attach button:focus-visible{background:#f4f4f5;outline:none}.dark .chat-attach button:hover,.dark .chat-attach button:focus-visible{background:#27272a}
+      .chat-attach i,.chat-attach svg{flex:none}
+      .chat-attach .ic{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
+      .chat-attach .ic svg{width:17px;height:17px}
+      .chat-attach b{display:block;font-size:13.5px;font-weight:600;line-height:1.2}
+      .chat-attach small{display:block;font-size:11.5px;color:#71717a;line-height:1.25;margin-top:1px}
+      .chat-rec{display:flex;align-items:center;gap:8px;height:44px;padding:0 4px 0 2px}
+      .chat-rec.hidden{display:none}
+      .chat-rec__x{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#71717a;flex:none}
+      .chat-rec__x:hover{color:#ef4444;background:#fef2f2}.dark .chat-rec__x:hover{background:rgba(239,68,68,.12)}
+      .chat-rec__dot{width:9px;height:9px;border-radius:99px;background:#ef4444;flex:none;animation:chatBlink 1s infinite}
+      @keyframes chatBlink{50%{opacity:.25}}
+      .chat-rec__time{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#18181b;flex:none;min-width:38px}.dark .chat-rec__time{color:#fff}
+      .chat-rec__wave{flex:1;min-width:0;height:30px;color:#ef4444}
+      .chat-rec__send{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#2563eb;color:#fff;flex:none}
+      .chat-rec__send:active{transform:scale(.95)}
+      .chat-bubble .bo-voice{--vk:#2563eb;min-width:220px;max-width:280px;margin:1px 0 3px;background:rgba(37,99,235,.08)}
+      .dark .chat-row:not(.me) .chat-bubble .bo-voice{--vk:#60a5fa;background:rgba(96,165,250,.1)}
+      .chat-row.me .chat-bubble .bo-voice{--vk:#fff;background:rgba(255,255,255,.14)}
+      .chat-row.me .chat-bubble .bo-voice__btn{color:#2563eb;box-shadow:none}
+      .chat-row.me .chat-bubble .bo-voice__wave i{background:rgba(255,255,255,.4)}.chat-row.me .chat-bubble .bo-voice__wave i.on{background:#fff}
+      .chat-row.me .chat-bubble .bo-voice__time{color:rgba(255,255,255,.85)}
+            .chat-bubble .bo-voice{white-space:normal}
+      .chat-bubble.is-voice{padding:5px 8px 5px 5px}.chat-bubble.is-voice .bo-voice{background:transparent;padding:2px 4px 2px 2px;margin:0}
+            .chat-bubble.is-voice .chat-meta{float:none;display:flex;justify-content:flex-end;margin:-2px 6px 1px 0}
+      @media (hover:none){.chat-row.is-active .chat-actions{order:5;position:static;display:flex;margin-top:6px;align-self:flex-start;box-shadow:0 6px 18px -6px rgb(0 0 0 / .25)}.chat-row.me.is-active .chat-actions{align-self:flex-end}.chat-actions button{width:auto;min-width:54px;height:50px;padding:0 6px;flex-direction:column;gap:3px}.chat-actions svg{width:18px;height:18px}.chat-al{display:block!important;font-size:10.5px;font-weight:500;line-height:1}}
+      .chat-al{display:none}
+      @media (hover:none){.chat-actions [data-act=picker]{display:none}}
+      .chat-drop{position:absolute;inset:8px;z-index:30;display:none;align-items:center;justify-content:center;flex-direction:column;gap:8px;border:2px dashed #3b82f6;border-radius:18px;background:rgba(239,246,255,.92);color:#1d4ed8;font-size:14px;font-weight:600;pointer-events:none}
+      .dark .chat-drop{background:rgba(23,37,84,.9);color:#93c5fd}
+      .chat-drop.on{display:flex}
+      @media (prefers-reduced-motion:reduce){.chat-typing-dots i,.chat-row.flash .chat-bubble,.chat-spin,.chat-react,.chat-picker,.chat-attach,.chat-rec__dot{animation:none}}
     `;
     const style = document.createElement('style');
     style.id = 'blockoChatStyles';
@@ -204,9 +245,10 @@
     if (!data) return '';
     if (data.text) return String(data.text).replace(/\s+/g, ' ').slice(0, 140);
     if (data.sticker) return 'Стикер';
-    if (data.attachment) return data.attachment.type === 'image' ? '🖼 Фото' : `📎 ${data.attachment.name || 'Файл'}`;
+    if (data.attachment) return data.attachment.type === 'image' ? '🖼 Фото' : data.attachment.type === 'voice' ? `🎤 Голосовое${data.attachment.duration ? ` · ${fmtDur(data.attachment.duration)}` : ''}` : `📎 ${data.attachment.name || 'Файл'}`;
     return 'Сообщение';
   }
+    const fmtDur = (sec) => { sec = Math.max(0, Math.round(Number(sec) || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
   const PICTO = /\p{Extended_Pictographic}/gu;
   function isBigEmoji(text) {
     const t = String(text || '').trim();
@@ -281,7 +323,12 @@
     return max;
   }
 
-  const icon = (name, cls = '') => `<i data-lucide="${name}" class="${cls}"></i>`;
+    const icon = (name, cls = '') => `<i data-lucide="${name}" class="${cls}"></i>`;
+  // Сделать задачу из сообщения может тот, кто меняет доску
+  function canTask() {
+    const u = members()[myId()];
+    return typeof quickAddCard === 'function' && !(u && u.role === 'viewer');
+  }
 
   // ---------- рендер одного сообщения ----------
   function messageHtml(m, opts) {
@@ -315,6 +362,12 @@
       const url = m.preview || safeUrl(d.attachment.url);
       body = url ? `<span class="${m.uploading ? 'chat-upload' : ''}"><img class="chat-img" src="${esc(url)}" alt="${esc(d.attachment.name || 'Фото')}" loading="lazy" ${m.uploading ? '' : 'data-act="image"'}></span>` : '';
       if (!d.text) bubbleCls += ' bare';
+            } else if (d.attachment && d.attachment.type === 'voice') {
+      const a = d.attachment;
+      bubbleCls += ' is-voice';
+      body = m.uploading
+        ? `<span class="inline-flex items-center gap-2 py-1"><span class="chat-spin"></span>Голосовое ${esc(fmtDur(a.duration))}…</span>`
+        : (window.BO ? BO.voice({ id: `chat_${m.id}`, duration: a.duration, wave: a.wave, audioUrl: a.url && !String(a.url).startsWith('data:') ? a.url : '', audioData: String(a.url || '').startsWith('data:audio') ? a.url : '' }) : '');
     } else if (d.attachment) {
       body = fileHtml(m, d, isMe);
     }
@@ -332,11 +385,12 @@
 
     const canAct = !m.pending && !m.failed && !m.uploading;
     const actions = canAct ? `<div class="chat-actions" role="toolbar">
-        <button data-act="picker" title="Реакция" aria-label="Реакция">${icon('smile-plus')}</button>
-        <button data-act="reply" title="Ответить" aria-label="Ответить">${icon('reply')}</button>
-        ${d.text ? `<button data-act="copy" title="Копировать" aria-label="Копировать">${icon('copy')}</button>` : ''}
-        ${isMe && d.text && !d.sticker ? `<button data-act="edit" title="Изменить" aria-label="Изменить">${icon('pencil')}</button>` : ''}
-        ${isMe || isOwner ? `<button data-act="delete" title="Удалить" aria-label="Удалить">${icon('trash-2')}</button>` : ''}
+        <button data-act="picker" title="Реакция" aria-label="Реакция">${icon('smile-plus')}<span class="chat-al">Реакция</span></button>
+        <button data-act="reply" title="Ответить" aria-label="Ответить">${icon('reply')}<span class="chat-al">Ответить</span></button>
+                ${d.text ? `<button data-act="copy" title="Копировать" aria-label="Копировать">${icon('copy')}<span class="chat-al">Копия</span></button>` : ''}
+        ${d.text && canTask() ? `<button data-act="task" title="Сделать задачей" aria-label="Сделать задачей">${icon('square-plus')}<span class="chat-al">В задачу</span></button>` : ''}
+        ${isMe && d.text && !d.sticker ? `<button data-act="edit" title="Изменить" aria-label="Изменить">${icon('pencil')}<span class="chat-al">Изменить</span></button>` : ''}
+        ${isMe || isOwner ? `<button data-act="delete" title="Удалить" aria-label="Удалить">${icon('trash-2')}<span class="chat-al">Удалить</span></button>` : ''}
       </div>` : '';
     const picker = S.pickerFor === m.id ? `<div class="chat-picker">${REACTIONS.map((e) => `<button data-act="react" data-emoji="${e}" class="${e === mine ? 'bg-blue-50 dark:bg-blue-900/30' : ''}">${e}</button>`).join('')}</div>` : '';
 
@@ -383,7 +437,7 @@
   function buildItems() {
     const list = [...S.messages];
     S.failed.forEach((payload, id) => { if (!S.byId.has(id)) list.push({ id, data: payload, ts: payload.clientTs || Date.now(), failed: true }); });
-    S.uploads.forEach((u, id) => list.push({ id, data: { user: me(), text: '', attachment: { type: u.kind, name: u.name, size: u.size } }, ts: u.ts, uploading: true, preview: u.preview }));
+    S.uploads.forEach((u, id) => list.push({ id, data: { user: me(), text: '', attachment: { type: u.kind, name: u.name, size: u.size, duration: u.duration } }, ts: u.ts, uploading: true, preview: u.preview }));
     list.sort((a, b) => (a.ts || Infinity) - (b.ts || Infinity));
 
     const items = [];
@@ -447,7 +501,8 @@
       else box.insertBefore(el, cursor);
       S.rendered.set(item.key, item.html);
     });
-    if (typeof lucide !== 'undefined') lucide.createIcons({ root: box });
+        if (typeof lucide !== 'undefined') lucide.createIcons({ root: box });
+    if (window.BO) BO.hydrate();
 
     if (opts.keepOffset) box.scrollTop = box.scrollHeight - fromBottom;
     else if (opts.toBottom || (nearBottom && !opts.noScroll)) box.scrollTop = box.scrollHeight;
@@ -887,9 +942,9 @@
     const has = !!(input && input.value.trim());
     const mic = $('chatMicBtn');
     const sendBtn = $('chatSendBtn');
-    const speech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (mic) mic.classList.toggle('hidden', has || !speech || !!S.editingId);
-    if (sendBtn) sendBtn.classList.toggle('hidden', !has && speech && !S.editingId);
+        const canRec = canRecord();
+    if (mic) mic.classList.toggle('hidden', has || !canRec || !!S.editingId);
+    if (sendBtn) sendBtn.classList.toggle('hidden', !has && canRec && !S.editingId);
     const counter = $('chatCounter');
     if (counter) {
       const len = input ? input.value.length : 0;
@@ -1007,15 +1062,24 @@
       panel.dataset.ready = '1';
       if (typeof lucide !== 'undefined') lucide.createIcons({ root: panel });
     }
+        toggleAttach(false);
     panel.classList.toggle('hidden');
   }
   function closeEmoji() { const p = $('chatEmojiPanel'); if (p) p.classList.add('hidden'); }
 
   // ---------- вложения ----------
   function handleAttachment(e) {
-    const target = e && e.target;
-    const file = target && target.files && target.files[0];
+        const target = e && e.target;
+    const files = target && target.files ? [...target.files] : [];
+    const file = files[0];
     if (target && 'value' in target) { try { target.value = ''; } catch (err) { /* объект-заглушка */ } }
+    if (files.length > 1) {
+      const imgs = files.filter((f) => f.type.startsWith('image/')).slice(0, 10);
+      if (isLocalBoard) return showSystemToast('Ограничение', 'Вложения доступны только в облачных проектах.', 'shield-alert', 'text-amber-500', 'bg-amber-50');
+      imgs.forEach((f, i) => setTimeout(() => uploadImage(f), i * 120));
+      if (files.length > imgs.length) showSystemToast('Только фото', 'Несколько файлов за раз можно отправить, если это фото. Остальные — по одному.', 'info', 'text-blue-500', 'bg-blue-50');
+      return;
+    }
     if (isLocalBoard) {
       return showSystemToast('Ограничение', 'Вложения доступны только в облачных проектах.', 'shield-alert', 'text-amber-500', 'bg-amber-50');
     }
@@ -1136,6 +1200,183 @@
     }, 1500);
   }
 
+    // ---------- меню «Прикрепить» ----------
+  const hasSpeech = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  function attachItems() {
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    return [
+      ['photo', 'image', '#2563eb', 'Фото', 'Из галереи, можно несколько'],
+      coarse ? ['camera', 'camera', '#0ea5e9', 'Камера', 'Сфотографировать сейчас'] : null,
+      ['file', 'file-text', '#7c3aed', 'Файл', 'Документ, таблица, архив — до 25 МБ'],
+      canRecord() ? ['voice', 'mic', '#10b981', 'Голосовое', 'Запишите сообщение голосом'] : null,
+      hasSpeech() ? ['dictate', 'audio-lines', '#f59e0b', 'Диктовка', 'Говорите — появится текст'] : null,
+    ].filter(Boolean);
+  }
+  function toggleAttach(force) {
+    const menu = $('chatAttachMenu');
+    const btn = $('chatAttachBtn');
+    if (!menu || isLocalBoard) return;
+    const open = typeof force === 'boolean' ? force : menu.classList.contains('hidden');
+    if (open) {
+      closeEmoji();
+      menu.innerHTML = attachItems().map(([k, ic, color, t, sub]) => `<button type="button" role="menuitem" data-attach="${k}"><span class="ic" style="background:${color}">${icon(ic)}</span><span class="min-w-0"><b>${t}</b><small>${sub}</small></span></button>`).join('');
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: menu });
+    }
+    menu.classList.toggle('hidden', !open);
+    if (btn) { btn.setAttribute('aria-expanded', String(open)); btn.classList.toggle('text-blue-600', open); btn.classList.toggle('bg-gray-100', open); btn.classList.toggle('dark:bg-gray-800', open); }
+    if (open) { const first = menu.querySelector('button'); if (first && !window.matchMedia('(pointer: coarse)').matches) first.focus({ preventScroll: true }); }
+  }
+  function pickAttach(kind) {
+    toggleAttach(false);
+    if (kind === 'photo') $('chatFilePhoto').click();
+    else if (kind === 'camera') $('chatFileCamera').click();
+    else if (kind === 'file') $('chatFileAny').click();
+    else if (kind === 'voice') startRecord();
+    else if (kind === 'dictate') toggleVoice();
+  }
+
+  // ---------- голосовые сообщения ----------
+  const REC = { rec: null, stream: null, ctx: null, an: null, chunks: [], peaks: [], t0: 0, timer: 0, send: false, mime: '' };
+  const REC_MAX = 300;
+  function recUi(on) {
+    const bar = $('chatRecBar');
+    const row = $('chatComposeRow');
+    if (bar) bar.classList.toggle('hidden', !on);
+    if (row) row.classList.toggle('hidden', on);
+    if (on && typeof lucide !== 'undefined') lucide.createIcons({ root: bar });
+  }
+  function drawRec() {
+    const cv = $('chatRecWave');
+    if (!cv) return;
+    const g = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (!W) return;
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = getComputedStyle(cv).color;
+    const bw = 3, gap = 2, n = Math.floor(W / (bw + gap));
+    const src = REC.peaks.slice(-n);
+    src.forEach((v, i) => {
+      const h = Math.max(3, Math.min(1, v * 2.6) * (H - 2));
+      const x = W - (src.length - i) * (bw + gap);
+      g.beginPath(); if (g.roundRect) g.roundRect(x, (H - h) / 2, bw, h, 1.5); else g.rect(x, (H - h) / 2, bw, h); g.fill();
+    });
+  }
+  function recTick() {
+    if (REC.an) {
+      const buf = new Uint8Array(REC.an.fftSize);
+      REC.an.getByteTimeDomainData(buf);
+      let sum = 0; for (const v of buf) { const x = (v - 128) / 128; sum += x * x; }
+      REC.peaks.push(Math.sqrt(sum / buf.length));
+      drawRec();
+    }
+    const sec = (Date.now() - REC.t0) / 1000;
+    const t = $('chatRecTime'); if (t) t.textContent = fmtDur(sec);
+    if (sec >= REC_MAX) sendRecord();
+  }
+  async function startRecord() {
+    if (isLocalBoard || !S.chatCol) return showSystemToast('Офлайн', 'Голосовые доступны в облачных проектах.', 'wifi-off', 'text-amber-500', 'bg-amber-50');
+    if (!canRecord()) return showSystemToast('Не поддерживается', 'Этот браузер не умеет записывать звук.', 'mic-off', 'text-red-500', 'bg-red-50');
+    if (REC.rec) return;
+    try {
+      REC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      return showSystemToast('Нет доступа к микрофону', 'Разрешите микрофон для blocko.cloud в настройках браузера.', 'mic-off', 'text-red-500', 'bg-red-50');
+    }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus'].find((x) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || '';
+    try { REC.rec = new MediaRecorder(REC.stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined); } catch (e) { REC.rec = new MediaRecorder(REC.stream); }
+    REC.mime = REC.rec.mimeType || mime || 'audio/webm';
+    REC.chunks = []; REC.peaks = []; REC.send = false;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      REC.ctx = new AC(); REC.an = REC.ctx.createAnalyser(); REC.an.fftSize = 1024;
+      REC.ctx.createMediaStreamSource(REC.stream).connect(REC.an);
+    } catch (e) { REC.an = null; }
+    REC.rec.ondataavailable = (e) => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+    REC.rec.onstop = onRecStop;
+    REC.rec.start(250);
+    REC.t0 = Date.now();
+    REC.timer = setInterval(recTick, 90);
+    recUi(true);
+    recTick();
+    if (navigator.vibrate) navigator.vibrate(12);
+    onTyping();
+  }
+  function recRelease() {
+    clearInterval(REC.timer);
+    if (REC.stream) REC.stream.getTracks().forEach((t) => t.stop());
+    if (REC.ctx) REC.ctx.close().catch(() => {});
+    REC.stream = null; REC.ctx = null; REC.an = null;
+  }
+  function stopRec(send) {
+    if (!REC.rec) return;
+    REC.send = send;
+    if (REC.rec.state !== 'inactive') REC.rec.stop(); else onRecStop();
+    recRelease();
+    recUi(false);
+  }
+  const cancelRecord = () => stopRec(false);
+  const sendRecord = () => stopRec(true);
+  function onRecStop() {
+    const dur = (Date.now() - REC.t0) / 1000;
+    const chunks = REC.chunks;
+    const send = REC.send;
+    const mime = (REC.mime || 'audio/webm').split(';')[0];
+    const peaks = REC.peaks.length ? REC.peaks : [0.3];
+    REC.rec = null; REC.chunks = [];
+    if (!send) return;
+    if (dur < 0.8 || !chunks.length) return showSystemToast('Слишком коротко', 'Нажмите на микрофон и говорите, затем — «Отправить».', 'mic', 'text-amber-500', 'bg-amber-50');
+    const N = 36;
+    const wave = Array.from({ length: N }, (_, i) => { const a = Math.floor(i * peaks.length / N); const b = Math.max(a + 1, Math.floor((i + 1) * peaks.length / N)); return Math.max(...peaks.slice(a, b)); });
+    const mx = Math.max(0.01, ...wave);
+    uploadVoice(new Blob(chunks, { type: mime }), Math.round(dur * 10) / 10, wave.map((v) => Math.round(Math.sqrt(v / mx) * 100)));
+  }
+  async function uploadVoice(blob, duration, wave) {
+    const id = S.chatCol.doc().id;
+    const replyTo = S.replyTo; S.replyTo = null; hideReplyBar();
+    S.uploads.set(id, { kind: 'voice', name: 'voice', duration, ts: Date.now() });
+    render({ toBottom: true });
+    try {
+      const ext = /mp4|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm';
+      const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type || 'audio/webm' });
+      let url = '';
+      const stored = window.BlockoBilling ? await BlockoBilling.uploadFile(file, { kind: 'chat-file', boardId: BOARD_ID }) : null;
+      if (stored && stored.url) url = stored.url;
+      else {
+        if (blob.size > MAX_CHAT_FILE_BYTES) throw new Error('Голосовое слишком длинное — запишите покороче (до 1–2 минут).');
+        url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+      }
+      S.uploads.delete(id);
+      if (replyTo) S.replyTo = replyTo;
+      writeMessage(id, buildPayload({ attachment: { type: 'voice', url, duration, wave, mime: blob.type, name: file.name } }));
+    } catch (err) {
+      S.uploads.delete(id);
+      render();
+      if (err && err.handled) return;
+      showSystemToast('Не отправлено', (err && err.message) || 'Не удалось отправить голосовое.', 'alert-circle', 'text-red-500', 'bg-red-50');
+    }
+  }
+
+  // ---------- сообщение → задача ----------
+  function messageToTask(id) {
+    const m = S.byId.get(id);
+    if (!m || !m.data.text) return;
+    const col = document.querySelector('#board .board-column[data-id]');
+    if (!col) return showSystemToast('Нет колонки', 'Создайте колонку на доске, чтобы добавлять задачи.', 'columns-3', 'text-amber-500', 'bg-amber-50');
+    const text = String(m.data.text).trim();
+    const firstLine = text.split('\n')[0].replace(/\s+/g, ' ');
+    const title = firstLine.length > 120 ? `${firstLine.slice(0, 117)}…` : firstLine;
+    const user = userView(m.data.user);
+    const rest = text.length > title.length ? text : '';
+    quickAddCard(col.dataset.id);
+    const ti = $('quickAddInput'), de = $('quickAddDesc');
+    if (ti) ti.value = title;
+    if (de) de.value = `${rest ? `${rest}\n\n` : ''}— из чата: ${user.name || 'участник'}, ${new Date(m.ts || Date.now()).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  }
+
   // ---------- действия с сообщениями ----------
   function deleteMessage(id) {
     const run = () => S.chatCol.doc(id).delete().catch(() => showSystemToast('Ошибка', 'Не удалось удалить сообщение.', 'alert-circle', 'text-red-500', 'bg-red-50'));
@@ -1180,7 +1421,12 @@
       }
       if (act === 'delete') { S.activeRowId = null; render({ noScroll: true }); deleteMessage(id); return; }
       if (act === 'jump') { jumpTo(actEl.getAttribute('data-target')); return; }
-      if (act === 'image') { const src = actEl.getAttribute('src'); if (src) window.open(src, '_blank', 'noopener'); return; }
+            if (act === 'image') {
+        const src = actEl.getAttribute('src');
+        if (src && typeof openFullscreenImage === 'function') openFullscreenImage(src); else if (src) window.open(src, '_blank', 'noopener');
+        return;
+      }
+      if (act === 'task') { S.activeRowId = null; S.pickerFor = null; render({ noScroll: true }); messageToTask(id); return; }
       if (act === 'burn') { downloadAndBurn(id); return; }
       if (act === 'retry') {
         const payload = S.failed.get(id);
@@ -1192,9 +1438,22 @@
     }
     if (e.target.closest('a')) return;
     // Нажатие на сообщение (телефон): показать панель действий
-    if (row && !row.classList.contains('failed')) {
+        if (row && !row.classList.contains('failed')) {
       const same = S.activeRowId === id;
       S.activeRowId = same ? null : id;
+      // Телефон: одно касание открывает и реакции, и действия — как в мессенджерах
+      if (window.matchMedia('(hover: none)').matches && S.byId.has(id)) {
+        S.pickerFor = same ? null : id;
+        render({ noScroll: true });
+        // Реакции сверху и кнопки снизу должны быть видны целиком
+        const r = $(`msg_${id}`), box = $('chatMessages');
+        if (r && box && !same) {
+          const rb = r.getBoundingClientRect(), bb = box.getBoundingClientRect();
+          const below = rb.bottom - bb.bottom + 10, above = bb.top - (rb.top - 60);
+          if (below > 0) box.scrollBy({ top: below, behavior: 'smooth' }); else if (above > 0) box.scrollBy({ top: -above, behavior: 'smooth' });
+        }
+        return;
+      }
       if (S.pickerFor) { S.pickerFor = null; render({ noScroll: true }); return; }
       $('chatMessages').querySelectorAll('.chat-row.is-active').forEach((el) => el.classList.remove('is-active'));
       if (!same) row.classList.add('is-active');
@@ -1322,8 +1581,35 @@
         if (st) sendSticker(st.getAttribute('data-sticker'));
       });
     }
+        const attach = $('chatAttachMenu');
+    if (attach) attach.addEventListener('click', (e) => { const b = e.target.closest('[data-attach]'); if (b) pickAttach(b.getAttribute('data-attach')); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (attach && !attach.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); toggleAttach(false); $('chatAttachBtn').focus(); return; }
+      if (REC.rec) { e.preventDefault(); e.stopPropagation(); cancelRecord(); }
+    }, true);
+    // Перетащите файл или фото прямо в чат
+    const side = $('chatSidebar');
+    if (side) {
+      const drop = document.createElement('div');
+      drop.className = 'chat-drop';
+      drop.innerHTML = `${icon('upload', 'w-8 h-8')}<span>Отпустите, чтобы отправить</span>`;
+      side.appendChild(drop);
+      let depth = 0;
+      const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+      side.addEventListener('dragenter', (e) => { if (!hasFiles(e) || isLocalBoard) return; e.preventDefault(); depth++; drop.classList.add('on'); if (typeof lucide !== 'undefined') lucide.createIcons({ root: drop }); });
+      side.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); e.stopPropagation(); } });
+      side.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('on'); });
+      side.addEventListener('drop', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault(); e.stopPropagation();
+        depth = 0; drop.classList.remove('on');
+        if (!isLocalBoard) handleAttachment({ target: { files: e.dataTransfer.files } });
+      });
+    }
     document.addEventListener('click', (e) => {
       if (!document.body.contains(e.target)) return; // узел уже перерисован
+      if (attach && !attach.classList.contains('hidden') && !e.target.closest('#chatAttachMenu,#chatAttachBtn')) toggleAttach(false);
       const panel = $('chatEmojiPanel');
       if (panel && !panel.classList.contains('hidden') && !e.target.closest('#chatEmojiPanel,#chatEmojiBtn')) closeEmoji();
       if ((S.activeRowId || S.pickerFor) && !e.target.closest('#chatMessages')) { S.activeRowId = null; S.pickerFor = null; render({ noScroll: true }); }
@@ -1357,7 +1643,9 @@
   // ---------- публичный API ----------
   window.BlockoChat = {
     init, send, sendSticker, react, onOpened, openChat, refreshTitle,
-    toggleNotifications, toggleSound, closeNotifyBanner, toggleEmoji, cancelCompose,
+        toggleNotifications, toggleSound, closeNotifyBanner, toggleEmoji, cancelCompose,
+    toggleAttach, cancelRecord, sendRecord,
+    toggleRecord: () => (REC.rec ? sendRecord() : startRecord()),
     scrollToBottom: () => { const box = $('chatMessages'); if (box) { box.scrollTop = box.scrollHeight; markRead(); } },
     _state: S,
   };
