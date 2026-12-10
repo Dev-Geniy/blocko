@@ -223,7 +223,8 @@ service cloud.firestore {
         allow read: if canReadContent(boardId);
         allow create, update: if canReadContent(boardId)
           && userId == uid()
-          && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt'])
+                    && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt', 'clearedAt'])
+          && request.resource.data.get('clearedAt', 0) is number
           && request.resource.data.get('lastActive', 0) is number
           && request.resource.data.get('typingUntil', 0) is number
           && request.resource.data.get('lastReadAt', 0) is number;

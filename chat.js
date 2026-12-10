@@ -36,7 +36,8 @@
     read: () => `blocko_chat_read_${BOARD_ID}`,
     sound: 'blocko_chat_sound',
     notify: 'blocko_chat_notify',
-    banner: 'blocko_chat_notify_banner_closed',
+        banner: 'blocko_chat_notify_banner_closed',
+    cleared: () => `blocko_chat_cleared_${BOARD_ID}`,
   };
   const lsGet = (k, d = null) => { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* приватный режим */ } };
@@ -72,7 +73,9 @@
     typingTimer: null,
     mention: { open: false, items: [], index: 0, start: 0 },
     openChatOnLoad: new URLSearchParams(location.search).get('chat') === '1',
-    baseTitle: '',
+        baseTitle: '',
+    clearedAt: 0,         // «Очистить у себя»: сообщения до этого времени скрыты только у меня
+    cleaning: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -176,7 +179,9 @@
       .chat-attach button{width:100%;display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;text-align:left;color:#18181b}
       .dark .chat-attach button{color:#f4f4f5}
       .chat-attach button:hover,.chat-attach button:focus-visible{background:#f4f4f5;outline:none}.dark .chat-attach button:hover,.dark .chat-attach button:focus-visible{background:#27272a}
-      .chat-attach i,.chat-attach svg{flex:none}
+            .chat-attach i,.chat-attach svg{flex:none}
+      .chat-menu{left:auto;right:10px;top:calc(100% - 4px);bottom:auto;width:260px;transform-origin:top right}
+      .chat-attach button.is-danger b{color:#dc2626}.dark .chat-attach button.is-danger b{color:#f87171}
       .chat-attach .ic{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;color:#fff;flex:none}
       .chat-attach .ic svg{width:17px;height:17px}
       .chat-attach b{display:block;font-size:13.5px;font-weight:600;line-height:1.2}
@@ -435,7 +440,7 @@
 
   // ---------- рендер ленты (по ключам: меняем только изменившиеся узлы) ----------
   function buildItems() {
-    const list = [...S.messages];
+        const list = S.messages.filter((m) => !hiddenForMe(m));
     S.failed.forEach((payload, id) => { if (!S.byId.has(id)) list.push({ id, data: payload, ts: payload.clientTs || Date.now(), failed: true }); });
     S.uploads.forEach((u, id) => list.push({ id, data: { user: me(), text: '', attachment: { type: u.kind, name: u.name, size: u.size, duration: u.duration } }, ts: u.ts, uploading: true, preview: u.preview }));
     list.sort((a, b) => (a.ts || Infinity) - (b.ts || Infinity));
@@ -474,8 +479,8 @@
     if (!items.length) {
       head.push({ key: 'empty', html: `<div class="flex-1 flex flex-col items-center justify-center text-center py-12 px-6 text-gray-400">
         <div class="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-3">${icon('messages-square', 'w-6 h-6')}</div>
-        <p class="text-sm font-medium text-gray-600 dark:text-gray-300">Пока нет сообщений</p>
-        <p class="text-xs mt-1">Напишите команде первым 👋</p></div>` });
+                <p class="text-sm font-medium text-gray-600 dark:text-gray-300">${S.clearedAt && S.messages.length ? 'История очищена у вас' : 'Пока нет сообщений'}</p>
+        <p class="text-xs mt-1">${S.clearedAt && S.messages.length ? 'Новые сообщения появятся здесь. <button type="button" data-act="unclear" class="text-blue-600 dark:text-blue-400 font-semibold hover:underline">Вернуть историю</button>' : 'Напишите команде первым 👋'}</p></div>` });
     }
     const all = [...head, ...items];
 
@@ -523,8 +528,9 @@
     S.messages.forEach((m) => { if (m.ts > max) max = m.ts; });
     return max;
   }
+    const hiddenForMe = (m) => !!S.clearedAt && !m.pending && m.ts && m.ts <= S.clearedAt;
   function unreadCount() {
-    return S.messages.filter((m) => m.ts > S.lastReadTs && !m.pending && m.data.user && m.data.user.id !== myId()).length;
+    return S.messages.filter((m) => !hiddenForMe(m) && m.ts > S.lastReadTs && !m.pending && m.data.user && m.data.user.id !== myId()).length;
   }
   function updateBadge() {
     const n = unreadCount();
@@ -814,7 +820,9 @@
   function subscribePresence() {
     if (S.unsubPresence) S.unsubPresence();
     S.unsubPresence = S.presenceCol.onSnapshot((snap) => {
-      S.presence = new Map(snap.docs.map((d) => [d.id, d.data()]));
+            S.presence = new Map(snap.docs.map((d) => [d.id, d.data()]));
+      const mine = S.presence.get(myId());
+      if (mine && typeof mine.clearedAt === 'number' && mine.clearedAt !== S.clearedAt) { S.clearedAt = mine.clearedAt; lsSet(LS.cleared(), String(S.clearedAt)); }
       renderPresence();
       render({ noScroll: true }); // галочки «прочитано»
     }, (err) => {
@@ -827,8 +835,9 @@
     injectStyles();
     if (S.started) return;
     S.started = true;
-    S.chatCol = docRef.collection('chat');
+        S.chatCol = docRef.collection('chat');
     S.presenceCol = docRef.collection('presence');
+    S.clearedAt = Number(lsGet(LS.cleared(), '0')) || 0;
     subscribeMessages();
     subscribePresence();
     heartbeat(true);
@@ -1200,8 +1209,89 @@
     }, 1500);
   }
 
-    // ---------- меню «Прикрепить» ----------
-  const hasSpeech = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+      // ---------- меню «⋯»: очистка чата ----------
+  const isBoardOwner = () => !!(boardData && boardData.owner === myId());
+  function toggleMenu(force) {
+    const menu = $('chatMenu');
+    const btn = $('chatMenuBtn');
+    if (!menu || isLocalBoard) return;
+    const open = typeof force === 'boolean' ? force : menu.classList.contains('hidden');
+    if (open) {
+      toggleAttach(false); closeEmoji();
+      const items = [
+        ['clear-mine', 'eraser', '#64748b', 'Удалить мои сообщения', 'У всех участников, без возврата'],
+        S.clearedAt
+          ? ['unclear', 'history', '#2563eb', 'Вернуть историю', 'Снова показать скрытые сообщения']
+          : ['clear-self', 'eye-off', '#2563eb', 'Очистить чат у себя', 'Скрыть историю только для вас'],
+        isBoardOwner() ? ['clear-all', 'trash-2', '#ef4444', 'Очистить чат для всех', 'Владелец: удалить все сообщения'] : null,
+      ].filter(Boolean);
+      menu.innerHTML = items.map(([k, ic, color, t, sub]) => `<button type="button" role="menuitem" data-menu="${k}"${k === 'clear-all' ? ' class="is-danger"' : ''}><span class="ic" style="background:${color}">${icon(ic)}</span><span class="min-w-0"><b>${t}</b><small>${sub}</small></span></button>`).join('');
+      if (typeof lucide !== 'undefined') lucide.createIcons({ root: menu });
+    }
+    menu.classList.toggle('hidden', !open);
+    if (btn) { btn.setAttribute('aria-expanded', String(open)); btn.classList.toggle('bg-gray-100', open); btn.classList.toggle('dark:bg-gray-800', open); }
+  }
+  function setClearedAt(ts) {
+    S.clearedAt = ts;
+    lsSet(LS.cleared(), String(ts));
+    presenceWrite({ clearedAt: ts });
+    S.unreadAnchor = 0;
+    render({ toBottom: true });
+    updateBadge();
+  }
+  // Удаляем пачками (не больше 400 за раз), пока есть что удалять
+  async function deleteWhere(query, onProgress) {
+    let total = 0;
+    for (let guard = 0; guard < 100; guard++) {
+      const snap = await query.limit(400).get();
+      if (snap.empty) break;
+      const batch = firebase.firestore().batch();
+      snap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+      total += snap.size;
+      if (onProgress) onProgress(total);
+      if (snap.size < 400) break;
+    }
+    return total;
+  }
+  function confirmThen(title, text, btn, danger, fn) {
+    if (typeof openConfirmModal === 'function') openConfirmModal(title, text, btn, danger, fn); else if (window.confirm(`${title}\n${text}`)) fn();
+  }
+  async function runClean(kind) {
+    if (S.cleaning) return;
+    S.cleaning = true;
+    try {
+      if (kind === 'clear-mine') {
+        const n = await deleteWhere(S.chatCol.where('user.id', '==', myId()));
+        showSystemToast('Готово', n ? `Удалено ваших сообщений: ${n}.` : 'Ваших сообщений в чате нет.', 'eraser', 'text-blue-500', 'bg-blue-50');
+      } else if (kind === 'clear-all') {
+        const n = await deleteWhere(S.chatCol.orderBy('timestamp'));
+        if (typeof logActivity === 'function') logActivity('Очистил(а) чат проекта', 'trash-2');
+        showSystemToast('Чат очищен', `Удалено сообщений: ${n}. Участники увидят пустой чат.`, 'trash-2', 'text-red-500', 'bg-red-50');
+      }
+    } catch (err) {
+      console.error('chat clean', err);
+      showSystemToast('Не получилось', err && err.code === 'permission-denied' ? 'Нет прав на это действие.' : 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+    } finally { S.cleaning = false; }
+  }
+  function pickMenu(kind) {
+    toggleMenu(false);
+    if (kind === 'clear-self') {
+      confirmThen('Очистить чат у себя?', 'История пропадёт только у вас — у остальных всё останется. Вернуть можно в этом же меню.', 'Очистить', false, () => {
+        setClearedAt(Math.max(latestTs(), Date.now()));
+        showSystemToast('История скрыта', 'У других участников ничего не изменилось.', 'eye-off', 'text-blue-500', 'bg-blue-50');
+      });
+    } else if (kind === 'unclear') {
+      setClearedAt(0);
+    } else if (kind === 'clear-mine') {
+      const n = S.messages.filter((m) => m.data.user && m.data.user.id === myId()).length;
+      confirmThen('Удалить ваши сообщения?', `Все ваши сообщения${n ? ` (загружено ${n})` : ''} исчезнут у всех участников. Вернуть их будет нельзя.`, 'Удалить мои', true, () => runClean('clear-mine'));
+    } else if (kind === 'clear-all' && isBoardOwner()) {
+      confirmThen('Очистить чат для всех?', 'Все сообщения, фото, файлы и голосовые будут удалены у всех участников проекта. Действие нельзя отменить.', 'Очистить для всех', true, () => runClean('clear-all'));
+    }
+  }
+
+  // ---------- меню «Прикрепить» ----------
   const canRecord = () => !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   function attachItems() {
     const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -1209,8 +1299,7 @@
       ['photo', 'image', '#2563eb', 'Фото', 'Из галереи, можно несколько'],
       coarse ? ['camera', 'camera', '#0ea5e9', 'Камера', 'Сфотографировать сейчас'] : null,
       ['file', 'file-text', '#7c3aed', 'Файл', 'Документ, таблица, архив — до 25 МБ'],
-      canRecord() ? ['voice', 'mic', '#10b981', 'Голосовое', 'Запишите сообщение голосом'] : null,
-      hasSpeech() ? ['dictate', 'audio-lines', '#f59e0b', 'Диктовка', 'Говорите — появится текст'] : null,
+            canRecord() ? ['voice', 'mic', '#10b981', 'Голосовое', 'Запишите сообщение голосом'] : null,
     ].filter(Boolean);
   }
   function toggleAttach(force) {
@@ -1233,7 +1322,6 @@
     else if (kind === 'camera') $('chatFileCamera').click();
     else if (kind === 'file') $('chatFileAny').click();
     else if (kind === 'voice') startRecord();
-    else if (kind === 'dictate') toggleVoice();
   }
 
   // ---------- голосовые сообщения ----------
@@ -1407,7 +1495,8 @@
     if (actEl) {
       const act = actEl.getAttribute('data-act');
       e.preventDefault();
-      if (act === 'more') { S.limit += PAGE_SIZE; S.keepOffsetOnce = true; subscribeMessages(); return; }
+            if (act === 'more') { S.limit += PAGE_SIZE; S.keepOffsetOnce = true; subscribeMessages(); return; }
+      if (act === 'unclear') { setClearedAt(0); return; }
       if (!id) return;
       if (act === 'picker') { S.pickerFor = S.pickerFor === id ? null : id; S.activeRowId = id; render({ noScroll: true }); return; }
       if (act === 'react') { S.activeRowId = null; react(id, actEl.getAttribute('data-emoji')); return; }
@@ -1581,10 +1670,13 @@
         if (st) sendSticker(st.getAttribute('data-sticker'));
       });
     }
-        const attach = $('chatAttachMenu');
+            const chatMenu = $('chatMenu');
+    if (chatMenu) chatMenu.addEventListener('click', (e) => { const b = e.target.closest('[data-menu]'); if (b) pickMenu(b.getAttribute('data-menu')); });
+    const attach = $('chatAttachMenu');
     if (attach) attach.addEventListener('click', (e) => { const b = e.target.closest('[data-attach]'); if (b) pickAttach(b.getAttribute('data-attach')); });
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
+            if (e.key !== 'Escape') return;
+      if (chatMenu && !chatMenu.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); toggleMenu(false); $('chatMenuBtn').focus(); return; }
       if (attach && !attach.classList.contains('hidden')) { e.preventDefault(); e.stopPropagation(); toggleAttach(false); $('chatAttachBtn').focus(); return; }
       if (REC.rec) { e.preventDefault(); e.stopPropagation(); cancelRecord(); }
     }, true);
@@ -1609,7 +1701,8 @@
     }
     document.addEventListener('click', (e) => {
       if (!document.body.contains(e.target)) return; // узел уже перерисован
-      if (attach && !attach.classList.contains('hidden') && !e.target.closest('#chatAttachMenu,#chatAttachBtn')) toggleAttach(false);
+            if (attach && !attach.classList.contains('hidden') && !e.target.closest('#chatAttachMenu,#chatAttachBtn')) toggleAttach(false);
+      if (chatMenu && !chatMenu.classList.contains('hidden') && !e.target.closest('#chatMenu,#chatMenuBtn')) toggleMenu(false);
       const panel = $('chatEmojiPanel');
       if (panel && !panel.classList.contains('hidden') && !e.target.closest('#chatEmojiPanel,#chatEmojiBtn')) closeEmoji();
       if ((S.activeRowId || S.pickerFor) && !e.target.closest('#chatMessages')) { S.activeRowId = null; S.pickerFor = null; render({ noScroll: true }); }
@@ -1629,7 +1722,7 @@
         <div class="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-3">${icon('cloud-off', 'w-6 h-6')}</div>
         <p class="text-sm font-medium text-gray-600 dark:text-gray-300">Это локальная доска</p>
         <p class="text-xs mt-1">Чат команды работает в облачных проектах.</p></div>`;
-      ['chatSendBtn', 'chatMicBtn', 'chatEmojiBtn', 'chatAttachBtn'].forEach((bid) => { const b = $(bid); if (b) { b.setAttribute('disabled', ''); b.classList.add('opacity-40', 'pointer-events-none'); } });
+      ['chatSendBtn', 'chatMicBtn', 'chatEmojiBtn', 'chatAttachBtn', 'chatMenuBtn'].forEach((bid) => { const b = $(bid); if (b) { b.setAttribute('disabled', ''); b.classList.add('opacity-40', 'pointer-events-none'); } });
       if (typeof lucide !== 'undefined') lucide.createIcons({ root: box });
     }
     updateComposerButtons();
@@ -1644,7 +1737,7 @@
   window.BlockoChat = {
     init, send, sendSticker, react, onOpened, openChat, refreshTitle,
         toggleNotifications, toggleSound, closeNotifyBanner, toggleEmoji, cancelCompose,
-    toggleAttach, cancelRecord, sendRecord,
+        toggleAttach, toggleMenu, cancelRecord, sendRecord,
     toggleRecord: () => (REC.rec ? sendRecord() : startRecord()),
     scrollToBottom: () => { const box = $('chatMessages'); if (box) { box.scrollTop = box.scrollHeight; markRead(); } },
     _state: S,
