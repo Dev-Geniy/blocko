@@ -2285,6 +2285,12 @@ function boardTargetUrl(id, target) {
   return `board.html?b=${b}`;
 }
 
+// Архив открываем в большом окне поверх главной (как инструменты), остальное — переходом
+function goTarget(url, target) {
+  if (target === 'archive' && window.BlockoPageModal) { BlockoPageModal.open(url, { title: 'Архив проекта', icon: 'archive' }); return; }
+  window.location.href = url;
+}
+
 async function tryEnterBoard(id, hasPassword, target = 'board') {
   const isLocal = id.startsWith('local_');
   const targetUrl = boardTargetUrl(id, target);
@@ -2293,7 +2299,7 @@ async function tryEnterBoard(id, hasPassword, target = 'board') {
     const boardObj = getLocalBoards()[id];
     if (!boardObj) return;
     if (!boardObj.password || sessionStorage.getItem('blocko_auth_' + id) === boardObj.password) {
-      window.location.href = targetUrl;
+      goTarget(targetUrl, target);
       return;
     }
     const ownerInfo = boardObj.users && boardObj.users[boardObj.owner] ? boardObj.users[boardObj.owner] : { name: 'Владельцем', avatar: generateAvatarById(boardObj.owner || 'U') };
@@ -2302,14 +2308,14 @@ async function tryEnterBoard(id, hasPassword, target = 'board') {
   }
 
   const boardObj = onlineBoards.find(b => b.id === id);
-  if (boardObj && boardObj.owner === currentUser.id) { window.location.href = targetUrl; return; }
-  if (boardObj && !hasPassword) { window.location.href = targetUrl; return; }
+  if (boardObj && boardObj.owner === currentUser.id) { goTarget(targetUrl, target); return; }
+  if (boardObj && !hasPassword) { goTarget(targetUrl, target); return; }
 
   // Пароль уже вводили недавно — сервер выдал отметку unlocks/{uid}
   try {
     const unlock = await db.collection('boards').doc(id).collection('unlocks').doc(currentUser.id).get();
     if (unlock.exists && unlock.data().expiresAt && unlock.data().expiresAt.toMillis() > Date.now()) {
-      window.location.href = targetUrl;
+      goTarget(targetUrl, target);
       return;
     }
   } catch (e) { /* нет доступа — спросим сервер */ }
@@ -2317,7 +2323,7 @@ async function tryEnterBoard(id, hasPassword, target = 'board') {
   try {
     const res = await BlockoAPI.call('enterBoard', { boardId: id }, legacyEnterBoard);
     if (res.status === 'password_required') openBoardPasswordPrompt(id, target, res.preview);
-    else window.location.href = targetUrl;
+    else goTarget(targetUrl, target);
   } catch (e) {
     handleEnterBoardError(e);
   }
@@ -3012,6 +3018,7 @@ document.addEventListener('keydown', (e) => {
 <script src="mono-widget.js"></script>
 <script src="tasks-hub.js"></script>
 <script src="tools-hub.js"></script>
+<script src="page-modal.js"></script>
 <script src="home.js"></script>
 <script src="claude-connect.js"></script>
 <script src="project-menu.js"></script>

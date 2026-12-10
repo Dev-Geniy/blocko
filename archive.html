@@ -30,6 +30,7 @@
   
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="theme.js"></script>
+  <script src="embed.js"></script>
   <link rel="stylesheet" href="ui.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   
@@ -71,7 +72,7 @@
 </div>
 
 <header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl sticky top-0 z-20 flex items-center gap-2 sm:gap-3">
-  <a href="#" onclick="goBackToBoard(); return false;" class="bl-icon-btn" title="Вернуться к доске" aria-label="Вернуться к доске"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
+  <a href="#" data-embed-hide onclick="goBackToBoard(); return false;" class="bl-icon-btn" title="Вернуться к доске" aria-label="Вернуться к доске"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
   <div class="min-w-0">
     <div class="flex items-center gap-2 min-w-0">
       <h1 id="boardTitle" class="text-base sm:text-lg font-semibold tracking-tight leading-tight truncate">Архив</h1>
@@ -87,7 +88,7 @@
       <input id="archiveSearch" oninput="renderArchive()" placeholder="Поиск в архиве" class="h-10 w-56 pl-9 pr-3 rounded-xl bg-gray-100 dark:bg-gray-900 border border-transparent text-sm outline-none focus:border-blue-500 dark:text-white">
     </label>
     <button id="btnBurnArchive" onclick="burnArchive()" class="hidden bl-icon-btn hover:!text-red-500" title="Очистить архив навсегда" aria-label="Очистить архив навсегда"><i data-lucide="flame" class="w-[18px] h-[18px]"></i></button>
-    <button onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
+    <button data-embed-hide onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
   </div>
 </header>
 
