@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="welcome.css">
   <link rel="stylesheet" href="mobile.css">
+  <link rel="stylesheet" href="board-objects.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <!-- ЭНТЕРПРАЙЗ: Жесткая фиксация версий библиотек (Dependency Pinning) для защиты от поломок API -->
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
@@ -779,63 +780,58 @@
 </div>
 
 <div id="voiceMemoModal" class="hidden fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
-  <div class="bg-white dark:bg-gray-900 p-8 rounded-[3rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-800 transform scale-95 transition-transform m-auto" id="voiceMemoContent">
-    <div class="flex items-center gap-3 mb-6">
-      <div class="p-2.5 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-xl"><i data-lucide="mic" class="w-5 h-5"></i></div>
-      <h3 class="text-xl font-black dark:text-white">Аудио</h3>
+  <div class="bg-white dark:bg-gray-900 p-5 sm:p-6 rounded-[1.75rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-800 transform scale-95 transition-transform m-auto" id="voiceMemoContent">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center"><i data-lucide="mic" class="w-5 h-5"></i></div>
+      <div class="flex-1 min-w-0"><h3 class="text-lg font-bold dark:text-white leading-tight">Голосовое</h3><p class="text-xs text-gray-500">Запишите мысль, задачу или отчёт — до 5 минут</p></div>
+      <button type="button" onclick="closeVoiceMemoModal()" class="w-9 h-9 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
-    <div class="space-y-6">
-      <input type="text" id="voiceMemoTitle" placeholder="Короткое название (Опционально)" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all font-bold dark:text-white">
-      
-      <div class="flex flex-col items-center justify-center py-8 bg-gray-50 dark:bg-gray-800/50 rounded-3xl border border-dashed border-gray-200 dark:border-gray-700">
-        <button id="recordBtn" onclick="startRecording()" class="w-24 h-24 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-500 rounded-full flex items-center justify-center hover:scale-110 hover:bg-emerald-200 dark:hover:bg-emerald-800/50 transition-all shadow-lg shadow-emerald-500/20">
-            <i data-lucide="mic" class="w-10 h-10"></i>
-        </button>
-        <button id="stopRecordBtn" onclick="stopRecording()" class="hidden w-24 h-24 bg-red-100 dark:bg-red-900/30 text-red-500 rounded-full flex items-center justify-center hover:scale-110 hover:bg-red-200 dark:hover:bg-red-800/50 transition-all shadow-lg shadow-red-500/20 animate-pulse">
-            <i data-lucide="square" class="w-8 h-8 fill-current"></i>
-        </button>
-        <p id="recordStatus" class="mt-4 text-xs font-bold text-gray-500 uppercase tracking-widest">Нажмите для записи</p>
+    <div id="vmStage" class="vm-stage" data-state="idle">
+      <div data-s="idle" class="flex-col items-center gap-3">
+        <button type="button" class="vm-mic" onclick="startRecording()" aria-label="Начать запись"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <p class="text-sm font-semibold text-gray-700 dark:text-gray-200">Нажмите и говорите</p>
       </div>
-
-      <div id="audioPreviewContainer" class="hidden w-full bg-emerald-50 dark:bg-emerald-900/20 p-4 rounded-2xl border border-emerald-100 dark:border-emerald-800">
-         <audio id="audioPreview" controls class="w-full h-10 outline-none"></audio>
+      <div data-s="recording" class="flex-col items-center gap-4">
+        <span id="vmTime" class="vm-rec">0:00</span>
+        <canvas id="vmLive" class="vm-live" aria-hidden="true"></canvas>
+        <div class="flex items-center justify-center gap-6 w-full">
+          <button type="button" class="vm-ghost" onclick="BO.recorder.cancel()"><i data-lucide="trash-2" class="w-4 h-4"></i>Отмена</button>
+          <button type="button" class="vm-stop" onclick="stopRecording()" aria-label="Остановить запись"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg></button>
+          <span class="w-[86px]"></span>
+        </div>
+      </div>
+      <div data-s="review" class="flex-col gap-3">
+        <div id="vmReview" class="w-full"></div>
+        <div class="flex items-center justify-between w-full"><span id="vmSize" class="text-xs text-gray-500"></span><button type="button" class="vm-ghost !h-8" onclick="BO.recorder.retake()"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Перезаписать</button></div>
       </div>
     </div>
-    <div class="flex gap-3 mt-8">
-      <button onclick="closeVoiceMemoModal()" class="flex-1 py-3.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold rounded-2xl transition-colors">Отмена</button>
-      <button id="saveAudioBtn" onclick="saveVoiceMemo()" disabled class="flex-1 py-3.5 bg-emerald-500 hover:bg-emerald-400 text-white font-bold rounded-2xl shadow-lg shadow-emerald-500/30 active:scale-95 transition-all disabled:opacity-50 disabled:cursor-not-allowed">Добавить на доску</button>
+    <input type="text" id="voiceMemoTitle" maxlength="200" placeholder="Название (необязательно)" class="mt-4 w-full h-12 px-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all font-semibold dark:text-white">
+    <div class="flex gap-2 mt-4">
+      <button onclick="closeVoiceMemoModal()" class="flex-1 h-12 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-semibold rounded-xl transition-colors">Отмена</button>
+      <button id="saveAudioBtn" onclick="saveVoiceMemo()" disabled class="flex-1 h-12 bg-emerald-500 hover:bg-emerald-400 text-white font-semibold rounded-xl shadow-lg shadow-emerald-500/25 active:scale-[.98] transition-all disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed">Добавить на доску</button>
     </div>
   </div>
 </div>
   
 <div id="pollConstructorModal" class="hidden fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
-  <div class="bg-white dark:bg-gray-900 p-8 rounded-[3rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-800 transform scale-95 transition-transform m-auto" id="pollConstructorContent">
-    <div class="flex items-center gap-3 mb-6">
-      <div class="p-2.5 bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 rounded-xl"><i data-lucide="bar-chart-3" class="w-5 h-5"></i></div>
-      <h3 class="text-xl font-black dark:text-white">Новый опрос</h3>
+  <div class="bg-white dark:bg-gray-900 p-5 sm:p-6 rounded-[1.75rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-800 transform scale-95 transition-transform m-auto" id="pollConstructorContent">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 rounded-xl flex items-center justify-center"><i data-lucide="bar-chart-3" class="w-5 h-5"></i></div>
+      <h3 id="pollModalTitle" class="flex-1 text-lg font-bold dark:text-white">Новый опрос</h3>
+      <button type="button" onclick="closePollConstructor()" class="w-9 h-9 rounded-full flex items-center justify-center text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
-    <div class="space-y-4">
-      <input type="text" id="pollQuestion" placeholder="Введите ваш вопрос..." class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all font-bold dark:text-white">
-      <div id="pollOptionsList" class="space-y-2">
-        <input type="text" class="poll-opt w-full px-5 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-purple-500 transition-colors dark:text-white" placeholder="Вариант 1">
-        <input type="text" class="poll-opt w-full px-5 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-purple-500 transition-colors dark:text-white" placeholder="Вариант 2">
-      </div>
-      <button onclick="addPollOptionField()" class="text-purple-600 dark:text-purple-400 font-bold text-xs flex items-center gap-1.5 hover:underline px-2"><i data-lucide="plus" class="w-3 h-3"></i> Добавить вариант</button>
-      
-      <div class="pt-5 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
-        <div>
-          <div class="text-sm font-bold text-gray-900 dark:text-white">Анонимный опрос</div>
-          <div class="text-[10px] text-gray-500">Участники не увидят кто как проголосовал</div>
-        </div>
-        <label class="relative inline-flex items-center cursor-pointer">
-          <input type="checkbox" id="pollAnonymous" class="sr-only peer">
-          <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-gray-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-purple-600"></div>
-        </label>
-      </div>
+    <label class="text-xs font-semibold text-gray-500 mb-1.5 block" for="pollQuestion">Вопрос</label>
+    <input type="text" id="pollQuestion" maxlength="200" placeholder="Например: когда проводим планёрку?" class="w-full h-12 px-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-all font-semibold dark:text-white">
+    <div class="mt-4 text-xs font-semibold text-gray-500 mb-1.5">Варианты ответа</div>
+    <div id="pollOptionsList" class="bo-pc space-y-2"></div>
+    <button id="pollAddBtn" type="button" onclick="addPollOptionField()" class="mt-2 h-10 px-3 inline-flex items-center gap-2 rounded-xl text-sm font-semibold text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-500/10 disabled:opacity-40"><i data-lucide="plus" class="w-4 h-4"></i>Добавить вариант</button>
+    <div class="mt-4 rounded-2xl border border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
+      <label class="flex items-center gap-3 p-3.5 cursor-pointer"><span class="flex-1"><span class="block text-sm font-semibold text-gray-900 dark:text-white">Анонимно</span><span class="block text-xs text-gray-500">Никто не увидит, кто как голосовал</span></span><input type="checkbox" id="pollAnonymous" class="bo-switch"></label>
+      <label class="flex items-center gap-3 p-3.5 cursor-pointer"><span class="flex-1"><span class="block text-sm font-semibold text-gray-900 dark:text-white">Несколько ответов</span><span class="block text-xs text-gray-500">Можно отметить сразу несколько вариантов</span></span><input type="checkbox" id="pollMulti" class="bo-switch"></label>
     </div>
-    <div class="flex gap-3 mt-8">
-      <button onclick="closePollConstructor()" class="flex-1 py-3.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-bold rounded-2xl transition-colors">Отмена</button>
-      <button onclick="savePoll()" class="flex-1 py-3.5 bg-purple-600 hover:bg-purple-500 text-white font-bold rounded-2xl shadow-lg shadow-purple-500/30 active:scale-95 transition-all">Создать</button>
+    <div class="flex gap-2 mt-5">
+      <button onclick="closePollConstructor()" class="flex-1 h-12 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 font-semibold rounded-xl transition-colors">Отмена</button>
+      <button id="pollSaveBtn" onclick="savePoll()" class="flex-1 h-12 bg-violet-600 hover:bg-violet-500 text-white font-semibold rounded-xl shadow-lg shadow-violet-500/25 active:scale-[.98] transition-all">Создать опрос</button>
     </div>
   </div>
 </div>
@@ -953,7 +949,14 @@
     </div>
     <div class="space-y-4">
       <input type="text" id="tableTitle" placeholder="Название таблицы..." class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-blue-500 font-bold dark:text-white">
-      <div class="grid grid-cols-2 gap-4">
+      <details id="tablePasteBox" class="group rounded-2xl border border-dashed border-blue-200 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-500/5">
+        <summary class="list-none cursor-pointer flex items-center gap-2 px-4 py-3 text-sm font-semibold text-blue-600 dark:text-blue-400"><i data-lucide="clipboard-paste" class="w-4 h-4"></i>Вставить данные из Excel или Google Таблиц<i data-lucide="chevron-down" class="w-4 h-4 ml-auto transition-transform group-open:rotate-180"></i></summary>
+        <div class="px-4 pb-4">
+          <textarea id="tablePaste" rows="5" placeholder="Скопируйте ячейки в Excel и вставьте сюда — первая строка станет заголовками" class="w-full px-3 py-2.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none focus:border-blue-500 text-xs font-mono dark:text-white resize-y"></textarea>
+          <p id="tablePasteInfo" class="mt-1.5 text-xs text-gray-500"></p>
+        </div>
+      </details>
+      <div id="tableSizeBox" class="grid grid-cols-2 gap-4">
         <div>
           <label class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Колонок</label>
           <input type="number" id="tableCols" value="4" min="1" max="10" class="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm dark:text-white">
@@ -978,7 +981,7 @@
       <h2 id="fullTableTitle" class="text-xl font-black dark:text-white">Редактор таблицы</h2>
     </div>
     <div class="flex items-center gap-3">
-      <button class="p-2.5 text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-all" title="Открыть в новой вкладке (В разработке)"><i data-lucide="external-link" class="w-5 h-5"></i></button>
+      <span class="hidden md:inline-flex items-center gap-1.5 text-xs text-gray-400"><i data-lucide="clipboard-paste" class="w-4 h-4"></i>Ячейки из Excel вставляются сразу — Ctrl+V · Enter — ниже</span>
       <div class="h-6 w-px bg-gray-300 dark:border-gray-700 mx-1"></div>
       <button onclick="closeTableEditor()" class="px-6 py-2.5 text-sm font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl transition-all">Закрыть</button>
       <button onclick="commitTableToDb()" class="p-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl shadow-xl shadow-blue-500/25 active:scale-95 transition-all" title="Сохранить"><i data-lucide="save" class="w-5 h-5"></i></button>
@@ -2927,81 +2930,12 @@ function openViewModal(colId, cardId) {
        if (nameEl) nameEl.innerText = actualAuthor.name;
     }
 
-    if (card.type === 'poll') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-purple-500 mb-2"><i data-lucide="bar-chart-3" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Результаты опроса</span></div>`;
-            body.innerHTML = renderPollResults(card);
-        } else if (card.type === 'audio') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-emerald-500 mb-2"><i data-lucide="mic" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Голосовая заметка</span></div>`;
-            body.innerHTML = `<div class="bg-emerald-50/50 dark:bg-emerald-900/20 p-8 rounded-[2rem] border border-emerald-100 dark:border-emerald-800/50 flex flex-col items-center">
-                <button onclick="toggleAudioPlayer(this, ${jsArg(colId)}, ${jsArg(card.id)})" class="w-20 h-20 bg-emerald-500 text-white rounded-full flex items-center justify-center shadow-xl hover:scale-105 transition-transform mb-4">
-                    <i data-lucide="play" class="w-10 h-10 fill-current ml-1 btn-icon"></i>
-                </button>
-                <div class="w-full h-2 bg-emerald-200 dark:bg-emerald-800 rounded-full overflow-hidden"><div class="audio-progress bg-emerald-500 h-full w-0"></div></div>
-            </div>`;
-        } else if (card.type === 'table') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-blue-500 mb-2"><i data-lucide="table" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Таблица данных</span></div>`;
-            
-            let tableRows = '';
-            const previewRows = Math.min(card.rows, 5);
-            const previewCols = Math.min(card.cols, 4);
-
-            for (let r = 0; r < previewRows; r++) {
-               let colsHtml = '';
-               for (let c = 0; c < previewCols; c++) {
-                  const val = card.tableData[r] && card.tableData[r][c] ? card.tableData[r][c] : '';
-                  colsHtml += `<td class="p-3 border-r border-gray-100 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 truncate max-w-[100px]">${esc(val)}</td>`;
-               }
-               if (card.cols > previewCols) colsHtml += `<td class="p-3 text-xs text-gray-400 italic bg-gray-50/50 dark:bg-gray-800/50">...</td>`;
-               tableRows += `<tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">${colsHtml}</tr>`;
-            }
-            if (card.rows > previewRows) tableRows += `<tr><td colspan="${previewCols + 1}" class="p-3 text-xs text-gray-400 italic text-center bg-gray-50/50 dark:bg-gray-800/50">И еще ${card.rows - previewRows} строк... Нажмите «Изменить» для просмотра.</td></tr>`;
-
-            body.innerHTML = `<div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-[2rem] overflow-hidden shadow-sm">
-                <div class="flex justify-between items-center bg-gray-50 dark:bg-gray-800/80 px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-                  <span class="text-sm font-bold text-gray-700 dark:text-gray-200">Структура таблицы</span>
-                  <span class="text-[10px] font-black bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 px-2.5 py-1 rounded-md border border-blue-200 dark:border-blue-800">${Number(card.cols) || 0}x${Number(card.rows) || 0}</span>
-                </div>
-                <div class="overflow-x-auto hide-scroll">
-                  <table class="w-full text-left border-collapse">
-                    <tbody>${tableRows}</tbody>
-                  </table>
-                </div>
-            </div>`;
-        } else if (card.type === 'timer') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-rose-500 mb-2"><i data-lucide="timer" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Таймер</span></div>`;
-            const target = new Date(card.targetDate).getTime();
-            const now = new Date().getTime();
-            const diff = target - now;
-            let timeHtml = '';
-            if (diff > 0) {
-                const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-                const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-                timeHtml = `<div class="text-4xl font-black text-rose-500 mb-2">${d}д ${h}ч ${m}м</div>`;
-            } else {
-                timeHtml = `<div class="text-2xl font-black text-gray-500 uppercase tracking-widest mb-2">Время вышло</div>`;
-            }
-            body.innerHTML = `<div class="bg-rose-50/50 dark:bg-rose-900/20 p-8 rounded-[2rem] border border-rose-100 dark:border-rose-800/50 flex flex-col items-center text-center">
-                ${timeHtml}
-                <div class="text-sm font-bold text-gray-600 dark:text-gray-300">Окончание: ${new Date(card.targetDate).toLocaleString('ru-RU')}</div>
-            </div>`;
-        } else if (card.type === 'todo') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-cyan-500 mb-2"><i data-lucide="list-todo" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Быстрый чек-лист</span></div>`;
-            const doneCount = card.checklist.filter(i => i.isCompleted).length;
-            const percent = Math.round((doneCount / card.checklist.length) * 100) || 0;
-            const itemsHtml = card.checklist.map((item, idx) => `
-                <div onclick="event.stopPropagation(); toggleBoardTodo(${jsArg(colId)}, ${jsArg(card.id)}, ${idx}); setTimeout(()=>openViewModal(${jsArg(colId)}, ${jsArg(card.id)}), 150)" class="flex items-start gap-3 p-4 bg-white dark:bg-gray-800/50 rounded-2xl border border-gray-100 dark:border-gray-700 transition-colors hover:border-cyan-300 dark:hover:border-cyan-700 shadow-sm cursor-pointer">
-                  <div class="w-6 h-6 flex-shrink-0 mt-0.5 rounded-lg border-2 flex items-center justify-center transition-all ${item.isCompleted ? 'bg-cyan-500 border-cyan-500' : 'bg-gray-50 dark:bg-gray-900 border-gray-300 dark:border-gray-600'}">
-                    ${item.isCompleted ? '<i data-lucide="check" class="w-4 h-4 text-white"></i>' : ''}
-                  </div>
-                  <span class="text-sm font-medium ${item.isCompleted ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-200'} leading-relaxed select-none flex-1">${esc(item.text)}</span>
-                </div>
-            `).join('');
-            body.innerHTML = `<div class="bg-cyan-50/50 dark:bg-cyan-900/20 p-6 rounded-[2rem] border border-cyan-100 dark:border-cyan-800/50">
-                <div class="flex justify-between items-center mb-3"><span class="text-xs font-bold text-gray-500 uppercase tracking-widest">Прогресс</span><span class="text-cyan-500 font-black">${percent}%</span></div>
-                <div class="w-full h-2 bg-white dark:bg-gray-800 rounded-full mb-6 overflow-hidden"><div class="bg-cyan-500 h-full transition-all" style="width: ${percent}%"></div></div>
-                <div class="space-y-3">${itemsHtml}</div>
-            </div>`;
+    const boView = window.BO ? BO.view(card, colId) : null;
+    const editBtn = document.getElementById('cvEditBtn');
+    if (editBtn) editBtn.classList.toggle('hidden', card.type === 'audio');
+    if (boView) {
+            header.innerHTML = boView.header;
+            body.innerHTML = boView.body;
         } else if (card.type === 'image') {
             const imgUrl = safeUrl(card.image);
             header.innerHTML = `<div class="flex items-center gap-2 text-indigo-500 mb-2"><i data-lucide="image" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Изображение${card.width ? ` · ${esc(card.width)}×${esc(card.height)}` : ''}</span></div>`;
@@ -3014,13 +2948,6 @@ function openViewModal(colId, cardId) {
                 <button type="button" onclick="openFullscreenImage(${jsArg(imgUrl)})" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="maximize-2" class="w-4 h-4"></i> На весь экран</button>
                 <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Оригинал</a>
               </div>` : ''}`;
-        } else if (card.type === 'link') {
-            header.innerHTML = `<div class="flex items-center gap-2 text-gray-500 mb-2"><i data-lucide="link" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Закладка</span></div>`;
-            body.innerHTML = `<div class="bg-gray-50 dark:bg-gray-800/50 p-8 rounded-[2rem] border border-gray-200 dark:border-gray-700 text-center">
-                <div class="w-20 h-20 bg-white dark:bg-gray-900 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-md border border-gray-100 dark:border-gray-800"><i data-lucide="external-link" class="w-10 h-10 text-gray-400"></i></div>
-                <a href="${esc(safeUrl(card.url))}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-600 dark:text-blue-400 font-black text-xl break-all hover:underline mb-3 block leading-tight">${esc(card.url)}</a>
-                <p class="text-sm text-gray-500 font-medium">Нажмите на ссылку, чтобы перейти на сайт.</p>
-            </div>`;
         } else {
             header.innerHTML = `<div class="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 mb-1 text-xs font-medium"><i data-lucide="square-check-big" class="w-3.5 h-3.5"></i>Задача</div>`;        let taskHtml = '';
             // ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Интерактивный Hover и Полноэкранный вызов для оригинала
@@ -3049,15 +2976,8 @@ function openViewModal(colId, cardId) {
 
     renderContentComments(card.comments);
     toggleModal('contentViewModal', true);
-}
-
-function renderPollResults(card) {
-    if (card.isAnonymous) return `<div class="p-10 bg-gray-50 dark:bg-gray-900/50 rounded-[2rem] border border-dashed border-gray-200 dark:border-gray-700 text-center text-gray-500 text-sm font-medium"><i data-lucide="ghost" class="w-8 h-8 mx-auto mb-3 opacity-20"></i>Анонимный опрос. Имена скрыты.</div>`;
-    return card.options.map(opt => `
-        <div class="bg-gray-50/50 dark:bg-gray-900/30 p-5 rounded-[2rem] border border-gray-100 dark:border-gray-800 mb-4 transition-all hover:bg-white dark:hover:bg-gray-800">
-            <div class="flex justify-between font-bold text-sm mb-4"><span class="dark:text-white">${esc(opt.text)}</span><span class="text-purple-500 font-black">${(opt.votes || []).length}</span></div>
-            <div class="flex flex-wrap gap-2">${(opt.votes||[]).map(uid => getAvatarHTML((boardData.users||{})[uid] || {name:'User', avatar:''}, 'w-8 h-8')).join('') || '<span class="text-[10px] text-gray-400 italic">Голосов нет</span>'}</div>
-        </div>`).join('');
+    lucide.createIcons({ root: document.getElementById('contentViewModal') });
+    if (window.BO) BO.hydrate();
 }
 
 function copyDeepLinkFromView() {
@@ -3674,6 +3594,8 @@ function toggleChecklistView(index) {
  */
 if (!window.blockoDelegationInited) {
   document.addEventListener('click', (e) => {
+    // Кнопки внутри объектов (плеер, опрос, список) обрабатывает board-objects.js
+    if (e.target.closest('[data-bo], [data-bo-form]')) return;
     // Находим ближайшую цель с действием
     const actionTarget = e.target.closest('[data-action]');
     
@@ -3703,12 +3625,6 @@ if (!window.blockoDelegationInited) {
           break;
         case 'openTable': 
           openTableEditor(col, card); 
-          break;
-        case 'votePoll': 
-          votePoll(col, card, parseInt(opt)); 
-          break;
-        case 'toggleAudio': 
-          toggleAudioPlayer(actionTarget, col, card); 
           break;
         case 'editCol': 
           openColModal(col); 
@@ -3767,6 +3683,18 @@ let renderRAF = null;
     e.preventDefault();
   }, { passive: false });
 })();
+
+// Телефон: если палец начал листать список (или доску), отложенный захват карточки отменяем.
+// Иначе на iPhone, где палец обычно чуть задерживается перед свайпом, Sortable «взводил» перетаскивание
+// и глушил прокрутку — колонка не листалась, а карточка так и не поднималась.
+function armScrollCancel(scroller, sortable) {
+  if (scroller && sortable) {
+    scroller.addEventListener('scroll', () => {
+      if (typeof sortable._disableDelayedDrag === 'function' && sortable._dragStartTimer) sortable._disableDelayedDrag();
+    }, { passive: true });
+  }
+  return sortable;
+}
 
 // Пока пользователь тащит карточку или колонку, перерисовку откладываем:
 // иначе обновление из облака (чужая правка, журнал) пересоздаёт доску и колонка «прыгает» обратно
@@ -3906,146 +3834,10 @@ function render() {
             ? `<span class="flex items-center gap-1 pointer-events-none"><i data-lucide="message-square" class="w-3 h-3"></i> ${(c.comments || []).length}</span>` 
             : '';
         
-        if (c.type === 'table') {
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-900 border border-blue-100 dark:border-blue-900/30 p-3.5 rounded-xl ${isViewer ? 'cursor-pointer' : 'cursor-grab'} shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer">
-              ${isViewer ? '' : `<button data-action="deleteCard" data-type="таблицу" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-              <div class="flex items-center gap-2 mb-2 pointer-events-none">
-                <i data-lucide="table" class="w-3 h-3 text-blue-500"></i>
-                <span class="text-[9px] font-black uppercase tracking-widest text-blue-500">Таблица</span>
-              </div>
-              <div class="font-bold text-sm leading-tight mb-3 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-              <div class="flex items-center gap-1.5 p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl mb-2 border border-blue-100/50 dark:border-blue-800/30 pointer-events-none">
-                 <i data-lucide="layout" class="w-4 h-4 text-blue-400"></i>
-                 <span class="text-[10px] font-bold text-gray-500">${Number(c.cols) || 0} x ${Number(c.rows) || 0} ячеек</span>
-              </div>
-              ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3 pointer-events-none"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
-            </div>
-          `;
-        }
-
-        if (c.type === 'poll') {
-          c.options = Array.isArray(c.options) ? c.options : [];
-          c.options.forEach(o => { if (!Array.isArray(o.votes)) o.votes = []; });
-          const totalVotes = c.options.reduce((sum, o) => sum + o.votes.length, 0);
-          const optionsHtml = c.options.map((opt, i) => {
-            const percent = totalVotes === 0 ? 0 : Math.round((opt.votes.length / totalVotes) * 100);
-            const myVote = opt.votes.includes(currentUser.id);
-            const barColor = myVote ? 'bg-purple-500' : 'bg-purple-200 dark:bg-purple-900/50';
-            const textColor = myVote ? 'text-purple-700 dark:text-purple-300' : 'text-gray-700 dark:text-gray-300';
-            return `
-              <div data-action="votePoll" data-col="${esc(col.id)}" data-card="${esc(c.id)}" data-opt="${esc(i)}" 
-                   class="relative overflow-hidden rounded-xl bg-purple-50/30 dark:bg-purple-900/10 border border-purple-100/50 dark:border-purple-800/30 p-2.5 cursor-pointer group/opt mb-2 transition-all active:scale-[0.98]">
-                <div class="absolute left-0 top-0 bottom-0 ${barColor} opacity-20 transition-all duration-500 pointer-events-none" style="width: ${percent}%"></div>
-                <div class="relative z-10 flex justify-between items-center text-[11px] font-bold ${textColor} pointer-events-none">
-                  <span class="flex items-center gap-1.5 truncate pr-2">${esc(opt.text)} ${myVote ? '<i data-lucide="check-circle-2" class="w-3 h-3 text-purple-500"></i>' : ''}</span>
-                  <span class="flex-shrink-0">${percent}%</span>
-                </div>
-              </div>`;
-          }).join('');
-
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-purple-100 dark:border-purple-900/30 p-3.5 rounded-xl ${isViewer ? 'cursor-pointer' : 'cursor-grab'} shadow-sm hover:shadow-md transition-all group relative select-none">
-              ${isViewer ? '' : `<button data-action="deleteCard" data-type="опрос" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-              <div class="flex items-center gap-2 mb-2 pointer-events-none">
-                <i data-lucide="bar-chart-3" class="w-3 h-3 text-purple-500"></i>
-                <span class="text-[9px] font-black uppercase tracking-widest text-purple-500">Опрос</span>
-              </div>
-              <div class="font-bold text-sm leading-tight mb-3 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-              <div class="space-y-1 mb-2 relative z-20 pointer-events-auto">${optionsHtml}</div>
-              <div class="flex justify-between items-center mt-3 pointer-events-none">
-                <div class="flex items-center gap-2 text-[10px] text-gray-400 font-bold uppercase tracking-widest">
-                  <span><i data-lucide="users" class="w-3 h-3 inline pb-0.5 mr-0.5"></i> ${totalVotes}</span>
-                  <span class="opacity-50">|</span>
-                  ${commentsCountText ? `${commentsCountText} <span class="opacity-50">|</span> ` : ''}
-                  <span>${c.isAnonymous ? 'Анонимно' : 'Открыто'}</span>
-                </div>
-                ${authorAvatar}
-              </div>
-            </div>`;
-        }
-
-        if (c.type === 'audio') {
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-emerald-100 dark:border-emerald-900/30 p-3.5 rounded-xl ${isViewer ? 'cursor-pointer' : 'cursor-grab'} shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer">
-              ${isViewer ? '' : `<button data-action="deleteCard" data-type="заметку" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-              <div class="flex items-center gap-2 mb-2 pointer-events-none">
-                <i data-lucide="mic" class="w-3 h-3 text-emerald-500"></i>
-                <span class="text-[9px] font-black uppercase tracking-widest text-emerald-500">Аудио</span>
-              </div>
-              <div class="font-bold text-sm leading-tight mb-3 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-              <div class="flex items-center gap-3 bg-emerald-50/50 dark:bg-emerald-900/20 p-2 rounded-xl mb-2 border border-emerald-100/50 dark:border-emerald-800/30 pointer-events-none">
-                <button data-action="toggleAudio" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="w-8 h-8 flex-shrink-0 bg-emerald-500 text-white rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-sm pointer-events-auto">
-                  <i data-lucide="play" class="w-4 h-4 fill-current ml-0.5 btn-icon pointer-events-none"></i>
-                </button>
-                <div class="flex-1 h-1.5 bg-emerald-200 dark:bg-emerald-800 rounded-full overflow-hidden relative pointer-events-none">
-                  <div class="audio-progress bg-emerald-500 h-full w-0 transition-all duration-100"></div>
-                </div>
-              </div>
-              ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3 pointer-events-none"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
-            </div>`;
-        }
-
-        if (c.type === 'timer') {
-          const target = new Date(c.targetDate).getTime();
-          const now = new Date().getTime();
-          const diff = target - now;
-          let timeHtml = '';
-          if (diff > 0) {
-            const d = Math.floor(diff / (1000 * 60 * 60 * 24));
-            const h = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-            const m = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-            // Красным — только последние сутки, иначе спокойный нейтральный цвет
-            const urgentTimer = d < 1;
-            timeHtml = `<div class="text-lg font-semibold tabular-nums ${urgentTimer ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-white'}">${d}д ${h}ч ${m}м</div>`;
-          } else {
-            timeHtml = `<div class="text-sm font-black text-gray-500 uppercase tracking-widest">Время вышло</div>`;
-          }
-
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border border-rose-100 dark:border-rose-900/30 p-4 rounded-2xl shadow-sm hover:shadow-md transition-all group relative select-none">
-               ${isViewer ? '' : `<button data-action="deleteCard" data-type="таймер" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-               <div class="flex items-center gap-2 mb-3 pointer-events-none">
-                 <div class="p-1.5 bg-rose-100 dark:bg-rose-900/30 rounded-md text-rose-500"><i data-lucide="timer" class="w-3.5 h-3.5"></i></div>
-                 <span class="text-[10px] font-black uppercase tracking-widest text-rose-500">Таймер</span>
-               </div>
-               <div class="font-bold text-sm leading-tight mb-3 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-               <div class="px-3 py-2 bg-gray-50 dark:bg-gray-800/60 rounded-lg text-center pointer-events-none">
-                 ${timeHtml}
-               </div>
-               ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3 pointer-events-none"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
-            </div>`;
-        }
-
-        if (c.type === 'todo') {
-          const doneCount = c.checklist.filter(i => i.isCompleted).length;
-          const percent = Math.round((doneCount / c.checklist.length) * 100) || 0;
-          const itemsHtml = c.checklist.map((item, idx) => `
-            <div onclick="event.stopPropagation(); toggleBoardTodo(${jsArg(col.id)}, ${jsArg(c.id)}, ${idx})" class="flex items-start gap-3 p-2 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-700/50 hover:border-cyan-200 dark:hover:border-cyan-800 transition-colors mb-2 last:mb-0 relative z-20 pointer-events-auto group/chk cursor-pointer">
-              <div class="w-5 h-5 flex-shrink-0 rounded-md border-2 flex items-center justify-center transition-all ${item.isCompleted ? 'bg-cyan-500 border-cyan-500' : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600'}">
-                ${item.isCompleted ? '<i data-lucide="check" class="w-3.5 h-3.5 text-white"></i>' : ''}
-              </div>
-              <span class="text-xs font-medium ${item.isCompleted ? 'line-through text-gray-400' : 'text-gray-700 dark:text-gray-200'} leading-snug select-none flex-1">${esc(item.text)}</span>
-            </div>
-          `).join('');
-
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-cyan-100 dark:border-cyan-900/30 p-4 rounded-2xl shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer">
-              ${isViewer ? '' : `<button data-action="deleteCard" data-type="чек-лист" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-              <div class="flex items-center justify-between mb-3 pointer-events-none">
-                <div class="flex items-center gap-2">
-                  <div class="p-1.5 bg-cyan-100 dark:bg-cyan-900/30 rounded-md text-cyan-500"><i data-lucide="list-todo" class="w-3.5 h-3.5"></i></div>
-                  <span class="text-[10px] font-black uppercase tracking-widest text-cyan-500">Чек-лист</span>
-                </div>
-                <span class="text-[10px] font-bold text-gray-400">${percent}%</span>
-              </div>
-              <div class="font-bold text-sm leading-tight mb-3 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-              <div class="w-full h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full mb-3 overflow-hidden pointer-events-none">
-                <div class="bg-cyan-500 h-full transition-all" style="width: ${percent}%"></div>
-              </div>
-              <div class="space-y-1">${itemsHtml}</div>
-              ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3 pointer-events-none"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
-            </div>`;
+        // Голосовые, опросы, таблицы, таймеры, списки, закладки — board-objects.js
+        if (window.BO) {
+          const boHtml = BO.card(c, { colId: col.id, isViewer, title: displayTitle, comments: commentsCountText, avatar: authorAvatar });
+          if (boHtml) return boHtml;
         }
 
         if (c.type === 'image') {
@@ -4063,23 +3855,6 @@ function render() {
                 ${c.caption ? `<p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400 leading-relaxed line-clamp-2">${esc(c.caption)}</p>` : ''}
                 ${(commentsCountText || authorAvatar) ? `<div class="flex justify-between items-center mt-3"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest">${commentsCountText || ''}</div>${authorAvatar}</div>` : ''}
               </div>
-            </div>`;
-        }
-
-        if (c.type === 'link') {
-          return `
-            <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-4 rounded-2xl shadow-sm hover:shadow-md transition-all group relative select-none cursor-pointer">
-              ${isViewer ? '' : `<button data-action="deleteCard" data-type="ссылку" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="trash-2" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
-              <div class="flex items-center gap-2 mb-3 pointer-events-none">
-                <div class="p-1.5 bg-gray-100 dark:bg-gray-700 rounded-md text-gray-500 dark:text-gray-400"><i data-lucide="link" class="w-3.5 h-3.5"></i></div>
-                <span class="text-[10px] font-black uppercase tracking-widest text-gray-500">Закладка</span>
-              </div>
-              <div class="font-bold text-sm leading-tight mb-2 text-gray-900 dark:text-white pr-6 pointer-events-none">${displayTitle}</div>
-              <a href="${esc(safeUrl(c.url) || '#')}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="flex items-center justify-between gap-2 text-xs font-bold text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700 px-4 py-3 rounded-xl hover:bg-white dark:hover:bg-gray-800 relative z-20 pointer-events-auto transition-colors mt-3 shadow-sm">
-                <span class="truncate">${esc(String(c.url || '').replace(/^https?:\/\//, ''))}</span>
-                <i data-lucide="external-link" class="w-4 h-4 flex-shrink-0 text-blue-500"></i>
-              </a>
-              ${authorAvatar ? `<div class="flex justify-between items-center mt-3 pointer-events-none"><div class="flex items-center gap-2 text-[10px] font-bold text-gray-400 uppercase tracking-widest"></div>${authorAvatar}</div>` : ''}
             </div>`;
         }
 
@@ -4213,7 +3988,7 @@ function render() {
       
       // Инициализация SortableJS для текущей колонки (Enterprise Smart Invert Physics)
       const colEl = wrap.querySelector(`#cards-${CSS.escape(String(col.id))}`);
-      sortableInstances.push(new Sortable(colEl, {
+      sortableInstances.push(armScrollCancel(colEl, new Sortable(colEl, {
         group: 'shared',
         sort: !isSorted, // при авто-сортировке порядок внутри колонки не меняется вручную
         draggable: '.card-item',
@@ -4226,12 +4001,14 @@ function render() {
         fallbackClass: 'card-fallback',
         fallbackOnBody: true,
         fallbackTolerance: 5,
-        delay: 180,
+        // На телефоне карточку берём долгим нажатием (как в iOS): быстрый и «ленивый» свайп листает колонку
+        delay: 380,
         delayOnTouchOnly: true,
-        touchStartThreshold: 6,
+        supportPointer: false, // касания — через touch-события: иначе Chrome на Android отменял захват (pointercancel), едва палец сдвигался
+        touchStartThreshold: 8,
         swapThreshold: 0.65,
         emptyInsertThreshold: 60,
-        filter: 'button, input, a, audio, video, .empty-state-placeholder',
+        filter: 'button, input, a, audio, video, .empty-state-placeholder, .bo-voice__wave',
         preventOnFilter: false,
         disabled: isViewer,
         scroll: true,
@@ -4334,10 +4111,11 @@ function render() {
             }
           }
         } 
-      }));
+      })));
     });
     
     board.replaceChildren(fragment);
+    if (window.BO) BO.hydrate();
 
     // --- ВОССТАНОВЛЕНИЕ СОСТОЯНИЯ (State Retention) ---
     scrollStates.forEach((scrollTop, id) => {
@@ -4357,7 +4135,7 @@ function render() {
     // Порядок берём из DOM (data-id), а не из индексов: на доске видны колонки только текущей вкладки,
     // а в массиве columns лежат колонки всех вкладок — индексы не совпадали, и колонка вставала не туда.
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
-    sortableInstances.push(new Sortable(board, {
+    sortableInstances.push(armScrollCancel(document.getElementById('mainScroll'), new Sortable(board, {
       animation: 200,
       easing: 'cubic-bezier(0.2, 0, 0, 1)',
       handle: '.col-handle',
@@ -4373,7 +4151,9 @@ function render() {
       fallbackClass: 'column-fallback',
       fallbackOnBody: true,
       fallbackTolerance: 4,
-      delay: isTouchDevice ? 180 : 0,
+      delay: isTouchDevice ? 380 : 0,
+      supportPointer: false,
+      touchStartThreshold: 8,
       delayOnTouchOnly: true,
       disabled: isViewer,
       scroll: document.getElementById('mainScroll') || true,
@@ -4401,7 +4181,7 @@ function render() {
         renderPendingAfterDrag = false;
         setTimeout(() => render(), 0);
       }
-    }));
+    })));
 
     lucide.createIcons();
 
@@ -4811,190 +4591,52 @@ function closeMoreAddModal() {
   setTimeout(() => el.classList.add('hidden'), 300);
 }
 
-function preparePollCreation() {
-  closeMoreAddModal();
-  const modal = document.getElementById('pollConstructorModal');
-  const content = document.getElementById('pollConstructorContent');
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    content.classList.remove('scale-95');
-  }, 10);
-  document.getElementById('pollQuestion').focus();
-}
+function preparePollCreation() { if (window.BO) BO.poll.open(null); }
 
 function closePollConstructor() {
   const modal = document.getElementById('pollConstructorModal');
   const content = document.getElementById('pollConstructorContent');
   modal.classList.add('opacity-0');
   content.classList.add('scale-95');
-  setTimeout(() => {
-    modal.classList.add('hidden');
-    // Сброс формы
-    document.getElementById('pollQuestion').value = "";
-    document.getElementById('pollOptionsList').innerHTML = `
-      <input type="text" class="poll-opt w-full px-5 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-purple-500 transition-colors dark:text-white" placeholder="Вариант 1">
-      <input type="text" class="poll-opt w-full px-5 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-purple-500 transition-colors dark:text-white" placeholder="Вариант 2">
-    `;
-    document.getElementById('pollAnonymous').checked = false;
-  }, 300);
+  setTimeout(() => modal.classList.add('hidden'), 300);
+  if (window.BO) BO.poll.editId = null;
 }
 
-function addPollOptionField() {
-  const container = document.getElementById('pollOptionsList');
-  const input = document.createElement('input');
-  input.className = "poll-opt w-full px-5 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-sm outline-none focus:border-purple-500 transition-colors dark:text-white mt-2";
-  input.placeholder = `Вариант ${container.children.length + 1}`;
-  container.appendChild(input);
-  input.focus();
-}
+function addPollOptionField() { if (window.BO) BO.poll.add(); }
 
 function savePoll() {
-  const question = document.getElementById('pollQuestion').value.trim();
-  const inputs = document.querySelectorAll('.poll-opt');
-  const options = Array.from(inputs).map(i => i.value.trim()).filter(v => v !== "");
-  
-  if (!question || options.length < 2) {
-    return showSystemToast('Ошибка', 'Введите вопрос и минимум 2 варианта.', 'alert-circle', 'text-red-500', 'bg-red-50');
+  const question = document.getElementById('pollQuestion').value.trim().slice(0, 200);
+  const options = window.BO ? BO.poll.values() : [];
+  if (!question) return showSystemToast('Нужен вопрос', 'Напишите, о чём спрашиваете команду.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
+  if (options.length < 2) return showSystemToast('Нужно 2 варианта', 'Добавьте хотя бы два варианта ответа.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
+  if (new Set(options.map((o) => o.toLowerCase())).size !== options.length) return showSystemToast('Повтор', 'Варианты ответа не должны повторяться.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
+  const isAnonymous = document.getElementById('pollAnonymous').checked;
+  const multi = document.getElementById('pollMulti').checked;
+  const editId = window.BO && BO.poll.editId;
+
+  if (editId) {
+    // Голоса сохраняем за вариантами, чей текст не изменился
+    const { card } = getCardById(activeColForMore, editId);
+    const old = new Map(((card && card.options) || []).map((o) => [String(o.text).toLowerCase(), o.votes || []]));
+    const patch = { title: question, options: options.map((t) => ({ text: t, votes: old.get(t.toLowerCase()) || [] })), isAnonymous, multi };
+    if (!multi) { const seen = new Set(); patch.options = patch.options.map((o) => ({ ...o, votes: o.votes.filter((v) => (seen.has(v) ? false : seen.add(v))) })); }
+    dispatchCardUpdate(editId, activeColForMore, patch);
+    if (card) Object.assign(card, patch);
+    if (!isLocalBoard) logActivity(`Изменил(а) опрос "${question}"`, 'bar-chart-3');
+    closePollConstructor();
+    return;
   }
 
   const cardId = 'poll_' + Date.now();
-  const pollData = {
-    id: cardId,
-    title: question,
-    type: 'poll',
-    options: options.map(opt => ({ text: opt, votes: [] })),
-    isAnonymous: document.getElementById('pollAnonymous').checked,
-    author: currentUser,
-    archived: false,
-    columnId: activeColForMore,
-    order: allCards.length,
-    createdAt: new Date().toISOString()
-  };
-
-  if (isLocalBoard) {
-    const colIndex = columns.findIndex(c => c.id == activeColForMore);
-    if (colIndex !== -1) {
-      if (!columns[colIndex].cards) columns[colIndex].cards = [];
-      columns[colIndex].cards.push(pollData);
-      persist();
-      render();
-    }
-  } else {
-    db.collection("boards").doc(BOARD_ID).collection("cards").doc(cardId).set({
-      ...pollData,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    // ЭНТЕРПРАЙЗ: Регистрация события создания опроса
-    logActivity(`Запустил(а) новый опрос: "${question}"`, 'bar-chart-3');
-  }
+  insertSpecialCard({
+    id: cardId, title: question, type: 'poll',
+    options: options.map((opt) => ({ text: opt, votes: [] })),
+    isAnonymous, multi, closed: false,
+    author: currentUser, archived: false, columnId: activeColForMore, order: allCards.length,
+    createdAt: new Date().toISOString(), comments: [],
+  });
+  if (!isLocalBoard) logActivity(`Запустил(а) опрос: "${question}"`, 'bar-chart-3');
   closePollConstructor();
-}
-
-// FIX: Исправлена логика голосования. Теперь клик по варианту срабатывает корректно через делегирование
-function votePoll(colId, cardId, optionIndex) {
-  if (!currentUser || !currentUser.id) return;
-  
-  const uid = currentUser.id;
-  // Находим карточку во всех колонках для надежности
-  let targetCard = null;
-  let targetColId = colId;
-
-  columns.forEach(col => {
-    const found = col.cards.find(c => c.id == cardId);
-    if (found) { targetCard = found; targetColId = col.id; }
-  });
-
-  if (!targetCard || targetCard.type !== 'poll') return;
-
-  let voted = false;
-  const updatedOptions = targetCard.options.map((opt, idx) => {
-    // Удаляем старый голос пользователя из всех вариантов (переголосование)
-    const cleanVotes = (opt.votes || []).filter(v => v !== uid);
-    // Добавляем голос в выбранный вариант
-    if (idx === optionIndex) {
-      cleanVotes.push(uid);
-      voted = true;
-    }
-    return { ...opt, votes: cleanVotes };
-  });
-
-  if (voted) {
-    fireConfetti();
-    dispatchCardUpdate(cardId, targetColId, { options: updatedOptions });
-    
-    // Мгновенное визуальное обновление локального стейта до прилета данных из БД
-    targetCard.options = updatedOptions;
-    render(); 
-  }
-}
-
-// Глобальное управление кастомным плеером
-let currentPlayingAudio = null;
-let currentAudioBtn = null;
-
-// Надежная замена SVG-иконки Lucide без конфликтов DOM
-function updatePlayerIcon(btn, iconName) {
-  const oldIcon = btn.querySelector('.btn-icon');
-  if (!oldIcon) return;
-  
-  const classes = oldIcon.getAttribute('class');
-  const newIcon = document.createElement('i');
-  newIcon.setAttribute('data-lucide', iconName);
-  newIcon.setAttribute('class', classes);
-  
-  oldIcon.parentNode.replaceChild(newIcon, oldIcon);
-  lucide.createIcons({ nameAttr: 'data-lucide' });
-}
-
-// Передаем ID вместо Base64, чтобы избежать зависаний браузера при рендере DOM
-function toggleAudioPlayer(btn, colId, cardId) {
-  const progressBar = btn.parentElement.querySelector('.audio-progress');
-  
-  const col = columns.find(c => c.id == colId);
-  if (!col) return;
-  const card = col.cards.find(c => c.id == cardId);
-  if (!card || !card.audioData) return;
-
-  const audioSrc = card.audioData;
-
-  if (currentPlayingAudio && currentPlayingAudio.src === audioSrc) {
-    if (currentPlayingAudio.paused) {
-      currentPlayingAudio.play();
-      updatePlayerIcon(btn, 'pause');
-    } else {
-      currentPlayingAudio.pause();
-      updatePlayerIcon(btn, 'play');
-    }
-  } else {
-    if (currentPlayingAudio) {
-      currentPlayingAudio.pause();
-      if (currentAudioBtn) {
-        updatePlayerIcon(currentAudioBtn, 'play');
-      }
-    }
-    
-    currentPlayingAudio = new Audio(audioSrc);
-    currentAudioBtn = btn;
-    
-    currentPlayingAudio.play().then(() => {
-      updatePlayerIcon(btn, 'pause');
-    }).catch(err => {
-      showSystemToast('Ошибка', 'Не удалось воспроизвести аудио.', 'alert-triangle', 'text-red-500', 'bg-red-50');
-    });
-
-    currentPlayingAudio.ontimeupdate = () => {
-      if (progressBar) {
-        const progress = (currentPlayingAudio.currentTime / currentPlayingAudio.duration) * 100;
-        progressBar.style.width = progress + '%';
-      }
-    };
-
-    currentPlayingAudio.onended = () => {
-      updatePlayerIcon(btn, 'play');
-      if (progressBar) progressBar.style.width = '0%';
-    };
-  }
 }
 
 // Делегируем удаление через единый диспетчер
@@ -5004,53 +4646,6 @@ function deleteCardDirectly(colId, cardId, typeLabel = 'контент') {
   });
 }
 let activeContentView = null; // { colId, cardId, type }
-
-function openPollStatsModal(colId, cardId) {
-    const col = columns.find(c => c.id == colId);
-    const card = col.cards.find(c => c.id == cardId);
-    activeContentView = { colId, cardId, type: 'poll' };
-    
-    document.getElementById('cvTitle').innerText = card.title;
-    document.getElementById('cvHeader').innerHTML = `<div class="flex items-center gap-2 text-purple-500 mb-2"><i data-lucide="bar-chart-3" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Результаты опроса</span></div>`;
-    
-    const container = document.getElementById('cvBody');
-    if (card.isAnonymous) {
-        container.innerHTML = `<div class="p-8 bg-gray-50 dark:bg-gray-900/50 rounded-3xl border border-dashed border-gray-200 dark:border-gray-700 text-center text-gray-500 text-sm font-medium">Это анонимный опрос. Имена участников скрыты.</div>`;
-    } else {
-        container.innerHTML = card.options.map(opt => `
-            <div class="bg-gray-50 dark:bg-gray-900/50 p-4 rounded-2xl border border-gray-100 dark:border-gray-800 mb-3">
-                <div class="flex justify-between font-bold text-sm mb-3"><span>${esc(opt.text)}</span><span class="text-purple-500">${(opt.votes||[]).length}</span></div>
-                <div class="flex flex-wrap gap-2">${(opt.votes||[]).map(uid => getAvatarHTML((boardData.users||{})[uid] || {name:'User', avatar:''}, 'w-7 h-7')).join('') || '<span class="text-[10px] text-gray-400">Нет голосов</span>'}</div>
-            </div>
-        `).join('');
-    }
-    
-    renderContentComments(card.comments);
-    toggleModal('contentViewModal', true);
-}
-
-function openAudioModal(colId, cardId) {
-    const col = columns.find(c => c.id == colId);
-    const card = col.cards.find(c => c.id == cardId);
-    activeContentView = { colId, cardId, type: 'audio' };
-    
-    document.getElementById('cvTitle').innerText = card.title;
-    document.getElementById('cvHeader').innerHTML = `<div class="flex items-center gap-2 text-emerald-500 mb-2"><i data-lucide="mic" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Голосовая заметка</span></div>`;
-    
-    document.getElementById('cvBody').innerHTML = `
-        <div class="bg-emerald-50/50 dark:bg-emerald-900/20 p-6 rounded-3xl border border-emerald-100 dark:border-emerald-800/50 flex flex-col items-center">
-            <button onclick="toggleAudioPlayer(this, ${jsArg(colId)}, ${jsArg(cardId)})" class="w-20 h-20 bg-emerald-500 text-white rounded-full flex items-center justify-center shadow-xl hover:scale-105 transition-transform mb-4">
-                <i data-lucide="play" class="w-10 h-10 fill-current ml-1 btn-icon"></i>
-            </button>
-            <div class="w-full h-2 bg-emerald-200 dark:bg-emerald-800 rounded-full overflow-hidden">
-                <div class="audio-progress bg-emerald-500 h-full w-0"></div>
-            </div>
-        </div>
-    `;
-    
-    renderContentComments(card.comments);
-    toggleModal('contentViewModal', true);
-}
 
 function renderContentComments(comments = []) {
     const list = document.getElementById('cvCommentsList');
@@ -5080,7 +4675,7 @@ function renderContentComments(comments = []) {
 
     if (actionsPanel) { actionsPanel.style.display = isViewer ? 'none' : 'flex'; }
     if (editBtn && activeContentView) {
-      const editableTypes = ['task', 'table', 'timer', 'todo', 'link', 'image'];
+      const editableTypes = ['task', 'table', 'timer', 'todo', 'link', 'image', 'poll'];
       editBtn.style.display = (editableTypes.includes(activeContentView.type) || !activeContentView.type) ? 'flex' : 'none';
     }
 }
@@ -5104,7 +4699,6 @@ function addCommentToContent() {
 }
 
 function closeContentViewModal() {
-    if (currentPlayingAudio) currentPlayingAudio.pause();
     toggleModal('contentViewModal', false);
 }
 
@@ -5143,9 +4737,10 @@ function renderDynamicModal(type) {
     html = `
       <div id="timerConstructorModal" class="fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/40 dark:bg-black/60 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
         <div class="bg-white dark:bg-gray-900 p-8 rounded-[3rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-700 transform scale-95 transition-transform m-auto" id="timerConstructorContent">
-          <div class="flex items-center gap-3 mb-6"><div class="p-2.5 bg-rose-100 dark:bg-rose-900/30 text-rose-500 rounded-xl"><i data-lucide="timer" class="w-5 h-5"></i></div><h3 class="text-xl font-black dark:text-white">Настройки Таймера</h3></div>
+          <div class="flex items-center gap-3 mb-6"><div class="p-2.5 bg-rose-100 dark:bg-rose-900/30 text-rose-500 rounded-xl"><i data-lucide="timer" class="w-5 h-5"></i></div><h3 class="text-xl font-black dark:text-white">${editingSpecificCardId ? 'Изменить таймер' : 'Обратный отсчёт'}</h3></div>
           <div class="space-y-4">
-            <input type="text" id="timerTitle" placeholder="Событие (Например: Запуск релиза)" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-rose-500 font-bold dark:text-white">
+            <input type="text" id="timerTitle" placeholder="До чего считаем? Например: запуск сайта" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-rose-500 font-bold dark:text-white">
+            ${window.BO ? BO.timerPresets() : ''}
             <div><label class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2 block">Дата и время завершения</label><input type="datetime-local" id="timerTargetDate" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none text-sm dark:text-white font-bold"></div>
           </div>
           <div class="flex gap-3 mt-8">
@@ -5201,8 +4796,8 @@ function renderDynamicModal(type) {
         <div class="bg-white dark:bg-gray-900 p-8 rounded-[3rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-700 transform scale-95 transition-transform m-auto" id="linkConstructorContent">
           <div class="flex items-center gap-3 mb-6"><div class="p-2.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 rounded-xl"><i data-lucide="link" class="w-5 h-5"></i></div><h3 class="text-xl font-black dark:text-white">Закладка на ресурс</h3></div>
           <div class="space-y-4">
-            <input type="text" id="linkTitle" placeholder="Короткое название..." class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-gray-900 dark:focus:border-white font-bold dark:text-white">
-            <input type="url" id="linkUrl" placeholder="https://..." class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none text-sm dark:text-white">
+            <input type="url" id="linkUrl" inputmode="url" autocomplete="off" placeholder="Вставьте ссылку: https://…" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-blue-500 text-sm font-semibold dark:text-white">
+            <input type="text" id="linkTitle" maxlength="200" placeholder="Название (необязательно — возьмём из адреса)" class="w-full px-5 py-4 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl outline-none focus:border-gray-900 dark:focus:border-white dark:text-white">
           </div>
           <div class="flex gap-3 mt-8">
             <button onclick="closeDynamicModal('linkConstructorModal', 'linkConstructorContent')" class="flex-1 py-3.5 bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold rounded-2xl transition-colors">Отмена</button>
@@ -5241,7 +4836,7 @@ function saveTimer() {
     if (!isLocalBoard) logActivity(`Обновил(а) время в таймере "${title}"`, 'timer');
   } else {
     const cardId = 'timer_' + Date.now();
-    const cardData = { id: cardId, title, type: 'timer', targetDate, author: currentUser, archived: false, columnId: activeColForMore, order: allCards.length, comments: [] };
+    const cardData = { id: cardId, title, type: 'timer', targetDate, createdAt: new Date().toISOString(), author: currentUser, archived: false, columnId: activeColForMore, order: allCards.length, comments: [] };
     insertSpecialCard(cardData);
     if (!isLocalBoard) logActivity(`Установил(а) таймер дедлайна: "${title}"`, 'alarm-clock');
   }
@@ -5385,10 +4980,11 @@ async function saveImageCard() {
 }
 function closeLinkConstructor() { closeDynamicModal('linkConstructorModal', 'linkConstructorContent'); }
 function saveLink() {
-  const title = document.getElementById('linkTitle').value.trim() || 'Ссылка';
   let url = document.getElementById('linkUrl').value.trim();
-  if (!url) return showSystemToast('Ошибка', 'Вставьте ссылку.', 'alert-circle', 'text-red-500', 'bg-red-50');
-  if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
+  if (!url) return showSystemToast('Нужна ссылка', 'Вставьте адрес сайта или документа.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
+  if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+  try { new URL(url); } catch (e) { return showSystemToast('Не похоже на ссылку', 'Проверьте адрес: например, figma.com/file/…', 'alert-circle', 'text-amber-500', 'bg-amber-50'); }
+  const title = document.getElementById('linkTitle').value.trim() || (window.BO ? BO.host(url) : '') || 'Ссылка';
 
   if (editingSpecificCardId) {
     dispatchCardUpdate(editingSpecificCardId, activeColForMore, { title, url });
@@ -5436,6 +5032,11 @@ function openEditModalFromView() {
     openTableEditor(colId, cardId);
     return;
   }
+  if (type === 'poll') {
+    const pc = columns.find(c => c.id == colId)?.cards.find(c => c.id == cardId);
+    if (pc && window.BO) { activeColForMore = colId; BO.poll.open(pc); }
+    return;
+  }
 
   const col = columns.find(c => c.id == colId);
   const card = col?.cards.find(c => c.id == cardId);
@@ -5478,136 +5079,12 @@ function closePollStatsModal() {
   setTimeout(() => modal.classList.add('hidden'), 300);
 }
 
-// --- ЛОГИКА ГОЛОСОВЫХ ЗАМЕТОК ---
-let mediaRecorder;
-let audioChunks = [];
-let audioBase64 = null;
-let isRecording = false;
-
-function prepareVoiceMemoCreation() {
-  closeMoreAddModal();
-  const modal = document.getElementById('voiceMemoModal');
-  const content = document.getElementById('voiceMemoContent');
-  modal.classList.remove('hidden');
-  setTimeout(() => {
-    modal.classList.remove('opacity-0');
-    content.classList.remove('scale-95');
-  }, 10);
-
-  // Сброс состояния
-  audioChunks = [];
-  audioBase64 = null;
-  document.getElementById('voiceMemoTitle').value = '';
-  document.getElementById('audioPreviewContainer').classList.add('hidden');
-  document.getElementById('recordBtn').classList.remove('hidden');
-  document.getElementById('stopRecordBtn').classList.add('hidden');
-  document.getElementById('saveAudioBtn').disabled = true;
-  document.getElementById('recordStatus').innerText = 'Нажмите для записи';
-  document.getElementById('recordStatus').classList.remove('text-red-500', 'animate-pulse');
-  
-  lucide.createIcons();
-}
-
-function closeVoiceMemoModal() {
-  if(isRecording) stopRecording();
-  const modal = document.getElementById('voiceMemoModal');
-  const content = document.getElementById('voiceMemoContent');
-  modal.classList.add('opacity-0');
-  content.classList.add('scale-95');
-  setTimeout(() => modal.classList.add('hidden'), 300);
-}
-
-async function startRecording() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    mediaRecorder = new MediaRecorder(stream);
-    audioChunks = [];
-
-    mediaRecorder.ondataavailable = e => {
-      if (e.data.size > 0) audioChunks.push(e.data);
-    };
-
-    mediaRecorder.onstop = async () => {
-      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-      const reader = new FileReader();
-      reader.readAsDataURL(audioBlob);
-      reader.onloadend = () => {
-        audioBase64 = reader.result;
-        const audioPreview = document.getElementById('audioPreview');
-        audioPreview.src = audioBase64;
-        document.getElementById('audioPreviewContainer').classList.remove('hidden');
-        document.getElementById('saveAudioBtn').disabled = false;
-      };
-      // Отключаем микрофон
-      stream.getTracks().forEach(track => track.stop());
-    };
-
-    mediaRecorder.start();
-    isRecording = true;
-    
-    // UI обновления
-    document.getElementById('recordBtn').classList.add('hidden');
-    document.getElementById('stopRecordBtn').classList.remove('hidden');
-    document.getElementById('recordStatus').innerText = 'Идет запись...';
-    document.getElementById('recordStatus').classList.add('text-red-500', 'animate-pulse');
-  } catch (err) {
-    showSystemToast('Ошибка', 'Нет доступа к микрофону.', 'mic-off', 'text-red-500', 'bg-red-50');
-  }
-}
-
-function stopRecording() {
-  if (mediaRecorder && isRecording) {
-    mediaRecorder.stop();
-    isRecording = false;
-    
-    // UI обновления
-    document.getElementById('stopRecordBtn').classList.add('hidden');
-    document.getElementById('recordBtn').classList.remove('hidden');
-    document.getElementById('recordStatus').innerText = 'Запись завершена';
-    document.getElementById('recordStatus').classList.remove('text-red-500', 'animate-pulse');
-  }
-}
-
-// Новая функция сохранения аудио-заметки (Архитектура Subcollections)
-function saveVoiceMemo() {
-  if (!audioBase64) {
-    return showSystemToast('Ошибка', 'Сначала запишите аудио-сообщение.', 'mic-off', 'text-red-500', 'bg-red-50');
-  }
-
-  const title = document.getElementById('voiceMemoTitle').value.trim() || 'Голосовая заметка';
-  const cardId = 'audio_' + Date.now();
-
-  const audioCard = {
-    id: cardId,
-    title: title,
-    type: 'audio',
-    audioData: audioBase64,
-    author: currentUser,
-    archived: false,
-    columnId: activeColForMore,
-    order: allCards.length,
-    createdAt: new Date().toISOString(),
-    comments: []
-  };
-
-  if (isLocalBoard) {
-    const colIndex = columns.findIndex(c => c.id == activeColForMore);
-    if (colIndex !== -1) {
-      if (!columns[colIndex].cards) columns[colIndex].cards = [];
-      columns[colIndex].cards.push(audioCard);
-      persist(); 
-      render(); 
-    }
-  } else {
-    db.collection("boards").doc(BOARD_ID).collection("cards").doc(cardId).set({
-      ...audioCard,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-  }
-  
-  closeVoiceMemoModal();
-  showSystemToast('Добавлено', 'Голосовая заметка успешно сохранена.', 'mic', 'text-emerald-500', 'bg-emerald-50');
-}
+// --- ГОЛОСОВЫЕ: запись и сохранение в board-objects.js (BO.recorder) ---
+function prepareVoiceMemoCreation() { if (window.BO) BO.recorder.open(); }
+function closeVoiceMemoModal() { if (window.BO) BO.recorder.close(); }
+function startRecording() { if (window.BO) BO.recorder.start(); }
+function stopRecording() { if (window.BO) BO.recorder.stop(); }
+function saveVoiceMemo() { if (window.BO) BO.recorder.save(); }
 
 // --- ЛОГИКА ТАБЛИЦ (EXCEL STYLE) ---
 let activeTableData = null; // { colId, cardId, rows, cols, data[][] }
@@ -5626,18 +5103,36 @@ function closeTableConstructor() {
   const content = document.getElementById('tableConstructorContent');
   modal.classList.add('opacity-0');
   content.classList.add('scale-95');
-  setTimeout(() => modal.classList.add('hidden'), 300);
+  setTimeout(() => {
+    modal.classList.add('hidden');
+    document.getElementById('tableTitle').value = '';
+    document.getElementById('tablePaste').value = '';
+    document.getElementById('tablePasteInfo').textContent = '';
+    document.getElementById('tablePasteBox').open = false;
+    document.getElementById('tableSizeBox').classList.remove('opacity-40');
+  }, 300);
 }
 
+function tablePasteGrid() {
+  const el = document.getElementById('tablePaste');
+  return el && window.BO ? BO.parseGrid(el.value) : [];
+}
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'tablePaste') return;
+  const g = tablePasteGrid();
+  const info = document.getElementById('tablePasteInfo');
+  const n = Math.max(1, g.length - 1);
+  info.textContent = g.length ? `Получится ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'строка' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 'строки' : 'строк'} × ${g[0].length}, заголовки: ${g[0].slice(0, 4).join(', ')}${g[0].length > 4 ? '…' : ''}` : '';
+  document.getElementById('tableSizeBox').classList.toggle('opacity-40', !!g.length);
+});
 function saveNewTable() {
   const title = document.getElementById('tableTitle').value.trim() || 'Новая таблица';
-  const cols = parseInt(document.getElementById('tableCols').value) || 4;
-  const rows = parseInt(document.getElementById('tableRows').value) || 5;
-
+  const grid = tablePasteGrid();
+  const cols = grid.length ? grid[0].length : Math.min(26, Math.max(1, parseInt(document.getElementById('tableCols').value) || 4));
+  const rows = grid.length ? Math.max(1, grid.length - 1) : Math.min(200, Math.max(1, parseInt(document.getElementById('tableRows').value) || 5));
   const emptyData = {};
-  for(let i = 0; i < rows; i++) emptyData[i] = Array(cols).fill("");
-  
-  const colHeaders = Array.from({length: cols}, (_, i) => `Колонка ${i + 1}`);
+  for(let i = 0; i < rows; i++) emptyData[i] = grid.length && grid[i + 1] ? grid[i + 1] : Array(cols).fill("");
+  const colHeaders = grid.length ? grid[0].map((h, i) => h || `Колонка ${i + 1}`) : Array.from({length: cols}, (_, i) => `Колонка ${i + 1}`);
   const rowHeaders = Array.from({length: rows}, (_, i) => `${i + 1}`);
 
   const cardId = 'table_' + Date.now();
@@ -5683,7 +5178,7 @@ function renderExcelTable() {
   let headHtml = '<tr><th class="p-3 border-r dark:border-gray-700 bg-gray-100 dark:bg-gray-900 w-16 text-center"></th>';
   for (let c = 0; c < activeTableData.cols; c++) {
     headHtml += `<th class="p-0 border-r dark:border-gray-700 bg-gray-100 dark:bg-gray-900 min-w-[140px] group relative">
-      <input type="text" value="${activeTableData.colHeaders[c]}" oninput="activeTableData.colHeaders[${c}] = this.value" class="w-full bg-transparent px-3 py-3 outline-none text-[11px] font-black uppercase text-gray-500 tracking-widest text-center focus:text-blue-500 transition-colors" />
+      <input type="text" value="${esc(activeTableData.colHeaders[c])}" oninput="activeTableData.colHeaders[${c}] = this.value" class="w-full bg-transparent px-3 py-3 outline-none text-[11px] font-black uppercase text-gray-500 tracking-widest text-center focus:text-blue-500 transition-colors" />
       <button onclick="removeTableColumn(${c})" class="absolute top-2 right-2 p-1.5 bg-red-50 text-red-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
     </th>`;
   }
@@ -5695,7 +5190,7 @@ function renderExcelTable() {
     bodyHtml += `<td class="p-0 border-r dark:border-gray-700 bg-gray-50 dark:bg-gray-900/30 w-24 relative">
       <div class="flex items-center h-full min-h-[44px]">
          <div class="px-2 cursor-grab row-drag-handle opacity-20 group-hover/row:opacity-100 hover:text-blue-500 transition-all flex items-center h-full"><i data-lucide="grip-vertical" class="w-4 h-4"></i></div>
-         <input type="text" value="${activeTableData.rowHeaders[r]}" oninput="activeTableData.rowHeaders[${r}] = this.value" class="w-full bg-transparent outline-none text-[10px] font-bold text-gray-500 text-left focus:text-blue-500 pr-8" />
+         <input type="text" value="${esc(activeTableData.rowHeaders[r])}" oninput="activeTableData.rowHeaders[${r}] = this.value" class="w-full bg-transparent outline-none text-[10px] font-bold text-gray-500 text-left focus:text-blue-500 pr-8" />
       </div>
       <button onclick="removeTableRow(${r})" class="absolute top-1/2 -translate-y-1/2 right-1.5 p-1 bg-red-50 text-red-500 rounded-lg opacity-0 group-hover/row:opacity-100 transition-opacity hover:bg-red-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
     </td>`;
@@ -5703,7 +5198,7 @@ function renderExcelTable() {
     for (let c = 0; c < activeTableData.cols; c++) {
       const val = activeTableData.tableData[r] && activeTableData.tableData[r][c] ? activeTableData.tableData[r][c] : "";
       bodyHtml += `<td class="p-0 border-r dark:border-gray-700 relative">
-        <input type="text" value="${esc(val)}" oninput="updateTableCell(${r}, ${c}, this.value)" class="w-full h-full min-h-[44px] px-3 py-2 bg-transparent outline-none text-sm dark:text-white focus:bg-white dark:focus:bg-gray-700 transition-all border-2 border-transparent focus:border-blue-500" />
+        <input type="text" value="${esc(val)}" data-r="${r}" data-c="${c}" oninput="updateTableCell(${r}, ${c}, this.value)" class="w-full h-full min-h-[44px] px-3 py-2 bg-transparent outline-none text-sm dark:text-white focus:bg-white dark:focus:bg-gray-700 transition-all border-2 border-transparent focus:border-blue-500" />
       </td>`;
     }
     bodyHtml += `</tr>`;
@@ -5769,7 +5264,32 @@ function removeTableRow(rIdx) {
    renderExcelTable();
 }
 
-function updateTableCell(r, c, val) { activeTableData.tableData[r][c] = val; }
+function updateTableCell(r, c, val) { if (!activeTableData.tableData[r]) activeTableData.tableData[r] = Array(activeTableData.cols).fill(''); activeTableData.tableData[r][c] = val; }
+// Вставка нескольких ячеек из Excel / Google Таблиц: таблица сама растёт вправо и вниз
+document.addEventListener('paste', (e) => {
+  const inp = e.target.closest && e.target.closest('#excelTbody input[data-r]');
+  if (!inp || !activeTableData || !window.BO) return;
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!/[\t\n]/.test(text.replace(/\n$/, ''))) return;
+  e.preventDefault();
+  const grid = BO.parseGrid(text);
+  if (!grid.length) return;
+  const r0 = Number(inp.dataset.r), c0 = Number(inp.dataset.c);
+  const needRows = Math.min(200, r0 + grid.length), needCols = Math.min(26, c0 + grid[0].length);
+  while (activeTableData.cols < needCols) { activeTableData.cols++; activeTableData.colHeaders.push(`Колонка ${activeTableData.cols}`); for (let r = 0; r < activeTableData.rows; r++) { if (!activeTableData.tableData[r]) activeTableData.tableData[r] = []; activeTableData.tableData[r].push(''); } }
+  while (activeTableData.rows < needRows) { activeTableData.rows++; activeTableData.rowHeaders.push(`${activeTableData.rows}`); activeTableData.tableData[activeTableData.rows - 1] = Array(activeTableData.cols).fill(''); }
+  grid.forEach((row, i) => row.forEach((v, j) => { if (r0 + i < activeTableData.rows && c0 + j < activeTableData.cols) updateTableCell(r0 + i, c0 + j, v); }));
+  renderExcelTable();
+  showSystemToast('Вставлено', `${grid.length} × ${grid[0].length} ячеек из буфера.`, 'clipboard-check', 'text-blue-500', 'bg-blue-50');
+});
+// Enter — к ячейке ниже, как в Excel; в последней строке добавляет новую
+document.addEventListener('keydown', (e) => {
+  const inp = e.target.closest && e.target.closest('#excelTbody input[data-r]');
+  if (!inp || e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  const next = document.querySelector(`#excelTbody input[data-r="${Number(inp.dataset.r) + (e.shiftKey ? -1 : 1)}"][data-c="${inp.dataset.c}"]`);
+  if (next) next.focus(); else if (!e.shiftKey) { addTableRow(); setTimeout(() => { const n = document.querySelector(`#excelTbody input[data-r="${activeTableData.rows - 1}"][data-c="${inp.dataset.c}"]`); if (n) n.focus(); }, 30); }
+});
 function closeTableEditor() { const editor = document.getElementById('tableFullEditor'); editor.classList.add('opacity-0'); setTimeout(() => { editor.classList.add('hidden'); activeTableData = null; }, 300); }
 
 function commitTableToDb() {
@@ -5967,6 +5487,7 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="chat.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
+<script src="board-objects.js"></script>
 <script src="mobile.js"></script>
 <script src="claude-connect.js"></script>
 <script src="claude-banner.js"></script>
