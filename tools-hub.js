@@ -1,5 +1,5 @@
 // =====================================================================
-// Blocko — панель инструментов на главной: Задачи · Календарь · Планер · Аналитика.
+// Blocko — панель инструментов на главной: Задачи · Календарь · Планер · Аналитика · Рассылки · CRM.
 //
 // Большое окно поверх главной (фон размыт), сверху вкладки. «Задачи» рисуются здесь же
 // (tasks-hub.js), а календарь, планер и аналитика — это сами их страницы во фрейме
@@ -22,6 +22,7 @@
     { id: 'planner', label: 'Планер', icon: 'calendar-clock', src: 'schedule.html' },
     { id: 'analytics', label: 'Аналитика', icon: 'bar-chart-3', src: 'analytics.html' },
     { id: 'mailings', label: 'Рассылки', icon: 'send', src: 'mailings.html' },
+    { id: 'crm', label: 'CRM', icon: 'contact', src: 'crm.html' },
   ];
   const byId = (id) => TOOLS.find((t) => t.id === id);
   const KEEP_FRAMES = 3;

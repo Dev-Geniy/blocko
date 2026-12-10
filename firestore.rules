@@ -231,6 +231,78 @@ service cloud.firestore {
         allow delete: if signedIn() && (userId == uid() || isOwnerOf(boardDoc(boardId)));
       }
 
+      // ---------- CRM проекта (crm-core.js) ----------
+      // Доступ задаёт сама CRM: members — кто видит, access.{uid} — роль:
+      //   admin — всё, включая настройки и доступ; edit — все клиенты; own — только свои клиенты; view — только смотреть.
+      // Владелец проекта всегда admin. Клиенты — персональные данные: остальные участники доски их не читают.
+      match /crms/{crmId} {
+        function crmValid(d) {
+          let owner = boardDoc(boardId).get('owner', '');
+          return d.keys().hasOnly(['name', 'template', 'color', 'stages', 'currency', 'members', 'access', 'spaceId', 'createdBy', 'createdAt', 'updatedAt', 'modules', 'rotDays'])
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+            && d.stages is list && d.stages.size() >= 2 && d.stages.size() <= 12
+            && d.members is list && d.members.size() <= 200
+            && d.access is map && d.access.size() <= 200
+            && d.access.keys().toSet() == d.members.toSet()
+            && owner in d.members && d.access[owner] == 'admin'
+            && d.get('currency', 'UAH') in ['UAH', 'USD', 'EUR', 'PLN'];
+        }
+        function crmRoleOf(data) { return data.get('access', {}).get(uid(), ''); }
+        allow read: if canReadContent(boardId) && uid() in resource.data.members;
+        allow create: if safeId(crmId) && canWriteContent(boardId)
+          && crmValid(request.resource.data)
+          && request.resource.data.access[uid()] == 'admin';
+        allow update: if canReadContent(boardId) && ownerWritable(boardDoc(boardId))
+          && crmRoleOf(resource.data) == 'admin'
+          && crmValid(request.resource.data);
+        allow delete: if canReadContent(boardId)
+          && (crmRoleOf(resource.data) == 'admin' || isOwnerOf(boardDoc(boardId)));
+
+        function crmRole() { return get(/databases/$(database)/documents/boards/$(boardId)/crms/$(crmId)).data.get('access', {}).get(uid(), ''); }
+        function clientValid(d) {
+          return d.keys().hasOnly(['name', 'company', 'phone', 'email', 'messenger', 'amount', 'stage', 'order', 'source', 'tags', 'ownerId', 'nextStep', 'note', 'lostReason', 'createdAt', 'createdBy', 'updatedAt', 'stageAt', 'lastActivityAt', 'closedAt', 'extId'])
+            && d.name is string && d.name.size() > 0 && d.name.size() <= 200
+            && d.stage is string && d.stage.size() <= 40
+            && d.get('amount', 0) is number && d.get('amount', 0) >= 0 && d.get('amount', 0) < 1000000000000
+            && d.get('note', '') is string && d.get('note', '').size() <= 10000
+            && d.get('company', '') is string && d.get('company', '').size() <= 200
+            && d.get('phone', '') is string && d.get('phone', '').size() <= 60
+            && d.get('email', '') is string && d.get('email', '').size() <= 200
+            && d.get('messenger', '') is string && d.get('messenger', '').size() <= 300
+            && d.get('tags', []) is list && d.get('tags', []).size() <= 20
+            && d.get('ownerId', '') is string
+            && (d.get('nextStep', null) == null || (d.nextStep is map && d.nextStep.get('text', '') is string && d.nextStep.get('text', '').size() <= 200));
+        }
+        match /clients/{clientId} {
+          allow read: if canReadContent(boardId)
+            && (crmRole() in ['admin', 'edit', 'view'] || (crmRole() == 'own' && resource.data.ownerId == uid()));
+          allow create: if safeId(clientId) && canReadContent(boardId) && ownerWritable(boardDoc(boardId))
+            && clientValid(request.resource.data)
+            && (crmRole() in ['admin', 'edit'] || (crmRole() == 'own' && request.resource.data.ownerId == uid()));
+          allow update: if canReadContent(boardId) && ownerWritable(boardDoc(boardId))
+            && clientValid(request.resource.data)
+            && (crmRole() in ['admin', 'edit']
+                || (crmRole() == 'own' && resource.data.get('ownerId', '') == uid() && request.resource.data.ownerId == uid()));
+          allow delete: if canReadContent(boardId)
+            && (crmRole() in ['admin', 'edit'] || (crmRole() == 'own' && resource.data.get('ownerId', '') == uid()));
+
+          // История клиента: заметки, звонки, смена этапа
+          match /events/{eventId} {
+            function clientOwner() { return get(/databases/$(database)/documents/boards/$(boardId)/crms/$(crmId)/clients/$(clientId)).data.get('ownerId', ''); }
+            allow read: if canReadContent(boardId)
+              && (crmRole() in ['admin', 'edit', 'view'] || (crmRole() == 'own' && clientOwner() == uid()));
+            allow create: if safeId(eventId) && canReadContent(boardId) && ownerWritable(boardDoc(boardId))
+              && request.resource.data.by == uid()
+              && request.resource.data.keys().hasOnly(['type', 'text', 'by', 'at', 'from', 'to'])
+              && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 5000
+              && (crmRole() in ['admin', 'edit'] || (crmRole() == 'own' && clientOwner() == uid()));
+            allow update: if false;
+            allow delete: if canReadContent(boardId)
+              && (crmRole() in ['admin', 'edit'] || resource.data.by == uid() || (crmRole() == 'own' && clientOwner() == uid()));
+          }
+        }
+      }
+
       match /activity/{logId} {
         allow read: if canReadContent(boardId) || isAdmin();
         allow create: if canReadContent(boardId) && request.resource.data.user.id == uid();

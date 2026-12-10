@@ -262,6 +262,14 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(made.sortBy, 'manual');
   const bad = await tool(t, tk, 'create_column', { board_id: 'b1', name: 'X', space_id: 'space_nope' });
   assert.equal(bad.isError, true);
+  // Вкладка CRM: колонки — этапы воронки, Claude их не добавляет; в get_board вкладка помечена type: 'crm'
+  const b1 = t.g.read('boards/b1');
+  t.g.put('boards/b1', { ...b1, spaces: [...b1.spaces, { id: 'space_crm', name: 'Продажи', type: 'crm', crmId: 'crm_1' }] });
+  const crmCol = await tool(t, tk, 'create_column', { board_id: 'b1', name: 'X', space_id: 'space_crm' });
+  assert.equal(crmCol.isError, true);
+  assert.equal(t.g.read('boards/b1').columns.some((c) => c.spaceId === 'space_crm'), false);
+  const gb = await tool(t, tk, 'get_board', { board_id: 'b1' });
+  assert.equal(gb.data.spaces.find((x) => x.id === 'space_crm').type, 'crm');
   await tool(t, tk, 'update_column', { board_id: 'b1', column_id: '100', name: 'Входящие', color: 'red' });
   const c100 = t.g.read('boards/b1').columns.find((c) => c.id === 100);
   assert.equal(c100.name, 'Входящие');
