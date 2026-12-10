@@ -202,7 +202,7 @@ export const TOOLS = [
       const cols = columnsOf(board).filter((c) => !a.space_id || c.spaceId === String(a.space_id));
       return {
         board: { id: boardId, title: board.title || '', role, url: `https://blocko.cloud/board.html?b=${boardId}` },
-        spaces: spacesOf(board).map((s) => ({ id: s.id, name: s.name })),
+        spaces: spacesOf(board).map((s) => (s.type === 'crm' ? { id: s.id, name: s.name, type: 'crm' } : { id: s.id, name: s.name })),
         tags: (board.tags || []).map((t) => t.name),
         columns: cols.map((c) => ({
           id: c.id, name: c.name, color: c.color || 'default', space_id: c.spaceId,
@@ -359,7 +359,9 @@ export const TOOLS = [
       const colId = Date.now();
       await db.runTransaction(async (tx) => {
         const b = await tx.get(`boards/${boardId}`);
-        if (!spacesOf(b).some((s) => s.id === spaceId)) throw err('not-found', 'Вкладка не найдена.');
+        const sp = spacesOf(b).find((s) => s.id === spaceId);
+        if (!sp) throw err('not-found', 'Вкладка не найдена.');
+        if (sp.type === 'crm') throw err('invalid-argument', 'Это вкладка CRM: её колонки — этапы воронки, они настраиваются в самой CRM.');
         tx.update(`boards/${boardId}`, { columns: [...(b.columns || []), { id: colId, name, color, sortBy: 'manual', spaceId, cards: [] }] });
       });
       await log(db, boardId, board, uid, `Создал(а) колонку «${name}»`, 'columns');

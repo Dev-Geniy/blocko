@@ -29,7 +29,7 @@
   back.innerHTML = '<i data-lucide="arrow-left"></i>';
 
   // Вкладки проекта: глобальные переменные доски (board.html)
-  const spaces = () => { try { return (boardData && boardData.spaces) || []; } catch (e) { return []; } };
+  const spaces = () => { try { return ((boardData && boardData.spaces) || []).filter((sp) => !window.BlockoCRMBoard || BlockoCRMBoard.visible(sp)); } catch (e) { return []; } };
   const spaceId = () => { try { return currentSpaceId; } catch (e) { return null; } };
   const canAddSpace = () => { const b = document.getElementById('addSpaceBtn'); return !!b && !b.classList.contains('hidden'); };
 

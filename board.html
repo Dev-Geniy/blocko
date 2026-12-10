@@ -21,6 +21,7 @@
   <link rel="stylesheet" href="ui.css">
   <link rel="stylesheet" href="welcome.css">
   <link rel="stylesheet" href="mobile.css">
+  <link rel="stylesheet" href="crm.css">
   <link rel="stylesheet" href="board-objects.css">
   <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
   <!-- ЭНТЕРПРАЙЗ: Жесткая фиксация версий библиотек (Dependency Pinning) для защиты от поломок API -->
@@ -1435,7 +1436,13 @@ let chatListenersStarted = false; // защита от двойной подпи
 const MAX_CHAT_FILE_BYTES = 700 * 1024; // в базе (пока не включено хранилище файлов)
 const MAX_STORED_FILE_BYTES = 25 * 1024 * 1024; // в хранилище файлов R2
 // Активная вкладка проекта (запоминаем на время сессии, чтобы после обновления страницы остаться на ней)
-let currentSpaceId = (() => { try { return sessionStorage.getItem(`blocko_space_${BOARD_ID}`) || 'default'; } catch (e) { return 'default'; } })();
+let currentSpaceId = (() => {
+  const fromUrl = new URLSearchParams(location.search).get('space'); // ссылка прямо на вкладку (например, из окна CRM)
+  if (fromUrl) return fromUrl.slice(0, 80);
+  try { return sessionStorage.getItem(`blocko_space_${BOARD_ID}`) || 'default'; } catch (e) { return 'default'; }
+})();
+// Вкладки, которые видит этот пользователь (вкладку CRM — только участники CRM)
+const visibleSpaces = () => (boardData.spaces || []).filter(sp => !window.BlockoCRMBoard || BlockoCRMBoard.visible(sp));
 let spacesLayoutMode = localStorage.getItem('blocko_spaces_layout') || 'horizontal';
 
 function toggleSpacesLayout() {
@@ -1454,6 +1461,8 @@ function toggleSpacesRail() {
 
 // Сколько активных задач во вкладке
 function spaceTaskCount(spaceId) {
+    const sp = (boardData.spaces || []).find(x => x.id === spaceId);
+    if (window.BlockoCRMBoard && BlockoCRMBoard.isCrm(sp)) return BlockoCRMBoard.count(sp);
     return columns.filter(c => (c.spaceId || 'default') === spaceId).reduce((n, c) => n + ((c.cards || []).length), 0);
 }
 
@@ -1473,7 +1482,8 @@ function renderSpacesUI() {
    const verticalSidebar = document.getElementById('spacesVerticalSidebar');
 
    if (!boardData.spaces || boardData.spaces.length === 0) boardData.spaces = [{ id: 'default', name: 'Главная' }];
-   if (!boardData.spaces.some(sp => sp.id === currentSpaceId)) currentSpaceId = boardData.spaces[0].id;
+   const shownSpaces = visibleSpaces().length ? visibleSpaces() : boardData.spaces.filter(sp => !(window.BlockoCRMBoard && BlockoCRMBoard.isCrm(sp)));
+   if (!shownSpaces.some(sp => sp.id === currentSpaceId) && shownSpaces.length) currentSpaceId = shownSpaces[0].id;
 
    const isDesktop = window.innerWidth >= 768;
    const vertical = spacesLayoutMode === 'vertical' && isDesktop;
@@ -1497,20 +1507,21 @@ function renderSpacesUI() {
        const active = space.id === currentSpaceId;
        const count = spaceTaskCount(space.id);
        const name = esc(space.name || 'Без названия');
+       const crmTab = !!(window.BlockoCRMBoard && BlockoCRMBoard.isCrm(space));
        const menuBtn = manage ? `<button type="button" onclick="event.stopPropagation(); openSpaceMenu(${jsArg(space.id)}, this)" class="space-menu-btn w-5 h-5 -mr-1 flex items-center justify-center rounded text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200 dark:hover:bg-gray-700 ${active ? '' : 'opacity-0 group-hover/space:opacity-100'}" title="Действия с вкладкой" aria-label="Действия с вкладкой"><i data-lucide="more-horizontal" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : '';
        if (vertical && spacesRail) {
            return `<button type="button" role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" class="space-tab-item w-8 h-8 mx-auto flex items-center justify-center rounded-lg text-xs font-semibold transition-colors ${active ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-sm ring-1 ring-gray-200 dark:ring-gray-700' : 'text-gray-500 hover:bg-gray-200/70 dark:hover:bg-gray-800'}" title="${name} · задач: ${count}">${esc(spaceInitial(space.name))}</button>`;
        }
        if (vertical) {
            return `<div role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" ondblclick="${manage ? `startRenameSpace(${jsArg(space.id)})` : ''}" class="space-tab-item group/space h-8 pl-2.5 pr-2 flex items-center gap-2 rounded-lg cursor-pointer select-none text-[13px] transition-colors ${active ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white font-medium shadow-sm ring-1 ring-gray-200 dark:ring-gray-700' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200/60 dark:hover:bg-gray-800/70 hover:text-gray-900 dark:hover:text-white'}">
-               <i data-lucide="hash" class="w-3.5 h-3.5 flex-shrink-0 ${active ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}"></i>
+               <i data-lucide="${crmTab ? 'contact' : 'hash'}" class="w-3.5 h-3.5 flex-shrink-0 ${active || crmTab ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'}"></i>
                <span class="space-name flex-1 min-w-0 truncate">${name}</span>
                <span class="text-[11px] tabular-nums text-gray-400 ${count ? '' : 'hidden'} group-hover/space:hidden">${count}</span>
                <span class="${active ? '' : 'hidden group-hover/space:inline-flex'}">${menuBtn}</span>
            </div>`;
        }
        return `<div role="tab" aria-selected="${active}" data-id="${esc(space.id)}" onclick="switchSpace(${jsArg(space.id)})" ondblclick="${manage ? `startRenameSpace(${jsArg(space.id)})` : ''}" class="space-tab-item group/space relative flex-shrink-0 h-7 pl-2.5 ${manage && active ? 'pr-1.5' : 'pr-2.5'} flex items-center gap-1.5 rounded-md cursor-pointer select-none text-[13px] transition-colors ${active ? 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white font-medium' : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-50 dark:hover:bg-gray-900'}" title="${manage ? 'Двойной клик — переименовать' : ''}">
-           <span class="space-name max-w-[180px] truncate">${name}</span>
+           ${crmTab ? '<i data-lucide="contact" class="w-3.5 h-3.5 flex-shrink-0 text-blue-600 dark:text-blue-400"></i>' : ''}<span class="space-name max-w-[180px] truncate">${name}</span>
            ${count ? `<span class="text-[11px] tabular-nums ${active ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-500'}">${count}</span>` : ''}
            ${active ? menuBtn : ''}
        </div>`;
@@ -1520,7 +1531,7 @@ function renderSpacesUI() {
    const other = vertical ? containerHorizontal : containerVertical;
    if (other) other.innerHTML = '';
    if (target) {
-       target.innerHTML = boardData.spaces.map(tab).join('');
+       target.innerHTML = shownSpaces.map(tab).join('');
        lucide.createIcons({ root: target.parentElement || target });
        if (manage) initSpacesSortable(target); else if (window.spacesSortable) { window.spacesSortable.destroy(); window.spacesSortable = null; }
        // Активная вкладка всегда видна в горизонтальном списке
@@ -1554,7 +1565,8 @@ function initSpacesSortable(container) {
            if (evt.oldIndex === evt.newIndex) return;
            const ids = Array.from(container.querySelectorAll('.space-tab-item')).map(el => el.dataset.id);
            const byId = new Map(boardData.spaces.map(sp => [sp.id, sp]));
-           boardData.spaces = ids.map(id => byId.get(id)).filter(Boolean);
+           const hidden = boardData.spaces.filter(sp => !ids.includes(sp.id)); // вкладки CRM без доступа — не теряем
+           boardData.spaces = [...ids.map(id => byId.get(id)).filter(Boolean), ...hidden];
            updateBoardData({ spaces: boardData.spaces });
            if (!isLocalBoard) logActivity('Изменил(а) порядок вкладок', 'move');
        }
@@ -1570,6 +1582,7 @@ function openSpaceMenu(spaceId, anchor) {
     const space = (boardData.spaces || []).find(sp => sp.id === spaceId);
     if (!space) return;
     const canDelete = boardData.spaces.length > 1;
+    const isCrmSpace = !!(window.BlockoCRMBoard && BlockoCRMBoard.isCrm(space));
     const menu = document.createElement('div');
     menu.id = 'spaceMenuPopover';
     menu.dataset.id = spaceId;
@@ -1577,8 +1590,10 @@ function openSpaceMenu(spaceId, anchor) {
     menu.innerHTML = `
       <button type="button" data-act="rename" class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="pencil" class="w-4 h-4 text-gray-400"></i>Переименовать</button>
       <button type="button" data-act="new" class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="plus" class="w-4 h-4 text-gray-400"></i>Новая вкладка</button>
+      ${window.BlockoCRMBoard && BlockoCRMBoard.available() ? `<button type="button" data-act="crm" class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="contact" class="w-4 h-4 text-blue-500"></i>Новая CRM</button>` : ''}
+      ${isCrmSpace ? `<button type="button" data-act="crmwin" class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="maximize-2" class="w-4 h-4 text-gray-400"></i>Открыть окно CRM</button>` : ''}
       <div class="my-1 h-px bg-gray-100 dark:bg-gray-800"></div>
-      <button type="button" data-act="delete" ${canDelete ? '' : 'disabled'} class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg ${canDelete ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'}" title="${canDelete ? '' : 'Последнюю вкладку удалить нельзя'}"><i data-lucide="trash-2" class="w-4 h-4"></i>Удалить вкладку</button>`;
+      <button type="button" data-act="delete" ${canDelete ? '' : 'disabled'} class="w-full flex items-center gap-2.5 px-2.5 h-8 rounded-lg ${canDelete ? 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20' : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'}" title="${canDelete ? '' : 'Последнюю вкладку удалить нельзя'}"><i data-lucide="${isCrmSpace ? 'eye-off' : 'trash-2'}" class="w-4 h-4"></i>${isCrmSpace ? 'Убрать с доски' : 'Удалить вкладку'}</button>`;
     document.body.appendChild(menu);
     lucide.createIcons({ root: menu });
     const r = anchor.getBoundingClientRect();
@@ -1592,6 +1607,8 @@ function openSpaceMenu(spaceId, anchor) {
         if (btn.dataset.act === 'rename') startRenameSpace(spaceId);
         if (btn.dataset.act === 'new') addSpace();
         if (btn.dataset.act === 'delete') deleteSpace(spaceId);
+        if (btn.dataset.act === 'crm') BlockoCRMBoard.create();
+        if (btn.dataset.act === 'crmwin') BlockoCRMBoard.openWindow(space.crmId);
     });
     setTimeout(() => document.addEventListener('pointerdown', function onDoc(e) {
         if (!e.target.closest('#spaceMenuPopover')) { closeSpaceMenu(); document.removeEventListener('pointerdown', onDoc, true); }
@@ -1728,6 +1745,7 @@ function updateSpacesVisibility() {
 }
 
 function deleteSpace(spaceId) {
+    if (window.BlockoCRMBoard && BlockoCRMBoard.removeTab(spaceId)) return; // вкладка CRM: только отвязываем
     openConfirmModal('Удалить вкладку?', 'Внимание: Все колонки и задачи внутри этой вкладки будут безвозвратно удалены!', 'Удалить навсегда', true, () => {
         if ((boardData.spaces || []).length <= 1) {
             return showSystemToast('Нельзя удалить', 'В проекте должна остаться хотя бы одна вкладка.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
@@ -3035,6 +3053,9 @@ function copyDeepLinkFromView() {
 }
 
 function addColumn() { 
+  if (window.BlockoCRMBoard && BlockoCRMBoard.isCrm((boardData.spaces || []).find(sp => sp.id === currentSpaceId))) {
+    return showSystemToast('Это вкладка CRM', 'Колонки здесь — этапы воронки. Их меняют в настройках CRM (шестерёнка).', 'contact', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+  }
   const newName = "Новая колонка";
   // ЭНТЕРПРАЙЗ: Привязываем новую колонку к активной вкладке (пространству)
   columns.push({ id: Date.now(), name: newName, color: 'default', sortBy: 'manual', spaceId: currentSpaceId, cards: [] }); 
@@ -3801,6 +3822,12 @@ function render() {
 
     const addColBtn = document.getElementById('addColumnBtn');
     if (addColBtn) addColBtn.style.display = isViewer ? 'none' : 'flex';
+
+    // Вкладка CRM: воронку рисует crm-board.js (колонки = этапы, карточки = клиенты)
+    if (window.BlockoCRMBoard && BlockoCRMBoard.render(board, currentSpaceId)) {
+      if (addColBtn) addColBtn.style.display = 'none';
+      return;
+    }
     
     // ЭНТЕРПРАЙЗ: Мощный фильтр колонок по активному пространству.
         // Обеспечивает обратную совместимость со старыми колонками.
@@ -5536,6 +5563,8 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="welcome.js"></script>
 <script src="board-objects.js"></script>
 <script src="page-modal.js"></script>
+<script src="crm-core.js"></script>
+<script src="crm-board.js"></script>
 <script src="mobile.js"></script>
 <script src="claude-connect.js"></script>
 <script src="claude-banner.js"></script>
