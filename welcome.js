@@ -211,6 +211,11 @@
   window.BlockoWelcome = {
     open,
     tour,
+    // Не показывать приветствие в этом сеансе (первый запуск — вместо него окно шаблонов)
+    suppress() {
+      store.set('blocko_welcome', sessionStorage);
+      if (overlay) { overlay.remove(); overlay = null; }
+    },
     // Главная: окно приветствия один раз за сеанс входа, обучение — при первом
     afterLogin() {
       if (store.get('blocko_welcome', sessionStorage)) return;
