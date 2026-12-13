@@ -34,6 +34,13 @@ img.rounded-full { background-color: rgba(148, 163, 184, .18); }
   #mainScroll { padding: 12px !important; scroll-snap-type: x mandatory; scroll-padding-left: 12px; }
   #board { gap: 12px !important; }
   #board > [data-id] { width: calc(100vw - 40px) !important; max-width: 360px; scroll-snap-align: start; }
+  /* Высота колонок без процентов: на iPhone (Safari/WebKit) «100% от родителя» внутри гибкой разметки
+     не всегда считается, колонка вырастала выше экрана и список задач не прокручивался вниз.
+     Растягиваем колонку на всю высоту доски, а прокручивается её список задач. */
+  #mainScroll { display: flex; align-items: stretch; }
+  #board { height: auto !important; align-items: stretch !important; flex: none; }
+  #board > .board-column { max-height: none !important; }
+  #board > .board-column > [id^="cards-"] { flex: 1 1 0; min-height: 0 !important; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
 
   /* Окна на телефоне — как нижний лист: во всю ширину и с прокруткой */
   .glass-modal > div { max-width: 100% !important; }
@@ -422,3 +429,7 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .bs-btn-primary { background: #2563eb !important; border-color: #2563eb !important; color: #fff !important; }
 .bs-btn-primary:hover { background: #1d4ed8 !important; }
 @media (prefers-reduced-motion: reduce) { .bs-arrow, #shareLinkContainer.bs-pulse { animation: none; } }
+
+/* Быстрые сроки в карточке задачи: одна строка с прокруткой, без полосы */
+#dueQuick { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+#dueQuick::-webkit-scrollbar { display: none; }
