@@ -98,17 +98,12 @@
   }
 
   // ---------- место на экране ----------
-  function layout(on) {
+  // Панель лежит поверх фона доски по центру и не сдвигает колонки
+  function host() {
     const main = document.getElementById('mainScroll');
-    const board = document.getElementById('board');
-    if (!main || !board) return;
-    if (on) {
-      main.style.display = 'flex'; main.style.flexDirection = 'column';
-      board.style.flex = '1 1 0'; board.style.minHeight = '0'; board.style.height = 'auto';
-    } else {
-      main.style.display = ''; main.style.flexDirection = '';
-      board.style.flex = ''; board.style.minHeight = ''; board.style.height = '';
-    }
+    const h = main && main.parentElement;
+    if (h && getComputedStyle(h).position === 'static') h.style.position = 'relative';
+    return h;
   }
 
   function remove(animated) {
@@ -117,9 +112,9 @@
     if (!panel) return;
     const el = panel;
     panel = null;
-    if (!animated) { el.remove(); layout(false); return; }
+    if (!animated) { el.remove(); return; }
     el.classList.add('is-leaving');
-    setTimeout(() => { el.remove(); layout(false); }, 420);
+    setTimeout(() => { el.remove(); }, 420);
   }
 
   function update() {
@@ -147,18 +142,18 @@
   function paint(ctx) {
     const markup = html(ctx);
     if (!markup) return remove(false);
-    const main = document.getElementById('mainScroll');
-    const board = document.getElementById('board');
-    if (!main || !board) return;
+    const h = host();
+    if (!h) return;
     if (!panel) {
       panel = document.createElement('section');
       panel.id = 'boardStart';
       panel.className = 'bs-panel';
       panel.setAttribute('aria-label', 'С чего начать');
       panel.addEventListener('click', onClick);
-      main.insertBefore(panel, board);
-      layout(true);
+      h.appendChild(panel);
     }
+    // Пока доска пустая — по центру; когда шаблон выбран и ряд шаблонов ушёл, шаги опускаются вниз и не закрывают задачи
+    panel.classList.toggle('is-docked', !markup.includes('data-bs-tpl'));
     if (panel.dataset.sig !== markup) {
       panel.innerHTML = markup;
       panel.dataset.sig = markup;

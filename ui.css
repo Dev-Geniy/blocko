@@ -325,11 +325,13 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
    Ряд шаблонов — кнопки с чёткой рамкой и реакцией на наведение.
    Ряд шагов — крупнее, мягкие полупрозрачные рамки, без реакции: это подсказки, не кнопки.
    ===================================================================== */
-.bs-panel { position: sticky; left: 0; width: min(100%, calc(100vw - 48px)); max-width: 1180px; margin: 0 0 20px; padding: 18px; border-radius: 20px;
+.bs-panel { position: absolute; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, calc(100% - 48px)); max-height: calc(100% - 40px); overflow: auto; margin: 0; padding: 20px; border-radius: 22px;
   background: rgb(255 255 255 / .72); border: 1px solid rgb(228 228 231 / .9); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: 0 12px 40px -20px rgb(0 0 0 / .18); flex: none; animation: blPop .3s var(--bl-ease, ease) both; transition: opacity .4s ease, transform .4s ease, max-height .4s ease, margin .4s ease, padding .4s ease; max-height: 900px; overflow: hidden; }
-.dark .bs-panel { background: rgb(24 24 27 / .7); border-color: rgb(63 63 70 / .6); box-shadow: 0 12px 40px -20px rgb(0 0 0 / .7); }
-.bs-panel.is-leaving { opacity: 0; transform: translateY(-8px) scale(.99); max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / .35); animation: bsIn .35s var(--bl-ease, ease) both; transition: opacity .4s ease, scale .4s ease, top .45s var(--bl-ease, ease), transform .45s var(--bl-ease, ease); }
+.bs-panel.is-docked { top: calc(100% - 20px); transform: translate(-50%, -100%); width: min(940px, calc(100% - 48px)); }
+@keyframes bsIn { from { opacity: 0; scale: .97; } to { opacity: 1; scale: 1; } }
+.dark .bs-panel { background: rgb(24 24 27 / .8); border-color: rgb(63 63 70 / .6); box-shadow: 0 12px 40px -20px rgb(0 0 0 / .7); }
+.bs-panel.is-leaving { opacity: 0; scale: .96; pointer-events: none; }
 .bs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #71717a; margin-bottom: 14px; }
 .bs-head b { color: #18181b; font-weight: 650; } .dark .bs-head b { color: #fafafa; }
 .bs-x { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #a1a1aa; }
@@ -368,7 +370,7 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 @keyframes bsRing { 0% { box-shadow: 0 0 0 0 rgb(37 99 235 / .45); } 70% { box-shadow: 0 0 0 10px rgb(37 99 235 / 0); } 100% { box-shadow: 0 0 0 0 rgb(37 99 235 / 0); } }
 @media (max-width: 1100px) { .bs-tpls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
-  .bs-panel { width: calc(100vw - 24px); padding: 14px; }
+  .bs-panel, .bs-panel.is-docked { width: calc(100% - 24px); padding: 14px; }
   .bs-tpls { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
   .bs-tpl { scroll-snap-align: start; }
   .bs-steps { grid-template-columns: 1fr; gap: 8px; }
