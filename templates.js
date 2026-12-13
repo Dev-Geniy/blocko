@@ -160,16 +160,43 @@
     try { return db; } catch (e) { return global.db || null; } // eslint-disable-line no-undef
   }
 
-  // ---------- создание доски из шаблона ----------
-  async function create(tplId, title) {
+  // ---------- содержимое шаблона: колонки, теги, карточки ----------
+  function build(tplId, author) {
     const tpl = TEMPLATES.find((t) => t.id === tplId);
-    const user = me();
-    const fs = store$();
-    if (!tpl || !user || !fs) throw new Error('not_ready');
+    if (!tpl) return null;
     const now = Date.now();
     const tags = tpl.tags.map(([name, color], i) => ({ id: `tag_${tpl.id}_${i}`, name, color: TAG[color] }));
     const columns = tpl.columns.map(([name, color], i) => ({ id: now + i, name, color, cards: [] }));
+    const cards = tpl.cards().map((c, i) => {
+      const id = `card_${now}_${i}`;
+      return {
+        id,
+        title: c.title,
+        description: c.description || '',
+        tags: (c.tags || []).map((k) => tags[k].id),
+        comments: [],
+        author: author || null,
+        dueDate: c.dueDate || '',
+        priority: c.priority || 'normal',
+        checklist: c.checklist || [],
+        columnId: columns[c.col].id,
+        order: i,
+        archived: false,
+        createdAt: new Date().toISOString(),
+      };
+    });
+    return { tpl, columns, tags, cards };
+  }
+
+  // ---------- создание доски из шаблона ----------
+  async function create(tplId, title) {
+    const user = me();
+    const fs = store$();
+    if (!user || !fs) throw new Error('not_ready');
     const author = { id: user.id, name: user.name || '', avatar: user.avatar || '' };
+    const b = build(tplId, author);
+    if (!b) throw new Error('no_template');
+    const { tpl, columns, tags, cards } = b;
 
     const board = {
       title: (title || tpl.title).slice(0, 120),
@@ -192,24 +219,8 @@
     const ref = await fs.collection('boards').add(board);
 
     const batch = fs.batch();
-    tpl.cards().forEach((c, i) => {
-      const id = `card_${now}_${i}`;
-      batch.set(ref.collection('cards').doc(id), {
-        id,
-        title: c.title,
-        description: c.description || '',
-        tags: (c.tags || []).map((k) => tags[k].id),
-        comments: [],
-        author,
-        dueDate: c.dueDate || '',
-        priority: c.priority || 'normal',
-        checklist: c.checklist || [],
-        columnId: columns[c.col].id,
-        order: i,
-        archived: false,
-        createdAt: new Date().toISOString(),
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      });
+    cards.forEach((c) => {
+      batch.set(ref.collection('cards').doc(c.id), { ...c, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
     });
     try { await batch.commit(); } catch (e) { console.warn('Шаблон: карточки не созданы', e); }
     try { global.BlockoConsent && global.BlockoConsent.track('StartTrial', { content_name: 'template_' + tpl.id }); } catch (e) {}
@@ -335,5 +346,5 @@
     open({ first: true });
   }
 
-  global.BlockoTemplates = { open, create, onBoards, list: TEMPLATES };
+  global.BlockoTemplates = { open, create, build, onBoards, list: TEMPLATES, accent: ACCENT };
 })(window);
