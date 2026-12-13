@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Тариф и лимиты — Blocko Pro</title>
+  <title>Тариф и лимиты — Blocko Cloud</title>
   <meta name="description" content="Тариф команды в Blocko: места редакторов, хранилище и увеличение лимитов.">
   <meta name="theme-color" content="#0f172a">
   <meta name="robots" content="noindex, nofollow">
@@ -606,7 +606,7 @@
         ${qr ? `<img src="${qr}" alt="QR-код для оплаты в monobank" class="w-24 h-24 rounded-xl border border-gray-200 dark:border-gray-700 bg-white p-1">` : ''}
       </div>
       <dl class="mt-4">
-        <div class="inv-row"><dt>Получатель</dt><dd>Blocko Pro · банка monobank</dd></div>
+        <div class="inv-row"><dt>Получатель</dt><dd>Blocko Cloud · банка monobank</dd></div>
         <div class="inv-row"><dt>Тариф</dt><dd>${esc(sp.tariffLine)}</dd></div>
         <div class="inv-row"><dt>Назначение</dt><dd>${esc(sp.purpose)}</dd>${copyBtn(sp.purpose, 'назначение')}</div>
         ${sp.card ? `<div class="inv-row"><dt>Карта банки</dt><dd class="font-mono tracking-wide">${esc(sp.card)}</dd>${copyBtn(sp.card.replace(/\s+/g, ''), 'номер карты')}</div>` : ''}
@@ -640,7 +640,7 @@
     const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     const purpose = sp.purpose;
     const row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`;
-    const doc = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Счёт ${esc(mine.code)} — Blocko Pro</title><style>
+    const doc = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Счёт ${esc(mine.code)} — Blocko Cloud</title><style>
       @page { size: A4; margin: 16mm 16mm 14mm; }
       * { box-sizing: border-box; }
       body { margin: 0; font: 13px/1.45 -apple-system, 'Segoe UI', Inter, Roboto, Arial, sans-serif; color: #111827; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -663,12 +663,12 @@
       ol { margin: 16px 0 0; padding-left: 18px; font-size: 12px; } ol li { margin: 3px 0; }
       .foot { margin-top: 22px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 11px; color: #6b7280; display: flex; justify-content: space-between; gap: 16px; }
     </style></head><body>
-      <div class="top"><div class="brand"><span class="logo">B</span><span>Blocko Pro<br><span class="muted" style="font-size:12px;font-weight:500">blocko.cloud</span></span></div>
+      <div class="top"><div class="brand"><span class="logo">B</span><span>Blocko Cloud<br><span class="muted" style="font-size:12px;font-weight:500">blocko.cloud</span></span></div>
         <div class="doc"><span class="muted">Счёт на оплату</span><b>№ ${esc(mine.code)}</b><span class="muted">от ${date}</span></div></div>
       <h1>${esc(sp.title)}</h1>
       <div class="muted">${esc(sp.subtitle || '')}</div>
       <div class="grid"><table>
-        ${row('Получатель', 'Blocko Pro · банка monobank')}
+        ${row('Получатель', 'Blocko Cloud · банка monobank')}
         ${(() => { const u = window.auth && auth.currentUser; const n = u ? [u.displayName, u.email].filter(Boolean).join(' · ') : ''; return n ? row('Плательщик', esc(n)) : ''; })()}
         ${row('Услуга', esc(sp.service))}
         ${row('Срок', esc(sp.term))}
