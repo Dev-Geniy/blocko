@@ -218,3 +218,104 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .dark .bl-readonly-bar.is-over { background: rgba(239,68,68,.12); color: #fca5a5; border-color: rgba(239,68,68,.25); }
 .bl-readonly-bar svg { width: 16px; height: 16px; flex: none; }
 .bl-readonly-bar a { margin-left: auto; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+
+/* =====================================================================
+   Понятность действий (дизайн-система v3)
+   Всё, на что можно нажать, отвечает на наведение: чуть приподнимается и
+   увеличивается, кнопки с заливкой получают мягкое свечение, при нажатии —
+   короткое «вдавливание». Статичный текст и декор не двигаются, поэтому
+   сразу видно, где действие, а где просто подпись.
+   Используем отдельные свойства translate/scale (не transform), чтобы не
+   ломать сдвиги Tailwind (выезжающие панели, переключатели).
+   Чтобы выключить слой целиком: <html class="bl-calm">.
+   ===================================================================== */
+:root {
+  --bl-ease: cubic-bezier(.2, .8, .2, 1);
+  --bl-press: .97;
+}
+
+/* Кнопки, ссылки-кнопки и пункты меню */
+:where(html:not(.bl-calm)) :is(button, a[href], [role="button"], [role="menuitem"], [role="tab"], summary, label[for], [onclick]):not(:disabled):not([aria-disabled="true"]):not(.card-item):not([class*="fixed"]):not([class*="inset-0"]):not(.glass-modal):not([role="switch"]):not(input):not(textarea):not(select) {
+  cursor: pointer;
+  transition: translate .18s var(--bl-ease), scale .18s var(--bl-ease), box-shadow .2s ease, background-color .15s ease,
+    border-color .15s ease, color .15s ease, opacity .15s ease, filter .15s ease;
+}
+
+/* Ссылки внутри текста — только подчёркивание, без движения */
+:where(html:not(.bl-calm)) :is(p, li, figcaption, small, td) > a[href]:not([class*="bg-"]):not([class*="border"]) {
+  text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+}
+:where(html:not(.bl-calm)) :is(p, li, figcaption, small, td) > a[href]:not([class*="bg-"]):not([class*="border"]):hover { text-decoration-color: currentColor; }
+
+@media (hover: hover) and (pointer: fine) {
+  /* Кнопки и ссылки с заливкой или рамкой: приподнять и слегка увеличить */
+  :where(html:not(.bl-calm)) body:not(.is-dragging-card) :is(button, a[href], [role="button"], [role="tab"]):is([class*="bg-"], [class*="border"]):not(:disabled):not([aria-disabled="true"]):not(.card-item):not([class*="fixed"]):not([class*="inset-0"]):not(.glass-modal):not([role="switch"]):not(:is(p, li) > a):hover {
+    translate: 0 -1px; scale: 1.03;
+  }
+  /* Крупные кликабельные карточки (проекты, тарифы, шаблоны): только подъём и тень */
+  :where(html:not(.bl-calm)) body:not(.is-dragging-card) :is(a[href], button, [onclick], [role="button"]):is([class*="p-4"], [class*="p-5"], [class*="p-6"], [class*="p-7"], [class*="rounded-2xl"][class*="border-2"]):not(.card-item):not([class*="fixed"]):not([class*="inset-0"]):not(.glass-modal):hover {
+    scale: 1.01; translate: 0 -2px; box-shadow: 0 10px 28px -12px rgb(0 0 0 / .18);
+  }
+  :where(html.dark:not(.bl-calm)) body:not(.is-dragging-card) :is(a[href], button, [onclick], [role="button"]):is([class*="p-4"], [class*="p-5"], [class*="p-6"], [class*="p-7"]):not(.card-item):not([class*="fixed"]):not([class*="inset-0"]):not(.glass-modal):hover {
+    box-shadow: 0 10px 28px -12px rgb(0 0 0 / .6);
+  }
+  /* Главные кнопки (синяя и зелёная заливка): мягкое свечение своим цветом */
+  :where(html:not(.bl-calm)) :is(button, a[href], [role="button"]):is([class*="bg-blue-6"], [class*="bg-blue-5"], [class*="bg-indigo-6"]):not(:disabled):hover {
+    box-shadow: 0 8px 22px -8px rgb(37 99 235 / .55), inset 0 1px 0 rgb(255 255 255 / .14);
+  }
+  :where(html:not(.bl-calm)) :is(button, a[href], [role="button"]):is([class*="bg-emerald-5"], [class*="bg-emerald-6"], [class*="bg-green-5"], [class*="bg-green-6"]):not(:disabled):hover {
+    box-shadow: 0 8px 22px -8px rgb(22 163 74 / .5), inset 0 1px 0 rgb(255 255 255 / .14);
+  }
+  /* Иконки-кнопки (квадратные без заливки): подложка и чуть крупнее */
+  :where(html:not(.bl-calm)) :is(button, a[href])[class*="w-8"][class*="h-8"]:hover,
+  :where(html:not(.bl-calm)) :is(button, a[href])[class*="w-9"][class*="h-9"]:hover,
+  :where(html:not(.bl-calm)) :is(button, a[href])[class*="w-10"][class*="h-10"]:hover,
+  :where(html:not(.bl-calm)) .bl-icon-btn:hover { scale: 1.08; }
+  /* Стрелка в кнопке «вперёд» слегка подаётся в сторону действия */
+  :where(html:not(.bl-calm)) :is(button, a[href]):hover > :is(svg, i)[data-lucide$="arrow-right"],
+  :where(html:not(.bl-calm)) :is(button, a[href]):hover > svg.lucide-arrow-right,
+  :where(html:not(.bl-calm)) :is(button, a[href]):hover > svg.lucide-chevron-right { translate: 3px 0; }
+  :where(html:not(.bl-calm)) :is(button, a[href]) > :is(svg.lucide-arrow-right, svg.lucide-chevron-right) { transition: translate .18s var(--bl-ease); }
+  /* Пункты меню и вкладки: фон подсвечивается, текст не прыгает */
+  :where(html:not(.bl-calm)) [role="menuitem"]:hover, :where(html:not(.bl-calm)) summary:hover { scale: 1; translate: 0; }
+}
+
+/* Нажатие — короткое «вдавливание» (и на телефоне тоже) */
+:where(html:not(.bl-calm)) body:not(.is-dragging-card) :is(button, a[href], [role="button"], [role="tab"]):is([class*="bg-"], [class*="border"]):not(:disabled):not(.card-item):not([class*="fixed"]):not([class*="inset-0"]):not(.glass-modal):not([role="switch"]):active {
+  scale: var(--bl-press); translate: 0 0; transition-duration: .06s;
+}
+
+/* Неактивные кнопки выглядят неактивными */
+:where(html:not(.bl-calm)) :is(button, [role="button"]):is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; filter: saturate(.6); }
+
+/* Надписи на кнопках — плотнее и чётче, описания вокруг — спокойнее и мельче */
+:where(html:not(.bl-calm)) :is(button, a[href], [role="button"]):is([class*="bg-blue-"], [class*="bg-emerald-"], [class*="bg-gray-900"], [class*="border"]):is([class*="h-10"], [class*="h-11"], [class*="h-12"], [class*="h-14"], [class*="py-2"], [class*="py-3"]) {
+  font-weight: 600; letter-spacing: -0.01em;
+}
+:where(html:not(.bl-calm)) :is(p, span).text-sm:is(.text-gray-500, .text-gray-400):not(button *):not(a *) { font-size: 13.5px; line-height: 1.5; }
+:where(html:not(.bl-calm)) :is(p, span).text-xs:is(.text-gray-500, .text-gray-400):not(button *):not(a *) { color: rgb(113 113 122 / .95); }
+
+/* Стекло: выпадающие меню, подсказки и всплывающие уведомления */
+:where(html:not(.bl-calm)) [role="menu"]:not(.hidden) {
+  background-color: rgb(255 255 255 / .82) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  border-color: rgb(228 228 231 / .8) !important;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .6) !important;
+}
+:where(html.dark:not(.bl-calm)) [role="menu"]:not(.hidden) {
+  background-color: rgb(24 24 27 / .78) !important;
+  border-color: rgb(63 63 70 / .6) !important;
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / .6), inset 0 1px 0 rgb(255 255 255 / .05) !important;
+}
+
+/* Появление окон и меню: мягкий «всплыв» вместо резкого показа */
+@keyframes blPop { from { opacity: 0; scale: .97; translate: 0 6px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+@keyframes blFade { from { opacity: 0; } to { opacity: 1; } }
+:where(html:not(.bl-calm)) .glass-modal:not(.hidden) { animation: blFade .18s ease both; }
+:where(html:not(.bl-calm)) .glass-modal:not(.hidden) > div { animation: blPop .26s var(--bl-ease) both; }
+:where(html:not(.bl-calm)) [role="menu"]:not(.hidden), :where(html:not(.bl-calm)) [role="dialog"][aria-modal="true"] > div:first-child { animation: blPop .2s var(--bl-ease) both; }
+:where(html:not(.bl-calm)) details[open] > :not(summary) { animation: blFade .22s ease both; }
+
+/* Плавный «вкл/выкл» у переключателей */
+[role="switch"] > span { transition: transform .2s var(--bl-ease), translate .2s var(--bl-ease); }
