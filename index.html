@@ -1579,7 +1579,6 @@ function renderBoardsGrid() {
         <div class="flex flex-col sm:flex-row gap-3">
           <button onclick="BlockoTemplates.open()" class="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-lg shadow-blue-500/20 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="layout-template" class="w-4 h-4"></i> Выбрать шаблон</button>
           <button onclick="openCreateModal()" class="px-6 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-sm hover:border-blue-300 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Пустой проект</button>
-          <button onclick="promptJoinById()" class="px-6 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-sm hover:border-blue-300 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="key" class="w-4 h-4"></i> У меня есть ID</button>
         </div>
       </div>`;
     lucide.createIcons();
@@ -1605,6 +1604,8 @@ function renderBoardsGrid() {
 grid.className = "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 pb-10";
 
 grid.innerHTML = filtered.map(data => projectCardHtml(data)).join('');
+  // Прогресс облачных проектов: задачи собирает tasks-hub.js (home.js дорисует полоску)
+  if (window.BlockoHome && BlockoHome.applyProjectStats) BlockoHome.applyProjectStats();
   lucide.createIcons();
   
   if (sortableInstance) sortableInstance.destroy();
@@ -1678,7 +1679,7 @@ function projectCardHtml(data, opts = {}) {
         ${allCards.length ? `
         <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1.5"><span>${stats}</span><span class="font-semibold tabular-nums">${progress}%</span></div>
         <div class="pc-track h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div class="h-full rounded-full ${progress === 100 ? 'bg-emerald-500' : 'bg-blue-500'}" style="width:${progress}%"></div></div>
-        ` : `<div class="text-xs text-gray-500 dark:text-gray-400">${stats}</div>`}
+        ` : `<div class="text-xs text-gray-500 dark:text-gray-400" ${isLocal ? '' : `data-pc-stats="${esc(data.id)}"`}>${stats}</div>`}
         <div class="flex items-center justify-between mt-4">
           <div class="flex -space-x-2">${avatars}</div>
           <span class="text-xs text-gray-400 truncate ml-3">${isLocal || isOwner ? 'Ваш проект' : esc(ownerInfo.name || 'Владелец')} · ${plural(membersCount, 'участник', 'участника', 'участников')}</span>
@@ -2338,6 +2339,12 @@ async function submitSupportTicket() {
   
 let toastTimeout;
 function showSystemToast(title, desc, iconName, iconColor, bgColor) {
+  // Понятные уведомления: вместо «Ошибка» — что случилось; без сети — подсказка, что изменения не пропадут
+  if (/^(ошибка|error)!?$/i.test(String(title || '').trim())) {
+    const off = navigator.onLine === false;
+    title = off ? 'Нет интернета' : 'Не получилось';
+    if (off) desc = (desc ? desc + ' ' : '') + 'Изменения сохранятся, когда сеть вернётся.';
+  }
   const toast = document.getElementById('globalToast');
   
   document.getElementById('toastTitle').innerText = title;

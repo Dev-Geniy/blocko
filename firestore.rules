@@ -81,6 +81,10 @@ service cloud.firestore {
     // Доступ к содержимому доски (карточки, чат, журнал)
     // Личный диалог: id = uidA_uidB
     function inDmPair(threadId) { return signedIn() && uid() in threadId.split('_'); }
+    // Второй участник согласился удалить переписку у обоих (запрос создал первый)
+    function dmDeleteAgreed(thread) {
+      return thread.get('deleteRequest', null) != null && thread.deleteRequest.get('by', '') != uid();
+    }
 
     // Чат: старый лайк (likes: [uid]) — добавить или убрать можно только себя
     function chatOnlyOwnLike() {
@@ -341,9 +345,22 @@ service cloud.firestore {
         && request.resource.data.members.size() == 2
         && threadId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
         && request.resource.data.keys().hasOnly(['members', 'users', 'lastMessage', 'updatedAt', 'unread', 'readAt']);
+      // hiddenFor.{uid} — «удалить у себя»: каждый меняет только свою отметку.
+      // deleteRequest — «удалить у обоих»: ставит только сам автор запроса, снять может любой из двоих
       allow update: if inDmPair(threadId)
         && request.resource.data.members == resource.data.members
-        && changed().hasOnly(['users', 'lastMessage', 'updatedAt', 'unread', 'readAt']);
+        && changed().hasOnly(['users', 'lastMessage', 'updatedAt', 'unread', 'readAt', 'hiddenFor', 'deleteRequest'])
+        && (!changed().hasAny(['hiddenFor'])
+            || (request.resource.data.hiddenFor is map
+                && request.resource.data.hiddenFor.diff(resource.data.get('hiddenFor', {})).affectedKeys().hasOnly([uid()])))
+        && (!changed().hasAny(['deleteRequest'])
+            || !('deleteRequest' in request.resource.data)
+            || (request.resource.data.deleteRequest is map
+                && request.resource.data.deleteRequest.keys().hasOnly(['by', 'at'])
+                && request.resource.data.deleteRequest.by == uid()
+                && request.resource.data.deleteRequest.at is number));
+      // Удалить диалог целиком может только второй участник — согласившись на запрос первого
+      allow delete: if inDmPair(threadId) && dmDeleteAgreed(resource.data);
 
       match /messages/{msgId} {
         allow read: if inDmPair(threadId);
@@ -353,7 +370,8 @@ service cloud.firestore {
           && request.resource.data.get('text', '').size() <= 5000;
         allow update: if inDmPair(threadId) && resource.data.user.id == uid()
           && changed().hasOnly(['text', 'editedAt']);
-        allow delete: if inDmPair(threadId) && resource.data.user.id == uid();
+        allow delete: if inDmPair(threadId)
+          && (resource.data.user.id == uid() || dmDeleteAgreed(get(/databases/$(database)/documents/dms/$(threadId)).data));
       }
     }
 

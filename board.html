@@ -619,7 +619,7 @@
         </div>
       </div>
       <div>
-        <span class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex justify-between items-center">Подзадачи<span id="checklistProgressText" class="text-blue-500 font-bold">0%</span></span>
+        <span class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex justify-between items-center">Подзадачи<span id="checklistProgressText" class="text-blue-500 font-bold tabular-nums"></span></span>
         <div class="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full mb-3 overflow-hidden"><div id="checklistProgressBar" class="bg-blue-500 h-full transition-all duration-300" style="width: 0%"></div></div>
         <div id="editChecklistContainer" class="space-y-2 mb-3"></div>
         <div class="flex gap-2">
@@ -738,7 +738,9 @@
     <div class="space-y-4">
       <div>
         <span class="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-1 block">Заголовок</span>
-        <input id="quickAddInput" type="text" placeholder="Что нужно сделать?" onkeypress="if(event.key==='Enter') confirmQuickAdd()" class="w-full px-0 py-2 bg-transparent text-xl font-bold outline-none border-b-2 border-gray-100 dark:border-gray-700 focus:border-blue-500 dark:text-white transition-all" />
+        <input id="quickAddInput" type="text" placeholder="Например: Позвонить клиенту завтра !срочно #Клиент" oninput="renderQuickAddHint()" onkeypress="if(event.key==='Enter') confirmQuickAdd()" class="w-full px-0 py-2 bg-transparent text-xl font-bold outline-none border-b-2 border-gray-100 dark:border-gray-700 focus:border-blue-500 dark:text-white transition-all" />
+        <div id="quickAddHint" class="mt-2 flex flex-wrap gap-1.5 min-h-[24px] text-xs" aria-live="polite"></div>
+        <p class="mt-1 text-[11px] text-gray-400">Слова «сегодня», «завтра», «в пятницу», «25.12» ставят срок · «!» — важно, «!!» — срочно · «#Тег» — тег доски</p>
       </div>
       <div>
         <div class="flex justify-between items-center mb-1">
@@ -2751,17 +2753,15 @@ function restoreCardFromSidebar(cardId, colId) {
 
 // ЭНТЕРПРАЙЗ МИКРО-UX: Анимация исчезновения перед удалением навсегда прямо из архива
 function animateAndDeleteCard(colId, cardId, typeLabel) {
-  openConfirmModal(`Удалить ${typeLabel}?`, 'Это действие нельзя отменить, данные будут стерты навсегда.', 'Удалить', true, () => {
+  openConfirmModal(`Удалить ${typeLabel}?`, 'Удалённое можно вернуть в течение 5 секунд кнопкой «Вернуть».', 'Удалить', true, () => {
     const el = document.getElementById(`archive-item-${cardId}`);
     if (el) {
       el.classList.add('opacity-0', 'scale-95', 'translate-x-full', 'bg-red-50', 'dark:bg-red-900/30', 'border-red-200');
       setTimeout(() => {
-        dispatchCardDelete(cardId, colId);
-        showSystemToast('Удалено', 'Объект стерт из базы.', 'trash-2', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
+        dispatchCardDelete(cardId, colId); // сам покажет «Удалено · Вернуть»
       }, 250);
     } else {
       dispatchCardDelete(cardId, colId);
-      showSystemToast('Удалено', 'Объект стерт из базы.', 'trash-2', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
     }
   });
 }
@@ -3532,10 +3532,10 @@ function archiveCard() {
   if (!editingCard) return;
   const title = editingCard.title;
   openConfirmModal('Отправить в архив?', 'Задача исчезнет с доски, но останется в разделе "Архив".', 'В архив', false, () => {
-    dispatchCardUpdate(editingCard.id, currentColumn, { archived: true });
+    const id = editingCard.id, col = currentColumn;
     if (!isLocalBoard) logActivity(`Отправил(а) задачу "${title}" в архив`, 'archive');
     closeEditModal(); 
-    showSystemToast('Архивировано', 'Задача перемещена в хранилище.', 'archive', 'text-amber-500', 'bg-amber-50');
+    archiveWithUndo(id, col, 'Задача');
   });
 }
 
@@ -3546,14 +3546,14 @@ function renderChecklistEdit() {
   
   if (!activeChecklist || activeChecklist.length === 0) { 
     container.innerHTML = ''; 
-    progressText.innerText = '0%'; 
+    progressText.innerText = ''; 
     progressBar.style.width = '0%'; 
     return; 
   }
   
   const doneCount = activeChecklist.filter(i => i.isCompleted).length;
   const percent = Math.round((doneCount / activeChecklist.length) * 100);
-  progressText.innerText = `${percent}%`; 
+  progressText.innerText = `${doneCount} из ${activeChecklist.length}`; 
   progressBar.style.width = `${percent}%`;
   progressBar.className = percent === 100 ? 'bg-green-500 h-full transition-all duration-300' : 'bg-blue-500 h-full transition-all duration-300';
   
@@ -3593,7 +3593,18 @@ function renderChecklistEdit() {
 function addChecklistItem() {
   const input = document.getElementById('newChecklistItem'); const text = input.value.trim();
   if (!text) return; activeChecklist.push({ id: Date.now(), text, isCompleted: false }); input.value = ''; renderChecklistEdit();
+  input.focus({ preventScroll: true }); // можно сразу писать следующий пункт
 }
+// Вставили список из нескольких строк — каждая строка становится пунктом
+document.getElementById('newChecklistItem')?.addEventListener('paste', (e) => {
+  const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/^\s*([-*•]|\d+[.)]|\[.?\])\s*/, '').trim()).filter(Boolean);
+  if (lines.length < 2) return;
+  e.preventDefault();
+  lines.slice(0, 50).forEach((t, i) => activeChecklist.push({ id: Date.now() + i, text: t.slice(0, 300), isCompleted: false }));
+  renderChecklistEdit();
+  showSystemToast('Добавлено', `${Math.min(lines.length, 50)} пунктов из вставленного списка.`, 'list-checks', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+});
 
 function toggleChecklistItemEdit(index) { 
   activeChecklist[index].isCompleted = !activeChecklist[index].isCompleted; 
@@ -4266,20 +4277,71 @@ function render() {
 }
 let quickAddTargetColId = null;
 function quickAddCard(colId) { quickAddTargetColId = colId; toggleModal('quickAddModal', true); setTimeout(() => document.getElementById('quickAddInput').focus(), 10); }
-function closeQuickAdd() { toggleModal('quickAddModal', false); setTimeout(() => { document.getElementById('quickAddInput').value = ''; document.getElementById('quickAddDesc').value = ''; quickAddTargetColId = null; }, 300); }
+function closeQuickAdd() { toggleModal('quickAddModal', false); setTimeout(() => { document.getElementById('quickAddInput').value = ''; document.getElementById('quickAddDesc').value = ''; const h = document.getElementById('quickAddHint'); if (h) h.innerHTML = ''; quickAddTargetColId = null; }, 300); }
+// Быстрое добавление «умными словами»: срок, важность и теги прямо из названия
+const QA_DAYS = { 'понедельник': 1, 'вторник': 2, 'среду': 3, 'среда': 3, 'четверг': 4, 'пятницу': 5, 'пятница': 5, 'субботу': 6, 'суббота': 6, 'воскресенье': 0 };
+function qaYmd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function parseQuickAdd(raw) {
+  let t = ' ' + String(raw || '') + ' ';
+  const out = { dueDate: '', dueLabel: '', priority: '', tags: [] };
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const plus = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
+  const take = (re, fn) => { const m = t.match(re); if (m) { fn(m); t = t.replace(re, ' '); } };
+  take(/\s(послезавтра)(?=[\s.,!?])/i, () => { out.dueDate = qaYmd(plus(2)); out.dueLabel = 'послезавтра'; });
+  if (!out.dueDate) take(/\s(завтра)(?=[\s.,!?])/i, () => { out.dueDate = qaYmd(plus(1)); out.dueLabel = 'завтра'; });
+  if (!out.dueDate) take(/\s(сегодня)(?=[\s.,!?])/i, () => { out.dueDate = qaYmd(today); out.dueLabel = 'сегодня'; });
+  if (!out.dueDate) take(/\s(?:в|во|к)?\s?(понедельник|вторник|среду|среда|четверг|пятницу|пятница|субботу|суббота|воскресенье)(?=[\s.,!?])/i, (m) => {
+    const want = QA_DAYS[m[1].toLowerCase()]; let n = (want - today.getDay() + 7) % 7; if (n === 0) n = 7;
+    out.dueDate = qaYmd(plus(n)); out.dueLabel = m[1].toLowerCase().replace(/у$/, 'а');
+  });
+  if (!out.dueDate) take(/\s(?:через)\s(\d{1,2})\s(?:дн(?:я|ей)?|день)(?=[\s.,!?])/i, (m) => { out.dueDate = qaYmd(plus(Number(m[1]))); out.dueLabel = `через ${m[1]} дн.`; });
+  if (!out.dueDate) take(/\s(?:до\s)?(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?=[\s.,!?])/, (m) => {
+    const y = m[3] ? (m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])) : today.getFullYear();
+    const d = new Date(y, Number(m[2]) - 1, Number(m[1]), 12);
+    if (!m[3] && d < today) d.setFullYear(y + 1);
+    if (!isNaN(d) && d.getDate() === Number(m[1])) { out.dueDate = qaYmd(d); out.dueLabel = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }); }
+  });
+  take(/\s(!!+|!срочно)(?=\s)/i, () => { out.priority = 'critical'; });
+  if (!out.priority) take(/\s(!|!важно)(?=\s)/i, () => { out.priority = 'high'; });
+  const boardTags = getBoardTags();
+  let m;
+  const tagRe = /\s#([\p{L}\p{N}_-]{1,30})(?=[\s.,!?])/u;
+  while ((m = t.match(tagRe))) {
+    const tag = boardTags.find((x) => String(x.name).toLowerCase() === m[1].toLowerCase());
+    if (tag && !out.tags.includes(tag.id)) out.tags.push(tag.id);
+    t = t.replace(m[0], tag ? ' ' : ' ' + m[1]);
+  }
+  out.title = t.replace(/\s{2,}/g, ' ').trim();
+  return out;
+}
+function renderQuickAddHint() {
+  const box = document.getElementById('quickAddHint');
+  if (!box) return;
+  const p = parseQuickAdd(document.getElementById('quickAddInput').value);
+  const chip = (ic, text, cls) => `<span class="inline-flex items-center gap-1 h-6 px-2 rounded-lg font-semibold ${cls}"><i data-lucide="${ic}" class="w-3.5 h-3.5"></i>${esc(text)}</span>`;
+  const tagsById = new Map(getBoardTags().map((x) => [x.id, x]));
+  box.innerHTML = [
+    p.dueDate ? chip('calendar', `Срок: ${p.dueLabel}`, 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300') : '',
+    p.priority ? chip('flag', p.priority === 'critical' ? 'Срочно' : 'Важно', 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300') : '',
+    ...p.tags.map((id) => chip('tag', (tagsById.get(id) || {}).name || '', 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200')),
+  ].join('');
+  if (box.innerHTML) lucide.createIcons({ root: box });
+}
+
 function confirmQuickAdd() {
-  const title = document.getElementById('quickAddInput').value.trim(); 
+  const parsed = parseQuickAdd(document.getElementById('quickAddInput').value);
+  const title = parsed.title;
   const description = document.getElementById('quickAddDesc').value.trim();
   if (!title || !quickAddTargetColId) return;
   
-  // ЭНТЕРПРАЙЗ: Адаптивное назначение тега. Берем базовый тег доски вместо жестко вшитого.
+  // Теги: из «#Тег» в названии, иначе базовый тег доски, как раньше
   const currentTags = getBoardTags();
-  const defaultTag = currentTags.length > 0 ? [currentTags[0].id] : [];
+  const defaultTag = parsed.tags.length ? parsed.tags : (currentTags.length > 0 ? [currentTags[0].id] : []);
   
   const cardId = 'card_' + Date.now();
   const newCard = { 
     id: cardId, title, description, tags: defaultTag, 
-    comments: [], author: currentUser, dueDate: "", 
+    comments: [], author: currentUser, dueDate: parsed.dueDate || "", priority: parsed.priority || 'normal',
     columnId: quickAddTargetColId, archived: false, order: allCards.length 
   };
   
@@ -4467,6 +4529,12 @@ let toastTimeout;
 window.pendingUndoAction = null;
 
 function showSystemToast(title, desc, iconName, iconColor, bgColor, withUndo = false) {
+  // Понятные уведомления: вместо «Ошибка» — что случилось; без сети — подсказка, что изменения не пропадут
+  if (/^(ошибка|error)!?$/i.test(String(title || '').trim())) {
+    const off = navigator.onLine === false;
+    title = off ? 'Нет интернета' : 'Не получилось';
+    if (off) desc = (desc ? desc + ' ' : '') + 'Изменения сохранятся, когда сеть вернётся.';
+  }
   const toast = document.getElementById('globalToast');
   
   document.getElementById('toastTitle').innerText = title;
@@ -4510,9 +4578,19 @@ function showSystemToast(title, desc, iconName, iconColor, bgColor, withUndo = f
 }
 
 // ЭНТЕРПРАЙЗ: Вызов функции отмены действия
-function setUndoAction(actionCallback, msg) {
+function setUndoAction(actionCallback, msg, opts) {
+   const o = opts || {};
    window.pendingUndoAction = actionCallback;
-   showSystemToast('Удалено', msg + ' (или Ctrl+Z)', 'trash-2', 'text-red-500', 'bg-red-50 dark:bg-red-900/30', true);
+   showSystemToast(o.title || 'Удалено', msg + ' (или Ctrl+Z)', o.icon || 'trash-2', o.color || 'text-red-500', o.bg || 'bg-red-50 dark:bg-red-900/30', true);
+}
+
+// Архив с возможностью вернуть: одно нажатие «Вернуть» в уведомлении или Ctrl+Z
+function archiveWithUndo(cardId, colId, what) {
+  dispatchCardUpdate(cardId, colId, { archived: true });
+  setUndoAction(() => {
+    dispatchCardUpdate(cardId, colId, { archived: false });
+    showSystemToast('Вернули на доску', `${what} снова на месте.`, 'undo-2', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
+  }, `${what} в архиве.`, { title: 'В архиве', icon: 'archive', color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-900/20' });
 }
 
 // 1. Закрытие окон на клавишу Escape
@@ -5076,19 +5154,18 @@ function saveLink() {
 function handleViewArchive() {
   if (!activeContentView) return;
   openConfirmModal('Отправить в архив?', 'Объект исчезнет с доски, но останется в Архиве проекта.', 'В архив', false, () => {
-    dispatchCardUpdate(activeContentView.cardId, activeContentView.colId, { archived: true });
+    const { cardId, colId } = activeContentView;
     closeContentViewModal(); 
-    showSystemToast('Архивировано', 'Объект перемещен в хранилище.', 'archive', 'text-amber-500', 'bg-amber-50');
+    archiveWithUndo(cardId, colId, 'Объект');
   });
 }
 
 // Единый диспетчер Удаления
 function handleViewDelete() {
   if (!activeContentView) return;
-  openConfirmModal(`Удалить объект?`, 'Это действие нельзя отменить, данные будут стерты из облака.', 'Удалить навсегда', true, () => {
-    dispatchCardDelete(activeContentView.cardId, activeContentView.colId);
+  openConfirmModal(`Удалить объект?`, 'Удалённое можно вернуть в течение 5 секунд кнопкой «Вернуть».', 'Удалить', true, () => {
+    dispatchCardDelete(activeContentView.cardId, activeContentView.colId); // сам покажет «Удалено · Вернуть»
     closeContentViewModal();
-    showSystemToast('Удалено', 'Объект успешно удален из проекта.', 'trash-2', 'text-red-500', 'bg-red-50');
   });
 }
 

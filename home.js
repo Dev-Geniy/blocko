@@ -65,7 +65,35 @@
     </a>`;
   }
 
+  // ---------- прогресс облачных проектов на карточках главной ----------
+  let lastCards = null;
+  function applyProjectStats(cards) {
+    if (cards) lastCards = cards;
+    if (!lastCards) return;
+    const by = new Map();
+    const now = Date.now();
+    lastCards.forEach((c) => {
+      if (c.isLocal || !c.boardId) return;
+      const s = by.get(c.boardId) || { total: 0, done: 0, late: 0 };
+      s.total++;
+      if (c.done) s.done++;
+      else if (c.due && c.due < now) s.late++;
+      by.set(c.boardId, s);
+    });
+    document.querySelectorAll('[data-pc-stats]').forEach((el) => {
+      const s = by.get(el.dataset.pcStats);
+      if (!s || !s.total) return;
+      const pct = Math.round((s.done / s.total) * 100);
+      el.className = '';
+      el.innerHTML = `<div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 mb-1.5">
+          <span>${s.done} из ${s.total} задач готово${s.late ? ` · <span class="text-red-600 dark:text-red-400 font-semibold">${s.late} просрочено</span>` : ''}</span>
+          <span class="font-semibold tabular-nums">${pct}%</span></div>
+        <div class="pc-track h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden"><div class="h-full rounded-full ${pct === 100 ? 'bg-emerald-500' : 'bg-blue-500'}" style="width:${pct}%"></div></div>`;
+    });
+  }
+
   function renderPulse(cards) {
+    applyProjectStats(cards);
     const box = $('taskPulse');
     if (!box) return;
     const now = Date.now();
@@ -125,9 +153,12 @@
     D.contacts = map;
   }
 
+  // «Удалить у себя»: всё, что было до отметки hiddenFor[я], мне не показываем
+  const hiddenAt = (t) => Number(((t && t.hiddenFor) || {})[myId()] || 0);
+  const isHidden = (t) => !!t && hiddenAt(t) > 0 && Number((t.lastMessage || {}).at || 0) <= hiddenAt(t);
   function totalUnread() {
     let n = 0;
-    D.threads.forEach((t) => { n += Number(((t.unread || {})[myId()]) || 0); });
+    D.threads.forEach((t) => { if (!isHidden(t)) n += Number(((t.unread || {})[myId()]) || 0); });
     return n;
   }
   function updateDmBadge() {
@@ -172,7 +203,13 @@
     if (D.unsubThreads || !myId()) return;
     D.unsubThreads = db.collection('dms').where('members', 'array-contains', myId()).limit(200).onSnapshot((snap) => {
       const fresh = [];
+      const before = D.threads;
       D.threads = new Map(snap.docs.map((d) => [d.id, d.data({ serverTimestamps: 'estimate' })]));
+      // Собеседник согласился удалить переписку у обоих — диалог исчез
+      if (D.active && before.has(D.active.id) && !D.threads.has(D.active.id) && !snap.metadata.fromCache) {
+        const gone = D.active.id;
+        setTimeout(() => { if (D.active && D.active.id === gone) { backToList(); showSystemToast('Переписка удалена', 'Диалог удалён у вас обоих.', 'trash-2', 'text-gray-500', 'bg-gray-100 dark:bg-gray-800'); } }, 0);
+      }
       D.threads.forEach((t, id) => {
         const lm = t.lastMessage || {};
         const prev = D.lastAt.get(id);
@@ -245,6 +282,7 @@
       if (!b) return;
       if (b.dataset.dm === 'close') closeMessages();
       if (b.dataset.dm === 'back') backToList();
+      if (b.dataset.dm === 'delete') openDeleteSheet();
     };
   }
 
@@ -266,7 +304,7 @@
     const body = $('dmBody');
     const q = D.search.trim().toLowerCase();
     const threads = [...D.threads.entries()]
-      .filter(([, t]) => t.lastMessage)
+      .filter(([, t]) => t.lastMessage && !isHidden(t))
       .sort((a, b) => ((b[1].lastMessage || {}).at || 0) - ((a[1].lastMessage || {}).at || 0));
     const inThreads = new Set(threads.map(([id, t]) => otherOf(t, id)));
     const contacts = [...D.contacts.values()].filter((c) => !inThreads.has(c.uid)).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
@@ -283,7 +321,7 @@
         ${av(u, 'w-10 h-10')}
         <span class="flex-1 min-w-0">
           <span class="flex items-baseline gap-2"><span class="flex-1 truncate text-sm ${unread ? 'font-semibold' : 'font-medium'} text-gray-900 dark:text-white">${esc(u.name || 'Участник')}</span><span class="text-[11px] text-gray-400 flex-shrink-0">${esc(timeShort(lm.at))}</span></span>
-          <span class="flex items-center gap-2 mt-0.5"><span class="flex-1 truncate text-[13px] ${unread ? 'text-gray-800 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}">${lm.from === myId() ? '<span class="text-gray-400">Вы: </span>' : ''}${esc(lm.text || '')}</span>${unread ? `<span class="min-w-[20px] h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
+          <span class="flex items-center gap-2 mt-0.5"><span class="flex-1 truncate text-[13px] ${unread ? 'text-gray-800 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}">${t.deleteRequest && t.deleteRequest.by !== myId() ? '<span class="text-red-600 dark:text-red-400 font-medium">Просит удалить переписку</span>' : `${lm.from === myId() ? '<span class="text-gray-400">Вы: </span>' : ''}${esc(lm.text || '')}`}</span>${unread ? `<span class="min-w-[20px] h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
         </span>
       </button>`;
     };
@@ -367,7 +405,8 @@
     if (!D.active) return;
     const c = contactOf(D.active.other);
     const boards = c.boards && c.boards.size ? `Общие проекты: ${[...c.boards].slice(0, 3).join(', ')}` : 'Личный диалог';
-    $('dmHeader').innerHTML = headerHtml(`<button type="button" data-dm="back" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex-shrink-0" title="Назад" aria-label="Назад">${icon('arrow-left', 'w-4 h-4')}</button>${av(c, 'w-8 h-8')}`, esc(c.name || 'Участник'), esc(boards));
+    $('dmHeader').innerHTML = headerHtml(`<button type="button" data-dm="back" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex-shrink-0" title="Назад" aria-label="Назад">${icon('arrow-left', 'w-4 h-4')}</button>${av(c, 'w-8 h-8')}`, esc(c.name || 'Участник'), esc(boards))
+      .replace('<button type="button" data-dm="close"', `<button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
     bindHeader();
     icons($('dmHeader'));
     renderMessages(true);
@@ -396,6 +435,8 @@
     $('dmSend').addEventListener('click', send);
     $('dmFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); });
     $('dmMessages').addEventListener('click', (e) => {
+      const act = e.target.closest('[data-dmdel]');
+      if (act) { deleteAction(act.dataset.dmdel, act); return; }
       const del = e.target.closest('[data-del]');
       if (del) { db.collection('dms').doc(D.active.id).collection('messages').doc(del.dataset.del).delete().catch(() => showSystemToast('Ошибка', 'Не удалось удалить сообщение.', 'alert-circle', 'text-red-500', 'bg-red-50')); return; }
       const retry = e.target.closest('[data-retry]');
@@ -423,11 +464,13 @@
     const near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
     const t = D.threads.get(D.active.id) || {};
     const otherRead = Number(((t.readAt || {})[D.active.other]) || 0);
-    const list = [...D.messages];
+    const cut = hiddenAt(t);
+    const list = D.messages.filter((m) => !cut || m.ts > cut);
+    const banner = deleteBannerHtml(t);
     D.failed.forEach((p, id) => list.push({ id, data: p, ts: p.clientTs, failed: true }));
     if (!list.length) {
       const c = contactOf(D.active.other);
-      box.innerHTML = `<div class="m-auto text-center px-8 text-gray-400">${av(c, 'w-14 h-14 mx-auto mb-3')}<p class="text-sm font-medium text-gray-700 dark:text-gray-200">${esc(c.name || 'Участник')}</p><p class="text-xs mt-1">Напишите первое сообщение — оно придёт лично.</p></div>`;
+      box.innerHTML = banner + `<div class="m-auto text-center px-8 text-gray-400">${av(c, 'w-14 h-14 mx-auto mb-3')}<p class="text-sm font-medium text-gray-700 dark:text-gray-200">${esc(c.name || 'Участник')}</p><p class="text-xs mt-1">Напишите первое сообщение — оно придёт лично.</p></div>`;
       return;
     }
     let prev = null;
@@ -463,9 +506,99 @@
       </div>`;
       prev = m;
     });
-    box.innerHTML = html;
+    box.innerHTML = banner + html;
     icons(box);
     if (toBottom || near) box.scrollTop = box.scrollHeight;
+  }
+
+  // ---------- удаление переписки ----------
+  function deleteBannerHtml(t) {
+    const r = t && t.deleteRequest;
+    if (!r) return '';
+    const name = esc(contactOf(D.active.other).name || 'Собеседник');
+    const btn = (k, text, cls) => `<button type="button" data-dmdel="${k}" class="h-8 px-3 rounded-lg text-xs font-semibold ${cls}">${text}</button>`;
+    if (r.by === myId()) {
+      return `<div class="sticky top-0 z-10 mb-2 p-3 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/95 dark:bg-amber-900/30 backdrop-blur text-[13px] text-amber-900 dark:text-amber-100">
+        Вы предложили удалить переписку у обоих. Ждём, когда ${name} подтвердит.
+        <div class="mt-2 flex gap-2">${btn('cancel', 'Отменить запрос', 'bg-white/80 dark:bg-gray-900/60 border border-amber-200 dark:border-amber-500/30')}</div></div>`;
+    }
+    return `<div class="sticky top-0 z-10 mb-2 p-3 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50/95 dark:bg-red-900/30 backdrop-blur text-[13px] text-red-900 dark:text-red-100">
+      ${name} предлагает удалить всю переписку у вас обоих. Сообщения удалятся навсегда.
+      <div class="mt-2 flex flex-wrap gap-2">${btn('accept', 'Удалить у обоих', 'bg-red-600 hover:bg-red-500 text-white')}${btn('decline', 'Оставить', 'bg-white/80 dark:bg-gray-900/60 border border-red-200 dark:border-red-500/30')}</div></div>`;
+  }
+
+  function closeDeleteSheet() { const el = $('dmDelSheet'); if (el) el.remove(); }
+  function openDeleteSheet() {
+    if (!D.active) return;
+    closeDeleteSheet();
+    const t = D.threads.get(D.active.id) || {};
+    const name = esc(contactOf(D.active.other).name || 'собеседник');
+    const pending = t.deleteRequest && t.deleteRequest.by === myId();
+    const sheet = document.createElement('div');
+    sheet.id = 'dmDelSheet';
+    sheet.className = 'absolute inset-0 z-20 flex items-end sm:items-center justify-center bg-black/30 dark:bg-black/50';
+    sheet.innerHTML = `<div class="w-full sm:w-[360px] m-0 sm:m-4 rounded-t-2xl sm:rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-4" role="dialog" aria-modal="true" aria-label="Удалить переписку">
+        <div class="text-base font-semibold text-gray-900 dark:text-white">Удалить переписку?</div>
+        <p class="mt-1 text-[13px] text-gray-500 dark:text-gray-400">Выберите, у кого убрать эту переписку.</p>
+        <div class="mt-4 grid gap-2">
+          <button type="button" data-dmdel="me" class="w-full text-left p-3 rounded-xl border border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700">
+            <b class="block text-sm text-gray-900 dark:text-white">Удалить у меня</b>
+            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Диалог исчезнет только у вас. Если ${name} напишет снова, вы увидите новые сообщения.</span></button>
+          <button type="button" data-dmdel="both" ${pending ? 'disabled' : ''} class="w-full text-left p-3 rounded-xl border border-red-200 dark:border-red-500/30 hover:border-red-300 disabled:opacity-60">
+            <b class="block text-sm text-red-600 dark:text-red-400">${pending ? 'Запрос уже отправлен' : 'Удалить у обоих'}</b>
+            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">Собеседник получит запрос. Когда подтвердит — сообщения удалятся у вас обоих навсегда.</span></button>
+          <button type="button" data-dmdel="close" class="h-10 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800">Отмена</button>
+        </div></div>`;
+    sheet.addEventListener('click', (e) => {
+      if (e.target === sheet) return closeDeleteSheet();
+      const b = e.target.closest('[data-dmdel]');
+      if (b) deleteAction(b.dataset.dmdel, b);
+    });
+    $('dmPanel').appendChild(sheet);
+  }
+
+  async function deleteAction(kind, btn) {
+    if (!D.active) return;
+    const id = D.active.id;
+    const ref = db.collection('dms').doc(id);
+    const fail = (err) => {
+      console.warn('dm delete', err && err.code);
+      showSystemToast('Не получилось', err && err.code === 'permission-denied' ? 'Обновите правила базы в Firebase и попробуйте снова.' : 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+    };
+    if (kind === 'close') return closeDeleteSheet();
+    try {
+      if (kind === 'me') {
+        await ref.set({ hiddenFor: { [myId()]: Date.now() }, unread: { [myId()]: 0 } }, { merge: true });
+        closeDeleteSheet();
+        backToList();
+        showSystemToast('Переписка удалена у вас', 'Новые сообщения от собеседника снова появятся здесь.', 'trash-2', 'text-gray-500', 'bg-gray-100 dark:bg-gray-800');
+      } else if (kind === 'both') {
+        await ref.set({ deleteRequest: { by: myId(), at: Date.now() } }, { merge: true });
+        closeDeleteSheet();
+        showSystemToast('Запрос отправлен', 'Сообщения удалятся у обоих, когда собеседник подтвердит.', 'send', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+      } else if (kind === 'cancel' || kind === 'decline') {
+        await ref.update({ deleteRequest: FV().delete() });
+        showSystemToast(kind === 'cancel' ? 'Запрос отменён' : 'Переписка сохранена', kind === 'cancel' ? 'Переписка останется у вас обоих.' : 'Сообщения останутся у вас обоих.', 'check', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
+      } else if (kind === 'accept') {
+        if (btn) { btn.disabled = true; btn.textContent = 'Удаляем…'; }
+        stopThread();
+        // Удаляем сообщения пачками, затем сам диалог (правила разрешают это только второму участнику)
+        for (let guard = 0; guard < 50; guard++) {
+          const snap = await ref.collection('messages').limit(400).get();
+          if (snap.empty) break;
+          const batch = db.batch();
+          snap.docs.forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+        D.active = null; // чтобы слушатель диалогов не принял удаление за действие собеседника
+        await ref.delete();
+        renderList();
+        showSystemToast('Переписка удалена', 'Сообщения удалены у вас обоих.', 'trash-2', 'text-gray-500', 'bg-gray-100 dark:bg-gray-800');
+      }
+    } catch (err) {
+      if (btn) { btn.disabled = false; }
+      fail(err);
+    }
   }
 
   function markThreadRead() {
@@ -566,5 +699,5 @@
   }
   setInterval(() => { if (pageVisible()) loadPulse(false); }, PULSE_TTL + 5000);
 
-  window.BlockoHome = { onBoards, openMessages, closeMessages, openThread, refreshPulse: () => loadPulse(true), renderPulseFrom: renderPulse, _state: D };
+  window.BlockoHome = { onBoards, openMessages, closeMessages, openThread, refreshPulse: () => loadPulse(true), renderPulseFrom: renderPulse, applyProjectStats: () => applyProjectStats(), _state: D };
 })();
