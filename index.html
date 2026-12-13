@@ -159,6 +159,22 @@
 }
   </script>
 
+  <!-- Откуда пришёл посетитель (UTM из рекламы, fbclid, сайт-источник): только в этом браузере,
+       при первом входе копируется в signups/{uid}, чтобы видеть, какая реклама даёт регистрации -->
+  <script>
+  (function () {
+    try {
+      var q = new URLSearchParams(location.search), keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+      var hasUtm = keys.some(function (k) { return q.get(k); }) || q.get('fbclid');
+      var ref = '';
+      try { if (document.referrer) { var h = new URL(document.referrer).hostname; if (h && h !== location.hostname) ref = h; } } catch (e) {}
+      if (!hasUtm && (!ref || localStorage.getItem('blocko_acq'))) return;
+      var v = { ts: Date.now(), ref: ref.slice(0, 100), fb: !!q.get('fbclid') };
+      keys.forEach(function (k) { var x = q.get(k); if (x) v[k.slice(4)] = String(x).slice(0, 100); });
+      localStorage.setItem('blocko_acq', JSON.stringify(v));
+    } catch (e) { /* приватный режим */ }
+  })();
+  </script>
   <!-- Google Analytics — только после согласия посетителя (consent.js, выбор меняется на cookies.html) -->
   <script src="consent.js" data-banner="true"></script>
   
@@ -1465,6 +1481,23 @@ async function doLoginWithGoogle() {
       });
       // Новый пользователь — событие для рекламы (только если разрешён пиксель Meta)
       try { window.BlockoConsent && window.BlockoConsent.track('CompleteRegistration', { content_name: 'google' }); } catch (e) {}
+      // Источник регистрации (реклама, сайт, прямой заход) — отдельная запись, ошибка не мешает входу
+      try {
+        let acq = {};
+        try { acq = JSON.parse(localStorage.getItem('blocko_acq') || '{}') || {}; } catch (e) { acq = {}; }
+        const str = (x) => (typeof x === 'string' ? x.slice(0, 100) : '');
+        await db.collection('signups').doc(user.uid).set({
+          source: str(acq.source) || (acq.fb ? 'facebook' : (acq.ref ? 'referral' : 'direct')),
+          medium: str(acq.medium),
+          campaign: str(acq.campaign),
+          content: str(acq.content),
+          term: str(acq.term),
+          referrer: str(acq.ref),
+          fbclid: !!acq.fb,
+          lang: str(navigator.language || ''),
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      } catch (e) { console.warn('Источник регистрации не сохранён', e); }
     }
   } catch (error) {
     console.error("Ошибка авторизации:", error);
