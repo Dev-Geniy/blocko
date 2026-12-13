@@ -61,29 +61,36 @@
     update();
   }
 
-  // Переключатель аналитики (cookies.html)
+  // Переключатели аналитики и пикселя Meta (cookies.html)
   function initConsent() {
-    const sw = document.getElementById('consentSwitch');
-    if (!sw || !window.BlockoConsent) return;
-    const status = document.getElementById('consentStatus');
+    if (!window.BlockoConsent) return;
+    const items = [
+      { sw: document.getElementById('consentSwitch'), status: document.getElementById('consentStatus'), key: 'analytics', name: 'аналитика', nameOn: 'Включена', nameOff: 'Выключена', nameNone: 'аналитика выключена' },
+      { sw: document.getElementById('marketingSwitch'), status: document.getElementById('marketingStatus'), key: 'marketing', name: 'пиксель', nameOn: 'Включён', nameOff: 'Выключен', nameNone: 'пиксель выключен' },
+    ].filter((it) => it.sw);
+    if (!items.length) return;
     function render() {
       const c = window.BlockoConsent.get();
-      const on = !!(c && c.analytics);
-      sw.setAttribute('aria-checked', on ? 'true' : 'false');
-      sw.classList.toggle('bg-blue-600', on);
-      sw.classList.toggle('bg-gray-200', !on);
-      sw.classList.toggle('dark:bg-gray-700', !on);
-      sw.firstElementChild.style.transform = on ? 'translateX(20px)' : 'none';
-      if (status) {
-        const when = c ? new Date(c.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-        status.textContent = !c ? 'Вы ещё не выбирали — аналитика выключена.' : on ? `Включена — вы разрешили ${when}.` : `Выключена — ваш выбор от ${when}.`;
-      }
+      items.forEach((it) => {
+        const on = !!(c && c[it.key]);
+        it.sw.setAttribute('aria-checked', on ? 'true' : 'false');
+        it.sw.classList.toggle('bg-blue-600', on);
+        it.sw.classList.toggle('bg-gray-200', !on);
+        it.sw.classList.toggle('dark:bg-gray-700', !on);
+        it.sw.firstElementChild.style.transform = on ? 'translateX(20px)' : 'none';
+        if (it.status) {
+          const when = c ? new Date(c.date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+          it.status.textContent = !c ? `Вы ещё не выбирали — ${it.nameNone}.` : on ? `${it.nameOn} — ваш выбор от ${when}.` : `${it.nameOff} — ваш выбор от ${when}.`;
+        }
+      });
     }
-    sw.addEventListener('click', () => {
-      const c = window.BlockoConsent.get();
-      window.BlockoConsent.set(!(c && c.analytics));
+    items.forEach((it) => it.sw.addEventListener('click', () => {
+      const c = window.BlockoConsent.get() || { analytics: false, marketing: false };
+      const next = { analytics: !!c.analytics, marketing: !!c.marketing };
+      next[it.key] = !next[it.key];
+      window.BlockoConsent.set(next.analytics, next.marketing);
       render();
-    });
+    }));
     window.addEventListener('blocko-consent', render);
     render();
   }

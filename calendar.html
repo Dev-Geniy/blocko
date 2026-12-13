@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Календарь — Blocko Pro</title>
+  <title>Календарь — Blocko Cloud</title>
   <meta name="robots" content="noindex, follow">
   <meta name="theme-color" content="#0f172a">
   <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -518,10 +518,10 @@
     if (!list.length) return showSystemToast('Нечего выгружать', 'В выбранных проектах нет задач со сроком.', 'info', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
     const now = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const escI = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
-    let ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Blocko Pro//Calendar//RU\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Blocko Pro\r\n';
+    let ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Blocko Cloud//Calendar//RU\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Blocko Cloud\r\n';
     list.forEach((t) => {
       const d = parseYmd(t.date); const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
-      ics += `BEGIN:VEVENT\r\nUID:${t.id}@blocko.cloud\r\nDTSTAMP:${now}\r\nDTSTART;VALUE=DATE:${t.date.replace(/-/g, '')}\r\nDTEND;VALUE=DATE:${ymd(e).replace(/-/g, '')}\r\nSUMMARY:${escI(t.title)} [${escI((boardsMeta[t.boardId] || {}).title)}]\r\nDESCRIPTION:${escI(t.description || 'Blocko Pro')}\r\nEND:VEVENT\r\n`;
+      ics += `BEGIN:VEVENT\r\nUID:${t.id}@blocko.cloud\r\nDTSTAMP:${now}\r\nDTSTART;VALUE=DATE:${t.date.replace(/-/g, '')}\r\nDTEND;VALUE=DATE:${ymd(e).replace(/-/g, '')}\r\nSUMMARY:${escI(t.title)} [${escI((boardsMeta[t.boardId] || {}).title)}]\r\nDESCRIPTION:${escI(t.description || 'Blocko Cloud')}\r\nEND:VEVENT\r\n`;
     });
     ics += 'END:VCALENDAR';
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));

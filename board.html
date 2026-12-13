@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Доска — Blocko Pro</title>
+  <title>Доска — Blocko Cloud</title>
   <meta name="robots" content="noindex, follow">
 
   <!-- Фавикон -->
@@ -2343,12 +2343,12 @@ function processBoardData(data) {
   } else { document.body.style.backgroundImage = 'none'; }
   
   // ЭНТЕРПРАЙЗ: Динамическое SEO & SMO (Social Media Optimization)
-  document.title = `${data.title || 'Проект'} — Blocko Pro`;
+  document.title = `${data.title || 'Проект'} — Blocko Cloud`;
   if (window.BlockoChat) BlockoChat.refreshTitle(); // число непрочитанных в заголовке вкладки
   
   let ogTitle = document.querySelector('meta[property="og:title"]');
   if (!ogTitle) { ogTitle = document.createElement('meta'); ogTitle.setAttribute('property', 'og:title'); document.head.appendChild(ogTitle); }
-  ogTitle.setAttribute('content', `${data.title || 'Проект'} — Blocko Pro`);
+  ogTitle.setAttribute('content', `${data.title || 'Проект'} — Blocko Cloud`);
 
   let ogDesc = document.querySelector('meta[property="og:description"]');
   if (!ogDesc) { ogDesc = document.createElement('meta'); ogDesc.setAttribute('property', 'og:description'); document.head.appendChild(ogDesc); }
@@ -3656,7 +3656,7 @@ function toggleChecklistView(index) {
 
 // --- ENTERPRISE EVENT DELEGATION ENGINE v4.3 (Reactive Routing) ---
 /**
- * Единый центр управления событиями Blocko Pro.
+ * Единый центр управления событиями Blocko Cloud.
  * РЕШЕНО: Исправлен баг, при котором клик по карточке в колонке не открывал модальное окно просмотра.
  * Внедрена интеллектуальная фильтрация событий для поддержки интерактивных элементов внутри карточки.
  */

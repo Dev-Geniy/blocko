@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Обучение — Blocko Pro</title>
+  <title>Обучение — Blocko Cloud</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#0f172a">
@@ -40,7 +40,7 @@
 </head>
 <body>
   <header>
-    <a class="logo" href="https://blocko.cloud" aria-label="Blocko Pro">B</a>
+    <a class="logo" href="https://blocko.cloud" aria-label="Blocko Cloud">B</a>
     <div class="info"><b id="title">Загрузка…</b><span id="meta"></span></div>
     <span class="badge">Обучающий материал команды</span>
   </header>
@@ -68,7 +68,7 @@
   firebase.firestore().collection('public_trainings').doc(pid).get().then((d) => {
     if (!d.exists) { fail('Обучение скрыто', 'Владелец проекта выключил публичную ссылку или удалил материал.'); return; }
     const t = d.data();
-    document.title = `${t.title} — обучение · Blocko Pro`;
+    document.title = `${t.title} — обучение · Blocko Cloud`;
     document.getElementById('title').textContent = t.title || 'Обучение';
     document.getElementById('meta').textContent = [t.boardTitle && `Команда «${t.boardTitle}»`, t.audience, t.authorName && `автор: ${t.authorName}`].filter(Boolean).join(' · ');
     main.innerHTML = '';
