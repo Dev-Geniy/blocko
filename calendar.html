@@ -163,6 +163,12 @@
   const dateKey = (due) => String(due || '').slice(0, 10);
 
   function showSystemToast(title, desc, iconName, iconColor, bgColor) {
+  // Понятные уведомления: вместо «Ошибка» — что случилось; без сети — подсказка, что изменения не пропадут
+  if (/^(ошибка|error)!?$/i.test(String(title || '').trim())) {
+    const off = navigator.onLine === false;
+    title = off ? 'Нет интернета' : 'Не получилось';
+    if (off) desc = (desc ? desc + ' ' : '') + 'Изменения сохранятся, когда сеть вернётся.';
+  }
     const toast = document.getElementById('globalToast');
     document.getElementById('toastTitle').innerText = title;
     document.getElementById('toastDesc').innerText = desc;

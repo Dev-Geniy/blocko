@@ -261,6 +261,21 @@
     };
   }
 
+  // Быстрая связь прямо с карточки в воронке: звонок, WhatsApp, Telegram, почта
+  function quickContacts(c) {
+    const btn = (href, ic, title, ext) => `<a class="crm-qc" href="${E(href)}" ${ext ? 'target="_blank" rel="noopener"' : ''} title="${E(title)}" aria-label="${E(title)}">${icon(ic, 'w-3.5 h-3.5')}</a>`;
+    const out = [];
+    const digits = String(c.phone || '').replace(/\D/g, '');
+    if (digits.length >= 7) {
+      out.push(btn(telHref(c.phone), 'phone', `Позвонить: ${c.phone}`));
+      out.push(btn(`https://wa.me/${digits}`, 'message-circle', 'Написать в WhatsApp', true));
+    }
+    const msg = String(c.messenger || '').trim();
+    if (msg.startsWith('@')) out.push(btn(`https://t.me/${encodeURIComponent(msg.slice(1))}`, 'send', `Telegram ${msg}`, true));
+    if (!digits && c.email) out.push(btn(`mailto:${c.email}`, 'mail', `Написать: ${c.email}`));
+    return out.length ? `<span class="crm-qcs">${out.join('')}</span>` : '';
+  }
+
   // =====================================================================
   // Карточка клиента в воронке
   // =====================================================================
@@ -288,6 +303,7 @@
       <div class="crm-card__foot">
         ${(c.tags || []).slice(0, 2).map((t) => `<span class="crm-tag">${E(t)}</span>`).join('')}
         <span class="flex-1"></span>
+        ${quickContacts(c)}
         ${avatar(owner, 20)}
       </div>
     </div>`;

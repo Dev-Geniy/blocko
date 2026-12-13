@@ -288,3 +288,9 @@ select.crm-in option { background: var(--crm-card); color: var(--crm-text); }
 .crm-board { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 .crm-board .crm-pipe { padding-bottom: 12px; }
 .crm-board .crm-col { max-height: 100%; }
+
+/* Быстрая связь на карточке в воронке: появляется при наведении, на телефоне видна всегда */
+.crm-qcs { display: inline-flex; gap: 2px; margin-right: 4px; }
+.crm-qc { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; color: var(--crm-mute); transition: background .15s, color .15s, opacity .15s; }
+.crm-qc:hover { background: var(--crm-soft); color: var(--crm-blue); }
+@media (hover: hover) and (pointer: fine) { .crm-card .crm-qcs { opacity: 0; } .crm-card:hover .crm-qcs, .crm-card:focus-within .crm-qcs { opacity: 1; } }
