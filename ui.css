@@ -361,6 +361,9 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .bs-step { position: relative; padding: 18px; border-radius: 18px; min-height: 150px; border: 1px dashed rgb(161 161 170 / .45); background: rgb(250 250 250 / .55); cursor: default; user-select: none; }
 .dark .bs-step { border-color: rgb(113 113 122 / .35); background: rgb(39 39 42 / .3); }
 .bs-step.is-done { border-style: solid; border-color: rgb(34 197 94 / .35); background: rgb(240 253 244 / .6); }
+.bs-step.is-action { cursor: pointer; transition: border-color .15s, background-color .15s, translate .18s var(--bl-ease, ease); }
+@media (hover: hover) and (pointer: fine) { .bs-step.is-action:hover { border-style: solid; border-color: #3b82f6; translate: 0 -2px; } }
+.bs-step.is-action:active { scale: .99; } .bs-step.is-action:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .dark .bs-step.is-done { border-color: rgb(34 197 94 / .3); background: rgb(34 197 94 / .07); }
 .bs-step b { display: block; font-size: 16px; font-weight: 650; color: #18181b; margin-top: 12px; } .dark .bs-step b { color: #fafafa; }
 .bs-step p { margin-top: 4px; font-size: 13px; line-height: 1.45; color: #71717a; } .dark .bs-step p { color: #a1a1aa; }

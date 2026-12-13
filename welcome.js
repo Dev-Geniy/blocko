@@ -123,6 +123,14 @@
     overlay.querySelector('.bw-body').scrollTop = 0;
   }
 
+  function isPremium(b) {
+    if (!b) return false;
+    const now = Date.now();
+    if (b.plan === 'trial') return Number(b.trialEndsAt) > now;
+    if (b.plan === 'team') return !b.paidUntil || Number(b.paidUntil) > now;
+    return Number(b.paidSeats) > 0 && Number(b.paidUntil) > now;
+  }
+
   // ---------- обучение ----------
   let state = null;
 
@@ -138,12 +146,11 @@
     return null;
   }
 
-  function place() {
-    if (!state) return;
-    const { spot, card } = state;
-    const el = find(state.steps[state.i]);
+  // Подсветка элемента и карточка с текстом рядом с ним
+  function position(spot, card, el) {
     const vw = innerWidth, vh = innerHeight;
-    const r = el && el.getBoundingClientRect();
+    let r = el && el.getBoundingClientRect();
+    if (r && !r.width && !r.height) r = null;
     if (r) {
       const top = Math.max(4, r.top - 6), left = Math.max(4, r.left - 6);
       Object.assign(spot.style, { top: top + 'px', left: left + 'px', width: Math.min(vw - 4, r.right + 6) - left + 'px', height: Math.min(vh - 4, r.bottom + 6) - top + 'px' });
@@ -159,6 +166,57 @@
     }
     card.style.top = Math.max(12, Math.min(vh - ch - 12, top)) + 'px';
     card.style.left = Math.max(12, Math.min(vw - cw - 12, left)) + 'px';
+  }
+
+  function place() {
+    if (!state) return;
+    position(state.spot, state.card, find(state.steps[state.i]));
+  }
+
+  // ---------- одиночная подсказка ----------
+  // Как шаг обучения, но подсвеченный элемент остаётся живым: его можно нажать.
+  // opts: { el, title, text, ok, watch (селектор кнопок, нажатие = успех), done: { title, text }, onClose }
+  let tip = null;
+  function closeHint() {
+    if (!tip) return;
+    const t = tip; tip = null;
+    [t.spot, t.card].forEach((n) => n.remove());
+    removeEventListener('resize', t.place); removeEventListener('scroll', t.place, true);
+    removeEventListener('keydown', t.key, true); document.removeEventListener('click', t.watcher, true);
+    if (t.onClose) try { t.onClose(); } catch (e) {}
+  }
+  function hint(opts) {
+    closeHint();
+    if (state) end();
+    let el = typeof opts.el === 'string' ? find({ el: opts.el }) : opts.el;
+    const spot = h('div', { class: 'bt-spot bt-spot-live' });
+    const card = h('div', { class: 'bt-card', role: 'dialog', 'aria-label': opts.title });
+    const fill = (title, text, btn) => {
+      const ok = h('button', { type: 'button', class: 'bw-primary', onclick: closeHint }, btn);
+      card.replaceChildren(h('h3', {}, title), h('p', {}, text), h('div', { class: 'bt-row' }, ok));
+      return ok;
+    };
+    fill(opts.title, opts.text, opts.ok || 'Понятно');
+    card.addEventListener('click', (e) => e.stopPropagation());
+    tip = {
+      spot, card, onClose: opts.onClose,
+      place: () => tip && position(spot, card, el && el.isConnected ? el : null),
+      key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeHint(); } },
+      watcher: (e) => {
+        if (!opts.watch || !e.target.closest(opts.watch)) return;
+        const d = opts.done || { title: 'Готово', text: '' };
+        spot.style.opacity = '0';
+        if (opts.doneEl) el = typeof opts.doneEl === 'string' ? document.querySelector(opts.doneEl) : opts.doneEl;
+        fill(d.title, d.text, 'Отлично');
+        setTimeout(() => tip && tip.place(), 30);
+        setTimeout(() => { if (tip && tip.card === card) closeHint(); }, 6000);
+      },
+    };
+    document.body.append(spot, card);
+    addEventListener('resize', tip.place); addEventListener('scroll', tip.place, true);
+    addEventListener('keydown', tip.key, true); document.addEventListener('click', tip.watcher, true);
+    tip.place();
+    return closeHint;
   }
 
   function show(i) {
@@ -211,16 +269,26 @@
   window.BlockoWelcome = {
     open,
     tour,
+    hint,
+    closeHint,
     // Не показывать приветствие в этом сеансе (первый запуск — вместо него окно шаблонов)
     suppress() {
       store.set('blocko_welcome', sessionStorage);
       if (overlay) { overlay.remove(); overlay = null; }
     },
     // Главная: окно приветствия один раз за сеанс входа, обучение — при первом
+    // Премиум (оплаченная команда или пробный месяц) окно с донатами сам не получает:
+    // поддержать можно по желанию — логотип, «Поддержать проект» в подвале, карточка внизу главной.
     afterLogin() {
       if (store.get('blocko_welcome', sessionStorage)) return;
       store.set('blocko_welcome', sessionStorage);
-      setTimeout(open, 600);
+      const firstTour = () => { if (!store.get('blocko_tour_home')) setTimeout(() => tour(), 600); };
+      const B = window.BlockoBilling;
+      if (!B || !B.get) { setTimeout(open, 600); return; }
+      const timer = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+      Promise.race([B.get().catch(() => null), timer]).then((b) => {
+        if (isPremium(b)) firstTour(); else open();
+      });
     },
     // Доска: обучение при первом открытии
     boardReady() {
