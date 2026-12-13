@@ -64,8 +64,9 @@
   // ---------- разметка ----------
   const check = (size) => `<span class="bs-check ${size || ''}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
 
-  function stepCard(n, done, title, text, extra) {
-    return `<div class="bs-step ${done ? 'is-done' : ''}" aria-label="Шаг ${n}${done ? ': выполнен' : ''}">
+  function stepCard(n, done, title, text, extra, action) {
+    const act = action && !done ? ` data-bs-${action} role="button" tabindex="0"` : '';
+    return `<div class="bs-step ${done ? 'is-done' : ''}${act ? ' is-action' : ''}"${act} aria-label="Шаг ${n}${done ? ': выполнен' : ''}">
       <div class="bs-step-top">${done ? check('bs-check-lg') : `<span class="bs-num">${n}</span>`}${extra || ''}</div>
       <b>${title}</b><p>${text}</p></div>`;
   }
@@ -88,8 +89,8 @@
         ${stepCard(1, true, 'Доска создана', 'Проект готов к работе. Колонки можно переименовать и добавить свои.')}
         ${stepCard(2, tplDone, tplDone ? 'Шаблон выбран' : 'Выберите шаблон', tplDone ? 'Колонки и примеры задач на месте — замените их своими.' : 'Или добавьте первую задачу сами — кнопкой «+» в колонке.',
           tplDone ? '' : '<span class="bs-arrow" aria-hidden="true"><i data-lucide="arrow-up" class="w-5 h-5"></i></span>')}
-        ${stepCard(3, teamDone, teamDone ? 'Команда в проекте' : 'Пригласите команду', teamDone ? 'Коллеги работают с вами в реальном времени.' : 'Коллеги будут работать здесь вместе с вами в реальном времени. Кнопка «Пригласить» — вверху справа.',
-          teamDone ? '' : '<span class="bs-arrow bs-arrow-ur" aria-hidden="true"><i data-lucide="arrow-up-right" class="w-5 h-5"></i></span>')}
+        ${stepCard(3, teamDone, teamDone ? 'Команда в проекте' : 'Пригласите команду', teamDone ? 'Коллеги работают с вами в реальном времени.' : 'Нажмите сюда — покажем, где скопировать ссылку для коллег.',
+          teamDone ? '' : '<span class="bs-arrow bs-arrow-ur" aria-hidden="true"><i data-lucide="arrow-up-right" class="w-5 h-5"></i></span>', 'invite')}
       </div>` : '';
     if (!tplRow && !steps) return '';
     return `<div class="bs-head"><span><b>С чего начать</b>${showSteps ? ' · три шага до работы с командой' : ''}</span>
@@ -98,17 +99,12 @@
   }
 
   // ---------- место на экране ----------
-  function layout(on) {
+  // Панель лежит поверх фона доски по центру и не сдвигает колонки
+  function host() {
     const main = document.getElementById('mainScroll');
-    const board = document.getElementById('board');
-    if (!main || !board) return;
-    if (on) {
-      main.style.display = 'flex'; main.style.flexDirection = 'column';
-      board.style.flex = '1 1 0'; board.style.minHeight = '0'; board.style.height = 'auto';
-    } else {
-      main.style.display = ''; main.style.flexDirection = '';
-      board.style.flex = ''; board.style.minHeight = ''; board.style.height = '';
-    }
+    const h = main && main.parentElement;
+    if (h && getComputedStyle(h).position === 'static') h.style.position = 'relative';
+    return h;
   }
 
   function remove(animated) {
@@ -117,9 +113,9 @@
     if (!panel) return;
     const el = panel;
     panel = null;
-    if (!animated) { el.remove(); layout(false); return; }
+    if (!animated) { el.remove(); return; }
     el.classList.add('is-leaving');
-    setTimeout(() => { el.remove(); layout(false); }, 420);
+    setTimeout(() => { el.remove(); }, 420);
   }
 
   function update() {
@@ -147,18 +143,19 @@
   function paint(ctx) {
     const markup = html(ctx);
     if (!markup) return remove(false);
-    const main = document.getElementById('mainScroll');
-    const board = document.getElementById('board');
-    if (!main || !board) return;
+    const h = host();
+    if (!h) return;
     if (!panel) {
       panel = document.createElement('section');
       panel.id = 'boardStart';
       panel.className = 'bs-panel';
       panel.setAttribute('aria-label', 'С чего начать');
       panel.addEventListener('click', onClick);
-      main.insertBefore(panel, board);
-      layout(true);
+      panel.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-bs-invite]')) { e.preventDefault(); showInvite(); } });
+      h.appendChild(panel);
     }
+    // Пока доска пустая — по центру; когда шаблон выбран и ряд шаблонов ушёл, шаги опускаются вниз и не закрывают задачи
+    panel.classList.toggle('is-docked', !markup.includes('data-bs-tpl'));
     if (panel.dataset.sig !== markup) {
       panel.innerHTML = markup;
       panel.dataset.sig = markup;
@@ -168,7 +165,33 @@
     if (share) share.classList.toggle('bs-pulse', !ctx.local && ctx.members <= 1 && (!!ctx.st.template || ctx.cards > 0));
   }
 
+  // «Пригласите команду»: открываем меню приглашения и подсвечиваем кнопки копирования ссылки
+  function showInvite() {
+    const W = global.BlockoWelcome;
+    const done = { title: 'Ссылка скопирована', text: 'Отправьте её коллеге в мессенджер. Когда он войдёт в проект, шаг отметится сам.' };
+    const desk = document.getElementById('shareMenuWrapper');
+    const deskVisible = desk && desk.getBoundingClientRect().width > 0;
+    if (deskVisible) {
+      const menu = document.getElementById('shareMenuDropdown');
+      if (menu) menu.classList.remove('hidden');
+      if (!W || !W.hint || !menu) return;
+      W.hint({ el: menu, title: 'Скопируйте ссылку-приглашение',
+        text: '«Для редактора» — коллега сможет менять задачи. «Для зрителя» — только смотреть и писать в чат. Нажмите нужную, ссылка скопируется.',
+        watch: '#shareMenuDropdown [onclick^="copyShareLink"]', done, doneEl: '#shareLinkContainer',
+        onClose: () => menu.classList.add('hidden') });
+      return;
+    }
+    const mm = document.getElementById('mobileMenuDropdown');
+    if (mm) mm.classList.remove('hidden');
+    const btn = document.getElementById('mobileInviteBtn');
+    if (!W || !W.hint || !btn) return;
+    btn.scrollIntoView({ block: 'nearest' });
+    W.hint({ el: btn, title: 'Скопируйте приглашение', text: 'Нажмите «Скопировать инвайт» и отправьте ссылку коллеге в мессенджер.',
+      watch: '#mobileInviteBtn', done, doneEl: '#bmMenu' });
+  }
+
   function onClick(e) {
+    if (e.target.closest('[data-bs-invite]')) { e.stopPropagation(); setTimeout(showInvite, 0); return; }
     if (e.target.closest('[data-bs-close]')) { saveState({ closed: true }); remove(true); return; }
     const t = e.target.closest('[data-bs-tpl]');
     if (t) preview(t.dataset.bsTpl);

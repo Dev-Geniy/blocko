@@ -28,6 +28,8 @@
 
 .bt-block { position: fixed; inset: 0; z-index: 2100; }
 .bt-spot { position: fixed; z-index: 2101; border-radius: 14px; box-shadow: 0 0 0 3px #3b82f6, 0 0 0 9999px rgba(2,6,23,.62); pointer-events: none; transition: all .28s cubic-bezier(.2,.8,.2,1); }
+.bt-spot-live { box-shadow: 0 0 0 3px #3b82f6, 0 0 0 9999px rgba(2,6,23,.55); animation: btLive 1.6s ease-in-out infinite; }
+@keyframes btLive { 50% { box-shadow: 0 0 0 6px rgba(59,130,246,.55), 0 0 0 9999px rgba(2,6,23,.55); } }
 .bt-card { position: fixed; z-index: 2102; width: min(340px, calc(100vw - 24px)); border-radius: 18px; padding: 18px; background: #fff; color: #0f172a; box-shadow: 0 24px 60px -18px rgba(0,0,0,.5); transition: top .28s, left .28s; }
 .bt-card h3 { font-size: 17px; font-weight: 700; }
 .bt-card p { font-size: 14px; line-height: 1.5; margin-top: 6px; opacity: .8; }

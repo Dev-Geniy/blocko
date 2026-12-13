@@ -325,11 +325,23 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
    Ряд шаблонов — кнопки с чёткой рамкой и реакцией на наведение.
    Ряд шагов — крупнее, мягкие полупрозрачные рамки, без реакции: это подсказки, не кнопки.
    ===================================================================== */
-.bs-panel { position: sticky; left: 0; width: min(100%, calc(100vw - 48px)); max-width: 1180px; margin: 0 0 20px; padding: 18px; border-radius: 20px;
+.bs-panel { position: absolute; z-index: 30; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, calc(100% - 48px)); max-height: calc(100% - 40px); overflow: auto; margin: 0; padding: 20px; border-radius: 22px;
   background: rgb(255 255 255 / .72); border: 1px solid rgb(228 228 231 / .9); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
-  box-shadow: 0 12px 40px -20px rgb(0 0 0 / .18); flex: none; animation: blPop .3s var(--bl-ease, ease) both; transition: opacity .4s ease, transform .4s ease, max-height .4s ease, margin .4s ease, padding .4s ease; max-height: 900px; overflow: hidden; }
-.dark .bs-panel { background: rgb(24 24 27 / .7); border-color: rgb(63 63 70 / .6); box-shadow: 0 12px 40px -20px rgb(0 0 0 / .7); }
-.bs-panel.is-leaving { opacity: 0; transform: translateY(-8px) scale(.99); max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / .35); animation: bsIn .35s var(--bl-ease, ease) both; transition: opacity .4s ease, scale .4s ease, top .45s var(--bl-ease, ease), transform .45s var(--bl-ease, ease); }
+.bs-panel.is-docked { top: calc(100% - 16px); transform: translate(-50%, -100%); width: min(1180px, calc(100% - 48px)); padding: 10px 12px 12px; border-radius: 18px; }
+/* Внизу экрана шаги плоские и длинные: значок слева, текст справа — доска над ними свободна */
+.is-docked .bs-head { margin-bottom: 8px; font-size: 12px; }
+.is-docked .bs-x { width: 28px; height: 28px; }
+.is-docked .bs-steps { gap: 8px; }
+.is-docked .bs-step { min-height: 0; padding: 10px 12px; border-radius: 14px; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.is-docked .bs-step-top { grid-row: span 2; min-height: 0; }
+.is-docked .bs-step-top .bs-arrow { display: none; }
+.is-docked .bs-check, .is-docked .bs-check-lg, .is-docked .bs-num { width: 32px; height: 32px; }
+.is-docked .bs-step b { margin-top: 0; font-size: 14px; }
+.is-docked .bs-step p { margin-top: 1px; font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@keyframes bsIn { from { opacity: 0; scale: .97; } to { opacity: 1; scale: 1; } }
+.dark .bs-panel { background: rgb(24 24 27 / .8); border-color: rgb(63 63 70 / .6); box-shadow: 0 12px 40px -20px rgb(0 0 0 / .7); }
+.bs-panel.is-leaving { opacity: 0; scale: .96; pointer-events: none; }
 .bs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #71717a; margin-bottom: 14px; }
 .bs-head b { color: #18181b; font-weight: 650; } .dark .bs-head b { color: #fafafa; }
 .bs-x { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: #a1a1aa; }
@@ -349,6 +361,9 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .bs-step { position: relative; padding: 18px; border-radius: 18px; min-height: 150px; border: 1px dashed rgb(161 161 170 / .45); background: rgb(250 250 250 / .55); cursor: default; user-select: none; }
 .dark .bs-step { border-color: rgb(113 113 122 / .35); background: rgb(39 39 42 / .3); }
 .bs-step.is-done { border-style: solid; border-color: rgb(34 197 94 / .35); background: rgb(240 253 244 / .6); }
+.bs-step.is-action { cursor: pointer; transition: border-color .15s, background-color .15s, translate .18s var(--bl-ease, ease); }
+@media (hover: hover) and (pointer: fine) { .bs-step.is-action:hover { border-style: solid; border-color: #3b82f6; translate: 0 -2px; } }
+.bs-step.is-action:active { scale: .99; } .bs-step.is-action:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .dark .bs-step.is-done { border-color: rgb(34 197 94 / .3); background: rgb(34 197 94 / .07); }
 .bs-step b { display: block; font-size: 16px; font-weight: 650; color: #18181b; margin-top: 12px; } .dark .bs-step b { color: #fafafa; }
 .bs-step p { margin-top: 4px; font-size: 13px; line-height: 1.45; color: #71717a; } .dark .bs-step p { color: #a1a1aa; }
@@ -368,13 +383,20 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 @keyframes bsRing { 0% { box-shadow: 0 0 0 0 rgb(37 99 235 / .45); } 70% { box-shadow: 0 0 0 10px rgb(37 99 235 / 0); } 100% { box-shadow: 0 0 0 0 rgb(37 99 235 / 0); } }
 @media (max-width: 1100px) { .bs-tpls { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 720px) {
-  .bs-panel { width: calc(100vw - 24px); padding: 14px; }
+  .bs-panel, .bs-panel.is-docked { width: calc(100% - 24px); padding: 14px; }
   .bs-tpls { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 72%; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
   .bs-tpl { scroll-snap-align: start; }
   .bs-steps { grid-template-columns: 1fr; gap: 8px; }
   .bs-step { min-height: 0; padding: 14px; display: grid; grid-template-columns: auto 1fr; column-gap: 12px; }
   .bs-step-top { grid-row: span 2; align-items: flex-start; flex-direction: column; gap: 8px; }
   .bs-step b { margin-top: 0; font-size: 15px; }
+  /* Телефон, внизу: три шага в одну строку — только значок и название */
+  .is-docked .bs-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .is-docked .bs-step { grid-template-columns: 1fr; justify-items: center; text-align: center; row-gap: 6px; padding: 8px 6px; }
+  .is-docked .bs-step-top { grid-row: auto; }
+  .is-docked .bs-step b { font-size: 12px; line-height: 1.2; }
+  .is-docked .bs-step p { display: none; }
+  .is-docked .bs-check, .is-docked .bs-check-lg, .is-docked .bs-num { width: 28px; height: 28px; }
 }
 /* Набросок шаблона */
 .bs-modal { position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / .45); animation: blFade .18s ease both; }
