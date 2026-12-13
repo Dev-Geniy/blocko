@@ -54,6 +54,7 @@
   <button class="nav-btn" data-view="boards" title="Доски"><i data-lucide="layout-dashboard" class="w-5 h-5"></i><span>Доски</span></button>
   <button class="nav-btn" data-view="support" title="Саппорт"><i data-lucide="life-buoy" class="w-5 h-5"></i><span>Саппорт</span><i id="supportDot" class="dot hidden"></i></button>
   <button class="nav-btn" data-view="billing" title="Тарифы"><i data-lucide="gauge" class="w-5 h-5"></i><span>Тарифы</span></button>
+  <button class="nav-btn" data-view="sources" title="Источники регистраций"><i data-lucide="megaphone" class="w-5 h-5"></i><span>Источники</span></button>
   <button class="nav-btn" data-view="logs" title="Логи системы"><i data-lucide="scroll-text" class="w-5 h-5"></i><span>Логи системы</span><i id="logsDot" class="dot hidden"></i></button>
   <div class="flex-1"></div>
   <a href="index.html" class="nav-btn" title="Вернуться в Blocko"><i data-lucide="log-out" class="w-5 h-5"></i><span>В Blocko</span></a>
@@ -161,6 +162,25 @@
       <div class="card divide-y divide-gray-800/60" id="overList"></div>
     </section>
 
+    <!-- ============ ИСТОЧНИКИ РЕГИСТРАЦИЙ ============ -->
+    <section id="view-sources" class="hidden">
+      <div class="flex items-center justify-between mb-1"><h1 class="text-2xl font-black text-white">Источники регистраций</h1>
+        <button class="btn btn-ghost" onclick="loadSources()"><i data-lucide="refresh-cw" class="w-4 h-4"></i> Обновить</button></div>
+      <p class="text-sm text-gray-500 mb-6">Откуда пришли новые пользователи: метки UTM из рекламы, сайт-источник или прямой заход. Записывается при первом входе (с этой версии сайта).</p>
+      <div class="flex flex-wrap gap-2 mb-4" id="srcPeriods"></div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6" id="srcStats"></div>
+      <div class="card overflow-x-auto mb-6">
+        <table class="w-full text-sm min-w-[560px]">
+          <thead class="text-[10px] uppercase tracking-widest text-gray-500 border-b border-gray-800"><tr>
+            <th class="text-left px-4 py-3">Источник / кампания</th><th class="px-4 py-3">Объявление</th><th class="px-4 py-3">Регистраций</th><th class="px-4 py-3">Последняя</th>
+          </tr></thead>
+          <tbody id="srcBody" class="divide-y divide-gray-800/60"></tbody>
+        </table>
+      </div>
+      <h2 class="font-bold text-white mb-3">Последние регистрации</h2>
+      <div class="card divide-y divide-gray-800/60" id="srcRecent"></div>
+    </section>
+
     <!-- ============ ЛОГИ ============ -->
     <section id="view-logs" class="hidden">
       <div class="flex items-center justify-between mb-1"><h1 class="text-2xl font-black text-white">Логи системы</h1>
@@ -246,9 +266,55 @@ const userLabel = (uid, fallback) => {
 // ---------------- навигация ----------------
 document.querySelectorAll('.nav-btn[data-view]').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.nav-btn[data-view]').forEach((x) => x.classList.toggle('active', x === b));
-  ['users', 'boards', 'support', 'billing', 'logs'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
+  ['users', 'boards', 'support', 'billing', 'sources', 'logs'].forEach((v) => $('view-' + v).classList.toggle('hidden', v !== b.dataset.view));
   if (b.dataset.view === 'billing') loadBilling();
+  if (b.dataset.view === 'sources') loadSources();
 }));
+
+// ---------------- источники регистраций ----------------
+S.signups = []; S.srcDays = 30;
+async function loadSources() {
+  try {
+    const snap = await db.collection('signups').orderBy('createdAt', 'desc').limit(2000).get();
+    S.signups = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+  } catch (e) {
+    console.error(e);
+    S.signups = [];
+    toast('Не удалось загрузить источники: ' + e.message + '. Опубликованы ли правила базы?', true);
+  }
+  renderSources();
+}
+function renderSources() {
+  const periods = [[7, '7 дней'], [30, '30 дней'], [0, 'Всё время']];
+  $('srcPeriods').innerHTML = periods.map(([d, t]) => `<button class="btn ${S.srcDays === d ? 'btn-primary' : 'btn-ghost'}" onclick="S.srcDays=${d};renderSources()">${t}</button>`).join('');
+  const from = S.srcDays ? Date.now() - S.srcDays * 864e5 : 0;
+  const rows = S.signups.filter((x) => ms(x.createdAt) >= from);
+  const paid = rows.filter((x) => x.medium === 'paid' || x.fbclid).length;
+  const fb = rows.filter((x) => /facebook|instagram|fb|ig|meta/i.test(x.source || '') || x.fbclid).length;
+  const direct = rows.filter((x) => x.source === 'direct').length;
+  const stat = (v, t, c = '') => `<div class="card p-4"><div class="text-2xl font-black ${c}">${v}</div><div class="text-xs text-gray-500 font-bold mt-1">${t}</div></div>`;
+  $('srcStats').innerHTML = stat(rows.length, 'Регистраций') + stat(paid, 'Из платной рекламы', 'text-emerald-300') + stat(fb, 'Facebook / Instagram', 'text-indigo-300') + stat(direct, 'Прямой заход', 'text-gray-300');
+  const groups = new Map();
+  rows.forEach((x) => {
+    const key = [x.source || 'direct', x.campaign || '', x.content || ''].join('|');
+    const g = groups.get(key) || { source: x.source || 'direct', campaign: x.campaign || '', content: x.content || '', n: 0, last: 0 };
+    g.n++; g.last = Math.max(g.last, ms(x.createdAt));
+    groups.set(key, g);
+  });
+  const list = [...groups.values()].sort((a, b) => b.n - a.n);
+  $('srcBody').innerHTML = list.length ? list.map((g) => `<tr>
+      <td class="px-4 py-3"><b class="text-white">${esc(g.source)}</b>${g.campaign ? `<span class="text-gray-500"> · ${esc(g.campaign)}</span>` : ''}</td>
+      <td class="px-4 py-3 text-center text-gray-400">${esc(g.content || '—')}</td>
+      <td class="px-4 py-3 text-center font-black">${g.n}</td>
+      <td class="px-4 py-3 text-center text-gray-400">${fmtDate(g.last)}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="px-4 py-8 text-center text-gray-500">Пока нет регистраций за этот период</td></tr>';
+  $('srcRecent').innerHTML = rows.slice(0, 30).map((x) => {
+    const u = userLabel(x.uid);
+    return `<div class="p-3 flex items-center gap-3">${avatar(u)}<div class="flex-1 min-w-0"><div class="font-bold text-white truncate">${esc(u.name)}</div><div class="text-xs text-gray-500 truncate">${esc(u.email)}</div></div>
+      <div class="text-right text-xs"><div class="text-gray-300">${esc(x.source || 'direct')}${x.campaign ? ' · ' + esc(x.campaign) : ''}</div><div class="text-gray-500">${fmtDate(x.createdAt)}</div></div></div>`;
+  }).join('') || '<div class="p-6 text-center text-gray-500 text-sm">Пока пусто</div>';
+  icons($('view-sources'));
+}
 
 // ---------------- тарифы ----------------
 let billingEnforce = false;

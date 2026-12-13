@@ -376,6 +376,21 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // ---------- источник регистрации (реклама / сайт / прямой заход) ----------
+    // Пишет только сам пользователь, один раз при первом входе; читает только администратор
+    match /signups/{userId} {
+      function short(v) { return v is string && v.size() <= 100; }
+      allow create: if signedIn() && userId == uid()
+        && request.resource.data.keys().hasOnly(['source', 'medium', 'campaign', 'content', 'term', 'referrer', 'fbclid', 'lang', 'createdAt'])
+        && short(request.resource.data.source) && short(request.resource.data.medium)
+        && short(request.resource.data.campaign) && short(request.resource.data.content)
+        && short(request.resource.data.term) && short(request.resource.data.referrer)
+        && short(request.resource.data.lang) && request.resource.data.fbclid is bool
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isAdmin();
+      allow update: if false;
+    }
+
     // ---------- мост Claude ↔ офлайн-доски (claude-bridge.js, worker/src/bridge.js) ----------
     // Отметка «офлайн-доска открыта с доступом Claude» — пишет и читает только сам пользователь
     match /users/{userId}/bridge_boards/{boardId} {

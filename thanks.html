@@ -19,6 +19,8 @@
   <script src="config.js"></script>
   <script src="security.js"></script>
   <script src="api.js"></script>
+  <!-- Пиксель Meta — только если посетитель разрешил его на главной (consent.js) -->
+  <script src="consent.js"></script>
   <style>body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }</style>
 </head>
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 min-h-[100dvh] flex items-center justify-center px-4 py-10">
@@ -55,6 +57,16 @@
     return;
   }
 
+  // Оплата для рекламы Meta (только с согласия на пиксель; один раз на счёт)
+  function trackPurchase(code, uah) {
+    try {
+      const k = 'blocko_purchase_' + code;
+      if (!code || !uah || sessionStorage.getItem(k) || localStorage.getItem(k)) return;
+      window.BlockoConsent && window.BlockoConsent.track('Purchase', { value: Number(uah), currency: 'UAH', content_name: String(code) });
+      localStorage.setItem(k, '1');
+    } catch (e) { /* приватный режим или блокировщик */ }
+  }
+
   async function mark() {
     try {
       const r = await BlockoAPI.call('promoThanks', { key });
@@ -65,6 +77,7 @@
           show('heart-handshake', 'ok', 'Спасибо за поддержку!', 'Ваш платёж получен. Если вы оплачивали тариф — нажмите «Я оплатил» в своём счёте на странице тарифа, и мы включим его после проверки.', '<a href="billing.html#payTariff" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">К тарифу</a><a href="index.html" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">В рабочее пространство</a>');
           return;
         }
+        trackPurchase(inv.code, inv.uah);
         show('party-popper', 'ok', 'Спасибо за оплату!', `Мы отметили платёж по счёту <b class="text-gray-900 dark:text-white">${esc(inv.code)}</b>, ${Number(inv.uah).toLocaleString('ru-RU')} ₴: «Команда», ${inv.seats} мест на ${inv.months} мес.<br>Сверим поступление и включим тариф — обычно в течение 12 часов.`,
           '<a href="billing.html#payTariff" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">Мои счета</a><a href="index.html" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">В рабочее пространство</a>');
         return;
@@ -77,6 +90,7 @@
         show('badge-check', 'ok', 'Оплата уже подтверждена', 'Тариф «Команда» активен до 31 декабря 2027 года. Спасибо, что вы с Blocko!', '<a href="index.html" class="h-12 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center">В рабочее пространство</a>');
         return;
       }
+      trackPurchase(p.code, p.priceUah);
       const needName = !(p.claim && p.claim.payerName);
       show('party-popper', 'ok', 'Спасибо за оплату!',
         `Мы отметили ваш платёж: счёт <b class="text-gray-900 dark:text-white">${esc(p.code)}</b>, ${Number(p.priceUah).toLocaleString('ru-RU')} ₴.<br>Сверим поступление и включим «Команду» на 2027 год — обычно в течение 12 часов.${needName ? '<br><br>Чтобы найти платёж быстрее, укажите имя отправителя.' : ''}`,
