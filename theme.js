@@ -75,6 +75,33 @@
     };
   }
 
+  // Плашка «Нет интернета» вверху экрана на всех страницах; когда сеть вернулась — коротко «Снова онлайн»
+  (function netBar() {
+    let bar = null, hideT = null;
+    function show(online) {
+      if (!document.body) return;
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.setAttribute('role', 'status');
+        bar.setAttribute('aria-live', 'polite');
+        bar.style.cssText = 'position:fixed;left:50%;top:10px;z-index:3000;translate:-50% -140%;transition:translate .3s cubic-bezier(.2,.8,.2,1);display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font:600 13px/1.2 Inter,system-ui,sans-serif;box-shadow:0 10px 30px -10px rgba(0,0,0,.35);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);max-width:calc(100vw - 24px)';
+        document.body.appendChild(bar);
+      }
+      clearTimeout(hideT);
+      bar.style.background = online ? 'rgba(22,163,74,.92)' : 'rgba(24,24,27,.92)';
+      bar.style.color = '#fff';
+      bar.innerHTML = online
+        ? '<span style="width:8px;height:8px;border-radius:9px;background:#bbf7d0"></span>Снова онлайн — всё сохранено'
+        : '<span style="width:8px;height:8px;border-radius:9px;background:#f87171"></span>Нет интернета — изменения сохранятся, когда сеть вернётся';
+      requestAnimationFrame(() => { bar.style.translate = '-50% 0'; });
+      if (online) hideT = setTimeout(() => { bar.style.translate = '-50% -140%'; }, 2500);
+    }
+    window.addEventListener('offline', () => show(false));
+    window.addEventListener('online', () => { if (bar) show(true); });
+    const init = () => { if (navigator.onLine === false) show(false); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  })();
+
   if (typeof window.tailwind !== 'undefined') window.tailwind.config = config;
   window.BLOCKO_TAILWIND_CONFIG = config;
 

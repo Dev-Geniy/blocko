@@ -628,7 +628,7 @@
         </div>
       </div>
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div><span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Дедлайн</span><input type="date" id="editDueDate" class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm font-medium dark:text-white focus:ring-2 focus:ring-blue-500 transition-shadow" /></div>
+        <div><span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Дедлайн</span><input type="date" id="editDueDate" class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm font-medium dark:text-white focus:ring-2 focus:ring-blue-500 transition-shadow" /><div id="dueQuick" class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Быстрый выбор срока"><button type="button" data-due="0" class="h-7 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">Сегодня</button><button type="button" data-due="1" class="h-7 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">Завтра</button><button type="button" data-due="fri" class="h-7 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">Пятница</button><button type="button" data-due="7" class="h-7 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">Через неделю</button><button type="button" data-due="clear" class="h-7 px-2.5 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400">Без срока</button></div></div>
         <div>
           <span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Приоритет</span>
           <select id="editPriority" class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm font-medium dark:text-white focus:ring-2 focus:ring-blue-500 cursor-pointer appearance-none transition-shadow">
@@ -3802,6 +3802,8 @@ function render() {
   });
   // Локальная доска: общий список карточек (нужен для порядка новых карточек)
   if (isLocalBoard) allCards = columns.flatMap(col => (col.cards || []).map(card => ({ ...card, columnId: card.columnId != null ? card.columnId : col.id })));
+  // Старт новой доски: шаблоны и три шага (board-start.js)
+  if (window.BlockoBoardStart) { try { BlockoBoardStart.update(); } catch (e) { console.warn('board-start', e); } }
   if (renderRAF) cancelAnimationFrame(renderRAF);
 
   renderRAF = requestAnimationFrame(() => {
@@ -4000,7 +4002,7 @@ function render() {
       
       // ЭНТЕРПРАЙЗ: Заглушка занимает всё свободное пространство пустой колонки, становясь огромным "магнитом"
       const emptyStateHtml = filteredCards.length === 0 
-        ? `<div class="empty-state-placeholder w-full min-h-[72px] border border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex items-center justify-center text-gray-400 dark:text-gray-500 text-xs select-none pointer-events-none mb-auto">Пока пусто</div>` 
+        ? `<div class="empty-state-placeholder w-full min-h-[72px] border border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex items-center justify-center text-gray-400 dark:text-gray-500 text-xs select-none pointer-events-none mb-auto px-3 text-center leading-snug">${isViewer ? 'Пока пусто' : '<span><i data-lucide="mouse-pointer-2" class="w-3.5 h-3.5 inline -mt-0.5 mr-1"></i>Перетащите задачу сюда или нажмите «Добавить задачу» · двойной клик — быстрая задача</span>'}</div>` 
         : '';
         
       const countColor = isOverWip ? 'text-red-600 dark:text-red-400' : 'text-gray-400 dark:text-gray-500';
@@ -4278,6 +4280,23 @@ function render() {
 let quickAddTargetColId = null;
 function quickAddCard(colId) { quickAddTargetColId = colId; toggleModal('quickAddModal', true); setTimeout(() => document.getElementById('quickAddInput').focus(), 10); }
 function closeQuickAdd() { toggleModal('quickAddModal', false); setTimeout(() => { document.getElementById('quickAddInput').value = ''; document.getElementById('quickAddDesc').value = ''; const h = document.getElementById('quickAddHint'); if (h) h.innerHTML = ''; quickAddTargetColId = null; }, 300); }
+// Срок одной кнопкой в карточке задачи: «Сегодня», «Завтра», «Пятница», «Через неделю», «Без срока»
+document.getElementById('dueQuick')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-due]');
+  if (!b) return;
+  const input = document.getElementById('editDueDate');
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  const k = b.dataset.due;
+  if (k === 'clear') input.value = '';
+  else {
+    if (k === 'fri') { let n = (5 - d.getDay() + 7) % 7; if (n === 0) n = 7; d.setDate(d.getDate() + n); }
+    else d.setDate(d.getDate() + Number(k));
+    input.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  b.classList.add('ring-2', 'ring-blue-500/40'); setTimeout(() => b.classList.remove('ring-2', 'ring-blue-500/40'), 500);
+});
+
 // Быстрое добавление «умными словами»: срок, важность и теги прямо из названия
 const QA_DAYS = { 'понедельник': 1, 'вторник': 2, 'среду': 3, 'среда': 3, 'четверг': 4, 'пятницу': 5, 'пятница': 5, 'субботу': 6, 'суббота': 6, 'воскресенье': 0 };
 function qaYmd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
@@ -5638,6 +5657,8 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="chat.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
+<script src="templates.js"></script>
+<script src="board-start.js"></script>
 <script src="board-objects.js"></script>
 <script src="page-modal.js"></script>
 <script src="crm-core.js"></script>
