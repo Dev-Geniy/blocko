@@ -60,3 +60,4 @@
 .bw-promo span { font-size: 12px; color: rgba(255,255,255,.8); }
 .bw-promo .bw-promo-tag { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.18); font-size: 11px; font-weight: 700; color: #fff; }
 .bw-promo:hover { filter: brightness(1.06); }
+.bt-row .bt-dots { margin: 0 auto 0 0; }

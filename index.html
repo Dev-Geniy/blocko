@@ -246,7 +246,7 @@
 <!-- ПРЕМИАЛЬНЫЙ ЭКРАН ЗАГРУЗКИ (BLOCKO ANIMATION) -->
 <div id="globalLoader" class="bl-loader" role="status" aria-live="polite">
   <div class="bl-loader-box">
-    <span class="bl-loader-icon bg-blue-600"><i data-lucide="layers" class="w-7 h-7"></i></span>
+    <span class="bl-loader-icon bg-blue-600" style="background:#2563eb"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"></path><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"></path><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"></path></svg></span>
     <span>Загружаем ваши проекты</span>
     <span class="bl-loader-dots" aria-hidden="true"><i></i><i></i><i></i></span>
   </div>
@@ -826,14 +826,14 @@
             <summary class="flex items-center justify-between gap-4 cursor-pointer list-none p-5 font-semibold text-gray-900 dark:text-white">Как перенести задачи из Trello, Excel или чатов?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary>
             <div class="px-5 pb-5 -mt-1">
               <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">Создайте проект из шаблона и добавьте задачи. Быстрее — через Claude: отправьте ему список из таблицы, письма или чата, и он сам разложит всё по карточкам со сроками. Хотите — перенесём вместе: напишите нам.</p>
-              <div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="BlockoTemplates.open()" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Выбрать шаблон<i data-lucide="layout-template" class="w-4 h-4"></i></button><a href="https://wa.me/380984927948?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5%21%20%D0%AF%20%D1%83%D0%B6%D0%B5%20%D0%B2%20Blocko.%20%D0%9F%D0%BE%D0%BC%D0%BE%D0%B3%D0%B8%D1%82%D0%B5%20%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B8%D1%82%D1%8C%20%D0%B5%D0%B3%D0%BE%20%D0%BF%D0%BE%D0%B4%20%D0%BC%D0%BE%D1%8E%20%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D1%83%3F" target="_blank" rel="noopener" data-wa-link class="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-sm font-semibold text-gray-700 dark:text-gray-200"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-500"></i>Написать в WhatsApp</a></div>
+              <div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="openCreateModal()" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Выбрать шаблон<i data-lucide="layout-template" class="w-4 h-4"></i></button><a href="https://wa.me/380984927948?text=%D0%97%D0%B4%D1%80%D0%B0%D0%B2%D1%81%D1%82%D0%B2%D1%83%D0%B9%D1%82%D0%B5%21%20%D0%AF%20%D1%83%D0%B6%D0%B5%20%D0%B2%20Blocko.%20%D0%9F%D0%BE%D0%BC%D0%BE%D0%B3%D0%B8%D1%82%D0%B5%20%D0%BD%D0%B0%D1%81%D1%82%D1%80%D0%BE%D0%B8%D1%82%D1%8C%20%D0%B5%D0%B3%D0%BE%20%D0%BF%D0%BE%D0%B4%20%D0%BC%D0%BE%D1%8E%20%D0%BA%D0%BE%D0%BC%D0%B0%D0%BD%D0%B4%D1%83%3F" target="_blank" rel="noopener" data-wa-link class="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 text-sm font-semibold text-gray-700 dark:text-gray-200"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-500"></i>Написать в WhatsApp</a></div>
             </div>
           </details>
           <details class="group rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/60 open:shadow-sm">
             <summary class="flex items-center justify-between gap-4 cursor-pointer list-none p-5 font-semibold text-gray-900 dark:text-white">Как пригласить коллег и кто что видит?<i data-lucide="plus" class="w-5 h-5 shrink-0 text-gray-400 transition-transform group-open:rotate-45"></i></summary>
             <div class="px-5 pb-5 -mt-1">
               <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">На доске нажмите «Поделиться» и отправьте ссылку. Редактор меняет задачи, зритель смотрит и пишет в чат. Зрители бесплатны — позовите клиента или руководителя следить за прогрессом без лишних отчётов.</p>
-              <div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="BlockoTemplates.open()" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Создать проект для команды<i data-lucide="users-round" class="w-4 h-4"></i></button></div>
+              <div class="mt-4 flex flex-wrap gap-2"><button type="button" onclick="openCreateModal()" class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold">Создать проект для команды<i data-lucide="users-round" class="w-4 h-4"></i></button></div>
             </div>
           </details>
           <details class="group rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/60 open:shadow-sm">
@@ -872,17 +872,13 @@
     <div class="bg-white dark:bg-gray-900 p-6 rounded-2xl w-full max-w-md shadow-2xl relative border border-gray-200 dark:border-gray-800 m-auto flex flex-col">
       <button onclick="closeCreateModal()" aria-label="Закрыть" class="absolute top-4 right-4 w-9 h-9 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="x" class="w-5 h-5"></i></button>
 
-      <h2 class="text-xl font-semibold tracking-tight mb-3 text-gray-900 dark:text-white pr-10">Новый проект</h2>
-      <button type="button" onclick="closeCreateModal(); BlockoTemplates.open()" class="mb-5 w-full flex items-center gap-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 text-left hover:bg-blue-100/70 dark:hover:bg-blue-500/15 transition-colors">
-        <span class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0"><i data-lucide="layout-template" class="w-4 h-4"></i></span>
-        <span class="min-w-0"><b class="block text-sm text-gray-900 dark:text-white">Начать с шаблона</b><span class="block text-xs text-gray-500 dark:text-gray-400">Команда, продажи, запуск, найм — с примерами задач</span></span>
-        <i data-lucide="chevron-right" class="w-4 h-4 ml-auto text-blue-600 dark:text-blue-400"></i>
-      </button>
+      <p class="text-xs font-semibold text-blue-600 dark:text-blue-400 mb-1">Шаг 1 из 2</p>
+      <h2 class="text-xl font-semibold tracking-tight mb-5 text-gray-900 dark:text-white pr-10">Новый проект</h2>
 
       <div class="space-y-5">
         <div>
           <label for="newBoardTitle" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5 block">Название</label>
-          <input type="text" id="newBoardTitle" placeholder="Например: Запуск сайта" maxlength="120" onkeydown="if(event.key==='Enter') confirmCreateBoard()" class="w-full h-11 px-3.5 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl outline-none text-sm dark:text-white focus:border-blue-500" />
+          <input type="text" id="newBoardTitle" placeholder="Например: Запуск сайта" maxlength="120" onkeydown="if(event.key==='Enter') createNextStep()" class="w-full h-11 px-3.5 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl outline-none text-sm dark:text-white focus:border-blue-500" />
         </div>
 
         <fieldset>
@@ -918,8 +914,8 @@
           </div>
         </details>
 
-        <button onclick="confirmCreateBoard()" class="w-full h-11 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-colors">
-          Создать проект
+        <button onclick="createNextStep()" class="w-full h-11 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 transition-colors">
+          Далее: наполнение доски <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </div>
     </div>
@@ -1583,7 +1579,7 @@ function renderBoardsGrid() {
         <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">Создайте первый проект</h3>
         <p class="text-sm text-gray-500 dark:text-gray-400 max-w-sm leading-relaxed mb-6">Начните с шаблона: «Задачи команды», «Продажи и клиенты», «Запуск проекта» — доска сразу будет с колонками и примерами задач.</p>
         <div class="flex flex-col sm:flex-row gap-3">
-          <button onclick="BlockoTemplates.open()" class="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-lg shadow-blue-500/20 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="layout-template" class="w-4 h-4"></i> Выбрать шаблон</button>
+          <button onclick="openCreateModal()" class="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-lg shadow-blue-500/20 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="layout-template" class="w-4 h-4"></i> Выбрать шаблон</button>
           <button onclick="openCreateModal()" class="px-6 py-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-semibold text-sm hover:border-blue-300 active:scale-95 transition-all flex items-center justify-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Пустой проект</button>
         </div>
       </div>`;
@@ -1702,7 +1698,16 @@ function openCreateModal() {
 }
 function closeCreateModal() { document.getElementById('createBoardModal').classList.add('hidden'); }
 
-async function confirmCreateBoard() {
+// Создание проекта в два шага: 1) название, где хранить, компания и пароль; 2) шаблон или пустая доска
+function createNextStep() {
+  const title = document.getElementById('newBoardTitle').value.trim();
+  const type = document.querySelector('input[name="boardType"]:checked').value;
+  closeCreateModal();
+  if (window.BlockoTemplates && BlockoTemplates.open) BlockoTemplates.open({ step: { title: title || 'Новый проект', type } });
+  else confirmCreateBoard();
+}
+
+async function confirmCreateBoard(tplId) {
   const title = document.getElementById('newBoardTitle').value.trim() || "Новый проект";
   const company = document.getElementById('newBoardCompany').value.trim() || null;
   const password = document.getElementById('newBoardPassword').value.trim() || null;
@@ -1742,6 +1747,18 @@ async function confirmCreateBoard() {
     createdAt: type === 'local' ? Date.now() : firebase.firestore.FieldValue.serverTimestamp()
   };
 
+  // Шаблон со второго шага: свои колонки, теги и задачи-примеры
+  const tplData = tplId && window.BlockoTemplates && BlockoTemplates.build
+    ? BlockoTemplates.build(tplId, { id: currentUser.id, name: currentUser.name || '', avatar: currentUser.avatar || '' })
+    : null;
+  if (tplData) {
+    newBoard.columns = tplData.columns;
+    newBoard.tags = tplData.tags;
+    newBoard.template = tplData.tpl.id;
+    if (type === 'local') newBoard.columns = tplData.columns.map((col) => ({ ...col, cards: tplData.cards.filter((c) => c.columnId === col.id) }));
+    try { window.BlockoConsent && BlockoConsent.track('StartTrial', { content_name: 'template_' + tplData.tpl.id }); } catch (e) {}
+  }
+
   if (type === 'local') {
     newBoard.id = 'local_' + Date.now();
     if (password) newBoard.password = password; // локально — только на этом устройстве
@@ -1754,6 +1771,11 @@ async function confirmCreateBoard() {
   } else {
     try {
       const docRef = await db.collection("boards").add(newBoard);
+      if (tplData && tplData.cards.length) {
+        const batch = db.batch();
+        tplData.cards.forEach((c) => batch.set(docRef.collection('cards').doc(c.id), { ...c, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }));
+        try { await batch.commit(); } catch (e) { console.warn('Шаблон: задачи не созданы', e); }
+      }
       // Пароль облачной доски хранится на сервере в виде хэша
       if (password) await BlockoAPI.call('setBoardPassword', { boardId: docRef.id, password }, () => docRef.update({ password }));
       window.location.href = `board.html?b=${docRef.id}`;
@@ -1763,7 +1785,8 @@ async function confirmCreateBoard() {
         submitBtn.innerHTML = originalBtnHTML; 
         lucide.createIcons({ root: submitBtn.parentNode }); 
       }
-      showSystemToast('Ошибка', 'Не удалось создать проект в облаке.', 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/30');
+      showSystemToast('Ошибка', 'Не удалось создать проект в облаке. Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/30');
+      return false;
     }
   }
 }

@@ -224,12 +224,16 @@
     let el = typeof opts.el === 'string' ? find({ el: opts.el }) : opts.el;
     const spot = h('div', { class: 'bt-spot bt-spot-live' });
     const card = h('div', { class: 'bt-card', role: 'dialog', 'aria-label': opts.title });
-    const fill = (title, text, btn) => {
-      const ok = h('button', { type: 'button', class: 'bw-primary', onclick: closeHint }, btn);
-      card.replaceChildren(h('h3', {}, title), h('p', {}, text), h('div', { class: 'bt-row' }, ok));
+    // Переход к следующей подсказке цепочки: закрываем эту без onClose и открываем следующую
+    const goOn = (fn) => { if (tip) tip.onClose = null; closeHint(); fn(); };
+    const fill = (title, text, btn, onOk) => {
+      const ok = h('button', { type: 'button', class: 'bw-primary', onclick: onOk ? () => goOn(onOk) : closeHint }, btn);
+      const row = [ok];
+      if (opts.step) row.unshift(h('span', { class: 'bt-dots', 'aria-hidden': 'true' }, ...Array.from({ length: opts.step[1] }, (_, i) => h('i', { class: i === opts.step[0] - 1 ? 'on' : '' }))));
+      card.replaceChildren(h('h3', {}, title), h('p', {}, text), h('div', { class: 'bt-row' }, ...row));
       return ok;
     };
-    fill(opts.title, opts.text, opts.ok || 'Понятно');
+    fill(opts.title, opts.text, opts.ok || 'Понятно', opts.onOk);
     card.addEventListener('click', (e) => e.stopPropagation());
     tip = {
       spot, card, onClose: opts.onClose,
@@ -237,7 +241,8 @@
       key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeHint(); } },
       watcher: (e) => {
         if (!opts.watch || !e.target.closest(opts.watch)) return;
-        const d = opts.done || { title: 'Готово', text: '' };
+        if (opts.onWatch) { const fn = opts.onWatch; setTimeout(() => goOn(fn), 0); return; }
+        const d = typeof opts.done === 'function' ? opts.done(e.target) : (opts.done || { title: 'Готово', text: '' });
         spot.style.opacity = '0';
         if (opts.doneEl) el = typeof opts.doneEl === 'string' ? document.querySelector(opts.doneEl) : opts.doneEl;
         fill(d.title, d.text, 'Отлично');
