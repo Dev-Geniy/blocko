@@ -146,7 +146,7 @@
             ${sw('email', !!st.email, S.busy)}
           </div>
         </div>
-        <p class="mt-4 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Каждый день в ${st.hour || 9}:00 по вашему времени — задачи со сроком сегодня и завтра, где вы отмечены. Если таких нет, ничего не придёт.</p>
+        <p class="mt-4 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Каждый день в ${st.hour || 9}:00 по вашему времени — задачи со сроком сегодня и завтра, где вы отмечены. Если таких нет, ничего не придёт. Сюда же сразу приходят @упоминания в комментариях.</p>
         ${st.push || st.email ? `<button type="button" data-rm="test" ${S.busy ? 'disabled' : ''} class="mt-4 w-full h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 inline-flex items-center justify-center gap-2 disabled:opacity-50"><i data-lucide="send" class="w-4 h-4"></i>Прислать проверку</button>` : ''}`;
     m.innerHTML = `
       <div class="bg-white dark:bg-gray-900 p-6 sm:p-8 rounded-[2rem] w-full max-w-md shadow-2xl border border-gray-200 dark:border-gray-800 max-h-[90vh] overflow-y-auto text-left">
