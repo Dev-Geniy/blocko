@@ -288,3 +288,41 @@ test('лимит 60 вызовов в минуту', async () => {
   const over = await rpc(t, tk, 'ping');
   assert.equal(over.status, 429);
 });
+
+test('повтор: задача с повтором после переноса в «Готово» появляется снова', async () => {
+  const t = setup();
+  seed(t);
+  const { access_token: tk } = await connect(t);
+  const made = await tool(t, tk, 'create_card', { board_id: 'b1', column_id: '100', title: 'Планёрка', due_date: '2030-01-07', repeat: 'weekly', checklist: ['Повестка'] });
+  assert.equal(made.isError, false, made.text);
+  const id = made.data.card_id;
+  assert.equal(t.g.read(`boards/b1/cards/${id}`).repeat, 'weekly');
+  const card = await tool(t, tk, 'get_card', { board_id: 'b1', card_id: id });
+  assert.equal(card.data.card.repeat, 'Каждый понедельник');
+
+  await tool(t, tk, 'update_card', { board_id: 'b1', card_id: id, checklist: [{ text: 'Повестка', done: true }] });
+  const mv = await tool(t, tk, 'move_card', { board_id: 'b1', card_id: id, column_id: '101' });
+  assert.equal(mv.isError, false, mv.text);
+  assert.equal(mv.data.next_due_date, '2030-01-14');
+  const next = t.g.read(`boards/b1/cards/${mv.data.next_card_id}`);
+  assert.equal(next.title, 'Планёрка');
+  assert.equal(String(next.columnId), '100');
+  assert.equal(next.dueDate, '2030-01-14');
+  assert.equal(next.repeat, 'weekly');
+  assert.equal(next.checklist[0].isCompleted, false);
+  assert.equal(next.archived, false);
+
+  // Вернули и снова закрыли — копия не задваивается
+  await tool(t, tk, 'move_card', { board_id: 'b1', card_id: id, column_id: '100' });
+  const again = await tool(t, tk, 'move_card', { board_id: 'b1', card_id: id, column_id: '101' });
+  assert.equal(again.data.next_card_id, undefined);
+
+  // Без повтора — ничего лишнего; repeat '' снимает повтор
+  await tool(t, tk, 'update_card', { board_id: 'b1', card_id: mv.data.next_card_id, repeat: '' });
+  assert.equal(t.g.read(`boards/b1/cards/${mv.data.next_card_id}`).repeat, '');
+  const plain = await tool(t, tk, 'move_card', { board_id: 'b1', card_id: mv.data.next_card_id, column_id: '101' });
+  assert.equal(plain.data.next_card_id, undefined);
+
+  const bad = await tool(t, tk, 'update_card', { board_id: 'b1', card_id: id, repeat: 'hourly' });
+  assert.equal(bad.isError, true);
+});
