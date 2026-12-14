@@ -588,6 +588,7 @@
       <input id="editTitle" placeholder="Название задачи" class="text-xl sm:text-2xl font-semibold tracking-tight bg-transparent outline-none w-full dark:text-white placeholder-gray-300 dark:placeholder-gray-600" />
       <button onclick="closeEditModal()" aria-label="Закрыть" class="ml-3 w-9 h-9 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
+    <div id="editTplBar" class="hidden mb-4 flex flex-wrap items-center gap-1.5" aria-label="Шаблоны задач"></div>
     <div class="flex-1 overflow-y-auto pr-1 space-y-5">
       <!-- Черновик (пункт 14): показывается, когда в окно вернулся несохранённый текст -->
       <div id="editDraftBanner" class="hidden items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200/70 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300" role="status">
@@ -709,6 +710,7 @@
         <button onclick="deleteCard()" title="Удалить" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         <button onclick="archiveCard()" title="В архив" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="archive" class="w-4 h-4"></i></button>
         <button onclick="duplicateCard()" id="btnDuplicateCard" title="Дублировать" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="copy" class="w-4 h-4"></i></button>
+        <button onclick="saveCardAsTemplate()" id="btnSaveTemplate" title="Сохранить как шаблон" aria-label="Сохранить как шаблон" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="bookmark-plus" class="w-4 h-4"></i></button>
         <button onclick="openFocusForCard()" id="btnFocusCard" title="Фокус 25 минут на этой задаче" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"><i data-lucide="timer" class="w-4 h-4"></i></button>
         <button onclick="copyCardDeepLink(this)" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
       </div>
@@ -3342,6 +3344,9 @@ async function archiveAllCardsInColumn() {
   const btnDup = document.getElementById('btnDuplicateCard');
   const btnLink = document.getElementById('btnCopyDeepLink');
   const btnFocus = document.getElementById('btnFocusCard');
+  const btnTpl = document.getElementById('btnSaveTemplate');
+  if (btnTpl) { btnTpl.classList.toggle('hidden', !editingCard); btnTpl.classList.toggle('flex', !!editingCard); }
+  renderCardTemplatesBar();
   if (editingCard) {
       if(btnDup) { btnDup.classList.remove('hidden'); btnDup.classList.add('flex'); }
       if(btnLink) { btnLink.classList.remove('hidden'); btnLink.classList.add('flex'); }
@@ -3426,6 +3431,77 @@ function discardCardDraft() {
 const stashCardDraftSoon = debounce(() => { if (cardDraftCtx) stashCardDraft(); }, 1000);
 document.addEventListener('input', (e) => { if (e.target && (e.target.id === 'editTitle' || e.target.id === 'editDescription')) stashCardDraftSoon(); });
 window.addEventListener('pagehide', () => { if (cardDraftCtx) stashCardDraft(); });
+
+// --- ШАБЛОНЫ ЗАДАЧ (пункт 39) ---
+// Задачу с чек-листом можно сохранить как шаблон проекта (поле cardTemplates в документе доски:
+// видно всей команде, работает и в офлайн-проекте). В новой задаче шаблон подставляется одним нажатием.
+const CARD_TPL_MAX = 30;
+function getCardTemplates() { return Array.isArray(boardData.cardTemplates) ? boardData.cardTemplates.filter(t => t && t.id) : []; }
+function cardTemplateFail(e) {
+  console.error(e);
+  showSystemToast('Шаблон не сохранился', e && e.code === 'permission-denied' ? 'Нет прав менять этот проект.' : 'Проверьте интернет и попробуйте ещё раз.', 'alert-triangle', 'text-red-500', 'bg-red-50 dark:bg-red-900/30');
+}
+function writeCardTemplates(list) {
+  boardData.cardTemplates = list;
+  if (isLocalBoard) { updateBoardData({ cardTemplates: list }); return Promise.resolve(); }
+  return db.collection("boards").doc(BOARD_ID).update({ cardTemplates: list });
+}
+function saveCardAsTemplate() {
+  if (!editingCard) return;
+  const title = document.getElementById('editTitle').value.trim();
+  if (!title) return showSystemToast('Нет названия', 'Назовите задачу — так будет называться шаблон.', 'info', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+  const tpl = {
+    id: 'tpl_' + Date.now(),
+    name: title.slice(0, 60),
+    title: title.slice(0, 200),
+    description: document.getElementById('editDescription').value.slice(0, 5000),
+    priority: document.getElementById('editPriority').value || 'normal',
+    storyPoints: document.getElementById('editStoryPoints').value || null,
+    tags: [...activeTags],
+    checklist: activeChecklist.map(x => String(x.text || '').slice(0, 300)).filter(Boolean).slice(0, 50),
+  };
+  const list = getCardTemplates();
+  const same = list.findIndex(t => t.name.toLowerCase() === tpl.name.toLowerCase());
+  if (same < 0 && list.length >= CARD_TPL_MAX) return showSystemToast('Шаблонов уже ' + CARD_TPL_MAX, 'Удалите ненужный шаблон в новой задаче (крестик на шаблоне).', 'info', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+  const next = same >= 0 ? list.map((t, i) => (i === same ? { ...tpl, id: t.id } : t)) : [...list, tpl];
+  writeCardTemplates(next).then(() => {
+    showSystemToast(same >= 0 ? 'Шаблон обновлён' : 'Шаблон сохранён', 'Он появится вверху новой задачи в этом проекте: «' + tpl.name + '».', 'bookmark-plus', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
+    if (!isLocalBoard) logActivity(`Сохранил(а) шаблон задачи "${tpl.name}"`, 'bookmark-plus');
+  }).catch(cardTemplateFail);
+}
+function renderCardTemplatesBar() {
+  const bar = document.getElementById('editTplBar');
+  if (!bar) return;
+  const list = editingCard ? [] : getCardTemplates();
+  bar.classList.toggle('hidden', !list.length);
+  bar.classList.toggle('flex', !!list.length);
+  if (!list.length) { bar.innerHTML = ''; return; }
+  bar.innerHTML = `<span class="text-xs text-gray-400 mr-1">Из шаблона:</span>` + list.map(t => `<span class="inline-flex items-center h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 text-xs font-medium text-gray-700 dark:text-gray-200 overflow-hidden"><button type="button" onclick="applyCardTemplate(${jsArg(t.id)})" class="h-full pl-2.5 pr-1.5 flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400"><i data-lucide="bookmark" class="w-3.5 h-3.5 opacity-60"></i>${esc(t.name)}</button><button type="button" onclick="deleteCardTemplate(${jsArg(t.id)})" title="Удалить шаблон" aria-label="Удалить шаблон" class="h-full px-1.5 text-gray-400 hover:text-red-500"><i data-lucide="x" class="w-3 h-3"></i></button></span>`).join('');
+  if (window.lucide) lucide.createIcons({ root: bar });
+}
+function applyCardTemplate(id) {
+  const t = getCardTemplates().find(x => x.id === id);
+  if (!t || editingCard) return;
+  const known = new Set(getBoardTags().map(x => x.id));
+  document.getElementById('editTitle').value = t.title || '';
+  document.getElementById('editDescription').value = t.description || '';
+  document.getElementById('editPriority').value = t.priority || 'normal';
+  document.getElementById('editStoryPoints').value = t.storyPoints || '';
+  activeTags = (t.tags || []).filter(x => known.has(x));
+  const base = Date.now();
+  activeChecklist = (t.checklist || []).map((text, i) => ({ id: base + i, text, isCompleted: false }));
+  renderTagsPicker();
+  renderChecklistEdit();
+  ['editTitle', 'editDescription'].forEach(f => document.getElementById(f).dispatchEvent(new Event('input', { bubbles: true })));
+  document.getElementById('editTitle').focus();
+}
+function deleteCardTemplate(id) {
+  const t = getCardTemplates().find(x => x.id === id);
+  if (!t) return;
+  openConfirmModal('Удалить шаблон?', `Шаблон «${t.name}» пропадёт у всей команды. Задачи, созданные по нему, останутся.`, 'Удалить', true, () => {
+    writeCardTemplates(getCardTemplates().filter(x => x.id !== id)).then(renderCardTemplatesBar).catch(cardTemplateFail);
+  });
+}
 
 // ЭНТЕРПРАЙЗ: Глубокие ссылки и умное клонирование карточек
 function duplicateCard() {
