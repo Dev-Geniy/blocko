@@ -300,5 +300,5 @@
     if (typeof global.showSystemToast === 'function') global.showSystemToast('Шаблон применён', 'Замените примеры своими задачами — и вперёд.', 'check', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
   }
 
-  global.BlockoBoardStart = { update, preview };
+  global.BlockoBoardStart = { update, preview, invite: showInvite };
 })(window);

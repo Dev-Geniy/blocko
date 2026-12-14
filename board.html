@@ -3824,6 +3824,12 @@ function render() {
   if (isLocalBoard) allCards = columns.flatMap(col => (col.cards || []).map(card => ({ ...card, columnId: card.columnId != null ? card.columnId : col.id })));
   // Старт новой доски: шаблоны и три шага (board-start.js)
   if (window.BlockoBoardStart) { try { BlockoBoardStart.update(); } catch (e) { console.warn('board-start', e); } }
+  // Ссылка с главной («Первые шаги» → «Пригласить»): board.html?b=…&invite=1 — один раз подсказываем, как пригласить
+  if (!window.blockoInviteFired && !isLocalBoard && new URLSearchParams(location.search).get('invite') === '1' && window.BlockoBoardStart && BlockoBoardStart.invite) {
+    window.blockoInviteFired = true;
+    setTimeout(() => { try { BlockoBoardStart.invite(); } catch (e) { console.warn('invite', e); } }, 900);
+    try { const u = new URL(location.href); u.searchParams.delete('invite'); history.replaceState(null, '', u); } catch (e) { /* старый браузер */ }
+  }
   if (renderRAF) cancelAnimationFrame(renderRAF);
 
   renderRAF = requestAnimationFrame(() => {
