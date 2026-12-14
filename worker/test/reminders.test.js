@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import { setup } from './helpers.js';
 import { FirestoreRest } from '../src/firestore.js';
-import { encryptPush, sendPush, dueTasksFor, buildMessage, remindersCron, b64u, unb64u } from '../src/reminders.js';
+import { encryptPush, sendPush, dueTasksFor, buildMessage, remindersCron, trialCron, buildTrialMessage, b64u, unb64u } from '../src/reminders.js';
 
 const subtle = webcrypto.subtle;
 const enc = new TextEncoder();
@@ -256,4 +256,39 @@ test('колонка проверки: «На проверке», «Review», «
   const { isReviewColumn } = await import('../src/reminders.js');
   for (const n of ['На проверке', 'Проверка', 'Review', 'Code review', 'QA', 'На согласовании', 'Ревью']) assert.equal(isReviewColumn(n), true, n);
   for (const n of ['Проверено', 'Готово', 'Согласовано', 'Approved', 'В работе', 'Quality', 'Сделано, проверка пройдена ✔ готово']) assert.equal(isReviewColumn(n), false, n);
+});
+
+test('пробный месяц: за 3 дня до конца — пуш и письмо владельцу один раз, в 9 утра; позже и раньше — тишина', async () => {
+  const vapid = await vapidPair();
+  const live = await browserSub('https://push.example/send/live');
+  const out = fakeOutside(vapid, [live], () => 201);
+  const t = setup();
+  const env = { ...t.env, VAPID_PUBLIC_KEY: vapid.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: vapid.VAPID_PRIVATE_KEY, BREVO_API_KEY: 'xkeysib-test', SITE_URL: 'https://blocko.cloud' };
+  const at9 = new Date('2026-12-14T07:07:00Z'); // 9:07 по Киеву
+  const DAY = 864e5;
+  t.g.put('billing/own', { plan: 'trial', trialEndsAt: at9.getTime() + 2.5 * DAY });
+  t.g.put('billing/far', { plan: 'trial', trialEndsAt: at9.getTime() + 10 * DAY });
+  t.g.put('billing/gone', { plan: 'trial', trialEndsAt: at9.getTime() - DAY });
+  t.g.put('billing/paid', { plan: 'team', trialEndsAt: at9.getTime() + DAY });
+  t.g.put('users/own', { name: 'Олег', email: 'oleg@example.com' });
+  t.g.put('reminders/own', { tz: 'Europe/Kyiv', email: false, push: true, subs: [live.sub] }); // письма о сроках выключены — о тарифе всё равно пишем
+  const db = new FirestoreRest({ projectId: 'blocko-pro', serviceAccount: JSON.parse(t.env.FIREBASE_SERVICE_ACCOUNT), fetchImpl: t.g.fetch });
+  const outside = async (url, init) => (await out.handler(String(url), init)) || new Response('{}', { status: 404 });
+
+  let r = await trialCron(db, env, outside, new Date('2026-12-14T06:30:00Z')); // 8:30 — рано
+  assert.deepEqual(r, { trials: 0, sent: 0 });
+  r = await trialCron(db, env, outside, at9);
+  assert.deepEqual(r, { trials: 1, sent: 1 });
+  assert.equal(out.pushes.length, 1);
+  assert.match(out.pushes[0].data.title, /^Пробный месяц Blocko до 16 декабря$/); // 9:07 + 2,5 дня = 16 декабря, 21:07
+  assert.equal(out.pushes[0].data.url, 'billing.html');
+  assert.equal(out.mails.length, 1);
+  assert.equal(out.mails[0].to[0].email, 'oleg@example.com');
+  assert.match(out.mails[0].textContent, /не спишется само/);
+  assert.equal(t.g.read('billing/own').trialNoticeFor, at9.getTime() + 2.5 * DAY);
+  // На следующий день в 9 — уже не повторяем
+  r = await trialCron(db, env, outside, new Date(at9.getTime() + DAY));
+  assert.equal(r.trials, 0);
+  assert.equal(out.mails.length, 1);
+  assert.ok(!/<script/i.test(buildTrialMessage({ endsAt: Date.now(), tz: '<script>' }, 'https://s').html));
 });
