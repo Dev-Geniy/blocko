@@ -38,6 +38,38 @@ test('план офиса: столько столов, сколько мест,
   }
 });
 
+test('этаж-офис помещается в стеклянное здание при любом тарифе, столы не налезают друг на друга и на лифт', () => {
+  const T = O.TOWER;
+  const core = O.liftCore();
+  for (const n of [1, 3, 8, 17, 40]) {
+    const g = O.deskGrid(n);
+    assert.equal(g.W, T.W);
+    assert.equal(g.D, T.D);
+    for (const s of g.spots) {
+      const half = (s.boss ? O.DESK.bossW : O.DESK.w) / 2;
+      assert.ok(Math.abs(s.dx) + half < T.W / 2 - 1, `стол внутри по ширине (${n})`);
+      assert.ok(s.dz - O.DESK.d / 2 > -T.D / 2 + 3.5, `перед столом есть место у экрана (${n})`);
+      assert.ok(s.dz + O.DESK.seat + 0.6 < T.D / 2 - 2, `за стулом есть проход (${n})`);
+      assert.ok(!(s.dx - half < core.x2 + 1 && s.dz - O.DESK.d / 2 < core.z2 + 1), `стол не у лифта (${n})`);
+    }
+    for (let i = 0; i < g.spots.length; i++) for (let j = i + 1; j < g.spots.length; j++) {
+      const a = g.spots[i], b = g.spots[j];
+      const sameRow = Math.abs(a.dz - b.dz) < 0.01;
+      if (sameRow) assert.ok(Math.abs(a.dx - b.dx) >= O.DESK.bossW / 2 + O.DESK.w / 2 + 0.6, `между столами проход (${n})`);
+      else assert.ok(Math.abs(a.dz - b.dz) >= O.DESK.d + O.DESK.seat + 0.8, `ряды не слипаются (${n})`);
+    }
+  }
+});
+
+test('высота этажей: 0 — улица и лобби, первая доска на втором этаже над ресепшеном', () => {
+  const T = O.TOWER;
+  assert.equal(O.levelY(0), 0);
+  assert.equal(O.levelY(1), T.H1 + T.SLAB);
+  assert.equal(O.levelY(3), T.H1 + 2 * T.FH + T.SLAB);
+  assert.equal(O.floorLabel(0), 'Этаж 2');
+  assert.equal(O.floorLabel(4), 'Этаж 6');
+});
+
 test('статус коллеги: в городе, в личном кабинете, за доской на своей вкладке, гуляет или дома', () => {
   const st = (presence, { live = false, now = T0, hour = 12 } = {}) => O.personStatus({ live, presence, now, hour });
   assert.equal(st({}, { live: true }).st, 'city');
