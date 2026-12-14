@@ -696,6 +696,7 @@
     <i data-lucide="search" class="w-4 h-4 text-gray-400 mr-2 group-focus-within:text-blue-500 transition-colors"></i>
     <input id="searchInput" oninput="debouncedRender()" placeholder="Поиск проектов" class="bg-transparent outline-none text-sm w-full dark:text-white placeholder-gray-400" autocomplete="off" />
     <kbd class="hidden lg:inline text-[10px] font-semibold text-gray-400 border border-gray-200 dark:border-gray-700 rounded px-1.5 py-0.5">/</kbd>
+    <button type="button" onclick="event.preventDefault(); window.BlockoQuickSearch && BlockoQuickSearch.open()" title="Поиск по всем проектам и задачам" class="hidden lg:inline ml-1.5 text-[10px] font-semibold text-gray-400 hover:text-blue-600 border border-gray-200 dark:border-gray-700 hover:border-blue-300 rounded px-1.5 py-0.5 whitespace-nowrap" id="qsHint">Ctrl K</button>
   </label>
 
   <div class="flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0 shrink-0">
@@ -770,6 +771,9 @@
         </button>
       </div>
     </section>
+
+    <!-- «Продолжить»: последний открытый проект (пункт 4) -->
+    <div id="continueBoard" class="hidden mb-5"></div>
 
     <!-- Заголовок сетки -->
     <div class="flex items-center justify-between mb-4">
@@ -1596,6 +1600,7 @@ function renderBoardsGrid() {
       : shared ? `${shared} ${plural(shared, 'проект', 'проекта', 'проектов')} с командой` : '';
     summaryEl.classList.toggle('hidden', !summaryEl.textContent);
   }
+  renderContinueBoard(combinedBoards, query);
 
   // Новый пользователь: ни одного проекта — показываем понятный первый шаг вместо «ничего не найдено»
   if (combinedBoards.length === 0 && !query) {
@@ -1648,6 +1653,39 @@ grid.innerHTML = filtered.map(data => projectCardHtml(data)).join('');
       localStorage.setItem('blocko_boards_order', JSON.stringify(savedBoardOrder));
     }
   });
+}
+
+// «Продолжить» (пункт 4): кнопка к проекту, который открывали последним на этом устройстве
+function renderContinueBoard(boards, query) {
+  const el = document.getElementById('continueBoard');
+  if (!el) return;
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem('blocko_last_board') || 'null'); } catch (e) { last = null; }
+  const board = last && typeof last.id === 'string' ? boards.find(b => b.id === last.id) : null;
+  // Когда проект один или идёт поиск, кнопка ничего не добавляет
+  if (!board || boards.length < 2 || query) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+  const ago = (ms) => {
+    const min = Math.round((Date.now() - ms) / 60000);
+    if (!(min >= 0)) return '';
+    if (min < 1) return 'только что';
+    if (min < 60) return `${min} мин назад`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `${h} ч назад`;
+    const d = Math.round(h / 24);
+    return d === 1 ? 'вчера' : `${d} дн назад`;
+  };
+  const when = typeof last.at === 'number' ? ago(last.at) : '';
+  const hasPassword = !!(board.hasPassword || board.password);
+  el.innerHTML = `
+    <button type="button" onclick="tryEnterBoard(${jsArg(board.id)}, ${hasPassword})" class="w-full sm:w-auto max-w-full inline-flex items-center gap-3 pl-3 pr-4 py-2.5 rounded-2xl bg-blue-50 dark:bg-blue-500/10 border border-blue-100 dark:border-blue-500/20 text-left hover:bg-blue-100 dark:hover:bg-blue-500/20 active:scale-[0.99] transition-colors">
+      <span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0"><i data-lucide="play" class="w-4 h-4"></i></span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[11px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">Продолжить</span>
+        <span class="block text-sm font-bold text-gray-900 dark:text-white truncate">${esc(board.title || 'Без названия')}${when ? `<span class="font-normal text-gray-500 dark:text-gray-400"> · открыт ${esc(when)}</span>` : ''}</span>
+      </span>
+      <i data-lucide="arrow-right" class="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0"></i>
+    </button>`;
+  el.classList.remove('hidden');
 }
 
 /** Карточка проекта на главной. opts.preview — для предпросмотра в окне «Вид» */
@@ -3247,6 +3285,7 @@ document.addEventListener('keydown', (e) => {
 <script src="first-steps.js"></script>
 <script src="reminders.js"></script>
 <script src="project-menu.js"></script>
+<script src="quick-search.js"></script>
 <script src="project-look.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
