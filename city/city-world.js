@@ -1,8 +1,10 @@
-// Мир Blocko City: дороги, бизнес-центр, бизнесы, участки, деревья, фоновый трафик.
+// Мир Blocko City: дороги, тротуары, фонари, бизнес-центр, бизнесы, участки, деревья, фоновый трафик.
 // Только картинка и геометрия (стены, двери, маршруты GPS). Логика игры — в city-app.js.
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import { THREE, hashStr, colorOf, labelSprite, mat as sharedMat, block } from './city-kit.js';
+import { buildTower } from './city-tower.js';
+import { makeHomes } from './city-homes.js';
 
-export { THREE };
+export { THREE, hashStr, colorOf, labelSprite };
 
 export const CELL = 44; // квартал 36 + дорога 8
 export const ROAD = 8;
@@ -28,16 +30,6 @@ export const PLACES = {
 };
 const RESIDENTIAL = [[0, 2], [0, 3], [0, 4], [1, 3], [1, 4], [3, 0], [4, 0], [4, 1], [4, 2], [3, 1], [0, 1], [1, 0], [2, 0], [2, 4], [3, 4], [4, 3]];
 
-export function hashStr(s) {
-  let h = 2166136261;
-  for (let i = 0; i < String(s).length; i++) { h ^= String(s).charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-export function colorOf(id) {
-  const hues = [217, 239, 199, 160, 32, 350, 262, 142, 12, 188];
-  return new THREE.Color().setHSL(hues[hashStr(id) % hues.length] / 360, 0.62, 0.52);
-}
-
 /** Участки домов: 4 на квартал; у каждого героя свой по его id */
 export const LOTS = [];
 for (const [j, k] of RESIDENTIAL) {
@@ -46,32 +38,7 @@ for (const [j, k] of RESIDENTIAL) {
 }
 export const lotOf = (uid) => LOTS[hashStr(uid) % LOTS.length];
 
-// ---------- надписи ----------
-export function labelSprite(text, { size = 28, color = '#18181b', bg = 'rgba(255,255,255,0.92)', scale = 1 } = {}) {
-  const c = document.createElement('canvas');
-  const ctx = c.getContext('2d');
-  const font = `600 ${size}px Inter, system-ui, sans-serif`;
-  ctx.font = font;
-  const w = Math.ceil(ctx.measureText(text).width) + size;
-  c.width = w; c.height = size * 1.7;
-  ctx.font = font;
-  ctx.fillStyle = bg;
-  const r = size * 0.55;
-  ctx.beginPath();
-  ctx.roundRect(0, 0, c.width, c.height, r);
-  ctx.fill();
-  ctx.fillStyle = color;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, size / 2, c.height / 2 + 1);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false }));
-  s.scale.set((c.width / 40) * scale, (c.height / 40) * scale, 1);
-  s.renderOrder = 10;
-  return s;
-}
-
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...extra });
+const mat = (color, extra = {}) => sharedMat(color, extra);
 function box(w, h, d, color, extra) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'object' ? color : mat(color, extra));
   m.castShadow = true; m.receiveShadow = true;
@@ -89,67 +56,157 @@ export function buildWorld(scene) {
   const windows = [];
   const wall = (x, z, w, d) => walls.push({ x1: x - w / 2, z1: z - d / 2, x2: x + w / 2, z2: z + d / 2 });
 
-  // Земля, кварталы, дороги
+  // Земля, кварталы с тротуарами, дороги с разметкой
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(N * CELL + 200, N * CELL + 200), mat(COLORS.ground));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   scene.add(ground);
+  const flat = (w, d, m, x, y, z) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; scene.add(p); return p; };
+  // Много одинаковых плоских деталей (разметка, переходы, бордюры) — одной моделью на материал: так быстрее
+  const many = (m, list, h = 0) => {
+    const geo = h ? new THREE.BoxGeometry(1, h, 1) : new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const im = new THREE.InstancedMesh(geo, m, list.length);
+    const o = new THREE.Object3D();
+    list.forEach(([w, d, x, y, z], n) => { o.position.set(x, y, z); o.scale.set(w, 1, d); o.updateMatrix(); im.setMatrixAt(n, o.matrix); });
+    im.receiveShadow = true;
+    scene.add(im);
+  };
+  const walkMat = mat(COLORS.walk, { roughness: 0.95 }), curbMat = mat(0xa1a1aa), grassMat = mat(COLORS.grass);
+  const walks = [], curbs = [], grass = [];
   for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(BLOCK, BLOCK), mat(COLORS.grass));
-    g.rotation.x = -Math.PI / 2; g.position.set(blockCenter(j), 0.02, blockCenter(k)); g.receiveShadow = true;
-    scene.add(g);
+    const cx = blockCenter(j), cz = blockCenter(k);
+    walks.push([BLOCK, BLOCK, cx, 0.035, cz]);
+    for (const [w, d, ox, oz] of [[BLOCK, 0.25, 0, BLOCK / 2], [BLOCK, 0.25, 0, -BLOCK / 2], [0.25, BLOCK, BLOCK / 2, 0], [0.25, BLOCK, -BLOCK / 2, 0]]) curbs.push([w, d, cx + ox, 0.07, cz + oz]);
+    if (!(j === PLACES.office.block[0] && k === PLACES.office.block[1])) grass.push([BLOCK - 5, BLOCK - 5, cx, 0.045, cz]);
   }
-  const roadMat = mat(COLORS.road);
+  many(walkMat, walks); many(curbMat, curbs, 0.14); many(grassMat, grass);
+  const roadMat = mat(COLORS.road, { roughness: 0.9 });
   const lineMat = new THREE.MeshBasicMaterial({ color: COLORS.line });
+  const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f5 });
+  const lines = [], zebras = [];
   for (let i = 0; i <= N; i++) {
     for (const vertical of [true, false]) {
-      const r = new THREE.Mesh(new THREE.PlaneGeometry(vertical ? ROAD : N * CELL + ROAD, vertical ? N * CELL + ROAD : ROAD), roadMat);
-      r.rotation.x = -Math.PI / 2; r.receiveShadow = true;
-      r.position.set(vertical ? roadX(i) : 0, 0.03, vertical ? 0 : roadX(i));
-      scene.add(r);
+      flat(vertical ? ROAD : N * CELL + ROAD, vertical ? N * CELL + ROAD : ROAD, roadMat, vertical ? roadX(i) : 0, 0.03, vertical ? 0 : roadX(i));
       for (let s = -HALF; s < HALF; s += 6) {
-        const l = new THREE.Mesh(new THREE.PlaneGeometry(vertical ? 0.3 : 2.4, vertical ? 2.4 : 0.3), lineMat);
-        l.rotation.x = -Math.PI / 2;
-        l.position.set(vertical ? roadX(i) : s + 3, 0.05, vertical ? s + 3 : roadX(i));
-        scene.add(l);
+        const m = (((s + 3 + HALF) % CELL) + CELL) % CELL;
+        if (m < 10 || m > CELL - 10) continue; // не на перекрёстке и не на переходе
+        lines.push(vertical ? [0.3, 2.4, roadX(i), 0.05, s + 3] : [2.4, 0.3, s + 3, 0.05, roadX(i)]);
       }
     }
   }
+  // пешеходные переходы у перекрёстков
+  for (let i = 0; i <= N; i++) for (let k = 0; k <= N; k++) {
+    for (const [ax, az, rot] of [[0, ROAD / 2 + 1.4, 0], [0, -ROAD / 2 - 1.4, 0], [ROAD / 2 + 1.4, 0, 1], [-ROAD / 2 - 1.4, 0, 1]]) {
+      const x0 = roadX(i) + ax, z0 = roadX(k) + az;
+      if (Math.abs(x0) > HALF + 1 || Math.abs(z0) > HALF + 1) continue;
+      for (let st = -3; st <= 3; st += 1) zebras.push(rot ? [2.2, 0.5, x0, 0.05, z0 + st] : [0.5, 2.2, x0 + st, 0.05, z0]);
+    }
+  }
+  many(lineMat, lines); many(zebraMat, zebras);
   // Граница города
   const edge = HALF + ROAD / 2;
   wall(0, -edge - 1, 2 * edge + 4, 2); wall(0, edge + 1, 2 * edge + 4, 2);
   wall(-edge - 1, 0, 2, 2 * edge + 4); wall(edge + 1, 0, 2, 2 * edge + 4);
 
-  // Деревья
-  const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 2, 6);
-  const leafGeo = new THREE.IcosahedronGeometry(1.6, 0);
-  const trunkMat = mat(COLORS.trunk), leafMat = mat(COLORS.leaf, { flatShading: true });
-  function tree(x, z, s = 1) {
-    const t = new THREE.Group();
-    const tr = new THREE.Mesh(trunkGeo, trunkMat); tr.position.y = 1; tr.castShadow = true;
-    const lf = new THREE.Mesh(leafGeo, leafMat); lf.position.y = 2.8; lf.castShadow = true;
-    t.add(tr, lf); t.position.set(x, 0, z); t.scale.setScalar(s);
-    scene.add(t);
-  }
-  for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
-    const cx = blockCenter(j), cz = blockCenter(k);
-    for (const [dx, dz] of [[-16, -16], [16, -16], [-16, 16], [16, 16]]) tree(cx + dx, cz + dz, 0.8 + (hashStr(`${j}${k}${dx}${dz}`) % 5) / 10);
+  // Фонари вдоль дорог: одна модель на все, головы светятся ночью
+  {
+    const pts = [];
+    for (let i = 0; i <= N; i++) for (let s = -HALF + 11; s < HALF; s += 22) for (const side of [-1, 1]) {
+      const off = side * (ROAD / 2 + 0.8);
+      // рука смотрит на дорогу: для вертикальной дороги θ = side·π/2, для горизонтальной 0 или π
+      pts.push([roadX(i) + off, s, side * Math.PI / 2], [s, roadX(i) + off, side > 0 ? 0 : Math.PI]);
+    }
+    const poleGeo = new THREE.CylinderGeometry(0.07, 0.1, 4.6, 6); poleGeo.translate(0, 2.3, 0);
+    const armGeo = new THREE.BoxGeometry(0.06, 0.06, 1.1); armGeo.translate(0, 4.55, -0.5);
+    const headGeo = new THREE.BoxGeometry(0.3, 0.12, 0.5); headGeo.translate(0, 4.48, -1.0);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfff1a8, emissiveIntensity: 0 });
+    const poles = new THREE.InstancedMesh(poleGeo, mat(0x3f3f46), pts.length);
+    const arms = new THREE.InstancedMesh(armGeo, mat(0x3f3f46), pts.length);
+    const heads = new THREE.InstancedMesh(headGeo, headMat, pts.length);
+    const o = new THREE.Object3D();
+    pts.forEach(([px, pz, rot], n) => {
+      o.position.set(px, 0, pz);
+      o.rotation.y = rot;
+      o.updateMatrix();
+      poles.setMatrixAt(n, o.matrix); arms.setMatrixAt(n, o.matrix); heads.setMatrixAt(n, o.matrix);
+    });
+    poles.castShadow = true;
+    scene.add(poles, arms, heads);
+    windows.push({ material: headMat });
   }
 
-  // Здание с подписью и входом на юг (к дороге)
+  // Деревья: лиственные и ели, разного роста. Все деревья города — несколько моделей-«стаек» (InstancedMesh)
+  {
+    const trunkGeo = new THREE.CylinderGeometry(0.2, 0.32, 2, 7).translate(0, 1, 0);
+    const leafGeo = new THREE.IcosahedronGeometry(1.5, 1);
+    const pineGeo = new THREE.ConeGeometry(1.4, 2.6, 8);
+    const leafMats = [mat(0x4ade80, { flatShading: true }), mat(0x22c55e, { flatShading: true }), mat(0x65a30d, { flatShading: true })];
+    const pineMat = mat(0x166534, { flatShading: true });
+    const parts = new Map(); // ключ → {geo, mat, list}
+    const put = (key, geo, m, matrix) => { if (!parts.has(key)) parts.set(key, { geo, m, list: [] }); parts.get(key).list.push(matrix); };
+    const o = new THREE.Object3D(), base = new THREE.Matrix4(), local = new THREE.Matrix4();
+    const tree = (x, z, sc, kind) => {
+      o.position.set(x, 0, z); o.rotation.set(0, sc * 7, 0); o.scale.setScalar(sc); o.updateMatrix(); base.copy(o.matrix);
+      put('trunk', trunkGeo, mat(COLORS.trunk), base.clone());
+      if (kind === 2) {
+        for (let i = 0; i < 3; i++) { local.compose(new THREE.Vector3(0, 2.2 + i, 0), new THREE.Quaternion(), new THREE.Vector3().setScalar(1 - i * 0.25)); put('pine', pineGeo, pineMat, base.clone().multiply(local)); }
+      } else {
+        local.makeTranslation(0, 2.9, 0); put(`leaf${kind % 3}`, leafGeo, leafMats[kind % 3], base.clone().multiply(local));
+        local.compose(new THREE.Vector3(0.7, 2.4, 0.3), new THREE.Quaternion(), new THREE.Vector3().setScalar(0.6)); put(`leaf${(kind + 1) % 3}`, leafGeo, leafMats[(kind + 1) % 3], base.clone().multiply(local));
+      }
+    };
+    for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+      if (j === PLACES.office.block[0] && k === PLACES.office.block[1]) continue; // на квартале бизнес-центра — площадь
+      const cx = blockCenter(j), cz = blockCenter(k);
+      for (const [dx, dz] of [[-16, -16], [16, -16], [-16, 16], [16, 16]]) {
+        const h = hashStr(`${j}${k}${dx}${dz}`);
+        tree(cx + dx, cz + dz, 0.8 + (h % 5) / 10, h % 3);
+      }
+    }
+    for (const { geo, m, list } of parts.values()) {
+      const im = new THREE.InstancedMesh(geo, m, list.length);
+      list.forEach((mx, n) => im.setMatrixAt(n, mx));
+      im.castShadow = true;
+      scene.add(im);
+    }
+  }
+
+  // Здание бизнеса: вход с юга (к дороге), рамы окон, козырёк над дверью, парапет, вывеска
   function building(type, name, { w = 20, d = 16, h = 8, color = COLORS.wall, accent = COLORS.accent, sign } = {}) {
     const [j, k] = PLACES[type].block;
     const x = blockCenter(j), z = blockCenter(k);
     const g = new THREE.Group();
     const body = box(w, h, d, color); body.position.y = h / 2; g.add(body);
-    const band = box(w + 0.2, 0.8, d + 0.2, accent); band.position.y = h - 0.4; g.add(band);
-    const door = box(3, 3.2, 0.3, COLORS.wallDark); door.position.set(0, 1.6, d / 2 + 0.1); g.add(door);
-    for (let i = -w / 2 + 3; i <= w / 2 - 3; i += 4) {
-      if (Math.abs(i) < 2.5) continue;
-      const win = box(2, 1.6, 0.2, mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0 }));
-      win.position.set(i, h / 2, d / 2 + 0.1); g.add(win); windows.push(win);
+    g.add(block(w + 0.2, 0.5, d + 0.2, mat(0x52525b), 0, 0, 0));
+    const band = box(w + 0.3, 0.8, d + 0.3, accent); band.position.y = h - 0.4; g.add(band);
+    for (const [pw, pd, px, pz] of [[w + 0.3, 0.25, 0, d / 2], [w + 0.3, 0.25, 0, -d / 2], [0.25, d + 0.3, w / 2, 0], [0.25, d + 0.3, -w / 2, 0]]) g.add(block(pw, 0.6, pd, accent, px, h, pz));
+    g.add(block(2.4, 1.0, 1.8, mat(0xa1a1aa), w / 4, h, -d / 4));
+    // вход: рама, стеклянные двери, козырёк, ступень
+    const frameMat = mat(COLORS.wallDark);
+    g.add(block(3.6, 3.5, 0.25, frameMat, 0, 0, d / 2 + 0.05));
+    const doorGlass = mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0, roughness: 0.1, metalness: 0.2 });
+    for (const sx of [-1, 1]) g.add(block(1.45, 3.0, 0.1, doorGlass, sx * 0.76, 0.12, d / 2 + 0.2));
+    g.add(block(0.06, 0.6, 0.06, mat(0xd4d4d8, { metalness: 0.8, roughness: 0.3 }), -0.12, 1.3, d / 2 + 0.28));
+    g.add(block(0.06, 0.6, 0.06, mat(0xd4d4d8, { metalness: 0.8, roughness: 0.3 }), 0.12, 1.3, d / 2 + 0.28));
+    const awning = box(5, 0.18, 2.2, accent); awning.position.set(0, 3.9, d / 2 + 1.1); awning.rotation.x = -0.12; g.add(awning);
+    g.add(block(4.2, 0.15, 1.2, mat(0xa8a29e), 0, 0, d / 2 + 0.7));
+    // окна с рамами и подоконниками: два ряда, если здание высокое
+    const winMat = mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0, roughness: 0.15 });
+    const rows = h >= 7 ? [h * 0.32, h * 0.66] : [h * 0.45];
+    for (const wy of rows) {
+      for (let i = -w / 2 + 3; i <= w / 2 - 3; i += 4) {
+        if (Math.abs(i) < 3 && wy < 4) continue;
+        const win = box(2, 1.6, 0.12, winMat); win.position.set(i, wy, d / 2 + 0.06); g.add(win);
+        g.add(block(2.3, 0.12, 0.3, frameMat, i, wy - 0.86, d / 2 + 0.12));
+        g.add(block(2.2, 0.08, 0.16, frameMat, i, wy + 0.8, d / 2 + 0.08));
+        for (const s2 of [-1, 1]) g.add(block(0.08, 1.6, 0.16, frameMat, i + s2 * 1.05, wy - 0.8, d / 2 + 0.08));
+      }
+      for (let i = -d / 2 + 3; i <= d / 2 - 3; i += 4) for (const sx of [-1, 1]) {
+        const win = box(0.12, 1.6, 2, winMat); win.position.set(sx * (w / 2 + 0.06), wy, i); g.add(win);
+      }
     }
+    windows.push({ material: winMat }, { material: doorGlass });
     const label = labelSprite(sign || name, { size: 30, color: '#ffffff', bg: 'rgba(37,99,235,0.95)' });
-    label.position.set(0, h + 2, 0); g.add(label);
+    label.position.set(0, h + 2.4, 0); g.add(label);
     g.position.set(x, 0, z);
     scene.add(g);
     wall(x, z, w, d);
@@ -224,116 +281,26 @@ export function buildWorld(scene) {
     places.tower = { type: 'tower', name: 'Смотровая башня', x, z, door: { x, z: z + 6 }, top: { x, y: 42, z }, group: g };
   }
 
-  // Бизнес-центр «Blocko City»: стеклянное лобби с ресепшеном и лифтом, наверху этажи-офисы (по вкладкам доски)
-  const desks = []; // столы теперь на этажах (city-rooms.js)
-  let setFloors = () => {};
-  {
-    const [j, k] = PLACES.office.block;
-    const x = blockCenter(j), z = blockCenter(k);
-    const W = 28, D = 24, H1 = 4.5, FH = 3.25;
-    const g = new THREE.Group();
-    const floor = box(W, 0.2, D, 0xf4f4f5); floor.position.y = 0.1; g.add(floor);
-    const glass = mat(COLORS.glass, { transparent: true, opacity: 0.28, roughness: 0.1 });
-    const side = (w, d, px, pz) => { const m = box(w, H1, d, glass); m.castShadow = false; m.position.set(px, H1 / 2, pz); g.add(m); };
-    side(W, 0.3, 0, -D / 2); side(0.3, D, -W / 2, 0); side(0.3, D, W / 2, 0);
-    side(W / 2 - 2.5, 0.3, -(W / 4 + 1.25), D / 2); side(W / 2 - 2.5, 0.3, W / 4 + 1.25, D / 2);
-    // ресепшен
-    const desk = box(6, 1.1, 1.4, COLORS.accent); desk.position.set(0, 0.55, D / 2 - 4); g.add(desk);
-    const recLabel = labelSprite('Ресепшен', { size: 22, scale: 0.8 }); recLabel.position.set(0, 2.4, D / 2 - 4); g.add(recLabel);
-    // лифт у дальней стены
-    const shaft = box(4.2, H1, 1.2, COLORS.wallDark); shaft.position.set(0, H1 / 2, -D / 2 + 0.6); g.add(shaft);
-    const doors = box(3, 3.2, 0.1, mat(0xd4d4d8, { metalness: 0.6, roughness: 0.3 })); doors.position.set(0, 1.6, -D / 2 + 1.25); g.add(doors);
-    const liftLabel = labelSprite('Лифт на этажи', { size: 22, scale: 0.8 }); liftLabel.position.set(0, 4.0, -D / 2 + 1.6); g.add(liftLabel);
-    // уют лобби: диваны и растения
-    for (const sx of [-1, 1]) {
-      const sofa = box(4, 0.9, 1.6, 0x64748b); sofa.position.set(sx * 9, 0.45, -2); g.add(sofa);
-      const pot = box(0.8, 0.8, 0.8, 0xa1a1aa); pot.position.set(sx * 12.5, 0.4, -D / 2 + 1.5); g.add(pot);
-      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 0), mat(COLORS.leaf, { flatShading: true })); plant.position.set(sx * 12.5, 1.5, -D / 2 + 1.5); g.add(plant);
-    }
-    // Этажи: занятые вкладками светятся и подписаны, свободные «сдаются в аренду»
-    let upper = null;
-    const rentTex = (() => {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 96;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fef3c7'; ctx.fillRect(0, 0, 512, 96);
-      ctx.fillStyle = '#92400e'; ctx.font = '600 40px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle';
-      ctx.fillText('Сдаётся в аренду', 24, 50);
-      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-    })();
-    const rentMat = new THREE.MeshBasicMaterial({ map: rentTex });
-    const darkWin = mat(0x52525b);
-    let floorWins = [];
-    setFloors = (list) => {
-      if (upper) { g.remove(upper); upper.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
-      for (const w of floorWins) { const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); }
-      floorWins = [];
-      upper = new THREE.Group();
-      const n = list.length;
-      const H = n * FH;
-      const body = box(W, H, D, 0x27272a); body.position.y = H1 + H / 2; upper.add(body);
-      list.forEach((fl, i) => {
-        const fy = H1 + i * FH + FH / 2;
-        for (let fx = -W / 2 + 2; fx <= W / 2 - 2; fx += 3) {
-          if (!fl.taken && fx > -W / 2 + 2 && fx < -W / 2 + 12) continue; // место таблички
-          const win = box(2, 1.6, 0.2, fl.taken ? mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0 }) : darkWin);
-          win.position.set(fx, fy, D / 2 + 0.05); upper.add(win);
-          if (fl.taken) { windows.push(win); floorWins.push(win); }
-        }
-        if (!fl.taken) {
-          const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.7), rentMat);
-          sign.position.set(-W / 2 + 6.5, fy, D / 2 + 0.2); upper.add(sign);
-        }
-      });
-      const crown = box(W + 0.4, 1.2, D + 0.4, COLORS.accent); crown.position.y = H1 + H + 0.6; upper.add(crown);
-      const logo = labelSprite('Blocko City', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
-      logo.position.set(0, H1 + H + 4, 0); upper.add(logo);
-      g.add(upper);
-    };
-    setFloors(Array.from({ length: 8 }, () => ({ name: null, taken: false })));
-    g.position.set(x, 0, z);
-    scene.add(g);
-    // стены с проёмом входа
-    wall(x, z - D / 2, W, 0.6); wall(x - W / 2, z, 0.6, D); wall(x + W / 2, z, 0.6, D);
-    wall(x - (W / 4 + 1.25), z + D / 2, W / 2 - 2.5, 0.6); wall(x + (W / 4 + 1.25), z + D / 2, W / 2 - 2.5, 0.6);
-    wall(x, z + D / 2 - 4, 6, 1.4);
-    wall(x, z - D / 2 + 0.6, 4.2, 1.2);
-    wall(x - 9, z - 2, 4, 1.6); wall(x + 9, z - 2, 4, 1.6);
-    places.office = {
-      type: 'office', name: 'Бизнес-центр «Blocko City»', x, z, door: { x, z: z + D / 2 + 2.5 }, reception: { x, z: z + D / 2 - 2 },
-      elevator: { x, z: z - D / 2 + 2.6 }, group: g,
-      inside: (p) => Math.abs(p.x - x) < W / 2 && Math.abs(p.z - z) < D / 2,
-      // Из любой точки лобби к двери: по проходу мимо диванов и ресепшена
-      exit: (p) => [{ x: p.x, z: p.z }, { x: x - 5, z: p.z }, { x: x - 5, z: z + D / 2 - 2 }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
-    };
-  }
+  // Бизнес-центр «Blocko City»: полностью стеклянная башня (city-tower.js): лобби с ресепшеном, лифт, этажи-офисы
+  const desks = []; // столы на этажах (city-rooms.js)
+  const [oj, ok] = PLACES.office.block;
+  const tower = buildTower(scene, { x: blockCenter(oj), z: blockCenter(ok), walls, windows });
+  places.office = Object.assign(tower, { type: 'office', name: PLACES.office.name });
+  const setFloors = tower.setFloors;
+  setFloors(Array.from({ length: 8 }, () => ({ name: null, taken: false })));
 
   // Участки (без дома — газон с колышками)
-  const lotMeshes = new Map();
   for (const lot of LOTS) {
     const pad = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mat(0xc7e6c8));
     pad.rotation.x = -Math.PI / 2; pad.position.set(lot.x, 0.04, lot.z); pad.receiveShadow = true;
     scene.add(pad);
   }
 
-  /** Дом на участке: домик, дом или коттедж */
-  function placeHouse(lot, kind, ownerName) {
-    const key = `${lot.x},${lot.z}`;
-    if (lotMeshes.has(key)) scene.remove(lotMeshes.get(key));
-    if (!kind) return;
-    const size = { hut: [6, 3.5, 6], house: [9, 5, 8], cottage: [11, 8, 10] }[kind] || [6, 3.5, 6];
-    const g = new THREE.Group();
-    const body = box(size[0], size[1], size[2], 0xfafafa); body.position.y = size[1] / 2; g.add(body);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(size[0], size[2]) * 0.78, 3, 4), mat(COLORS.roof));
-    roof.rotation.y = Math.PI / 4; roof.position.y = size[1] + 1.5; roof.castShadow = true; g.add(roof);
-    const win = box(1.6, 1.2, 0.2, mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0 })); win.position.set(0, size[1] / 2, size[2] / 2 + 0.1); g.add(win); windows.push(win);
-    if (ownerName) { const l = labelSprite(ownerName, { size: 22, scale: 0.7 }); l.position.y = size[1] + 4; g.add(l); }
-    g.position.set(lot.x, 0, lot.z);
-    scene.add(g);
-    lotMeshes.set(key, g);
-    walls.push({ x1: lot.x - size[0] / 2, z1: lot.z - size[2] / 2, x2: lot.x + size[0] / 2, z2: lot.z + size[2] / 2, house: key });
-  }
+  /** Дома с комнатами, мебелью и срезом крыши (city-homes.js) */
+  const homes = makeHomes(scene, { walls, windows });
+  const placeHouse = (lot, kind, ownerName) => homes.place(lot, kind, ownerName);
 
-  return { walls, places, desks, animated, windows, placeHouse, setFloors };
+  return { walls, places, desks, animated, windows, placeHouse, setFloors, tower, homes };
 }
 
 // ---------- машины, велосипеды, люди ----------
@@ -363,37 +330,6 @@ export function makeBike() {
   for (const z of [-0.65, 0.65]) { const w = new THREE.Mesh(wheelGeo, m); w.rotation.y = Math.PI / 2; w.position.set(0, 0.45, z); g.add(w); }
   const frame = box(0.08, 0.08, 1.3, 0x22c55e); frame.position.y = 0.8; g.add(frame);
   return g;
-}
-
-const skinMat = mat(0xf1c9a5);
-export function makePerson(id, name) {
-  const g = new THREE.Group();
-  const col = colorOf(id || 'x');
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 0.9, 4, 8), mat(col));
-  body.position.y = 1.0; body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), skinMat); head.position.y = 2.05; head.castShadow = true; g.add(head);
-  const legGeo = new THREE.BoxGeometry(0.22, 0.6, 0.22);
-  const legMat = mat(0x3f3f46);
-  const legs = [-0.18, 0.18].map((lx) => { const l = new THREE.Mesh(legGeo, legMat); l.position.set(lx, 0.3, 0); g.add(l); return l; });
-  g.userData.legs = legs;
-  if (name) setPersonName(g, name);
-  return g;
-}
-
-export function setPersonName(g, name) {
-  if (g.userData.label) g.remove(g.userData.label);
-  const l = labelSprite(name, { size: 24, scale: 0.6 });
-  l.position.y = 3.0;
-  g.add(l);
-  g.userData.label = l;
-}
-
-/** Шаг походки: ноги двигаются, пока человек идёт */
-export function animateWalk(g, t, moving) {
-  const legs = g.userData.legs;
-  if (!legs) return;
-  const a = moving ? Math.sin(t * 10) * 0.5 : 0;
-  legs[0].rotation.x = a; legs[1].rotation.x = -a;
 }
 
 // ---------- GPS по дорогам ----------

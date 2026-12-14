@@ -19,6 +19,13 @@ const NAME_MAX = 24;
 const STATE_KEY = 'state';
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100;
+const LEVEL_MAX = 64; // этаж героя: 0 — улица и лобби, дальше этажи бизнес-центра и дома
+const LOOK_LEN = 8, LOOK_MAX = 31; // внешность — до 8 чисел-выборов (кожа, причёска, цвета одежды…)
+const levelOf = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(LEVEL_MAX, Math.floor(Number(v)))) : 0);
+function normLook(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  return v.slice(0, LOOK_LEN).map((n) => (Number.isFinite(Number(n)) ? Math.max(0, Math.min(LOOK_MAX, Math.floor(Number(n)))) : 0));
+}
 const finite = (v) => Number.isFinite(Number(v));
 
 /**
@@ -146,14 +153,14 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     player(token.uid);
     const players = peers()
       .filter((p) => p !== session && p.uid && p.uid !== token.uid)
-      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null }));
+      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null }));
     const homes = {};
     for (const [id, p] of Object.entries(state.players)) {
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
     }
     return [
-      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players, homes, prefs: prefsOf(token.uid) } },
-      { to: 'others', msg: { t: 'join', id: token.uid, name: session.name } },
+      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, look: player(token.uid).look || null, econ: econView(token.uid), owners: state.owners, players, homes, prefs: prefsOf(token.uid) } },
+      { to: 'others', msg: { t: 'join', id: token.uid, name: session.name, look: player(token.uid).look || null } },
     ];
   }
 
@@ -171,7 +178,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (![msg.x, msg.z].every(finite)) return [];
       session.lastPos = t;
       const m = ['walk', 'bike', 'car'].includes(msg.m) ? msg.m : 'walk';
-      session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m };
+      session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m, l: levelOf(msg.l) };
       return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos } }];
     }
 
@@ -187,6 +194,14 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       player(uid).noUrgent = !!msg.off;
       await save();
       return [{ to: 'self', msg: { t: 'prefs', ...prefsOf(uid) } }];
+    }
+
+    if (msg.t === 'look') {
+      const look = normLook(msg.look);
+      if (!look) return err('bad', 'Не получилось сохранить внешность.');
+      player(uid).look = look;
+      await save();
+      return [{ to: 'all', msg: { t: 'look', id: uid, look } }];
     }
 
     if (msg.t === 'name') {

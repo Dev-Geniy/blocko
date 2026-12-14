@@ -166,7 +166,7 @@ test('движение уходит другим и не чаще 10 раз в �
   const a = await r.join('u1');
   const out = await r.send(a.s, { t: 'pos', x: 3.14159, z: -2, r: 1.5, m: 'walk' });
   const p = out.find((o) => o.to === 'others').msg;
-  assert.deepEqual(p, { t: 'pos', id: 'u1', x: 3.14, z: -2, r: 1.5, m: 'walk' });
+  assert.deepEqual(p, { t: 'pos', id: 'u1', x: 3.14, z: -2, r: 1.5, m: 'walk', l: 0 });
   const spam = await r.send(a.s, { t: 'pos', x: 4, z: 4, r: 0, m: 'walk' });
   assert.equal(spam.length, 0);
   r.clock.now += 120;
@@ -258,4 +258,32 @@ test('срочное: получатель может выключить, и н�
   assert.equal(self(await r.send(s, { t: 'urgent', to: 'x10', text: 'Привет' }))[0].code, 'limit');
   const again = await r.join('u2');
   assert.equal(self(again.out).find((m) => m.t === 'welcome').prefs.noUrgent, true);
+});
+
+test('этаж героя уходит вместе с движением: целое число от 0 до 64', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const at = async (l) => { r.clock.now += 200; return (await r.send(a.s, { t: 'pos', x: 1, z: 1, r: 0, m: 'walk', l })).find((o) => o.to === 'others').msg.l; };
+  assert.equal(await at(3), 3);
+  assert.equal(await at(2.7), 2);
+  assert.equal(await at(-5), 0);
+  assert.equal(await at(999), 64);
+  assert.equal(await at('x'), 0);
+});
+
+test('внешность героя сохраняется, видна всем и приходит при входе', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'look', look: [2, 5, 1, 9, 3, 1, 77, -1, 4, 4] });
+  const m = out.find((o) => o.to === 'all').msg;
+  assert.deepEqual(m, { t: 'look', id: 'u1', look: [2, 5, 1, 9, 3, 1, 31, 0] });
+  assert.deepEqual(self(await r.send(a.s, { t: 'look', look: 'x' }))[0].t, 'err');
+  const b = await r.join('u2');
+  const welcome = self(b.out).find((x) => x.t === 'welcome');
+  assert.deepEqual(welcome.players.find((p) => p.id === 'u1').look, [2, 5, 1, 9, 3, 1, 31, 0]);
+  assert.equal(welcome.look, null);
+  const join = b.out.find((o) => o.to === 'others').msg;
+  assert.equal(join.look, null);
+  const again = await r.join('u1');
+  assert.deepEqual(self(again.out).find((x) => x.t === 'welcome').look, [2, 5, 1, 9, 3, 1, 31, 0]);
 });

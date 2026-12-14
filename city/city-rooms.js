@@ -1,31 +1,12 @@
-// Офисы на этажах бизнес-центра: одна комната на вкладку доски.
-// Комнаты стоят в стороне от города (за его краем), лифт переносит героя туда и обратно.
+// Офисы на этажах стеклянного бизнес-центра: одна комната на вкладку доски.
+// Комната стоит внутри башни на своём этаже (вкладка 1 — второй этаж, над ресепшеном).
+// Детали строятся сразу, но показываются, только когда герой на этом этаже: так дешевле.
 // Только картинка и геометрия; кто где сидит, решает city-app.js.
-import { THREE, labelSprite } from './city-world.js';
+import { THREE, mat, box, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
+import * as F from './city-furniture.js';
 
 const Office = window.BlockoCityOffice;
-const ROOM_X = 440, ROOM_STEP = 90, LOW = 1.1;
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, ...extra });
-function box(w, h, d, m) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  return mesh;
-}
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-
-function textPlane(text, w, h, { bg = '#ffffff', color = '#18181b', px = 64 } = {}) {
-  const c = document.createElement('canvas');
-  c.width = Math.round(w * px); c.height = Math.round(h * px);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, c.width, c.height);
-  let size = Math.round(c.height * 0.55);
-  ctx.font = `700 ${size}px Inter, system-ui, sans-serif`;
-  while (ctx.measureText(text).width > c.width * 0.9 && size > 10) { size -= 2; ctx.font = `700 ${size}px Inter, system-ui, sans-serif`; }
-  ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, c.width / 2, c.height / 2 + 2);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-}
 
 function cut(ctx, text, max) {
   let t = String(text || '');
@@ -34,59 +15,115 @@ function cut(ctx, text, max) {
   return `${t}…`;
 }
 
+// Общая геометрия столов и кресел: на этаже их до 40
+const G = {
+  leg: new THREE.BoxGeometry(0.06, 0.72, 0.6),
+  kb: new THREE.BoxGeometry(0.46, 0.025, 0.15),
+  mouse: new THREE.BoxGeometry(0.06, 0.03, 0.1),
+  stand: new THREE.BoxGeometry(0.06, 0.3, 0.06),
+  foot: new THREE.BoxGeometry(0.26, 0.02, 0.18),
+  mon: new THREE.BoxGeometry(0.82, 0.48, 0.035),
+  monScr: new THREE.PlaneGeometry(0.76, 0.42),
+  seat: new THREE.BoxGeometry(0.52, 0.08, 0.5),
+  back: new THREE.BoxGeometry(0.5, 0.6, 0.07),
+  pole: new THREE.CylinderGeometry(0.03, 0.03, 0.38, 8),
+  star: new THREE.CylinderGeometry(0.3, 0.3, 0.04, 5),
+  mug: new THREE.CylinderGeometry(0.045, 0.04, 0.1, 10),
+  lamp: new THREE.ConeGeometry(0.1, 0.14, 10, 1, true),
+};
+for (const geo of Object.values(G)) geo.userData.shared = true;
+const mesh = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; return o; };
+
+/** Рабочее место: стол, монитор, клавиатура, кресло (кресло со стороны +z, человек смотрит на −z) */
+function deskSet(w, topMat, screenMat, boss) {
+  const t = new THREE.Group();
+  const dark = mat(0x3f3f46), metal = mat(0x71717a, { metalness: 0.5, roughness: 0.4 });
+  t.add(box(w, 0.05, 1.0, topMat, 0, 0.745, 0));
+  for (const sx of [-1, 1]) t.add(mesh(G.leg, metal, sx * (w / 2 - 0.08), 0.36, 0));
+  t.add(box(w - 0.2, 0.4, 0.03, dark, 0, 0.5, -0.46, { cast: false }));
+  // монитор
+  t.add(mesh(G.foot, dark, 0, 0.78, -0.3)); t.add(mesh(G.stand, dark, 0, 0.93, -0.3));
+  t.add(mesh(G.mon, mat(0x18181b), 0, 1.25, -0.3));
+  const scr = new THREE.Mesh(G.monScr, screenMat); scr.position.set(0, 1.25, -0.28); t.add(scr);
+  t.add(mesh(G.kb, mat(0xe4e4e7), 0, 0.785, 0.05, false));
+  t.add(mesh(G.mouse, mat(0xe4e4e7), 0.38, 0.785, 0.05, false));
+  t.add(mesh(G.mug, mat(boss ? 0x1e3a8a : 0xffffff), -w / 2 + 0.25, 0.82, -0.05, false));
+  if (boss) {
+    t.add(mesh(G.stand, metal, w / 2 - 0.3, 0.92, -0.3));
+    const lp = mesh(G.lamp, mat(0xfff1c1, { emissive: 0xfff1c1, emissiveIntensity: 0.6 }), w / 2 - 0.3, 1.1, -0.25, false); lp.rotation.x = 0.5; t.add(lp);
+  }
+  // кресло
+  const chair = new THREE.Group(); chair.position.set(0, 0, 0.85);
+  const fabric = mat(boss ? 0x1f2937 : 0x334155);
+  chair.add(mesh(G.star, dark, 0, 0.04, 0)); chair.add(mesh(G.pole, metal, 0, 0.25, 0));
+  chair.add(mesh(G.seat, fabric, 0, 0.48, 0)); chair.add(mesh(G.back, fabric, 0, 0.85, 0.25));
+  t.add(chair);
+  return { group: t, screen: scr };
+}
+
 /**
- * Комната этажа. idx — номер этажа (0 — первый офисный), walls — общий список стен города.
- * Возвращает { x, z, W, D, desks, elevator, inside(p), drawBoard(columns, cards), dispose() }.
+ * Комната этажа. idx — номер вкладки (0 — второй этаж), tower — {x, z} центра башни,
+ * walls — общий список стен города (у стен этажа свой уровень lv).
+ * Возвращает { idx, level, y, x, z, W, D, desks, elevator, drawBoard(columns, cards), setVisible(on), dispose() }.
  */
-export function buildRoom(scene, walls, idx, { name, seats, theme = 'light' }) {
+export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tower }) {
   const T = Office.THEMES[theme] || Office.THEMES.light;
   const grid = Office.deskGrid(seats);
   const { W, D } = grid;
-  const x = ROOM_X + idx * ROOM_STEP, z = 0;
+  const core = Office.liftCore();
+  const level = idx + 1;
+  const y = Office.levelY(level);
+  const x = tower.x, z = tower.z;
   const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.visible = false;
   const mine = [];
-  const wall = (cx, cz, w, d) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, room: idx }; walls.push(r); mine.push(r); };
+  const wall = (cx, cz, w, d) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; walls.push(r); mine.push(r); };
 
-  const slab = box(W + 8, 0.6, D + 8, mat(0xd4d4d8)); slab.position.y = -0.3; g.add(slab);
-  const carpet = new THREE.Mesh(new THREE.PlaneGeometry(W, D), mat(T.carpet)); carpet.rotation.x = -Math.PI / 2; carpet.position.y = 0.02; carpet.receiveShadow = true; g.add(carpet);
-  // Низкие стены по бокам и спереди (чтобы камера видела комнату), высокая стена с экраном сзади
-  const wallMat = mat(T.wall);
-  const screenW = Math.min(W - 6, 18), screenH = screenW * 0.5;
-  const backH = screenH + 4.2;
-  const back = box(W, backH, 0.4, wallMat); back.position.set(0, backH / 2, -D / 2); g.add(back);
-  for (const sx of [-1, 1]) { const s = box(0.4, LOW, D, wallMat); s.position.set(sx * W / 2, LOW / 2, 0); g.add(s); }
-  const front = box(W, LOW, 0.4, wallMat); front.position.set(0, LOW / 2, D / 2); g.add(front);
-  wall(0, -D / 2, W, 0.6); wall(-W / 2, 0, 0.6, D); wall(W / 2, 0, 0.6, D); wall(0, D / 2, W, 0.6);
+  // пол: ковролин рабочей зоны и светлая полоса у окон
+  g.add(box(W - 0.6, 0.02, D - 0.6, mat(0xe7e5e4, { roughness: 0.6 }), 0, 0.01, 0, { cast: false }));
+  g.add(box(W - 3, 0.012, D - 9, mat(T.carpet, { roughness: 1 }), 0.8, 0.026, -2.4, { cast: false }));
 
-  // Название вкладки на стене и большой экран с доской
-  const sign = textPlane(name, Math.min(W - 4, 14), 1.4, { bg: hex(T.accent), color: '#ffffff' });
-  sign.position.set(0, 1.2 + screenH + 1.6, -D / 2 + 0.22); g.add(sign);
-  const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 640;
-  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
-  const frame = box(screenW + 0.4, screenH + 0.4, 0.15, mat(0x18181b)); frame.position.set(0, 1.2 + screenH / 2, -D / 2 + 0.25); g.add(frame);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(screenW, screenH), new THREE.MeshBasicMaterial({ map: tex }));
-  screen.position.set(0, 1.2 + screenH / 2, -D / 2 + 0.34); g.add(screen);
+  // стена с экраном доски и названием этажа (от лифта до восточного окна)
+  const wx1 = core.x2 + 0.3, wx2 = W / 2 - 0.4, wz = -D / 2 + 0.5;
+  const wallW = wx2 - wx1, wallCx = (wx1 + wx2) / 2;
+  g.add(block(wallW, 3.0, 0.25, mat(T.wall), wallCx, 0, wz));
+  g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
+  wall(wallCx, wz, wallW, 0.4);
+  const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
+  plate.position.set(wx1 + 4.3, 2.3, wz + 0.14); g.add(plate);
+  const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 512;
+  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const scrW = 6.25, scrH = 2.5, scrX = wx1 + 13;
+  g.add(box(scrW + 0.24, scrH + 0.24, 0.1, mat(0x18181b), scrX, 1.7, wz + 0.17));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(scrW, scrH), new THREE.MeshBasicMaterial({ map: tex }));
+  screen.position.set(scrX, 1.7, wz + 0.225); g.add(screen);
+  g.add(F.plant(1.6).translateX(wx1 + 8.6).translateZ(wz + 0.6));
+  g.add(F.plant(1.6).translateX(wx2 - 0.6).translateZ(wz + 0.6));
 
-  // Столы: первый — руководителя
-  const deskMat = mat(T.desk), bossMat = mat(T.boss), legMat = mat(0x71717a);
+  // столы: первый — руководителя
+  const topMat = mat(T.desk, { roughness: 0.4 }), bossMat = mat(0x5b3a24, { roughness: 0.45 });
   const desks = grid.spots.map((sp, i) => {
-    const t = new THREE.Group();
-    const w = sp.boss ? 3.8 : 3;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, 1.4), sp.boss ? bossMat : deskMat); top.position.y = 1.0; top.castShadow = true; t.add(top);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 1, 0.1), legMat); leg.position.set(0, 0.5, -0.6); t.add(leg);
-    const scr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 0.08), mat(0x18181b, { emissive: 0x3b82f6, emissiveIntensity: 0.15 }));
-    scr.position.set(0, 1.55, -0.45); t.add(scr);
-    if (sp.boss) { const l = labelSprite('Стол руководителя', { size: 20, scale: 0.55 }); l.position.set(0, 2.6, -0.4); t.add(l); }
-    t.position.set(sp.dx, 0, sp.dz); g.add(t);
-    wall(sp.dx, sp.dz - 0.1, w, 1.2);
-    return { i, boss: sp.boss, x: x + sp.dx, z: z + sp.dz, seat: { x: x + sp.dx, z: z + sp.dz + 1.3 }, screen: scr.material, busy: false, tag: null, group: t };
+    const w = sp.boss ? Office.DESK.bossW : Office.DESK.w;
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x3b82f6, emissiveIntensity: 0.08, roughness: 0.3 });
+    const set = deskSet(w, sp.boss ? bossMat : topMat, screenMat, sp.boss);
+    set.group.position.set(sp.dx, 0, sp.dz);
+    g.add(set.group);
+    if (sp.boss) { const l = labelSprite('Стол руководителя', { size: 20, scale: 0.55 }); l.position.set(sp.dx, 2.3, sp.dz - 0.4); g.add(l); }
+    wall(sp.dx, sp.dz - 0.05, w, Office.DESK.d);
+    return { i, boss: sp.boss, x: x + sp.dx, z: z + sp.dz, y, seat: { x: x + sp.dx, z: z + sp.dz + Office.DESK.seat }, screen: screenMat, busy: false, tag: null, group: set.group };
   });
 
-  // Лифт у входа
-  const lift = box(3.2, 3.4, 0.3, mat(0xd4d4d8, { metalness: 0.6, roughness: 0.3 })); lift.position.set(0, 1.7, D / 2 - 0.3); g.add(lift);
-  const liftLabel = labelSprite('Лифт', { size: 22, scale: 0.7 }); liftLabel.position.set(0, 4, D / 2 - 0.3); g.add(liftLabel);
+  // зона отдыха у окон: диван, кресла, столик, растения, кулер
+  const front = D / 2 - 2.2;
+  const loungeRects = F.arrange(g, [
+    [F.rug(7, 3.4, 0xd6d3d1), -7, front - 0.6, 0, false],
+    [F.sofa(0x475569, 2.6), -7, front, Math.PI], [F.armchair(T.accent), -10.2, front - 1.4, Math.PI / 2], [F.armchair(T.accent), -3.8, front - 1.4, -Math.PI / 2],
+    [F.coffeeTable(1.2, 0.6), -7, front - 1.5], [F.plant(1.8), -W / 2 + 0.8, D / 2 - 0.8], [F.plant(1.5), W / 2 - 0.8, D / 2 - 0.8],
+    [F.fridge(), 4, D / 2 - 0.7, Math.PI], [F.kitchen(2.4), 6.2, D / 2 - 0.7, Math.PI],
+  ], { ox: x, oz: z });
+  for (const r of loungeRects) { r.lv = level; r.room = idx; walls.push(r); mine.push(r); }
 
-  g.position.set(x, 0, z);
   scene.add(g);
 
   function drawBoard(columns, cards) {
@@ -95,38 +132,45 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light' }) {
     ctx.fillStyle = '#f4f4f5'; ctx.fillRect(0, 0, Wc, Hc);
     const cols = columns.slice(0, 6);
     if (!cols.length) {
-      ctx.fillStyle = '#71717a'; ctx.font = '500 36px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#71717a'; ctx.font = '500 36px Inter, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('На этой вкладке пока нет колонок', Wc / 2, Hc / 2);
     }
-    const gap = 16, cw = (Wc - gap * (cols.length + 1)) / Math.max(1, cols.length);
+    const gap = 14, cw = (Wc - gap * (cols.length + 1)) / Math.max(1, cols.length);
     cols.forEach((col, i) => {
       const cx = gap + i * (cw + gap);
       const list = cards.filter((c) => String(c.columnId) === String(col.id) && !c.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(cx, gap, cw, Hc - gap * 2, 14); ctx.fill();
-      ctx.fillStyle = '#18181b'; ctx.font = '700 26px Inter, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(cut(ctx, `${col.name || 'Колонка'} · ${list.length}`, cw - 24), cx + 12, gap + 28);
-      const show = list.slice(0, 9);
+      ctx.fillStyle = '#18181b'; ctx.font = '700 25px Inter, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(cut(ctx, `${col.name || 'Колонка'} · ${list.length}`, cw - 24), cx + 12, gap + 26);
+      const show = list.slice(0, 7);
       show.forEach((c, k) => {
-        const y = gap + 58 + k * 58;
-        ctx.fillStyle = '#eff6ff'; ctx.beginPath(); ctx.roundRect(cx + 8, y, cw - 16, 50, 10); ctx.fill();
-        ctx.fillStyle = '#27272a'; ctx.font = '500 21px Inter, system-ui, sans-serif';
-        ctx.fillText(cut(ctx, c.title || 'Без названия', cw - 36), cx + 18, y + 25);
+        const yy = gap + 52 + k * 56;
+        ctx.fillStyle = '#eff6ff'; ctx.beginPath(); ctx.roundRect(cx + 8, yy, cw - 16, 48, 10); ctx.fill();
+        ctx.fillStyle = '#27272a'; ctx.font = '500 20px Inter, system-ui, sans-serif';
+        ctx.fillText(cut(ctx, c.title || 'Без названия', cw - 36), cx + 18, yy + 24);
       });
-      if (list.length > show.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 20px Inter, system-ui, sans-serif'; ctx.fillText(`и ещё ${list.length - show.length}`, cx + 14, gap + 58 + show.length * 58 + 18); }
+      if (list.length > show.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 19px Inter, system-ui, sans-serif'; ctx.fillText(`и ещё ${list.length - show.length}`, cx + 14, gap + 52 + show.length * 56 + 16); }
     });
-    if (columns.length > cols.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 20px Inter, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`ещё колонок: ${columns.length - cols.length}`, Wc - 20, Hc - 8); }
+    if (columns.length > cols.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 19px Inter, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`ещё колонок: ${columns.length - cols.length}`, Wc - 18, Hc - 8); }
     tex.needsUpdate = true;
   }
   drawBoard([], []);
 
   return {
-    idx, x, z, W, D, desks, name,
-    elevator: { x, z: z + D / 2 - 2.2 },
-    inside: (p) => Math.abs(p.x - x) < W / 2 + 4 && Math.abs(p.z - z) < D / 2 + 4,
+    idx, level, y, x, z, W, D, desks, name, canvas,
+    elevator: { x: x + core.exit.x, z: z + core.exit.z },
+    // по проходу у восточного окна: мимо столов
+    aisleX: x + W / 2 - 1.3,
+    corridorZ: z + core.exit.z,
+    // где встать, чтобы смотреть на большой экран
+    screenSpot: { x: x + scrX, z: z + wz + 2.2 },
     drawBoard,
+    setVisible(on) { g.visible = !!on; },
     dispose() {
       scene.remove(g);
-      g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map) o.material.map.dispose(); });
+      disposeGroup(g);
+      tex.dispose();
+      for (const d of desks) d.screen.dispose();
       for (const r of mine) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     },
   };

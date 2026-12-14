@@ -65,9 +65,9 @@ export function demoRoom({ onMessage }) {
   return {
     open() {
       reply({
-        t: 'welcome', you: 'me', name: s.nick || 'Вы', econ: econ(), owners: s.owners,
+        t: 'welcome', you: 'me', name: s.nick || 'Вы', look: s.look || null, econ: econ(), owners: s.owners,
         players: [{ id: 'demo1', name: 'Аня (демо)', pos: { x: 6, z: 40, r: 0, m: 'walk' } }],
-        homes: { demo3: { house: 'house', car: null, name: 'Олег' }, demo5: { house: 'hut', car: null, name: 'Ира' } },
+        homes: { demo3: { house: 'house', car: null, name: 'Олег' }, demo5: { house: 'hut', car: null, name: 'Ира' }, demo6: { house: 'cottage', car: null, name: 'Света' } },
         prefs: { noUrgent: !!s.noUrgent },
       });
     },
@@ -77,6 +77,12 @@ export function demoRoom({ onMessage }) {
       if (msg.t === 'pos') return;
       if (msg.t === 'urgent') return String(msg.text || '').trim() ? reply({ t: 'urgentOk', to: msg.to, left: 9 }) : err('bad', 'Напишите текст сообщения.');
       if (msg.t === 'urgentOff') { s.noUrgent = !!msg.off; save(); return reply({ t: 'prefs', noUrgent: s.noUrgent }); }
+      if (msg.t === 'look') {
+        const L = window.BlockoCityLook;
+        if (!Array.isArray(msg.look) || msg.look.length !== L.PARTS.length) return err('bad', 'Не получилось сохранить внешность.');
+        s.look = L.normLook(msg.look, 'me'); save();
+        return reply({ t: 'look', id: 'me', look: s.look });
+      }
       if (msg.t === 'name') { s.nick = String(msg.name || '').trim().slice(0, 24); save(); return reply({ t: 'name', id: 'me', name: s.nick || 'Вы' }); }
       if (msg.t === 'buy') {
         const item = Econ.ITEMS[msg.item];

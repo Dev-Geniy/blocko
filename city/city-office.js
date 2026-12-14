@@ -18,7 +18,6 @@
   const MAX_SEATS = 40;
   const ONLINE_WINDOW = 3.5 * 60 * 1000; // как в чате доски
   const LK_WINDOW = 5 * 60 * 1000; // кабинет отмечается раз в 4 минуты
-  const STEP_X = 4.6, STEP_Z = 4.4;
 
   const THEMES = {
     // Пока одна тема; новые добавляются сюда же
@@ -43,20 +42,42 @@
     return Math.max(1, Math.min(MAX_SEATS, 1 + editors));
   }
 
-  /** Столы относительно центра комнаты; экран на дальней стене (−z), лифт у входа (+z) */
+  /**
+   * Стеклянный бизнес-центр: размеры в метрах сцены.
+   * Уровень 0 — улица и лобби с ресепшеном, уровень 1 — второй этаж (первая вкладка доски) и так далее.
+   */
+  const TOWER = { W: 32, D: 30, H1: 4.6, FH: 3.6, SLAB: 0.3 };
+  const DESK = { w: 2.6, bossW: 3.4, d: 1.2, seat: 1.3 };
+  const STEP_X = 3.9, STEP_Z = 3.4, MAX_COLS = 7, MAX_ROWS = 6;
+
+  /** Высота пола уровня (0 — земля) */
+  function levelY(level) {
+    const l = Math.max(0, level | 0);
+    return l === 0 ? 0 : TOWER.H1 + (l - 1) * TOWER.FH + TOWER.SLAB;
+  }
+  const floorLabel = (i) => `Этаж ${i + 2}`;
+
+  /** Шахта лифта в дальнем левом углу, одна на все этажи; двери смотрят на восток (+x) */
+  function liftCore() {
+    const x1 = -TOWER.W / 2 + 0.4, z1 = -TOWER.D / 2 + 0.4;
+    const x2 = x1 + 3.6, z2 = z1 + 3.6;
+    return { x1, z1, x2, z2, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2, exit: { x: x2 + 2.4, z: (z1 + z2) / 2 } };
+  }
+
+  /** Столы относительно центра здания; экран на дальней стене (−z), люди сидят лицом к нему */
   function deskGrid(seats) {
     const n = Math.max(1, Math.min(MAX_SEATS, seats | 0));
-    const cols = Math.min(6, Math.max(3, Math.ceil(Math.sqrt(n * 1.5))));
+    let cols = Math.min(MAX_COLS, Math.max(3, Math.ceil(Math.sqrt(n * 1.2))));
+    if (Math.ceil(n / cols) > MAX_ROWS) cols = Math.ceil(n / MAX_ROWS);
     const rows = Math.ceil(n / cols);
-    const W = Math.max(24, cols * STEP_X + 8);
-    const D = rows * STEP_Z + 14;
+    const z0 = -TOWER.D / 2 + 5.8;
     const spots = [];
     for (let i = 0; i < n; i++) {
       const row = Math.floor(i / cols), col = i % cols;
       const inRow = Math.min(cols, n - row * cols);
-      spots.push({ dx: (col - (inRow - 1) / 2) * STEP_X, dz: -D / 2 + 8 + row * STEP_Z, boss: i === 0 });
+      spots.push({ dx: (col - (inRow - 1) / 2) * STEP_X, dz: z0 + row * STEP_Z, boss: i === 0 });
     }
-    return { cols, rows, W, D, spots };
+    return { cols, rows, W: TOWER.W, D: TOWER.D, spots };
   }
 
   function personStatus({ live, presence, now, hour }) {
@@ -80,5 +101,5 @@
     return out;
   }
 
-  return { MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, THEMES, floorsOf, facade, seatsFor, deskGrid, personStatus, assignDesks };
+  return { MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, THEMES, TOWER, DESK, floorsOf, facade, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks };
 });
