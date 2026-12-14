@@ -588,6 +588,11 @@
       <button onclick="closeEditModal()" aria-label="Закрыть" class="ml-3 w-9 h-9 shrink-0 flex items-center justify-center text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
     </div>
     <div class="flex-1 overflow-y-auto pr-1 space-y-5">
+      <!-- Черновик (пункт 14): показывается, когда в окно вернулся несохранённый текст -->
+      <div id="editDraftBanner" class="hidden items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200/70 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300" role="status">
+        <i data-lucide="file-clock" class="w-4 h-4 shrink-0"></i><span id="editDraftText" class="flex-1 min-w-0">Восстановлен несохранённый черновик</span>
+        <button type="button" onclick="discardCardDraft()" class="shrink-0 font-semibold underline underline-offset-2 hover:no-underline">Вернуть как было</button>
+      </div>
       <div>
         <span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Описание</span>
         
@@ -706,7 +711,7 @@
         <button onclick="copyCardDeepLink()" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
-        <button onclick="closeEditModal()" class="hidden sm:inline-flex h-10 px-3 items-center rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Отмена</button>
+        <button onclick="clearCardDraft(); closeEditModal()" title="Закрыть без сохранения и без черновика" class="hidden sm:inline-flex h-10 px-3 items-center rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Отмена</button>
         <button onclick="saveCard()" class="h-10 px-4 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm rounded-lg transition-colors">
           <i data-lucide="check" class="w-4 h-4"></i><span>Сохранить</span>
         </button>
@@ -3339,10 +3344,78 @@ async function archiveAllCardsInColumn() {
   
   renderTagsPicker(); 
   renderChecklistEdit(); 
+  beginCardDraft(colId, editingCard);
   toggleModal('editCardModal', true);
 }
   
-function closeEditModal() { toggleModal('editCardModal', false); }
+function closeEditModal() {
+  const modal = document.getElementById('editCardModal');
+  // Закрыли без сохранения: название и описание остаются черновиком на этом устройстве
+  if (modal && !modal.classList.contains('hidden') && stashCardDraft()) {
+    showSystemToast('Черновик сохранён', 'Текст вернётся, когда вы снова откроете эту задачу.', 'file-clock', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30');
+  }
+  cardDraftCtx = null;
+  toggleModal('editCardModal', false);
+}
+
+// ---- Черновик названия и описания задачи (пункт 14) ----
+// Хранится в localStorage этого устройства 14 дней; удаляется после сохранения задачи или по «Вернуть как было».
+const CARD_DRAFT_TTL = 14 * 864e5;
+let cardDraftCtx = null; // { key, title, description } — что было в задаче при открытии окна
+function cardDraftKey(colId, card) { return `blocko_draft_${BOARD_ID}_${card ? card.id : 'new_' + colId}`; }
+function readCardDraft(key) {
+  try {
+    const d = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!d || typeof d !== 'object' || !(Date.now() - (d.at || 0) < CARD_DRAFT_TTL)) { localStorage.removeItem(key); return null; }
+    return { title: String(d.title || ''), description: String(d.description || ''), at: d.at };
+  } catch (e) { return null; }
+}
+function draftFields() {
+  return { title: document.getElementById('editTitle').value, description: document.getElementById('editDescription').value };
+}
+function beginCardDraft(colId, card) {
+  const now = draftFields();
+  cardDraftCtx = { key: cardDraftKey(colId, card), title: now.title, description: now.description };
+  const banner = document.getElementById('editDraftBanner');
+  const d = readCardDraft(cardDraftCtx.key);
+  const differs = d && (d.title !== now.title || d.description !== now.description);
+  if (differs) {
+    document.getElementById('editTitle').value = d.title;
+    document.getElementById('editDescription').value = d.description;
+    const t = document.getElementById('editDraftText');
+    if (t) t.textContent = `Восстановлен несохранённый черновик от ${new Date(d.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+  } else if (d) {
+    try { localStorage.removeItem(cardDraftCtx.key); } catch (e) {}
+  }
+  if (banner) { banner.classList.toggle('hidden', !differs); banner.classList.toggle('flex', !!differs); }
+}
+/** Записать черновик, если текст отличается от того, что было в задаче. true — черновик есть */
+function stashCardDraft() {
+  if (!cardDraftCtx) return false;
+  const now = draftFields();
+  const changed = (now.title !== cardDraftCtx.title || now.description !== cardDraftCtx.description) && (now.title.trim() || now.description.trim());
+  try {
+    if (changed) localStorage.setItem(cardDraftCtx.key, JSON.stringify({ title: now.title, description: now.description, at: Date.now() }));
+    else localStorage.removeItem(cardDraftCtx.key);
+  } catch (e) { return false; }
+  return !!changed;
+}
+function clearCardDraft() {
+  if (cardDraftCtx) { try { localStorage.removeItem(cardDraftCtx.key); } catch (e) {} }
+  cardDraftCtx = null;
+}
+function discardCardDraft() {
+  if (!cardDraftCtx) return;
+  document.getElementById('editTitle').value = cardDraftCtx.title;
+  document.getElementById('editDescription').value = cardDraftCtx.description;
+  try { localStorage.removeItem(cardDraftCtx.key); } catch (e) {}
+  const banner = document.getElementById('editDraftBanner');
+  if (banner) { banner.classList.add('hidden'); banner.classList.remove('flex'); }
+}
+// Ввод сохраняется в черновик через секунду паузы; при закрытии вкладки — сразу
+const stashCardDraftSoon = debounce(() => { if (cardDraftCtx) stashCardDraft(); }, 1000);
+document.addEventListener('input', (e) => { if (e.target && (e.target.id === 'editTitle' || e.target.id === 'editDescription')) stashCardDraftSoon(); });
+window.addEventListener('pagehide', () => { if (cardDraftCtx) stashCardDraft(); });
 
 // ЭНТЕРПРАЙЗ: Глубокие ссылки и умное клонирование карточек
 function duplicateCard() {
@@ -3638,6 +3711,7 @@ async function saveCard() {
       }
     }
 
+    clearCardDraft();
     closeEditModal();
     showSystemToast('Сохранено', 'Данные успешно обновлены.', 'check', 'text-green-500', 'bg-green-50');
   } catch (err) {
@@ -3659,7 +3733,7 @@ function deleteCard() {
   openConfirmModal('Удалить навсегда?', 'Удаленную карточку можно будет восстановить в течение 5 секунд.', 'Удалить задачу', true, () => {
     dispatchCardDelete(editingCard.id, currentColumn);
     if (!isLocalBoard) logActivity(`Удалил(а) задачу "${title}" навсегда`, 'trash-2');
-    closeEditModal();
+    clearCardDraft(); closeEditModal();
   });
 }
   
@@ -3669,7 +3743,7 @@ function archiveCard() {
   openConfirmModal('Отправить в архив?', 'Задача исчезнет с доски, но останется в разделе "Архив".', 'В архив', false, () => {
     const id = editingCard.id, col = currentColumn;
     if (!isLocalBoard) logActivity(`Отправил(а) задачу "${title}" в архив`, 'archive');
-    closeEditModal(); 
+    clearCardDraft(); closeEditModal(); 
     archiveWithUndo(id, col, 'Задача');
   });
 }
