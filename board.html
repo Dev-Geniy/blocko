@@ -30,6 +30,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script src="security.js"></script>
+  <script src="repeat.js"></script>
   
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
@@ -640,6 +641,17 @@
           </select>
         </div>
         <div class="order-3 min-w-0"><span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2" title="Оценка сложности в очках (Story Points)">Оценка</span><input type="number" min="0" max="99" id="editStoryPoints" placeholder="SP" class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm font-medium dark:text-white focus:ring-2 focus:ring-blue-500 text-center transition-shadow" /></div>
+        <div class="order-5 col-span-2 sm:col-span-3 min-w-0">
+          <label for="editRepeat" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-1.5"><i data-lucide="repeat" class="w-3.5 h-3.5 text-gray-400"></i>Повтор</label>
+          <select id="editRepeat" class="w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm font-medium dark:text-white focus:ring-2 focus:ring-blue-500 cursor-pointer appearance-none transition-shadow">
+            <option value="">Не повторять</option>
+            <option value="daily">Каждый день</option>
+            <option value="weekdays">По будням</option>
+            <option value="weekly">Каждую неделю</option>
+            <option value="monthly">Каждый месяц</option>
+          </select>
+          <p id="editRepeatHint" class="hidden mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed"></p>
+        </div>
       </div>
       <div><span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Теги</span><div id="editTagsContainer" class="flex gap-2 flex-wrap"></div></div>
       <details class="group/media rounded-xl border border-gray-200 dark:border-gray-800">
@@ -3024,7 +3036,8 @@ function openViewModal(colId, cardId) {
                 <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Оригинал</a>
               </div>` : ''}`;
         } else {
-            header.innerHTML = `<div class="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 mb-1 text-xs font-medium"><i data-lucide="square-check-big" class="w-3.5 h-3.5"></i>Задача</div>`;        let taskHtml = '';
+            const viewRepeat = window.BlockoRepeat ? BlockoRepeat.rule(card) : null;
+            header.innerHTML = `<div class="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 mb-1 text-xs font-medium"><i data-lucide="square-check-big" class="w-3.5 h-3.5"></i>Задача${viewRepeat ? `<span class="text-gray-300 dark:text-gray-600">·</span><i data-lucide="repeat" class="w-3.5 h-3.5"></i>${esc(BlockoRepeat.label(viewRepeat.kind, card.dueDate, viewRepeat.day))}` : ''}</div>`;        let taskHtml = '';
             // ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Интерактивный Hover и Полноэкранный вызов для оригинала
             const safeImage = safeUrl(card.image);
             const safeYt = safeYoutubeEmbed(card.youtubeEmbed);
@@ -3192,6 +3205,9 @@ async function archiveAllCardsInColumn() {
   document.getElementById('editDueDate').value = editingCard?.dueDate || '';
   document.getElementById('editPriority').value = editingCard?.priority || 'normal';
   document.getElementById('editStoryPoints').value = editingCard?.storyPoints || '';
+  const repeatSel = document.getElementById('editRepeat');
+  if (repeatSel) repeatSel.value = (window.BlockoRepeat && BlockoRepeat.rule(editingCard)) ? editingCard.repeat : '';
+  syncRepeatUi();
   document.getElementById('uploadStatus').innerText = '';
   document.getElementById('editYoutubeLink').value = editingCard?.youtubeRaw || ''; // Восстанавливаем ссылку на видео
   
@@ -3249,6 +3265,7 @@ function duplicateCard() {
     // ЭНТЕРПРАЙЗ: Очищаем комментарии при клонировании, чтобы диалоги не дублировались
     clonedCard.comments = []; 
     clonedCard.createdAt = new Date().toISOString();
+    delete clonedCard.repeatOf; // у копии своя цепочка повторов
     
     if (isLocalBoard) {
         const col = columns.find(c => c.id == currentColumn);
@@ -3432,6 +3449,10 @@ async function saveCard() {
   const dateVal = document.getElementById('editDueDate').value;
   const priorityVal = document.getElementById('editPriority').value;
   const spVal = document.getElementById('editStoryPoints').value;
+  const repeatVal = (document.getElementById('editRepeat') || {}).value || '';
+  // «Каждый месяц, 31-го»: в феврале срок 28-го, но правило помнит 31-е, если дату не меняли
+  const keepDay = editingCard && editingCard.repeat === 'monthly' && editingCard.repeatDay && editingCard.dueDate === dateVal;
+  const repeatDayVal = repeatVal === 'monthly' ? (keepDay ? editingCard.repeatDay : (dateVal ? Number(dateVal.slice(8, 10)) : null)) : null;
   
   // ЭНТЕРПРАЙЗ: Интеллектуальный парсинг и валидация YouTube ссылок
   let ytVal = document.getElementById('editYoutubeLink').value.trim();
@@ -3492,6 +3513,9 @@ async function saveCard() {
     priority: priorityVal || 'normal',
     storyPoints: spVal || null,
     checklist: activeChecklist || [],
+    repeat: repeatVal,
+    repeatDay: repeatDayVal,
+    repeatOf: repeatVal && editingCard && editingCard.repeatOf ? editingCard.repeatOf : null,
     columnId: currentColumn,
     order: editingCard && editingCard.order !== undefined ? editingCard.order : allCards.length,
     archived: editingCard && editingCard.archived !== undefined ? editingCard.archived : false
@@ -3988,7 +4012,10 @@ function render() {
               </div>
             </div>`;
         }
-        let dueDateHtml = c.dueDate ? `<div class="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md ${isOverdue ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'} pointer-events-none"><i data-lucide="clock" class="w-3 h-3"></i> ${new Date(c.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}</div>` : '';
+        const repeatRule = window.BlockoRepeat ? BlockoRepeat.rule(c) : null;
+        const repeatIcon = repeatRule ? '<i data-lucide="repeat" class="w-3 h-3 ml-0.5"></i>' : '';
+        let dueDateHtml = c.dueDate ? `<div class="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md ${isOverdue ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'} pointer-events-none"><i data-lucide="clock" class="w-3 h-3"></i> ${new Date(c.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}${repeatIcon}</div>`
+          : repeatRule ? `<div class="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 pointer-events-none"><i data-lucide="repeat" class="w-3 h-3"></i> ${esc(BlockoRepeat.label(repeatRule.kind, '', repeatRule.day))}</div>` : '';
         
         // ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Текстовые читаемые теги
         const tagsHtml = c.tags?.length ? `<div class="flex flex-wrap gap-1 pointer-events-none mb-1">${c.tags.map(tId => { const t = getBoardTags().find(tag => tag.id === tId); return t ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold leading-4 border ${esc(t.color)}">${esc(t.name)}</span>` : ''; }).join('')}</div>` : '';
@@ -4184,6 +4211,7 @@ function render() {
               }
               persist();
               render();
+              spawnRepeatAfterMove(cardObj, fromColId, toColId);
             }
           } else {
             // CLOUD ЛОГИКА: Атомарный Batch-коммит для исключения Race Condition
@@ -4218,6 +4246,7 @@ function render() {
               }
 
               await batch.commit();
+              spawnRepeatAfterMove(allCardsMap.get(String(cardId)), fromColId, toColId);
             } catch (err) {
               console.error("Sortable Batch Error:", err);
               showSystemToast('Ошибка синхронизации', 'Порядок задач может быть нарушен. Перезагрузите страницу.', 'alert-triangle', 'text-red-500', 'bg-red-50');
@@ -4323,12 +4352,85 @@ document.getElementById('dueQuick')?.addEventListener('click', (e) => {
   b.classList.add('ring-2', 'ring-blue-500/40'); setTimeout(() => b.classList.remove('ring-2', 'ring-blue-500/40'), 500);
 });
 
+// Повтор задачи: подписи «Каждый понедельник» / «Каждый месяц, 15-го» по сроку и подсказка, когда появится следующая
+function repeatDoneColumn(colId) {
+  if (!window.BlockoRepeat) return null;
+  const col = columns.find(c => c.id == colId);
+  if (!col) return null;
+  const same = columns.filter(c => (c.spaceId || 'default') === (col.spaceId || 'default'));
+  return same.find(c => BlockoRepeat.DONE_RE.test(c.name || '')) || same.slice().reverse().find(c => BlockoRepeat.isDoneColumn(columns, c.id)) || null;
+}
+function syncRepeatUi(fromSelect) {
+  const sel = document.getElementById('editRepeat');
+  const hint = document.getElementById('editRepeatHint');
+  const dueInput = document.getElementById('editDueDate');
+  if (!sel || !hint || !dueInput || !window.BlockoRepeat) return;
+  const R = BlockoRepeat;
+  const today = R.todayLocal();
+  // Выбрали повтор, а срока нет — ставим ближайший, чтобы было видно, когда задача
+  if (fromSelect && sel.value && !dueInput.value) {
+    dueInput.value = R.first(sel.value, today);
+    dueInput.dispatchEvent(new Event('change', { bubbles: true }));
+    return;
+  }
+  const due = dueInput.value;
+  const keepDay = editingCard && editingCard.repeat === 'monthly' && editingCard.repeatDay && editingCard.dueDate === due ? editingCard.repeatDay : null;
+  sel.querySelector('option[value="weekly"]').textContent = R.label('weekly', due);
+  sel.querySelector('option[value="monthly"]').textContent = R.label('monthly', due, keepDay);
+  if (!sel.value) { hint.classList.add('hidden'); hint.textContent = ''; return; }
+  const done = repeatDoneColumn(currentColumn);
+  const nextDue = R.next({ kind: sel.value, day: sel.value === 'monthly' ? (keepDay || (due ? Number(due.slice(8, 10)) : null)) : null }, due, today);
+  hint.textContent = done
+    ? `Когда задачу перенесут в «${done.name || 'Готово'}», появится такая же со сроком ${R.shortDate(nextDue)}.`
+    : 'Добавьте в эту вкладку колонку «Готово»: когда задачу перенесут туда, появится такая же со следующим сроком.';
+  hint.classList.remove('hidden');
+}
+document.getElementById('editRepeat')?.addEventListener('change', () => syncRepeatUi(true));
+document.getElementById('editDueDate')?.addEventListener('change', () => syncRepeatUi(false));
+document.getElementById('editDueDate')?.addEventListener('input', () => syncRepeatUi(false));
+
+// Задачу с повтором перенесли в «Готово» — создаём следующую в первой колонке вкладки
+async function spawnRepeatAfterMove(card, fromColId, toColId) {
+  try {
+    if (!window.BlockoRepeat || !card || String(fromColId) === String(toColId)) return;
+    if (BlockoRepeat.isDoneColumn(columns, fromColId)) return; // переставили внутри «готовых»
+    const n = BlockoRepeat.makeNext(card, columns, toColId, { today: BlockoRepeat.todayLocal() });
+    if (!n) return;
+    const exists = isLocalBoard
+      ? columns.some(col => (col.cards || []).some(c => String(c.id) === n.id))
+      : allCardsMap.has(n.id);
+    if (exists) return; // уже создана (переносили туда-обратно или это сделал коллега)
+    const target = columns.find(c => c.id == n.column.id);
+    n.card.order = target ? (target.cards || []).filter(c => !c.archived).length : 0;
+    if (isLocalBoard) {
+      if (!target) return;
+      if (!target.cards) target.cards = [];
+      target.cards.push({ id: n.id, ...n.card });
+      persist();
+      render();
+    } else {
+      await db.collection("boards").doc(BOARD_ID).collection("cards").doc(n.id).set({
+        ...n.card,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      logActivity(`Повтор: создал(а) следующую задачу "${n.card.title}" на ${BlockoRepeat.shortDate(n.card.dueDate)}`, 'repeat');
+    }
+    showSystemToast('Следующая уже на доске', `«${n.card.title}» — срок ${BlockoRepeat.shortDate(n.card.dueDate)}, колонка «${n.column.name || ''}».`, 'repeat', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+  } catch (err) {
+    console.error('Repeat Error:', err);
+    showSystemToast('Не получилось', 'Следующая повторяющаяся задача не создалась. Перенесите задачу ещё раз.', 'alert-triangle', 'text-red-500', 'bg-red-50');
+  }
+}
+
 // Быстрое добавление «умными словами»: срок, важность и теги прямо из названия
 const QA_DAYS = { 'понедельник': 1, 'вторник': 2, 'среду': 3, 'среда': 3, 'четверг': 4, 'пятницу': 5, 'пятница': 5, 'субботу': 6, 'суббота': 6, 'воскресенье': 0 };
 function qaYmd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function parseQuickAdd(raw) {
+  // Сначала повтор: иначе «каждый понедельник» превратился бы в срок «понедельник» и слово «каждый» в названии
+  const rep = window.BlockoRepeat ? BlockoRepeat.parse(raw, BlockoRepeat.todayLocal()) : null;
+  if (rep) raw = rep.rest;
   let t = ' ' + String(raw || '') + ' ';
-  const out = { dueDate: '', dueLabel: '', priority: '', tags: [] };
+  const out = { dueDate: '', dueLabel: '', priority: '', tags: [], repeat: '', repeatDay: null, repeatLabel: '' };
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const plus = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
   const take = (re, fn) => { const m = t.match(re); if (m) { fn(m); t = t.replace(re, ' '); } };
@@ -4357,6 +4459,13 @@ function parseQuickAdd(raw) {
     t = t.replace(m[0], tag ? ' ' : ' ' + m[1]);
   }
   out.title = t.replace(/\s{2,}/g, ' ').trim();
+  if (rep) {
+    if (rep.dueDate) { out.dueDate = rep.dueDate; out.dueLabel = BlockoRepeat.shortDate(rep.dueDate); }
+    else if (!out.dueDate) { out.dueDate = BlockoRepeat.first(rep.kind, qaYmd(today)); out.dueLabel = 'сегодня'; }
+    out.repeat = rep.kind;
+    out.repeatDay = rep.kind === 'monthly' ? (rep.day || Number(out.dueDate.slice(8, 10))) : null;
+    out.repeatLabel = BlockoRepeat.label(rep.kind, out.dueDate, out.repeatDay);
+  }
   return out;
 }
 function renderQuickAddHint() {
@@ -4367,6 +4476,7 @@ function renderQuickAddHint() {
   const tagsById = new Map(getBoardTags().map((x) => [x.id, x]));
   box.innerHTML = [
     p.dueDate ? chip('calendar', `Срок: ${p.dueLabel}`, 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300') : '',
+    p.repeat ? chip('repeat', p.repeatLabel, 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300') : '',
     p.priority ? chip('flag', p.priority === 'critical' ? 'Срочно' : 'Важно', 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300') : '',
     ...p.tags.map((id) => chip('tag', (tagsById.get(id) || {}).name || '', 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200')),
   ].join('');
@@ -4389,6 +4499,7 @@ function confirmQuickAdd() {
     comments: [], author: currentUser, dueDate: parsed.dueDate || "", priority: parsed.priority || 'normal',
     columnId: quickAddTargetColId, archived: false, order: allCards.length 
   };
+  if (parsed.repeat) { newCard.repeat = parsed.repeat; if (parsed.repeatDay) newCard.repeatDay = parsed.repeatDay; }
   
   if (isLocalBoard) {
     const col = columns.find(c => c.id == quickAddTargetColId);

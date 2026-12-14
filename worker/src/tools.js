@@ -9,6 +9,7 @@ import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
 import { liveLocalBoards, openLocal } from './bridge.js';
 import { TRAINING_TOOLS } from './trainings.js';
+import Repeat from './repeat.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -18,6 +19,7 @@ const MAX_CARDS = 500;
 const PRIORITIES = ['low', 'normal', 'high', 'critical'];
 const COLORS = ['default', 'blue', 'green', 'red', 'yellow', 'purple', 'orange', 'pink', 'gray'];
 const CARD_TYPES = ['task', 'table', 'todo', 'link', 'timer', 'poll'];
+const REPEATS = ['', ...Repeat.KINDS];
 const TAG_COLOR = 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300 border-gray-200 dark:border-gray-700';
 
 // ---------- проверка аргументов ----------
@@ -108,12 +110,22 @@ function checklistProgress(c) {
 function summary(board, c) {
   const out = { id: c.id, type: cardType(c), title: c.title || '' };
   if (c.dueDate) out.due_date = c.dueDate;
+  const rep = Repeat.rule(c);
+  if (rep) out.repeat = Repeat.label(rep.kind, c.dueDate, rep.day);
   if (c.priority && c.priority !== 'normal') out.priority = c.priority;
   if (c.tags && c.tags.length) out.tags = tagNames(board, c.tags);
   const cl = checklistProgress(c);
   if (cl) out.checklist = cl;
   if (c.archived) out.archived = true;
   return out;
+}
+// Сегодня по Киеву (как в комментариях): от него считается срок следующей повторяющейся задачи
+const todayKyiv = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/** Поля повтора для записи: repeat '' — убрать */
+function repeatFields(v, due) {
+  const kind = choice(v, REPEATS, 'Повтор');
+  if (kind === undefined) return {};
+  return { repeat: kind, repeatDay: kind === 'monthly' && due ? Number(due.slice(8, 10)) : null };
 }
 const loadCards = (db, boardId) => db.listDocs(`boards/${boardId}/cards`, MAX_CARDS).then((rows) => rows.map((r) => ({ id: r.id, ...r.data })));
 async function loadCard(db, boardId, cardIdRaw) {
@@ -226,6 +238,7 @@ export const TOOLS = [
         id: cardId, type: cardType(card), title: card.title || '', column: col ? col.name : null, column_id: card.columnId,
         description: card.description || '', due_date: card.dueDate || '', priority: card.priority || 'normal',
         tags: tagNames(board, card.tags), archived: !!card.archived,
+        repeat: Repeat.rule(card) ? Repeat.label(card.repeat, card.dueDate, Repeat.rule(card).day) : '',
         checklist: (card.checklist || []).map((i) => ({ text: i.text, done: !!i.isCompleted })),
         comments: (card.comments || []).map((c) => ({ author: (c.user && c.user.name) || '', text: c.text, time: c.time || '' })),
         url: `https://blocko.cloud/board.html?b=${boardId}&c=${cardId}`,
@@ -398,6 +411,7 @@ export const TOOLS = [
       board_id: BOARD, column_id: STR('id колонки из get_board'), type: { type: 'string', enum: CARD_TYPES }, title: STR('название'),
       description: STR('описание, Markdown (task)'), tags: { type: 'array', items: { type: 'string' } }, due_date: STR('срок ГГГГ-ММ-ДД (task)'),
       priority: { type: 'string', enum: PRIORITIES }, checklist: { type: 'array', items: { type: 'string' }, description: 'пункты (task, todo)' },
+      repeat: { type: 'string', enum: REPEATS, description: 'повтор (task): daily, weekdays — по будням, weekly — в день недели срока, monthly — в число срока. Когда задачу переносят в «Готово», появляется следующая' },
       columns: { type: 'array', items: { type: 'string' }, description: 'заголовки столбцов (table)' },
       rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'строки (table)' },
       url: STR('адрес (link)'), target_date: STR('дата и время окончания (timer)'), options: { type: 'array', items: { type: 'string' }, description: 'варианты (poll)' },
@@ -418,6 +432,9 @@ export const TOOLS = [
           image: null, imageThumb: null, youtubeRaw: null, youtubeEmbed: null, dueDate: dateStr(a.due_date) || '',
           priority: choice(a.priority, PRIORITIES, 'Приоритет') || 'normal', storyPoints: null, checklist: checklistIn(a.checklist) || [],
         });
+        const rf = repeatFields(a.repeat, card.dueDate);
+        if (rf.repeat) Object.assign(card, rf, card.dueDate ? {} : { dueDate: Repeat.first(rf.repeat, todayKyiv()) },
+          !card.dueDate && rf.repeat === 'monthly' ? { repeatDay: Number(todayKyiv().slice(8, 10)) } : {});
       } else if (type === 'table') {
         Object.assign(card, { type, ...tableFrom(a.columns, a.rows) });
       } else if (type === 'todo') {
@@ -451,6 +468,7 @@ export const TOOLS = [
       columns: { type: 'array', items: { type: 'string' } }, rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
       cells: { type: 'array', items: { type: 'object', properties: { row: { type: 'integer' }, col: { type: 'integer' }, value: { type: 'string' } }, required: ['row', 'col', 'value'] } },
       url: STR('адрес (link)'), target_date: STR('дата окончания (timer)'),
+      repeat: { type: 'string', enum: REPEATS, description: 'повтор задачи, пустая строка — не повторять' },
     }, ['board_id', 'card_id']),
     async run(ctx, a) {
       const { uid } = ctx;
@@ -466,6 +484,10 @@ export const TOOLS = [
       if (a.checklist !== undefined) upd.checklist = checklistIn(a.checklist);
       if (a.url !== undefined) upd.url = httpUrl(a.url);
       if (a.target_date !== undefined) upd.targetDate = text(a.target_date, 'target_date', 40, { required: true });
+      if (a.repeat !== undefined) {
+        if (cardType(card) !== 'task') throw err('invalid-argument', 'Повтор бывает только у задач.');
+        Object.assign(upd, repeatFields(a.repeat, upd.dueDate !== undefined ? upd.dueDate : card.dueDate));
+      } else if (upd.dueDate && card.repeat === 'monthly') upd.repeatDay = Number(upd.dueDate.slice(8, 10));
       if (a.columns !== undefined || a.rows !== undefined || a.cells !== undefined) {
         if (card.type !== 'table') throw err('invalid-argument', 'Ячейки есть только у карточек-таблиц.');
         let tbl = a.columns !== undefined || a.rows !== undefined
@@ -491,20 +513,33 @@ export const TOOLS = [
   },
   {
     name: 'move_card', title: 'Перенести карточку', readOnly: false,
-    description: 'Переносит карточку в колонку (можно в другую вкладку) на позицию position (с нуля, по умолчанию в конец).',
+    description: 'Переносит карточку в колонку (можно в другую вкладку) на позицию position (с нуля, по умолчанию в конец). '
+      + 'Если у задачи есть повтор и её перенесли в «Готово», в первой колонке вкладки появляется следующая (next_card_id).',
     inputSchema: S({ board_id: BOARD, card_id: CARD, column_id: STR('id колонки'), position: { type: 'integer', minimum: 0 } }, ['board_id', 'card_id', 'column_id']),
     async run(ctx, a) {
       const { uid } = ctx;
       const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const { cardId, card } = await loadCard(db, boardId, a.card_id);
       const col = findColumn(board, a.column_id);
-      const list = (await loadCards(db, boardId)).filter((c) => String(c.columnId) === col.id && !c.archived && c.id !== cardId)
+      const all = await loadCards(db, boardId);
+      const list = all.filter((c) => String(c.columnId) === col.id && !c.archived && c.id !== cardId)
         .sort((x, y) => (x.order || 0) - (y.order || 0));
       const pos = Number.isInteger(a.position) ? Math.min(Math.max(a.position, 0), list.length) : list.length;
       list.splice(pos, 0, { id: cardId });
       await db.updateMany(list.map((c, i) => ({ path: `boards/${boardId}/cards/${c.id}`,
         data: c.id === cardId ? { columnId: col.id, order: i, via: 'claude' } : { order: i } })));
       await log(db, boardId, board, uid, `Перенёс(ла) «${card.title || cardId}» в «${col.name}»`, 'move');
+      // Повтор: перенесли в «Готово» не из «готовой» колонки — следующая задача серии
+      const cols = columnsOf(board);
+      const from = String(card.columnId);
+      const next = from !== col.id && !Repeat.isDoneColumn(cols, from)
+        ? Repeat.makeNext({ ...card, id: cardId }, cols, col.id, { today: todayKyiv() }) : null;
+      if (next && !all.some((c) => c.id === next.id)) {
+        next.card.order = all.filter((c) => String(c.columnId) === next.column.id && !c.archived && c.id !== cardId).length;
+        await db.set(`boards/${boardId}/cards/${next.id}`, { ...next.card, via: 'claude', updatedAt: FV.serverTimestamp() });
+        await log(db, boardId, board, uid, `Повтор: создал(а) следующую задачу «${next.card.title}» на ${Repeat.shortDate(next.card.dueDate)}`, 'repeat');
+        return { ok: true, next_card_id: next.id, next_due_date: next.card.dueDate, next_column: next.column.name || '' };
+      }
       return { ok: true };
     },
   },
