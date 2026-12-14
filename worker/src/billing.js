@@ -21,9 +21,11 @@ export const PLANS = {
   trialMaxEditors: 10,
   graceDays: 7,
   packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 } },
-  // Предновогодняя акция: пакет «Команда» на 10 мест на весь 2027 год одной оплатой в monobank
+  // Предновогодняя акция: «Команда» на весь 2027 год одной оплатой в monobank.
+  // От 10 мест (seats — минимум), каждое место $29 вместо $40; в гривнах — 1 310 ₴ за место (10 мест = 13 100 ₴).
+  // limit — сколько команд (броней) может взять акцию
   promo: {
-    seatYearUsd: 29, seats: 10, priceUsd: 290, priceUah: 13100, limit: 100,
+    seatYearUsd: 29, seatUah: 1310, seats: 10, maxSeats: 200, priceUsd: 290, priceUah: 13100, limit: 100,
     endsAt: Date.parse('2027-01-01T00:00:00+02:00'),
     claimUntil: Date.parse('2027-01-08T00:00:00+02:00'), // «Я оплатил» после 31.12 — для оплативших в последний день
     paidUntil: Date.parse('2028-01-01T00:00:00+02:00'),
@@ -282,6 +284,16 @@ function promoCode() {
   return `BL-${[...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')}`;
 }
 
+/** Цена акции за число мест: от 10 до 200, $29 и 1 310 ₴ за место на весь 2027 год */
+export function promoPrice(seats) {
+  const raw = seats == null || seats === '' ? PLANS.promo.seats : Number(seats);
+  const s = Math.floor(raw);
+  if (!(Number.isFinite(raw) && s === raw && s >= PLANS.promo.seats && s <= PLANS.promo.maxSeats)) {
+    throw err('invalid-argument', `По акции — от ${PLANS.promo.seats} до ${PLANS.promo.maxSeats} мест.`);
+  }
+  return { seats: s, priceUsd: s * PLANS.promo.seatYearUsd, priceUah: s * PLANS.promo.seatUah, fullUsd: s * PLANS.annualSeatUsd };
+}
+
 function promoView(p) {
   if (!p) return null;
   return {
@@ -292,18 +304,30 @@ function promoView(p) {
   };
 }
 
-// Шаг 1: забронировать место в акции и получить персональный код для комментария к оплате
+// Шаг 1: забронировать акцию на нужное число мест (от 10) и получить персональный код для комментария к оплате.
+// Пока счёт не оплачен и не на проверке, число мест можно поменять: код тот же, сумма пересчитывается.
 async function reservePromo(ctx) {
   const { uid, db, token } = ctx;
+  const data = ctx.data || {};
+  const price = promoPrice(data.seats);
   const now = Date.now();
   let result = null;
   await db.runTransaction(async (tx) => {
     const [counter, mine] = await Promise.all([tx.get('public/promo'), tx.get(`promo/${uid}`)]);
     const reserved = (counter && Number(counter.reserved)) || 0;
     if (mine) {
-      const code = mine.code || promoCode();
-      if (!mine.code) tx.update(`promo/${uid}`, { code, seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, status: mine.status || 'reserved', updatedAt: now });
-      result = { ...promoView({ ...mine, code }), reserved, limit: PLANS.promo.limit, already: true };
+      const locked = mine.status === 'paid' || mine.status === 'claimed';
+      const patch = {};
+      if (!mine.code) Object.assign(patch, { code: promoCode(), status: mine.status || 'reserved' });
+      // Число мест меняем, только если человек сам его прислал и счёт ещё не оплачивали
+      if (!locked && data.seats != null && (Number(mine.seats) !== price.seats || !mine.code)) {
+        if (now >= PLANS.promo.endsAt) throw err('failed-precondition', 'Акция завершилась 31 декабря.');
+        Object.assign(patch, { seats: price.seats, priceUsd: price.priceUsd, priceUah: price.priceUah });
+      } else if (!mine.code) {
+        Object.assign(patch, { seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah });
+      }
+      if (Object.keys(patch).length) tx.update(`promo/${uid}`, { ...patch, updatedAt: now });
+      result = { ...promoView({ ...mine, ...patch }), reserved, limit: PLANS.promo.limit, already: true };
       return;
     }
     if (now >= PLANS.promo.endsAt) throw err('failed-precondition', 'Акция завершилась 31 декабря.');
@@ -311,7 +335,7 @@ async function reservePromo(ctx) {
     const position = reserved + 1;
     const rec = {
       uid, email: token.email || null, name: token.name || null, position, code: promoCode(),
-      seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, status: 'reserved', createdAt: now,
+      seats: price.seats, priceUsd: price.priceUsd, priceUah: price.priceUah, status: 'reserved', createdAt: now,
     };
     tx.set(`promo/${uid}`, rec);
     tx.set('public/promo', { reserved: FV.increment(1), limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt }, { merge: true });
@@ -409,7 +433,8 @@ async function getPromo(ctx) {
   return {
     reserved: (counter && Number(counter.reserved)) || 0,
     limit: PLANS.promo.limit, endsAt: PLANS.promo.endsAt, claimUntil: PLANS.promo.claimUntil,
-    seats: PLANS.promo.seats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah, seatYearUsd: PLANS.promo.seatYearUsd,
+    seats: PLANS.promo.seats, maxSeats: PLANS.promo.maxSeats, priceUsd: PLANS.promo.priceUsd, priceUah: PLANS.promo.priceUah,
+    seatYearUsd: PLANS.promo.seatYearUsd, seatUah: PLANS.promo.seatUah,
     annualSeatUsd: PLANS.annualSeatUsd, monthlySeatUsd: PLANS.seatUsd, paidUntil: PLANS.promo.paidUntil,
     mine: promoView(mine),
   };
@@ -426,7 +451,7 @@ async function adminPromoDecision(ctx) {
   const now = Date.now();
   if (data.decision === 'confirm') {
     await db.update(`promo/${target}`, { status: 'paid', confirmedAt: now, confirmedBy: admin, paidUntil: PLANS.promo.paidUntil, rejectReason: null, updatedAt: now });
-    await db.set(`billing/${target}`, { plan: 'team', paidSeats: PLANS.promo.seats, paidUntil: PLANS.promo.paidUntil, paidVia: 'promo2027', computedAt: 0 }, { merge: true });
+    await db.set(`billing/${target}`, { plan: 'team', paidSeats: Number(mine.seats) || PLANS.promo.seats, paidUntil: PLANS.promo.paidUntil, paidVia: 'promo2027', computedAt: 0 }, { merge: true });
     await adminLog(db, admin, 'promoConfirm', `promo/${target}`, data.note ? String(data.note).slice(0, 300) : `${mine.code} · ${mine.priceUah} грн`);
     return { status: 'paid' };
   }

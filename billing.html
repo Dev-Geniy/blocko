@@ -55,6 +55,32 @@
     .ck-radio:focus-visible { outline: 2px solid rgb(59 130 246); outline-offset: 2px; }
     .ck-opt--promo .ck-radio { border-color: rgba(255,255,255,.45); }
     .ck-opt--promo .ck-radio:checked { border-color: rgb(251 191 36); } .ck-opt--promo .ck-radio:checked::before { background: rgb(251 191 36); }
+    /* Новогодний блок акции: гирлянда, лёгкий снег, золотой «+» */
+    .ck-xmas { padding-top: 1.6rem; }
+    .ck-xmas > * { position: relative; z-index: 1; }
+    .ck-xmas > .ck-garland, .ck-xmas > .ck-snow { position: absolute; z-index: 0; pointer-events: none; }
+    .ck-garland { left: 0; right: 0; top: 0; height: 18px; }
+    .ck-garland::before, .ck-garland::after { content: ""; position: absolute; inset: 0; background-repeat: repeat-x; background-size: 96px 18px; }
+    .ck-garland::before { background-image: radial-gradient(circle at 12px 9px, #fcd34d 0 2.6px, transparent 3.6px), radial-gradient(circle at 60px 9px, #fb7185 0 2.6px, transparent 3.6px); filter: drop-shadow(0 0 4px rgba(252,211,77,.95)); animation: ckTwinkle 2.6s ease-in-out infinite; }
+    .ck-garland::after { background-image: radial-gradient(circle at 36px 9px, #6ee7b7 0 2.6px, transparent 3.6px), radial-gradient(circle at 84px 9px, #93c5fd 0 2.6px, transparent 3.6px); filter: drop-shadow(0 0 4px rgba(147,197,253,.95)); animation: ckTwinkle 2.6s ease-in-out -1.3s infinite; }
+    .ck-garland i { position: absolute; inset: 0; background: radial-gradient(14px 8px at 12px 2px, transparent 6px, rgba(255,255,255,.22) 6.5px 7.3px, transparent 8px) repeat-x; background-size: 24px 18px; }
+    .ck-snow { inset: 0; opacity: .5; -webkit-mask-image: linear-gradient(#000, transparent 85%); mask-image: linear-gradient(#000, transparent 85%);
+      background-image: radial-gradient(1.6px 1.6px at 22px 34px, #fff 50%, transparent 52%), radial-gradient(1.1px 1.1px at 74px 92px, #fff 50%, transparent 52%), radial-gradient(2px 2px at 132px 58px, rgba(255,255,255,.85) 50%, transparent 52%), radial-gradient(1.2px 1.2px at 168px 118px, #fff 50%, transparent 52%), radial-gradient(1.6px 1.6px at 104px 14px, rgba(255,255,255,.7) 50%, transparent 52%);
+      background-size: 190px 140px; animation: ckSnow 22s linear infinite; }
+    @keyframes ckTwinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+    @keyframes ckSnow { to { background-position: 30px 140px; } }
+    @media (prefers-reduced-motion: reduce) { .ck-garland::before, .ck-garland::after, .ck-snow { animation: none; } }
+    .ck-seatbox { margin-top: 1rem; border-radius: 1rem; padding: .85rem 1rem; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); cursor: default; }
+    .ck-seatnum { width: 4.5rem; background: transparent; border: 0; padding: 0; color: #fff; font-size: 2rem; line-height: 1; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; -moz-appearance: textfield; outline: none; border-bottom: 2px dashed rgba(255,255,255,.18); }
+    .ck-seatnum:focus { border-bottom-color: rgb(252 211 77); }
+    .ck-seatnum::-webkit-outer-spin-button, .ck-seatnum::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .ck-minus { width: 2.5rem; height: 2.5rem; border-radius: .8rem; display: inline-flex; align-items: center; justify-content: center; background: rgba(255,255,255,.1); color: #fff; transition: background .15s, opacity .15s; }
+    .ck-minus:hover:not(:disabled) { background: rgba(255,255,255,.18); }
+    .ck-plus { width: 3.5rem; height: 3.5rem; border-radius: 1.1rem; display: inline-flex; align-items: center; justify-content: center; color: #3b2300; background: linear-gradient(140deg, #fef3c7, #fcd34d 40%, #f59e0b); box-shadow: 0 12px 26px -12px rgba(245,158,11,.9), inset 0 1px 0 rgba(255,255,255,.7); transition: transform .12s, filter .15s, opacity .15s; }
+    .ck-plus:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .ck-plus:active:not(:disabled) { transform: scale(.95); }
+    .ck-minus:disabled, .ck-plus:disabled { opacity: .35; cursor: not-allowed; }
+    .ck-minus:focus-visible, .ck-plus:focus-visible { outline: 2px solid rgb(252 211 77); outline-offset: 3px; }
     .ck-gift { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: rgb(5 150 105); }
     .dark .ck-gift { color: rgb(52 211 153); }
     .ck-hot { padding: .1rem .5rem; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgb(244 63 94); color: #fff; white-space: nowrap; }
@@ -124,23 +150,38 @@
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора — бесплатно. Зрители всегда бесплатно.</p>
 
       <div class="mt-5 grid gap-3" role="radiogroup" aria-label="Как оплатить места">
-        <div id="optPromo" class="ck-opt ck-opt--promo" data-opt="promo">
+        <div id="optPromo" class="ck-opt ck-opt--promo ck-xmas" data-opt="promo">
+          <span class="ck-garland" aria-hidden="true"><i></i></span>
+          <span class="ck-snow" aria-hidden="true"></span>
           <label class="flex items-start gap-3 cursor-pointer">
             <input type="radio" name="ckOpt" value="promo" class="ck-radio">
             <span class="flex-1 min-w-0">
-              <span class="flex flex-wrap items-center gap-2"><b class="text-base sm:text-lg">10 мест на весь 2027 год</b><span class="ck-hot">Новогодняя цена</span></span>
-              <span class="block mt-1 text-sm text-white/70">Команда на 10 редакторов + 2 бесплатных, 1 ГБ, все функции и Claude</span>
+              <span class="flex flex-wrap items-center gap-2"><b class="text-base sm:text-lg">Команда на весь 2027 год</b><span class="ck-hot inline-flex items-center gap-1"><i data-lucide="snowflake" class="w-3 h-3"></i>Новогодняя цена</span></span>
+              <span class="block mt-1 text-sm text-white/70">От 10 мест + 2 бесплатных, 1 ГБ, все функции и Claude</span>
             </span>
-            <span class="text-right flex-none">
-              <s class="block text-sm font-semibold text-white/45 leading-none">$400</s>
-              <b class="ck-new block text-4xl font-black tracking-tight leading-tight">$290</b>
+            <span class="text-right flex-none" aria-live="polite">
+              <s id="promoOld" class="block text-sm font-semibold text-white/45 leading-none">$400</s>
+              <b id="promoTotal" class="ck-new block text-4xl font-black tracking-tight leading-tight tabular-nums">$290</b>
               <span class="block text-[11px] text-white/55" data-promo-uah></span>
             </span>
           </label>
+          <div class="ck-seatbox">
+            <div class="flex items-center justify-between gap-4">
+              <div class="min-w-0">
+                <label for="promoSeats" class="block text-[11px] font-semibold uppercase tracking-wider text-white/55">Мест по акции</label>
+                <span class="mt-1 flex items-baseline gap-2"><input id="promoSeats" type="number" inputmode="numeric" min="10" max="200" value="10" class="ck-seatnum" aria-describedby="promoSeatNote"><span id="promoSeatsWord" class="text-sm text-white/60">мест</span></span>
+              </div>
+              <div id="promoStepper" class="flex items-center gap-2.5">
+                <button type="button" id="promoMinus" class="ck-minus" aria-label="Убрать место" title="Минимум 10 мест"><i data-lucide="minus" class="w-4 h-4"></i></button>
+                <button type="button" id="promoPlus" class="ck-plus" aria-label="Добавить место" title="Добавить место"><i data-lucide="plus" class="w-7 h-7" stroke-width="2.75"></i></button>
+              </div>
+            </div>
+            <p id="promoSeatNote" class="mt-3 flex items-start gap-2 text-[13px] leading-snug text-white/80"><i data-lucide="gift" class="w-4 h-4 mt-px flex-none text-amber-300"></i><span>Каждое место — <b class="text-amber-300">$29</b> <s class="text-white/45">$40</s> на весь год. Все добавленные места тоже по акционной цене.</span></p>
+          </div>
           <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/70">
             <span class="inline-flex items-center gap-1.5"><i data-lucide="timer" class="w-3.5 h-3.5 text-amber-300"></i>До конца акции
               <b id="promoTimer" class="tabular-nums text-white" role="timer"><span data-t="d">0</span> дн. <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></b></span>
-            <span class="inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>Осталось <b id="promoLeft" class="text-amber-300">78</b> из <span id="promoLimit">100</span> мест по акции</span>
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>Акцию могут взять ещё <b id="promoLeft" class="text-amber-300">78</b> из <span id="promoLimit">100</span> команд</span>
           </div>
           <p id="promoFit" class="hidden mt-3 text-xs text-white/80"></p>
           <p id="promoState" class="hidden mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold"></p>
@@ -369,6 +410,39 @@
   const promoEnded = () => Date.now() >= P.endsAt;
   const promoMine = () => (promo && promo.mine) || null;
   const promoVisible = () => !promoEnded() || !!(promoMine() && promoMine().code);
+  // Акция: от 10 мест, каждое — $29 вместо $40 (как promoPrice на сервере)
+  const PROMO_MIN = P.seats;
+  const PROMO_MAX = P.maxSeats || 200;
+  const PROMO_SEAT_UAH = P.seatUah || Math.round(P.priceUah / P.seats);
+  let promoSeats = PROMO_MIN;
+  let promoSeatsTouched = false; // человек сам менял число мест — не подставляем за него
+  const promoLocked = () => { const m = promoMine(); return !!(m && (m.status === 'paid' || m.status === 'claimed')); };
+  const promoQuote = (n = promoSeats) => ({ seats: n, usd: n * P.seatYearUsd, uah: n * PROMO_SEAT_UAH, full: n * B.PRICES.annualSeatUsd });
+  const seatsWord = (n) => `${n} ${B.plural(n, 'место', 'места', 'мест')}`;
+  // Есть счёт, а число мест поменяли — сумму в счёте нужно обновить
+  const promoNeedsUpdate = () => { const m = promoMine(); return !!(m && m.code && !promoLocked() && Number(m.seats || PROMO_MIN) !== promoSeats); };
+
+  function setPromoSeats(n, touched) {
+    const v = Math.max(PROMO_MIN, Math.min(PROMO_MAX, Math.floor(Number(n)) || PROMO_MIN));
+    promoSeats = v;
+    if (touched) { promoSeatsTouched = true; userPicked = true; }
+    renderPromoSeats();
+    if (touched && opt !== 'promo') setOpt('promo'); else renderNext();
+  }
+  function renderPromoSeats() {
+    const q = promoQuote();
+    const locked = promoLocked();
+    const input = $('promoSeats');
+    if (document.activeElement !== input || Number(input.value) !== q.seats) input.value = q.seats;
+    input.readOnly = locked;
+    $('promoSeatsWord').textContent = B.plural(q.seats, 'место', 'места', 'мест');
+    $('promoOld').textContent = `$${q.full}`;
+    $('promoTotal').textContent = `$${q.usd}`;
+    document.querySelectorAll('[data-promo-uah]').forEach((el) => { el.textContent = B.fmtUah(q.uah); });
+    $('promoStepper').classList.toggle('hidden', locked);
+    $('promoMinus').disabled = locked || q.seats <= PROMO_MIN;
+    $('promoPlus').disabled = locked || q.seats >= PROMO_MAX;
+  }
 
   function setOpt(v) {
     if (v === 'promo' && !promoVisible()) v = 'custom';
@@ -385,7 +459,12 @@
   function renderNext() {
     const mine = promoMine();
     let label = 'Дальше';
-    if (opt === 'promo') label = mine && mine.status === 'paid' ? 'Посмотреть оплату' : mine && mine.code ? 'Открыть мой счёт' : 'Дальше — $290 за весь 2027 год';
+    if (opt === 'promo') {
+      const q = promoQuote();
+      label = promoLocked() ? 'Посмотреть оплату'
+        : promoNeedsUpdate() ? `Обновить счёт — ${seatsWord(q.seats)} за $${q.usd}`
+          : mine && mine.code ? 'Открыть мой счёт' : `Дальше — ${seatsWord(q.seats)} за $${q.usd} на весь 2027 год`;
+    }
     else { const q = tQuote(); label = `Дальше — ${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} за $${q.seatsUsd}`; }
     $('toStep2').textContent = label;
   }
@@ -427,14 +506,16 @@
     const taken = Math.min(limit, Math.max(P.reservedFloor || 0, (p && p.reserved) || 0));
     $('promoLeft').textContent = Math.max(0, limit - taken);
     $('promoLimit').textContent = limit;
-    document.querySelectorAll('[data-promo-uah]').forEach((el) => { el.textContent = B.fmtUah(P.priceUah); });
     $('optPromo').classList.toggle('hidden', !promoVisible());
     const mine = promoMine();
+    // Число мест из счёта: всегда, если счёт оплачен или на проверке; иначе — пока человек сам не менял
+    if (mine && mine.code && mine.seats && (promoLocked() || !promoSeatsTouched)) promoSeats = Number(mine.seats);
+    renderPromoSeats();
     const st = $('promoState');
     let s = '';
     if (mine && mine.status === 'paid') s = 'Оплачено. Тариф «Команда» активен до 31 декабря 2027 года.';
     else if (mine && mine.status === 'claimed') s = `Платёж на проверке · счёт № ${mine.code}`;
-    else if (mine && mine.code) s = `Ваш счёт № ${mine.code} ждёт оплаты`;
+    else if (mine && mine.code) s = `Ваш счёт № ${mine.code} ждёт оплаты${promoNeedsUpdate() ? ` · в нём ${seatsWord(Number(mine.seats))}, нажмите «Обновить счёт»` : ''}`;
     st.textContent = s;
     st.classList.toggle('hidden', !s);
     renderFit();
@@ -454,7 +535,7 @@
       return `<div class="text-center py-4">
         <span class="mx-auto w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i data-lucide="badge-check" class="w-8 h-8"></i></span>
         <h4 class="mt-4 text-xl font-bold">Оплачено — спасибо!</h4>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Тариф «Команда» на 10 мест + 2 бесплатных активен до 31 декабря 2027 года.</p>
+        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Тариф «Команда» на ${seatsWord(Number(mine.seats) || PROMO_MIN)} + 2 бесплатных активен до 31 декабря 2027 года.</p>
         <p class="mt-4 text-xs text-gray-400">Счёт ${esc(mine.code)} · ${B.fmtUah(mine.priceUah)}</p></div>`;
     }
     if (mine && mine.status === 'claimed') {
@@ -472,17 +553,19 @@
     }
     if (mine && mine.code) return invoiceBlock(promoSpec(mine));
     const full = p && p.reserved >= p.limit;
+    const q = promoQuote();
     return `<dl class="text-sm divide-y divide-gray-100 dark:divide-gray-800">
-        ${sumRow('Тариф', '«Команда» · 10 мест + 2 бесплатных')}
+        ${sumRow('Тариф', `«Команда» · ${seatsWord(q.seats)} + 2 бесплатных`)}
+        ${sumRow(`${seatsWord(q.seats)} × $${P.seatYearUsd}`, `$${q.usd}`, `$${P.seatYearUsd} вместо $${B.PRICES.annualSeatUsd} за место на год`)}
         ${sumRow('Хранилище', '1 ГБ')}
         ${sumRow('Срок', 'до 31 декабря 2027')}
       </dl>
       <div class="mt-3 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
         <span class="text-sm text-gray-500">К оплате</span>
-        <span class="text-right"><s class="text-sm font-semibold text-gray-400 mr-1.5">$400</s><b class="text-3xl font-extrabold tracking-tight">$290</b><span class="block text-xs text-gray-400">${B.fmtUah(P.priceUah)} · один платёж</span></span>
+        <span class="text-right"><s class="text-sm font-semibold text-gray-400 mr-1.5">$${q.full}</s><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.fmtUah(q.uah)} · один платёж</span></span>
       </div>
-      <p class="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400 text-right">Экономия $110 · цена только до 31 декабря</p>
-      <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-5 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все места по акции заняты' : 'Получить счёт на $290'}</button>
+      <p class="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400 text-right">Экономия $${q.full - q.usd} · цена только до 31 декабря</p>
+      <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-5 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все брони по акции заняты' : `Получить счёт на $${q.usd}`}</button>
       ${trustLine()}`;
   }
 
@@ -514,13 +597,14 @@
 
   // ---------- Счёт: общий вид для акции и обычной оплаты ----------
   function promoSpec(m) {
+    const n = Number(m.seats) || PROMO_MIN;
     return {
       code: m.code, uah: m.priceUah, usd: m.priceUsd, status: m.status, rejectReason: m.rejectReason,
-      title: 'Тариф «Команда» на 2027 год', subtitle: 'Новогоднее предложение: $29 за место в год вместо $40',
-      service: 'Команда: 10 мест редакторов + 2 бесплатных, 1 ГБ, все функции и подключение Claude',
-      tariffLine: 'Команда · 10 мест + 2 бесплатных · 1 ГБ · до 31.12.2027',
+      title: 'Тариф «Команда» на 2027 год', subtitle: `Новогоднее предложение: $${P.seatYearUsd} за место в год вместо $${B.PRICES.annualSeatUsd}`,
+      service: `Команда: ${n} ${B.plural(n, 'место', 'места', 'мест')} редакторов + 2 бесплатных, 1 ГБ, все функции и подключение Claude`,
+      tariffLine: `Команда · ${seatsWord(n)} + 2 бесплатных · 1 ГБ · до 31.12.2027`,
       term: 'с момента подтверждения оплаты до 31.12.2027',
-      purpose: `Blocko · Команда 10 мест · 2027 · ${m.code}`,
+      purpose: `Blocko · Команда ${n} мест · 2027 · ${m.code}`,
       card: PAY.promoCard, link: B.jarLink(PAY.promoJar, m.priceUah, `${m.code} Blocko`),
     };
   }
@@ -647,9 +731,9 @@
     const btn = $('getInvoice');
     if (btn) btn.disabled = true;
     try {
-      const r = await BlockoAPI.call('reservePromo', {});
+      const r = await BlockoAPI.call('reservePromo', { seats: promoSeats });
       renderPromo({ ...promo, reserved: r.reserved, mine: r });
-      toast('Счёт готов', `Ваш код ${r.code}. Оставьте его в комментарии к оплате.`, true);
+      toast('Счёт готов', `${seatsWord(r.seats)} · код ${r.code}. Оставьте его в комментарии к оплате.`, true);
     } catch (e) {
       toast('Не получилось', BlockoAPI.errorMessage(e) || 'Попробуйте ещё раз.', false);
       if (btn) btn.disabled = false;
@@ -741,21 +825,20 @@
     $('skip2').classList.toggle('hidden', !gb);
     $('toStep3').textContent = gb ? `Добавить +${gb} ГБ и перейти к оплате` : 'Пропустить и перейти к оплате';
   }
-  // Что предложить первым: акция — если команде нужно 8–10 мест или пока не нужно ни одного;
-  // до 7 мест своё количество дешевле ($40 за место в год против $290 за 10), больше 10 — акция не вмещает
+  // Что предложить первым: акция — если команде нужно от 8 мест или пока не нужно ни одного;
+  // до 7 мест своё количество дешевле ($40 за место в год против минимум $290 за 10 мест по акции)
   function bestOpt() {
     if (!promoVisible() || promoEnded()) return 'custom';
     if (promoMine() && promoMine().code) return 'promo';
-    return needSeats === 0 || (needSeats >= 8 && needSeats <= P.seats) ? 'promo' : 'custom';
+    return needSeats === 0 || needSeats >= 8 ? 'promo' : 'custom';
   }
   function renderFit() {
     const el = $('promoFit');
-    const seatsWord = (n) => `${n} ${B.plural(n, 'место', 'места', 'мест')}`;
     let t = '';
     if (needSeats && !(promoMine() && promoMine().code)) {
-      if (needSeats > P.seats) t = `Акция — на ${P.seats} мест, а вашей команде нужно ${needSeats}. Ниже можно взять своё количество, за год тоже 2 месяца в подарок.`;
-      else if (needSeats >= 8) t = `Подходит вашей команде: сейчас нужно ${seatsWord(needSeats)}, здесь ${P.seats}.`;
-      else t = `Сейчас вам нужно ${seatsWord(needSeats)}. Акция даёт ${P.seats} — с запасом, если команда будет расти.`;
+      if (needSeats > PROMO_MIN) t = `Вашей команде сейчас нужно ${seatsWord(needSeats)} — все они по $${P.seatYearUsd} вместо $${B.PRICES.annualSeatUsd}.`;
+      else if (needSeats >= 8) t = `Подходит вашей команде: сейчас нужно ${seatsWord(needSeats)}, по акции — от ${PROMO_MIN}.`;
+      else t = `Сейчас вам нужно ${seatsWord(needSeats)}. Акция даёт от ${PROMO_MIN} — с запасом, если команда будет расти.`;
     }
     el.textContent = t;
     el.classList.toggle('hidden', !t);
@@ -768,6 +851,7 @@
     if (!setSeatsHint.done) {
       setSeatsHint.done = true;
       $('tSeats').value = Math.max(1, need);
+      if (!promoSeatsTouched && !(promoMine() && promoMine().code)) setPromoSeats(Math.max(PROMO_MIN, need));
       if (!userPicked && step === 1) setOpt(bestOpt());
       renderQuote();
     }
@@ -864,7 +948,31 @@
 
   // Варианты на шаге 1: клик по карточке выбирает её
   document.querySelectorAll('.ck-opt').forEach((el) => el.addEventListener('click', () => { userPicked = true; if (opt !== el.dataset.opt) setOpt(el.dataset.opt); }));
-  $('toStep2').addEventListener('click', () => goStep(opt === 'promo' ? 3 : 2));
+  $('toStep2').addEventListener('click', async () => {
+    if (opt !== 'promo') { goStep(2); return; }
+    if (promoNeedsUpdate()) {
+      // Счёт уже есть, а число мест поменяли: тот же код, новая сумма
+      const btn = $('toStep2');
+      btn.disabled = true;
+      try {
+        const r = await BlockoAPI.call('reservePromo', { seats: promoSeats });
+        renderPromo({ ...promo, mine: { ...promo.mine, ...r } });
+        toast('Счёт обновлён', `${seatsWord(r.seats)} · ${B.fmtUah(r.priceUah)}. Код тот же: ${r.code}.`, true);
+      } catch (e) {
+        toast('Не получилось', BlockoAPI.errorMessage(e) || 'Попробуйте ещё раз.', false);
+        return;
+      } finally { btn.disabled = false; }
+    }
+    goStep(3);
+  });
+  // Места по акции: крупный «+», «−» до минимума 10, число можно ввести
+  $('promoPlus').addEventListener('click', () => setPromoSeats(promoSeats + 1, true));
+  $('promoMinus').addEventListener('click', () => setPromoSeats(promoSeats - 1, true));
+  $('promoSeats').addEventListener('input', () => {
+    const v = parseInt($('promoSeats').value, 10);
+    if (v >= PROMO_MIN && v <= PROMO_MAX) setPromoSeats(v, true);
+  });
+  $('promoSeats').addEventListener('change', () => setPromoSeats($('promoSeats').value, true));
   $('skip2').addEventListener('click', () => { $('tP10').textContent = '0'; $('tP100').textContent = '0'; renderQuote(); goStep(3); });
   $('toStep3').addEventListener('click', () => goStep(3));
   $('back3').addEventListener('click', () => goStep(opt === 'promo' ? 1 : 2));
@@ -881,6 +989,7 @@
   $('invoiceClose').addEventListener('click', closeInvoice);
   $('invoiceModal').addEventListener('click', (e) => { if (e.target.id === 'invoiceModal') closeInvoice(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInvoice(); closeClaim(); } });
+  renderPromoSeats();
   setOpt(promoEnded() ? 'custom' : 'promo');
   renderQuote();
   goStep(1, { quiet: true });
