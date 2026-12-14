@@ -250,6 +250,10 @@
             </div>
           </div>
         </div>
+        <!-- Фильтр «Просрочено» в один клик (пункт 9) -->
+        <button type="button" onclick="toggleOverdueFilter()" id="btnOverdueFilter" aria-pressed="false" class="hidden h-9 px-2.5 items-center gap-1.5 rounded-lg text-xs font-semibold text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors whitespace-nowrap" title="Показать только просроченные задачи">
+          <i data-lucide="alarm-clock" class="w-4 h-4"></i><span class="hidden lg:inline">Просрочено</span><span data-overdue-count class="tabular-nums"></span>
+        </button>
       </div>
     </div>
 
@@ -336,6 +340,9 @@
         </div>
       </div>
     </div>
+    <button type="button" onclick="toggleOverdueFilter(); toggleMobileMenu()" id="btnMobileOverdueFilter" aria-pressed="false" class="hidden p-3 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 items-center justify-center gap-1.5 text-xs font-bold transition-colors" title="Только просроченные">
+      <i data-lucide="alarm-clock" class="w-5 h-5"></i><span data-overdue-count class="tabular-nums"></span>
+    </button>
   </div>
   <button onclick="toggleArchive(); toggleMobileMenu()" class="w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 font-bold transition-colors">
     <i data-lucide="archive" class="w-4 h-4"></i> Архив проекта
@@ -2599,6 +2606,32 @@ function copyShareLink(role = 'editor') {
   
 function handleSearchAndFilter() { render(); }
 
+// Фильтр «Просрочено» (пункт 9): срок прошёл, задача не в «готовой» колонке
+let overdueOnly = false;
+function isCardOverdue(card, colId, todayStr) {
+  if (!card || card.archived || !card.dueDate || !(String(card.dueDate).slice(0, 10) < todayStr)) return false;
+  return !(window.BlockoRepeat && BlockoRepeat.isDoneColumn(columns, colId));
+}
+function toggleOverdueFilter(force) {
+  overdueOnly = typeof force === 'boolean' ? force : !overdueOnly;
+  render();
+}
+/** Кнопки на ПК и в мобильном меню: число просроченных во вкладке, подсветка, когда фильтр включён */
+function updateOverdueFilterUI(count) {
+  if (overdueOnly && !count) overdueOnly = false; // всё сделано — фильтр сам выключается
+  [['btnOverdueFilter', 'inline-flex'], ['btnMobileOverdueFilter', 'flex']].forEach(([id, shown]) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    btn.classList.toggle('hidden', !count);
+    btn.classList.toggle(shown, !!count);
+    btn.setAttribute('aria-pressed', String(overdueOnly));
+    btn.title = overdueOnly ? 'Показать все задачи' : 'Показать только просроченные задачи';
+    ['bg-red-50', 'text-red-600', 'dark:bg-red-900/30', 'dark:text-red-400'].forEach(c => btn.classList.toggle(c, overdueOnly));
+    const n = btn.querySelector('[data-overdue-count]');
+    if (n) n.textContent = count ? String(count) : '';
+  });
+}
+
 /**
  * УПРАВЛЕНИЕ КАСТОМНЫМ ФИЛЬТРОМ ТЕГОВ (Desktop & Mobile Sync)
  */
@@ -3889,6 +3922,7 @@ function render() {
     // Вкладка CRM: воронку рисует crm-board.js (колонки = этапы, карточки = клиенты)
     if (window.BlockoCRMBoard && BlockoCRMBoard.render(board, currentSpaceId)) {
       if (addColBtn) addColBtn.style.display = 'none';
+      updateOverdueFilterUI(0);
       return;
     }
     
@@ -3897,6 +3931,7 @@ function render() {
         const activeColumns = columns.filter(col => (col.spaceId || 'default') === currentSpaceId);
 
         if (!activeColumns || activeColumns.length === 0) {
+            updateOverdueFilterUI(0);
             const emptyState = document.createElement('div');
             emptyState.className = "w-full text-center flex flex-col items-center justify-center py-20 text-gray-400 font-medium animate-fade-in-up h-full";
             emptyState.innerHTML = `<div class="w-20 h-20 bg-blue-50 dark:bg-blue-900/20 text-blue-500 rounded-[2rem] flex items-center justify-center mb-6 shadow-inner border border-blue-100 dark:border-blue-800"><i data-lucide="layout-template" class="w-10 h-10"></i></div><h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">Чистый лист</h3><p class="mb-6 max-w-md text-sm text-gray-500">В этой вкладке пока нет колонок. Создайте первую, чтобы начать управлять процессами.</p><button onclick="addColumn()" class="px-6 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-bold rounded-xl shadow-lg hover:from-blue-500 hover:to-indigo-500 active:scale-95 transition-all text-sm flex items-center gap-2"><i data-lucide="plus" class="w-4 h-4"></i> Добавить колонку</button>`;
@@ -3906,6 +3941,8 @@ function render() {
         }
 
         const fragment = document.createDocumentFragment();
+        const overdueCount = activeColumns.reduce((n, col) => n + (col.cards || []).filter(c => isCardOverdue(c, col.id, todayStr)).length, 0);
+        updateOverdueFilterUI(overdueCount);
 
         activeColumns.forEach(col => {
       const colorStyle = BOARD_UI_COLORS[col.color] || BOARD_UI_COLORS['default'];
@@ -3926,7 +3963,8 @@ function render() {
       const filteredCards = safeCards.filter(card => {
         const matchesSearch = String(card.title || '').toLowerCase().includes(searchQuery) || (card.description || "").toLowerCase().includes(searchQuery);
         const matchesTag = filterTag === "all" || (card.tags && card.tags.includes(filterTag));
-        return matchesSearch && matchesTag && !card.archived; 
+        const matchesOverdue = !overdueOnly || isCardOverdue(card, col.id, todayStr);
+        return matchesSearch && matchesTag && matchesOverdue && !card.archived; 
       });
 
       // ЭНТЕРПРАЙЗ: Интеллектуальная система Auto-Sorting внутри колонки
