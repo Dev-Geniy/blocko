@@ -110,8 +110,12 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     const players = peers()
       .filter((p) => p !== session && p.uid && p.uid !== token.uid)
       .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null }));
+    const homes = {};
+    for (const [id, p] of Object.entries(state.players)) {
+      if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
+    }
     return [
-      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players } },
+      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players, homes } },
       { to: 'others', msg: { t: 'join', id: token.uid, name: session.name } },
     ];
   }

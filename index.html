@@ -687,10 +687,40 @@
 
 <div id="dashboardScreen" class="hidden flex-col flex-1 h-full w-full overflow-y-auto overflow-x-hidden relative scroll-smooth overscroll-contain">
   <header class="px-4 sm:px-6 lg:px-8 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl flex items-center gap-3 sm:gap-4 sticky top-0 z-30">
-  <button type="button" onclick="BlockoWelcome.open()" class="flex items-center gap-2.5 select-none shrink-0 rounded-xl" aria-label="О Blocko">
+  <!-- Логотип: меню из двух пунктов — город команды и поддержка проекта -->
+  <div class="relative shrink-0">
+  <button type="button" id="logoMenuBtn" onclick="toggleLogoMenu(event)" class="flex items-center gap-2.5 select-none shrink-0 rounded-xl" aria-label="Меню Blocko" aria-haspopup="menu" aria-expanded="false">
     <span class="bg-gradient-to-br from-blue-500 to-indigo-600 p-2 rounded-xl text-white shadow-md shadow-blue-500/20"><i data-lucide="layers" class="w-5 h-5"></i></span>
     <span class="hidden sm:block text-lg font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">Cloud</span></span>
   </button>
+  <div id="logoMenu" role="menu" class="hidden absolute left-0 top-12 w-64 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-xl p-1.5 z-50">
+    <a role="menuitem" href="city.html" class="flex items-center gap-3 px-3 h-12 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium">
+      <span class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="building-2" class="w-4 h-4"></i></span>
+      <span class="flex-1">Blocko City<span class="block text-xs font-normal text-gray-500">Город вашей команды</span></span>
+    </a>
+    <button role="menuitem" type="button" onclick="closeLogoMenu(); BlockoWelcome.open()" class="w-full flex items-center gap-3 px-3 h-12 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-medium text-left">
+      <span class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-500 flex items-center justify-center"><i data-lucide="heart" class="w-4 h-4"></i></span>
+      <span class="flex-1">Поддержать проект</span>
+    </button>
+  </div>
+  </div>
+  <script>
+    function closeLogoMenu() {
+      const m = document.getElementById('logoMenu');
+      if (m) m.classList.add('hidden');
+      const b = document.getElementById('logoMenuBtn');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    }
+    function toggleLogoMenu(e) {
+      e.stopPropagation();
+      const m = document.getElementById('logoMenu');
+      const open = m.classList.contains('hidden');
+      m.classList.toggle('hidden', !open);
+      document.getElementById('logoMenuBtn').setAttribute('aria-expanded', String(open));
+    }
+    document.addEventListener('click', (e) => { if (!e.target.closest('#logoMenu')) closeLogoMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLogoMenu(); });
+  </script>
 
   <!-- Поиск -->
   <label class="hidden md:flex flex-1 max-w-md mx-auto items-center bg-gray-100/80 dark:bg-gray-900 rounded-xl px-3.5 h-10 border border-transparent focus-within:border-blue-500 focus-within:bg-white dark:focus-within:bg-gray-900 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all group">

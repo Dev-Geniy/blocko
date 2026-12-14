@@ -204,3 +204,17 @@ test('адрес города: только WebSocket и только с сай�
   assert.equal((await call({ Upgrade: 'websocket', Origin: 'https://blocko.cloud' })).status, 200);
   assert.deepEqual(calls, [['b1', 'b1']]);
 });
+
+test('при входе видно, у кого какой дом и машина, даже если их нет онлайн', async () => {
+  const cards = Array.from({ length: 80 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u2'] }));
+  const r = setupRoom({ cards });
+  const b = await r.join('u2');
+  await r.send(b.s, { t: 'buy', item: 'lot' });
+  await r.send(b.s, { t: 'buy', item: 'hut' });
+  r.sessions.splice(r.sessions.indexOf(b.s), 1);
+  const a = await r.join('u1');
+  const w = self(a.out).find((x) => x.t === 'welcome');
+  assert.equal(w.homes.u2.house, 'hut');
+  assert.equal(w.homes.u2.name, 'Борис');
+  assert.equal(w.homes.u1, undefined);
+});
