@@ -478,3 +478,64 @@ export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), 
   }
   return { users, sent };
 }
+
+
+// ---------- пробный месяц скоро закончится — владельцу (ROADMAP 47) ----------
+// Раз в час: записи billing с plan == 'trial', у которых до конца 3 дня или меньше.
+// Одно напоминание на каждый пробный период (billing.trialNoticeFor = trialEndsAt), в 9 утра по времени человека.
+// Это сообщение о тарифе, поэтому письмо уходит на адрес аккаунта, даже если письма о сроках выключены.
+const TRIAL_NOTICE_MS = 3 * 864e5;
+
+export function buildTrialMessage({ endsAt, tz }, site) {
+  let date;
+  try { date = new Intl.DateTimeFormat('ru-RU', { timeZone: tz || 'Europe/Kyiv', day: 'numeric', month: 'long' }).format(new Date(endsAt)); } catch (e) { date = new Date(endsAt).toISOString().slice(0, 10); }
+  const url = 'billing.html';
+  const title = `Пробный месяц Blocko до ${date}`;
+  const body = 'Потом проект перейдёт на бесплатный тариф: до 2 редакторов и 10 МБ. Сами деньги не спишутся.';
+  const html = `<div style="max-width:560px;margin:0 auto;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#111">
+    <p style="margin:0 0 4px;font-weight:700;font-size:18px">Blocko</p>
+    <p style="margin:0 0 8px;font-weight:600">Пробный месяц «Команды» заканчивается ${escHtml(date)}.</p>
+    <p style="margin:0;color:#374151">После этого ваши проекты перейдут на бесплатный тариф: до 2 редакторов и 10 МБ на команду. Данные никуда не денутся. Ничего не спишется само: у Blocko нет подписок и автосписаний. Если команде нужно больше, тариф можно продлить на странице оплаты.</p>
+    <p style="margin:24px 0 0"><a href="${escHtml(`${site}/${url}`)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Открыть тариф</a></p>
+  </div>`;
+  const text = `Пробный месяц «Команды» в Blocko заканчивается ${date}.\n\nПосле этого проекты перейдут на бесплатный тариф: до 2 редакторов и 10 МБ на команду. Данные останутся. Ничего не спишется само: подписок и автосписаний нет.\n\nТариф: ${site}/${url}`;
+  return { title, body, url, html, text };
+}
+
+export async function trialCron(db, env, fetchImpl = (...a) => fetch(...a), now = new Date()) {
+  const key = await vapidKey(env).catch(() => null);
+  const mailOn = !!env.BREVO_API_KEY;
+  if (!key && !mailOn) return { trials: 0, sent: 0 };
+  const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
+  const ms = now.getTime();
+  const trials = await db.queryEq('billing', 'plan', 'trial', 500).catch(() => []);
+  let due = 0, sent = 0;
+  for (const { id: uid, data: b } of trials) {
+    const endsAt = Number(b.trialEndsAt) || 0;
+    if (!(endsAt > ms) || endsAt - ms > TRIAL_NOTICE_MS || Number(b.trialNoticeFor) === endsAt) continue;
+    const rec = (await db.get(`reminders/${uid}`).catch(() => null)) || {};
+    if (localParts(rec.tz, now).hour !== SEND_HOUR) continue;
+    due++;
+    try {
+      // Сначала отметка, чтобы при сбое посередине не прислать дважды
+      await db.set(`billing/${uid}`, { trialNoticeFor: endsAt }, { merge: true });
+      const m = buildTrialMessage({ endsAt, tz: rec.tz }, site);
+      let got = false;
+      const subs = Array.isArray(rec.subs) ? rec.subs : [];
+      if (key && subs.length) {
+        const alive = [];
+        for (const s of subs) {
+          const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag: `blocko-trial-${endsAt}`, type: 'trial' }, env, fetchImpl, key).catch(() => 0);
+          if (st !== 404 && st !== 410) alive.push(s);
+          if (st >= 200 && st < 300) got = true;
+        }
+        if (alive.length !== subs.length) await db.set(`reminders/${uid}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
+      }
+      const user = await db.get(`users/${uid}`).catch(() => null);
+      const to = (user && user.email) || rec.emailAddr || '';
+      if (mailOn && to && await sendMail(env, fetchImpl, to, m.title, m.html, m.text).catch(() => false)) got = true;
+      if (got) sent++;
+    } catch (e) { console.error('[trialCron]', uid, e && e.message); }
+  }
+  return { trials: due, sent };
+}
