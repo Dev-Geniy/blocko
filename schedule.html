@@ -134,9 +134,12 @@
           </div>
           <h3 id="viewTitle" class="text-sm font-semibold capitalize"></h3>
           <span id="viewTotal" class="text-xs text-gray-500 dark:text-gray-400"></span>
-          <div id="viewSwitch" class="ml-auto flex p-1 bg-gray-100 dark:bg-gray-900 rounded-xl text-xs font-semibold" role="tablist">
+          <div class="ml-auto flex items-center gap-2">
+          <button id="btnCopyWeek" onclick="View.copyWeek()" class="hidden h-9 px-3 rounded-xl border border-gray-200 dark:border-gray-700 text-xs font-semibold hover:bg-gray-100 dark:hover:bg-gray-800 inline-flex items-center gap-1.5" title="Повторить события этой недели на следующих"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Копировать неделю</span><span class="sm:hidden">Копировать</span></button>
+          <div id="viewSwitch" class="flex p-1 bg-gray-100 dark:bg-gray-900 rounded-xl text-xs font-semibold" role="tablist">
             <button data-view="day" onclick="View.set('day')" class="px-3 py-1.5 rounded-lg" role="tab">День</button>
             <button data-view="week" onclick="View.set('week')" class="px-3 py-1.5 rounded-lg" role="tab">Неделя</button>
+          </div>
           </div>
         </div>
         <div id="weekStrip" class="grid grid-cols-7 gap-1 mt-3"></div>
@@ -707,6 +710,41 @@ const View = {
   shift(n) { State.date = D.add(State.date, State.view === 'week' ? n * 7 : n); Render.all(); },
   today() { State.date = new Date(); Render.all(); Render.scrollToNow(); },
   pick(ymd) { State.date = D.parse(ymd); if (State.view === 'week') State.view = 'day'; ls.set(LS.view, State.view); Render.all(); },
+  // Копировать неделю (ROADMAP 24): события этой недели — на 1–12 следующих недель, без дублей
+  async copyWeek() {
+    if (!State.plan || !Data.isOwn(State.currentId)) return;
+    const mon = D.monday(State.date), from = D.ymd(mon), to = D.ymd(D.add(mon, 6));
+    const src = (State.plan.items || []).filter((x) => x.date >= from && x.date <= to);
+    if (!src.length) { UI.toast('На этой неделе нет событий', 'Добавьте события или откройте неделю, которую нужно повторить.'); return; }
+    const range = `${mon.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })} – ${D.add(mon, 6).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}`;
+    const v = await UI.dialog({ title: 'Копировать неделю', text: `События недели ${range} (${src.length}) появятся на следующих неделях. Такие же события, что уже стоят в эти дни, не задвоятся. Сколько недель заполнить?`, input: true, value: '1', placeholder: 'От 1 до 12', ok: 'Копировать' });
+    if (v == null) return;
+    const weeks = Math.round(Number(String(v).replace(',', '.')));
+    if (!(weeks >= 1 && weeks <= 12)) { UI.toast('Укажите число от 1 до 12'); return; }
+    const added = View.copyWeekItems(State.plan, from, weeks);
+    if (!added) { UI.toast('Ничего не добавлено', 'На следующих неделях эти события уже есть.'); return; }
+    Data.commit();
+    State.date = D.add(mon, 7);
+    Render.all();
+    UI.toast(`Добавлено событий: ${added}`, weeks > 1 ? `На ${weeks} нед. вперёд. Показана следующая неделя.` : 'Показана следующая неделя.');
+  },
+  /** Чистая часть: копирует события недели с понедельника fromYmd на weeks недель вперёд, возвращает число новых */
+  copyWeekItems(plan, fromYmd, weeks) {
+    const items = plan.items = plan.items || [];
+    const mon = D.parse(fromYmd), end = D.ymd(D.add(mon, 6));
+    const src = items.filter((x) => x.date >= fromYmd && x.date <= end);
+    let added = 0;
+    for (let w = 1; w <= weeks; w++) {
+      src.forEach((x) => {
+        const date = D.ymd(D.add(D.parse(x.date), w * 7));
+        if (items.some((y) => y.date === date && y.timeStart === x.timeStart && y.timeEnd === x.timeEnd && y.title === x.title)) return;
+        const copy = { ...x, id: Events.newId(), date };
+        items.push(copy);
+        added++;
+      });
+    }
+    return added;
+  },
 };
 
 /** События дня, включая хвост ночной смены со вчера */
@@ -772,6 +810,7 @@ const Render = {
     document.getElementById('planBadge').classList.toggle('hidden', own);
     document.getElementById('btnAddEvent').classList.toggle('hidden', !own);
     document.getElementById('btnShare').classList.toggle('hidden', !own);
+    document.getElementById('btnCopyWeek').classList.toggle('hidden', !own || State.view !== 'week');
     const n = (State.plan.items || []).length;
     document.getElementById('planMeta').textContent = `${meta ? meta.folder : ''} · ${n ? `событий: ${n}` : 'пока пусто — нажмите на час или «Событие»'}`;
     const week = State.view === 'week';
