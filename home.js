@@ -331,6 +331,7 @@
       if (b.dataset.dm === 'close') closeMessages();
       if (b.dataset.dm === 'back') backToList();
       if (b.dataset.dm === 'delete') openDeleteSheet();
+      if (b.dataset.dm === 'block') openBlockSheet();
     };
   }
 
@@ -454,7 +455,7 @@
     const c = contactOf(D.active.other);
     const boards = c.boards && c.boards.size ? `Общие проекты: ${[...c.boards].slice(0, 3).join(', ')}` : 'Личный диалог';
     $('dmHeader').innerHTML = headerHtml(`<button type="button" data-dm="back" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex-shrink-0" title="Назад" aria-label="Назад">${icon('arrow-left', 'w-4 h-4')}</button>${av(c, 'w-8 h-8')}`, esc(c.name || 'Участник'), esc(boards))
-      .replace('<button type="button" data-dm="close"', `<button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
+      .replace('<button type="button" data-dm="close"', `<button type="button" data-dm="block" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}" aria-label="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}">${icon('ban', 'w-4 h-4')}</button><button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
     bindHeader();
     icons($('dmHeader'));
     renderMessages(true);
@@ -464,7 +465,8 @@
     renderThreadHeader();
     const body = $('dmBody');
     body.innerHTML = `<div id="dmMessages" class="flex-1 min-h-0 overflow-y-auto px-3 py-3 flex flex-col"></div>
-      <div class="border-t border-gray-200 dark:border-gray-800 p-3 flex-shrink-0" style="padding-bottom:max(.75rem, env(safe-area-inset-bottom))">
+      <div id="dmBlockedNote" class="hidden border-t border-gray-200 dark:border-gray-800 p-3 flex-shrink-0 text-center text-[13px] text-gray-500 dark:text-gray-400" style="padding-bottom:max(.75rem, env(safe-area-inset-bottom))"></div>
+      <div id="dmComposer" class="border-t border-gray-200 dark:border-gray-800 p-3 flex-shrink-0" style="padding-bottom:max(.75rem, env(safe-area-inset-bottom))">
         <div class="flex items-end gap-1.5">
           <label class="cursor-pointer w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 flex-shrink-0" title="Фото">${icon('image', 'w-5 h-5')}<input id="dmFile" type="file" accept="image/*" class="hidden"></label>
           <div class="flex-1 min-w-0 flex items-end bg-gray-100 dark:bg-gray-900 rounded-2xl border border-transparent focus-within:border-blue-500 transition-colors">
@@ -482,6 +484,7 @@
     input.addEventListener('paste', (e) => { const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0]; if (f && f.type.startsWith('image/')) { e.preventDefault(); sendImage(f); } });
     $('dmSend').addEventListener('click', send);
     $('dmFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) sendImage(f); });
+    $('dmBlockedNote').addEventListener('click', (e) => { if (e.target.closest('[data-dmblock]')) blockAction('unblock'); });
     $('dmMessages').addEventListener('click', (e) => {
       const act = e.target.closest('[data-dmdel]');
       if (act) { deleteAction(act.dataset.dmdel, act); return; }
@@ -515,6 +518,7 @@
     const cut = hiddenAt(t);
     const list = D.messages.filter((m) => !cut || m.ts > cut);
     const banner = deleteBannerHtml(t);
+    applyBlockState(t);
     D.failed.forEach((p, id) => list.push({ id, data: p, ts: p.clientTs, failed: true }));
     if (!list.length) {
       const c = contactOf(D.active.other);
@@ -646,6 +650,72 @@
     } catch (err) {
       if (btn) { btn.disabled = false; }
       fail(err);
+    }
+  }
+
+  // ---------- блокировка (пункт 45) ----------
+  // dms/{id}.blocked.{uid} = время: этот участник заблокировал собеседника. Пока отметка стоит,
+  // правила базы не дают никому из двоих писать в диалог; снять может только тот, кто поставил.
+  const iBlocked = (t) => !!(t && t.blocked && t.blocked[myId()]);
+  const blockedMe = (t) => !!(t && t.blocked && Object.keys(t.blocked).some((k) => k !== myId() && t.blocked[k]));
+
+  function applyBlockState(t) {
+    const note = $('dmBlockedNote'), comp = $('dmComposer');
+    if (!note || !comp || !D.active) return;
+    const name = esc(contactOf(D.active.other).name || 'Собеседник');
+    let html = '';
+    if (iBlocked(t)) html = `${name} в чёрном списке, новых сообщений в этом диалоге не будет. <button type="button" data-dmblock="1" class="ml-1 font-semibold text-blue-600 dark:text-blue-400 hover:underline">Разблокировать</button>`;
+    else if (blockedMe(t)) html = 'Отправка сообщений в этот диалог ограничена.';
+    note.innerHTML = html;
+    note.classList.toggle('hidden', !html);
+    comp.classList.toggle('hidden', !!html);
+  }
+
+  function closeBlockSheet() { const el = $('dmBlockSheet'); if (el) el.remove(); }
+  function openBlockSheet() {
+    if (!D.active) return;
+    const t = D.threads.get(D.active.id) || {};
+    if (iBlocked(t)) return blockAction('unblock');
+    closeBlockSheet();
+    const name = esc(contactOf(D.active.other).name || 'собеседника');
+    const sheet = document.createElement('div');
+    sheet.id = 'dmBlockSheet';
+    sheet.className = 'absolute inset-0 z-20 flex items-end sm:items-center justify-center bg-black/30 dark:bg-black/50';
+    sheet.innerHTML = `<div class="w-full sm:w-[360px] m-0 sm:m-4 rounded-t-2xl sm:rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-4" role="dialog" aria-modal="true" aria-label="Заблокировать">
+        <div class="text-base font-semibold text-gray-900 dark:text-white">Заблокировать ${name}?</div>
+        <p class="mt-1 text-[13px] text-gray-500 dark:text-gray-400">Новых сообщений в этом диалоге не будет, пока вы не разблокируете. Переписка останется, общие проекты не меняются.</p>
+        <div class="mt-4 grid gap-2">
+          <button type="button" data-dmblk="block" class="h-10 rounded-xl text-sm font-semibold bg-red-600 hover:bg-red-500 text-white">Заблокировать</button>
+          <button type="button" data-dmblk="close" class="h-10 rounded-xl text-sm font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800">Отмена</button>
+        </div></div>`;
+    sheet.addEventListener('click', (e) => {
+      if (e.target === sheet) return closeBlockSheet();
+      const b = e.target.closest('[data-dmblk]');
+      if (!b) return;
+      if (b.dataset.dmblk === 'close') return closeBlockSheet();
+      b.disabled = true;
+      blockAction('block');
+    });
+    $('dmPanel').appendChild(sheet);
+  }
+
+  async function blockAction(kind) {
+    if (!D.active) return;
+    const ref = db.collection('dms').doc(D.active.id);
+    try {
+      if (kind === 'block') {
+        await ref.set({ blocked: { [myId()]: Date.now() } }, { merge: true });
+        closeBlockSheet();
+        showSystemToast('Заблокировано', 'Новых сообщений в этом диалоге не будет. Снять блокировку можно в любой момент.', 'ban', 'text-red-500', 'bg-red-50 dark:bg-red-900/20');
+      } else {
+        await ref.set({ blocked: { [myId()]: FV().delete() } }, { merge: true });
+        showSystemToast('Разблокировано', 'Снова можно переписываться.', 'check', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
+      }
+      renderThreadHeader();
+    } catch (err) {
+      closeBlockSheet();
+      console.warn('dm block', err && err.code);
+      showSystemToast('Не получилось', err && err.code === 'permission-denied' ? 'Обновите правила базы в Firebase и попробуйте снова.' : 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
     }
   }
 
