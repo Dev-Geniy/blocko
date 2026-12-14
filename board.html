@@ -4018,7 +4018,11 @@ function render() {
           : repeatRule ? `<div class="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 pointer-events-none"><i data-lucide="repeat" class="w-3 h-3"></i> ${esc(BlockoRepeat.label(repeatRule.kind, '', repeatRule.day))}</div>` : '';
         
         // ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Текстовые читаемые теги
-        const tagsHtml = c.tags?.length ? `<div class="flex flex-wrap gap-1 pointer-events-none mb-1">${c.tags.map(tId => { const t = getBoardTags().find(tag => tag.id === tId); return t ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold leading-4 border ${esc(t.color)}">${esc(t.name)}</span>` : ''; }).join('')}</div>` : '';
+        // Ответственные — аватарками внизу карточки, их теги не дублируем текстом (пункт 10)
+        const people = cardPeople(c);
+        const peopleHtml = cardPeopleHtml(people);
+        const plainTags = (c.tags || []).filter(tId => !people.some(p => p.tagId === tId));
+        const tagsHtml = plainTags.length ? `<div class="flex flex-wrap gap-1 pointer-events-none mb-1">${plainTags.map(tId => { const t = getBoardTags().find(tag => tag.id === tId); return t ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold leading-4 border ${esc(t.color)}">${esc(t.name)}</span>` : ''; }).join('')}</div>` : '';
         const normalComments = c.comments?.length ? `<div class="flex items-center gap-1 text-[11px] font-medium text-gray-400 pointer-events-none"><i data-lucide="message-square" class="w-3.5 h-3.5"></i> ${(c.comments || []).length}</div>` : '';
         
         let priorityHtml = '';
@@ -4045,10 +4049,10 @@ function render() {
               ${tagsHtml}
               <div class="font-semibold text-sm leading-snug text-gray-900 dark:text-white pr-6 line-clamp-3">${displayTitle}</div>
             </div>
-            ${(dueDateHtml || checklistHtml || normalComments || priorityHtml || spHtml || ytBadgeHtml) ? `
+            ${(dueDateHtml || checklistHtml || normalComments || priorityHtml || spHtml || ytBadgeHtml || peopleHtml) ? `
             <div class="flex items-center justify-between gap-2 w-full mt-3 pointer-events-none">
               <div class="flex items-center gap-1.5 min-w-0">${dueDateHtml}${checklistHtml || normalComments}</div>
-              <div class="flex items-center gap-1.5 justify-end flex-shrink-0">${priorityHtml}${spHtml}${ytBadgeHtml}</div>
+              <div class="flex items-center gap-1.5 justify-end flex-shrink-0">${priorityHtml}${spHtml}${ytBadgeHtml}${peopleHtml}</div>
             </div>` : ''}
           </div>`;
       }).join('');
@@ -4582,6 +4586,30 @@ mainScroll.addEventListener('mousemove', e => {
 });
   
 function getBoardTags() { return boardData.tags && boardData.tags.length > 0 ? boardData.tags : DEFAULT_BOARD_TAGS; }
+/** Ответственные на карточке (пункт 10): личные теги tag_user_<uid>, у старых досок — тег с именем участника.
+    Возвращает людей, которые есть в проекте; теги ушедших участников остаются обычными тегами */
+function cardPeople(card) {
+  const users = boardData.users || {};
+  const tags = getBoardTags();
+  const out = [];
+  (Array.isArray(card.tags) ? card.tags : []).forEach(tId => {
+    let uid = null;
+    if (/^tag_user_/.test(String(tId))) uid = String(tId).slice(9);
+    else {
+      const t = tags.find(x => x.id === tId);
+      if (t && t.name) uid = Object.keys(users).find(id => users[id] && users[id].name === t.name) || null;
+    }
+    if (uid && users[uid] && !out.some(p => p.uid === uid)) out.push({ uid, tagId: tId, name: users[uid].name || 'Участник', avatar: safeUrl(users[uid].customAvatar) || safeUrl(users[uid].avatar) || '' });
+  });
+  return out;
+}
+function cardPeopleHtml(people) {
+  if (!people.length) return '';
+  const shown = people.slice(0, 3);
+  const names = people.map(p => p.name).join(', ');
+  const more = people.length > shown.length ? `<span class="w-6 h-6 rounded-full bg-gray-100 dark:bg-gray-700 text-[9px] font-bold text-gray-500 dark:text-gray-300 flex items-center justify-center ring-2 ring-white dark:ring-gray-800">+${people.length - shown.length}</span>` : '';
+  return `<div class="flex -space-x-1.5" title="Ответственные: ${esc(names)}" aria-label="Ответственные: ${esc(names)}">${shown.map(p => `<img src="${esc(p.avatar || initialsAvatar(p.name))}" alt="" referrerpolicy="no-referrer" loading="lazy" class="avatar w-6 h-6 rounded-full object-cover ring-2 ring-white dark:ring-gray-800 bg-gray-100">`).join('')}${more}</div>`;
+}
 function renderSettingsTags() {
   const list = document.getElementById('settingsTagsList'); const form = document.getElementById('newTagForm');
   const isOwnerOrEditor = boardData.users && boardData.users[currentUser.id] ? boardData.users[currentUser.id].role !== 'viewer' : true;
