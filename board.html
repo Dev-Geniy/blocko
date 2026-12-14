@@ -268,6 +268,9 @@
       <button onclick="BlockoWelcome.open()" class="hidden sm:flex w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-rose-500 transition-colors" title="Обучение и поддержка проекта" aria-label="Обучение и поддержка проекта">
         <i data-lucide="heart" class="w-4 h-4"></i>
       </button>
+      <button id="btnBulkSelect" type="button" onclick="BlockoBulk.enter()" title="Выбрать несколько задач (или Shift + клик по задаче)" aria-label="Выбрать несколько задач" class="hidden sm:flex w-9 h-9 items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors">
+        <i data-lucide="list-checks" class="w-4 h-4"></i>
+      </button>
       <button onclick="toggleArchive()" class="hidden sm:flex w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors relative" title="Архив проекта">
         <i data-lucide="archive" class="w-4 h-4"></i>
       </button>
@@ -345,6 +348,9 @@
       <i data-lucide="alarm-clock" class="w-5 h-5"></i><span data-overdue-count class="tabular-nums"></span>
     </button>
   </div>
+  <button id="btnBulkSelectMobile" type="button" onclick="toggleMobileMenu(); BlockoBulk.enter()" class="w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 transition-colors">
+    <i data-lucide="list-checks" class="w-4 h-4"></i> Выбрать несколько задач
+  </button>
   <button onclick="toggleArchive(); toggleMobileMenu()" class="w-full py-3 bg-gray-100 dark:bg-gray-800 hover:bg-amber-50 hover:text-amber-600 dark:hover:bg-amber-900/30 rounded-xl flex justify-center items-center gap-2 text-sm text-gray-700 dark:text-gray-300 font-bold transition-colors">
     <i data-lucide="archive" class="w-4 h-4"></i> Архив проекта
   </button>
@@ -6279,6 +6285,7 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="crm-core.js"></script>
 <script src="crm-board.js"></script>
 <script src="mobile.js"></script>
+<script src="bulk-select.js"></script>
 <script src="claude-connect.js"></script>
 <script src="claude-banner.js"></script>
 <script src="claude-bridge.js"></script>
