@@ -184,8 +184,8 @@ self.addEventListener('notificationclick', (event) => {
       if (self.clients.openWindow) await self.clients.openWindow(target);
       return;
     }
-    if (data.type === 'reminder') {
-      // Напоминание о сроках: открываем задачу или окно «Задачи» в уже открытой вкладке сайта или в новой
+    if (data.type === 'reminder' || data.type === 'review' || data.type === 'mention') {
+      // Напоминание о сроках, задача на проверке, упоминание: открываем задачу в уже открытой вкладке сайта или в новой
       const win = windows.find((w) => w.focused) || windows[0];
       if (win && win.navigate) { try { await win.focus(); await win.navigate(target); return; } catch (e) { /* чужая вкладка */ } }
       if (self.clients.openWindow) await self.clients.openWindow(target);

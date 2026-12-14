@@ -215,3 +215,45 @@ test('упоминание в комментарии: пуш и письмо у�
   assert.equal(out.pushes.length, 1);
   assert.equal(out.mails.length, 1);
 });
+
+test('задача ушла «На проверку»: автору пуш и письмо, один раз, себе и не в проверку — нет', async () => {
+  const vapid = await vapidPair();
+  const br = await browserSub('https://push.example/send/u2');
+  let out;
+  const t = setup({ extraFetch: (url, init) => out.handler(url, init) });
+  out = fakeOutside(vapid, [br]);
+  Object.assign(t.env, { VAPID_PUBLIC_KEY: vapid.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: vapid.VAPID_PRIVATE_KEY, BREVO_API_KEY: 'xkeysib-test' });
+  t.g.put('boards/b1', { owner: 'u1', members: ['u1', 'u2'], title: 'Ремонт', users: { u1: { name: 'Анна' }, u2: { name: 'Борис' } },
+    columns: [{ id: 'c-todo', name: 'В работе' }, { id: 'c-rev', name: 'На проверке' }] });
+  t.g.put('reminders/u2', { subs: [br.sub], push: true, email: true, emailAddr: 'boris@example.com', tz: 'Europe/Kyiv' });
+  t.g.put('boards/b1/cards/k1', { title: 'Смета', columnId: 'c-rev', author: { id: 'u2', name: 'Борис' } });
+  t.g.put('boards/b1/cards/k2', { title: 'Плитка', columnId: 'c-todo', author: { id: 'u2', name: 'Борис' } });
+  t.g.put('boards/b1/cards/k3', { title: 'Своё', columnId: 'c-rev', author: { id: 'u1', name: 'Анна' } });
+
+  let r = await t.call('reviewNotify', { boardId: 'b1', cardId: 'k1' });
+  assert.deepEqual(r.body.result, { notified: 1 });
+  assert.equal(out.pushes.length, 1);
+  assert.equal(out.pushes[0].data.type, 'review');
+  assert.equal(out.pushes[0].data.title, 'На проверке: Смета');
+  assert.match(out.pushes[0].data.body, /^Анна перенёс\(ла\) вашу задачу в «На проверке»/);
+  assert.equal(out.pushes[0].data.url, 'board.html?b=b1&c=k1');
+  assert.equal(out.mails.length, 1);
+  assert.equal(out.mails[0].to[0].email, 'boris@example.com');
+
+  r = await t.call('reviewNotify', { boardId: 'b1', cardId: 'k1' });
+  assert.equal(r.body.result.duplicate, true);
+  r = await t.call('reviewNotify', { boardId: 'b1', cardId: 'k2' });
+  assert.equal(r.body.result.notReview, true);
+  r = await t.call('reviewNotify', { boardId: 'b1', cardId: 'k3' });
+  assert.deepEqual(r.body.result, { notified: 0 });
+  r = await t.call('reviewNotify', { boardId: 'b1', cardId: 'k1' }, 'u7');
+  assert.equal(r.body.error.status, 'permission-denied');
+  assert.equal(out.pushes.length, 1);
+  assert.equal(out.mails.length, 1);
+});
+
+test('колонка проверки: «На проверке», «Review», «QA» — да; «Проверено», «Готово» — нет', async () => {
+  const { isReviewColumn } = await import('../src/reminders.js');
+  for (const n of ['На проверке', 'Проверка', 'Review', 'Code review', 'QA', 'На согласовании', 'Ревью']) assert.equal(isReviewColumn(n), true, n);
+  for (const n of ['Проверено', 'Готово', 'Согласовано', 'Approved', 'В работе', 'Quality', 'Сделано, проверка пройдена ✔ готово']) assert.equal(isReviewColumn(n), false, n);
+});

@@ -337,26 +337,97 @@ async function mentionNotify(ctx) {
 
   let notified = 0;
   for (const t of targets) {
-    const rec = await db.get(`reminders/${t}`).catch(() => null);
-    if (!rec) continue;
-    let got = false;
-    const subs = Array.isArray(rec.subs) ? rec.subs : [];
-    if (key && subs.length) {
-      const alive = [];
-      for (const s of subs) {
-        const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag: `blocko-mention-${commentId}`, type: 'mention' }, env, fetchImpl, key).catch(() => 0);
-        if (st !== 404 && st !== 410) alive.push(s);
-        if (st >= 200 && st < 300) got = true;
-      }
-      if (alive.length !== subs.length) await db.set(`reminders/${t}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
-    }
-    if (mailOn && rec.email && rec.emailAddr && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) got = true;
-    if (got) notified++;
+    if (await deliverTo(db, env, fetchImpl, key, mailOn, t, m, `blocko-mention-${commentId}`, 'mention')) notified++;
   }
   return { notified };
 }
 
-export const REMINDER_HANDLERS = { remindersGet, remindersSave, remindersTest, mentionNotify };
+/** Пуш на все устройства человека и письмо, если он их включил. true — хоть что-то дошло */
+async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
+  const rec = await db.get(`reminders/${t}`).catch(() => null);
+  if (!rec) return false;
+  let got = false;
+  const subs = Array.isArray(rec.subs) ? rec.subs : [];
+  if (key && subs.length) {
+    const alive = [];
+    for (const s of subs) {
+      const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag, type }, env, fetchImpl, key).catch(() => 0);
+      if (st !== 404 && st !== 410) alive.push(s);
+      if (st >= 200 && st < 300) got = true;
+    }
+    if (alive.length !== subs.length) await db.set(`reminders/${t}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
+  }
+  if (mailOn && rec.email && rec.emailAddr && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) got = true;
+  return got;
+}
+
+// ---------- задача ушла «На проверку» — автору (ROADMAP 42) ----------
+// Сайт переносит карточку и зовёт reviewNotify. Сервер сам проверяет, что карточка сейчас
+// в колонке проверки и что её автор — участник проекта, но не тот, кто переносил.
+// Одна и та же задача в той же колонке — не чаще раза в 30 минут (перетаскивали туда-обратно).
+export const REVIEW_RE = /провер|ревью|review|(^|[^a-z])qa([^a-z]|$)|согласов|утвержд|при[её]мк/i;
+// «Проверено», «Согласовано», «Approved» — уже итог, а не ожидание проверки
+const REVIEWED_RE = /(проверен|согласован|утвержд[её]н|принят)[оаы]?(?![а-яё])|reviewed|approved/i;
+export const isReviewColumn = (name) => REVIEW_RE.test(String(name || '')) && !REVIEWED_RE.test(String(name || '')) && !DONE_RE.test(String(name || ''));
+const REVIEW_REPEAT_MS = 30 * 60 * 1000;
+
+export function buildReviewMessage({ mover, cardTitle, boardTitle, colName, boardId, cardId }, site) {
+  const title = `На проверке: ${cardTitle}`;
+  const body = `${mover} перенёс(ла) вашу задачу в «${colName}» · ${boardTitle}`;
+  const url = `board.html?b=${encodeURIComponent(boardId)}&c=${encodeURIComponent(cardId)}`;
+  const html = `<div style="max-width:560px;margin:0 auto;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#111">
+    <p style="margin:0 0 4px;font-weight:700;font-size:18px">Blocko</p>
+    <p style="margin:0;color:#374151">${escHtml(mover)} перенёс(ла) вашу задачу «${escHtml(cardTitle)}» в колонку «${escHtml(colName)}» · ${escHtml(boardTitle)}.</p>
+    <p style="margin:24px 0 0"><a href="${escHtml(`${site}/${url}`)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Открыть задачу</a></p>
+    <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Такие уведомления приходят туда же, куда напоминания о сроках. Отключить: <a href="${escHtml(`${site}/index.html`)}" style="color:#9ca3af">профиль → «Напоминания о сроках»</a>.</p>
+  </div>`;
+  const text = `${mover} перенёс(ла) вашу задачу «${cardTitle}» в «${colName}» (${boardTitle}).\n\nОткрыть: ${site}/${url}\nОтключить: ${site}/index.html (профиль → «Напоминания о сроках»)`;
+  return { title, body, url, html, text };
+}
+
+/** data: { boardId, cardId } */
+async function reviewNotify(ctx) {
+  const { uid, db, env, data } = ctx;
+  const fetchImpl = ctx.fetch || ((...a) => fetch(...a));
+  const boardId = needId(data.boardId, 'boardId');
+  const cardId = needId(data.cardId, 'cardId');
+  const board = await canReadBoard(db, boardId, uid);
+  const card = await db.get(`boards/${boardId}/cards/${cardId}`);
+  if (!card) throw err('not-found', 'Задача не найдена.');
+  if (card.archived) return { notified: 0 };
+  const col = (Array.isArray(board.columns) ? board.columns : []).find((c) => c && String(c.id) === String(card.columnId));
+  if (!col || !isReviewColumn(col.name)) return { notified: 0, notReview: true };
+  const authorId = card.author && typeof card.author.id === 'string' ? card.author.id : null;
+  const allowed = new Set([board.owner, ...(board.members || [])].filter(Boolean));
+  if (!authorId || authorId === uid || !allowed.has(authorId)) return { notified: 0 };
+
+  const markPath = `review_sent/${boardId}_${cardId}`;
+  const colId = String(col.id);
+  const fresh = await db.runTransaction(async (tx) => {
+    const prev = await tx.get(markPath);
+    if (prev && prev.col === colId && Date.now() - Number(prev.at) < REVIEW_REPEAT_MS) return false;
+    tx.set(markPath, { by: uid, at: Date.now(), col: colId, to: authorId });
+    return true;
+  });
+  if (!fresh) return { notified: 0, duplicate: true };
+
+  const key = await vapidKey(env).catch(() => null);
+  const mailOn = !!env.BREVO_API_KEY;
+  if (!key && !mailOn) return { notified: 0 };
+  const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
+  const users = board.users || {};
+  const m = buildReviewMessage({
+    mover: String((users[uid] && users[uid].name) || 'Участник').slice(0, 80),
+    cardTitle: String(card.title || 'Без названия').slice(0, 120),
+    boardTitle: String(board.title || 'Проект').slice(0, 80),
+    colName: String(col.name || 'На проверке').slice(0, 60),
+    boardId, cardId,
+  }, site);
+  const got = await deliverTo(db, env, fetchImpl, key, mailOn, authorId, m, `blocko-review-${cardId}`, 'review');
+  return { notified: got ? 1 : 0 };
+}
+
+export const REMINDER_HANDLERS = { remindersGet, remindersSave, remindersTest, mentionNotify, reviewNotify };
 
 // ---------- ежечасная рассылка ----------
 export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), now = new Date()) {

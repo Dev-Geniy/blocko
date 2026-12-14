@@ -4462,6 +4462,7 @@ function render() {
 
               await batch.commit();
               spawnRepeatAfterMove(allCardsMap.get(String(cardId)), fromColId, toColId);
+              notifyReviewMove(cardId, fromColId, toColId);
             } catch (err) {
               console.error("Sortable Batch Error:", err);
               showSystemToast('Ошибка синхронизации', 'Порядок задач может быть нарушен. Перезагрузите страницу.', 'alert-triangle', 'text-red-500', 'bg-red-50');
@@ -4659,6 +4660,21 @@ function openQuickDue(colId, cardId, anchor) {
     document.getElementById('mainScroll')?.addEventListener('scroll', closeQuickDue, { passive: true });
   }, 0);
   pop.querySelector('button')?.focus();
+}
+
+// Задача ушла в «На проверке» — её автору пуш и письмо (пункт 42). Сервер сам проверит
+// колонку, автора и повтор; здесь только отсекаем лишние вызовы.
+const REVIEW_COL_RE = /провер|ревью|review|(^|[^a-z])qa([^a-z]|$)|согласов|утвержд|при[её]мк/i;
+const REVIEWED_COL_RE = /(проверен|согласован|утвержд[её]н|принят)[оаы]?(?![а-яё])|reviewed|approved/i;
+function notifyReviewMove(cardId, fromColId, toColId) {
+  if (isLocalBoard || fromColId == toColId || typeof BlockoAPI === 'undefined') return;
+  const col = columns.find(c => c.id == toColId);
+  const name = String((col && col.name) || '');
+  if (!REVIEW_COL_RE.test(name) || REVIEWED_COL_RE.test(name)) return;
+  const card = allCardsMap.get(String(cardId));
+  const authorId = card && card.author && card.author.id;
+  if (!authorId || !currentUser || authorId === currentUser.id) return;
+  BlockoAPI.call('reviewNotify', { boardId: BOARD_ID, cardId: String(cardId) }).catch(e => console.warn('[review]', e && e.message));
 }
 
 /** Перенести карточку в колонку «Готово» своей вкладки (в конец), с «Вернуть» в уведомлении */
