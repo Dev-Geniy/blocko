@@ -1,0 +1,190 @@
+// Мебель для домов и офисов Blocko City. Каждая вещь — группа, стоит на полу (y = 0),
+// лицом к +z; в userData.size — занимаемое место [ширина, глубина] для столкновений.
+import { THREE, mat, block, box } from './city-kit.js';
+
+const C = {
+  wood: 0xb08968, woodDark: 0x6b4f3a, woodLight: 0xd6b892, white: 0xf5f5f4, offWhite: 0xe7e5e4,
+  dark: 0x27272a, steel: 0xa1a1aa, black: 0x18181b, leaf: 0x3f9b54, leafLight: 0x6cc06f, pot: 0xc2410c,
+  water: 0x7dd3fc, glow: 0xfff1c1,
+};
+const glowMat = () => mat(C.glow, { emissive: C.glow, emissiveIntensity: 0.6 });
+const screenMat = () => mat(0x0f172a, { emissive: 0x3b82f6, emissiveIntensity: 0.35, roughness: 0.3 });
+
+function item(w, d, ...parts) {
+  const g = new THREE.Group();
+  for (const p of parts) g.add(p);
+  g.userData.size = [w, d];
+  return g;
+}
+function legs4(w, d, h, m, inset = 0.06, t = 0.06) {
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => block(t, h, t, m, sx * (w / 2 - inset), 0, sz * (d / 2 - inset)));
+}
+
+export function bed(color = 0x3b82f6, w = 1.6, l = 2.1) {
+  const parts = [
+    block(w, 0.32, l, mat(C.wood)),
+    block(w - 0.08, 0.22, l - 0.12, mat(C.white), 0, 0.32, 0.02),
+    block(w - 0.02, 0.07, l * 0.62, mat(color), 0, 0.52, l * 0.18),
+    block(w, 1.0, 0.1, mat(C.woodDark), 0, 0, -l / 2 + 0.05),
+  ];
+  const n = w > 1.2 ? 2 : 1;
+  for (let i = 0; i < n; i++) parts.push(block(n === 2 ? w / 2 - 0.15 : w - 0.3, 0.12, 0.34, mat(C.white), n === 2 ? (i ? 1 : -1) * w / 4 : 0, 0.54, -l / 2 + 0.36));
+  return item(w, l, ...parts);
+}
+
+export function nightstand() {
+  const lamp = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.2, 12, 1, true), glowMat());
+  lamp.position.y = 0.8;
+  return item(0.5, 0.45, block(0.5, 0.5, 0.45, mat(C.woodLight)), block(0.06, 0.2, 0.06, mat(C.dark), 0, 0.5, 0), lamp);
+}
+
+export function wardrobe(w = 1.4) {
+  const parts = [block(w, 2.1, 0.6, mat(C.woodLight)), block(0.02, 1.9, 0.02, mat(C.woodDark), 0, 0.1, 0.31)];
+  for (const sx of [-1, 1]) parts.push(block(0.03, 0.3, 0.04, mat(C.steel, { metalness: 0.6, roughness: 0.3 }), sx * 0.1, 0.9, 0.32));
+  return item(w, 0.6, ...parts);
+}
+
+export function sofa(color = 0x64748b, len = 2.2) {
+  const m = mat(color);
+  const parts = [
+    block(len, 0.42, 0.9, m), block(len, 0.5, 0.22, m, 0, 0.42, -0.34),
+    block(0.22, 0.28, 0.9, m, -len / 2 + 0.11, 0.42, 0), block(0.22, 0.28, 0.9, m, len / 2 - 0.11, 0.42, 0),
+  ];
+  const seats = Math.max(1, Math.round((len - 0.44) / 0.7));
+  const sw = (len - 0.44) / seats;
+  for (let i = 0; i < seats; i++) parts.push(block(sw - 0.04, 0.12, 0.62, mat(new THREE.Color(color).multiplyScalar(1.15).getHex()), -len / 2 + 0.22 + sw * (i + 0.5), 0.42, 0.1));
+  return item(len, 0.9, ...parts);
+}
+export const armchair = (color) => sofa(color, 1.0);
+
+export function coffeeTable(w = 1.1, d = 0.6) {
+  return item(w, d, block(w, 0.05, d, mat(C.woodDark), 0, 0.38, 0), ...legs4(w, d, 0.38, mat(C.dark)));
+}
+
+export function rug(w, d, color = 0xd4c4a8) {
+  const r = box(w, 0.02, d, mat(color, { roughness: 1 }), 0, 0.012, 0, { cast: false });
+  const g = item(0, 0, r);
+  return g;
+}
+
+export function tv(w = 1.6) {
+  const scr = box(w - 0.1, 0.85, 0.06, screenMat(), 0, 0.5 + 0.55, 0);
+  return item(w, 0.42, block(w, 0.5, 0.42, mat(C.woodDark)), scr, box(w - 0.04, 0.89, 0.04, mat(C.black), 0, 1.05, -0.04));
+}
+
+export function bookshelf(w = 1.2) {
+  const parts = [block(w, 1.9, 0.35, mat(C.woodLight))];
+  const colors = [0x2563eb, 0xdc2626, 0x16a34a, 0xeab308, 0x7c3aed, 0x0ea5e9];
+  for (let s = 0; s < 4; s++) {
+    let x = -w / 2 + 0.1;
+    for (let k = 0; x < w / 2 - 0.15; k++) {
+      const bw = 0.06 + ((k * 7 + s * 3) % 4) * 0.015;
+      parts.push(block(bw, 0.3 - ((k + s) % 3) * 0.04, 0.24, mat(colors[(k + s) % colors.length]), x + bw / 2, 0.12 + s * 0.45, 0.04));
+      x += bw + 0.01;
+    }
+  }
+  return item(w, 0.35, ...parts);
+}
+
+export function chair(color = C.woodDark) {
+  const m = mat(color);
+  return item(0.45, 0.45, block(0.45, 0.05, 0.45, m, 0, 0.45, 0), block(0.45, 0.5, 0.05, m, 0, 0.5, -0.2), ...legs4(0.45, 0.45, 0.45, m, 0.04, 0.04));
+}
+
+export function table(w = 1.4, d = 0.85) {
+  return item(w, d, block(w, 0.05, d, mat(C.wood), 0, 0.75, 0), ...legs4(w, d, 0.75, mat(C.woodDark)));
+}
+
+/** Обеденный стол с n стульями вокруг */
+export function dining(n = 4) {
+  const g = table(n > 2 ? 1.6 : 1.0, 0.9);
+  const pos = n > 2 ? [[-0.4, -0.75, 0], [0.4, -0.75, 0], [-0.4, 0.75, Math.PI], [0.4, 0.75, Math.PI]] : [[0, -0.75, 0], [0, 0.75, Math.PI]];
+  for (const [x, z, r] of pos.slice(0, n)) { const c = chair(); c.position.set(x, 0, z); c.rotation.y = r; g.add(c); }
+  g.userData.size = [n > 2 ? 1.6 : 1.0, 1.9];
+  return g;
+}
+
+export function kitchen(len = 2.4) {
+  const parts = [
+    block(len, 0.88, 0.6, mat(C.white)),
+    block(len + 0.04, 0.05, 0.64, mat(C.dark), 0, 0.88, 0),
+    block(0.5, 0.04, 0.4, mat(C.steel, { metalness: 0.7, roughness: 0.25 }), -len / 2 + 0.5, 0.92, 0.02),
+    block(0.55, 0.02, 0.5, mat(C.black), len / 2 - 0.5, 0.93, 0.02),
+    block(len, 0.6, 0.04, mat(C.offWhite), 0, 0.93, -0.3),
+    block(len, 0.7, 0.35, mat(C.white), 0, 1.55, -0.12),
+  ];
+  for (let x = -len / 2 + 0.3; x < len / 2; x += 0.6) parts.push(block(0.2, 0.02, 0.02, mat(C.steel), x, 0.75, 0.31));
+  return item(len, 0.6, ...parts);
+}
+
+export function fridge() {
+  return item(0.75, 0.7, block(0.75, 1.85, 0.7, mat(0xd4d4d8, { metalness: 0.3, roughness: 0.4 })), block(0.73, 0.02, 0.02, mat(C.dark), 0, 1.2, 0.36), block(0.03, 0.4, 0.04, mat(C.dark), 0.3, 1.35, 0.37));
+}
+
+export function bathtub() {
+  return item(1.7, 0.8, block(1.7, 0.55, 0.8, mat(C.white, { roughness: 0.3 })), block(1.5, 0.02, 0.6, mat(C.water, { roughness: 0.1, transparent: true, opacity: 0.8 }), 0, 0.5, 0));
+}
+
+export function toilet() {
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.42, 14), mat(C.white, { roughness: 0.3 }));
+  bowl.position.set(0, 0.21, 0.08); bowl.castShadow = true;
+  return item(0.45, 0.65, bowl, block(0.42, 0.42, 0.18, mat(C.white, { roughness: 0.3 }), 0, 0.3, -0.22));
+}
+
+export function washbasin() {
+  return item(0.7, 0.45, block(0.7, 0.8, 0.45, mat(C.woodLight)), block(0.5, 0.06, 0.35, mat(C.white, { roughness: 0.3 }), 0, 0.8, 0.02), block(0.6, 0.8, 0.02, mat(0xc7d2fe, { metalness: 0.8, roughness: 0.1 }), 0, 1.1, -0.22));
+}
+
+export function plant(h = 1.2) {
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.17, 0.4, 12), mat(C.pot));
+  pot.position.y = 0.2; pot.castShadow = true;
+  const parts = [pot];
+  const geo = new THREE.IcosahedronGeometry(0.32, 0);
+  for (let i = 0; i < 3; i++) {
+    const l = new THREE.Mesh(geo, mat(i % 2 ? C.leaf : C.leafLight, { flatShading: true }));
+    l.position.set(Math.cos(i * 2.1) * 0.12, 0.45 + (h - 0.45) * (0.4 + i * 0.25), Math.sin(i * 2.1) * 0.12);
+    l.scale.setScalar(0.8 + i * 0.12); l.castShadow = true;
+    parts.push(l);
+  }
+  return item(0.45, 0.45, ...parts);
+}
+
+export function floorLamp() {
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.3, 14, 1, true), glowMat());
+  shade.position.y = 1.55;
+  return item(0.35, 0.35, block(0.35, 0.04, 0.35, mat(C.dark)), block(0.04, 1.45, 0.04, mat(C.dark)), shade);
+}
+
+export function workDesk(w = 1.4) {
+  const lid = box(0.5, 0.34, 0.02, screenMat(), 0, 0.95, -0.1);
+  lid.rotation.x = -0.25;
+  const g = item(w, 0.7, block(w, 0.05, 0.7, mat(C.white), 0, 0.73, 0), ...legs4(w, 0.7, 0.73, mat(C.dark)), block(0.5, 0.02, 0.34, mat(C.dark), 0, 0.78, 0.08), lid);
+  const c = chair(0x334155); c.position.set(0, 0, 0.65); c.rotation.y = Math.PI; g.add(c);
+  g.userData.size = [w, 0.7];
+  return g;
+}
+
+/** Лестница: поднимается от z = +run/2 к z = −run/2 */
+export function stairs(width = 1.1, run = 5.2, rise = 3.2, steps = 16) {
+  const parts = [];
+  const sd = run / steps, sh = rise / steps;
+  for (let i = 0; i < steps; i++) parts.push(block(width, sh * (i + 1), sd, mat(C.woodLight), 0, 0, run / 2 - sd * (i + 0.5)));
+  parts.push(block(0.05, 0.9, run, mat(C.dark), width / 2 + 0.03, rise * 0.5, 0));
+  return item(width, run, ...parts);
+}
+
+/** Выставить мебель по списку [вещь, x, z, поворот] в группу и вернуть прямоугольники для столкновений */
+export function arrange(group, list, { y = 0, ox = 0, oz = 0, solid = true } = {}) {
+  const rects = [];
+  for (const [thing, x, z, rot = 0, collide = true] of list) {
+    thing.position.set(x, y, z);
+    thing.rotation.y = rot;
+    group.add(thing);
+    const [w, d] = thing.userData.size || [0, 0];
+    if (!solid || !collide || !w || !d) continue;
+    const turned = Math.abs(Math.sin(rot)) > 0.5;
+    const hw = (turned ? d : w) / 2, hd = (turned ? w : d) / 2;
+    rects.push({ x1: ox + x - hw, z1: oz + z - hd, x2: ox + x + hw, z2: oz + z + hd });
+  }
+  return rects;
+}

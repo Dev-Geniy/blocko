@@ -1,11 +1,13 @@
 // Blocko City — игра: герой, коллеги, камера, GPS, бизнесы, рабочий компьютер.
 // Город только читает данные Blocko (проекты, участники, кто сейчас на доске) и никак не меняет доски и задачи.
-import { THREE, buildWorld, makePerson, makeCar, makeBike, makeTraffic, route, routeIn, lotOf, setPersonName, animateWalk, colorOf, labelSprite } from './city-world.js';
+import { THREE, buildWorld, makeCar, makeBike, makeTraffic, route, routeIn, lotOf, colorOf, labelSprite } from './city-world.js';
+import { makePerson, setPersonName, setPersonLook, setPersonVisible, animatePerson } from './city-person.js';
 import { connectRoom, demoRoom } from './city-net.js';
 import { buildRoom } from './city-rooms.js';
 
 const Econ = window.BlockoCityEcon;
 const Office = window.BlockoCityOffice;
+const Look = window.BlockoCityLook;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => (window.BlockoSec ? window.BlockoSec.esc(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`));
 const params = new URLSearchParams(location.search);
@@ -23,6 +25,9 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.5));
 renderer.shadowMap.enabled = !coarse;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.localClippingEnabled = true; // разрез крыш и этажей там, где герой
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 900);
 const hemi = new THREE.HemisphereLight(0xffffff, 0xa1a1aa, 0.9);
@@ -55,35 +60,43 @@ const S = {
   myDesk: null, place: null, placeKey: '', gps: null, autopilot: false, show: null,
   floors: [], rooms: [], seats: 3, room: null, seating: new Map(), prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
+  level: 0, house: null, look: null, // этаж героя: 0 — улица и лобби; в башне 1…N; в коттедже 0 или 1
 };
 const room = { api: null };
 
 // ---------- герой ----------
+const lookKey = () => `blocko_city_look_${S.uid || 'demo'}`;
+function loadLook() {
+  try { const v = JSON.parse(localStorage.getItem(lookKey()) || 'null'); S.look = Array.isArray(v) ? Look.normLook(v, S.uid || 'me') : null; } catch (e) { S.look = null; }
+}
+function applyMyLook(look) {
+  S.look = Look.normLook(look, S.uid || 'me');
+  try { localStorage.setItem(lookKey(), JSON.stringify(S.look)); } catch (e) { /* ок */ }
+  if (S.me) setPersonLook(S.me, S.look);
+}
+
 function spawnMe() {
   if (S.me) scene.remove(S.me);
-  S.me = makePerson(S.uid || 'me', S.name);
+  loadLook();
+  S.me = makePerson(S.uid || 'me', S.name, S.look);
   const o = world.places.office;
   S.pos = { x: o.door.x, z: o.door.z + 4 };
+  S.level = 0;
   S.me.position.set(S.pos.x, 0, S.pos.z);
   scene.add(S.me);
   setVehicle(S.mode);
 }
 
+/** Внутри здания (лобби, этаж, дом) — только пешком */
+const indoors = () => S.level > 0 || world.tower.inside(S.pos) || !!world.homes.at(S.pos);
+
 function setVehicle(mode) {
   if (S.vehicle) { S.me.remove(S.vehicle); S.vehicle = null; }
   S.mode = mode;
-  const body = S.me.children.slice(0, 2);
-  if (mode === 'car') {
-    S.vehicle = makeCar(colorOf(S.uid || 'me').getHex());
-    S.me.add(S.vehicle);
-    body.forEach((m) => { m.visible = false; });
-    S.me.userData.legs.forEach((l) => { l.visible = false; });
-  } else {
-    body.forEach((m) => { m.visible = true; });
-    S.me.userData.legs.forEach((l) => { l.visible = mode !== 'bike'; });
-    if (mode === 'bike') { S.vehicle = makeBike(); S.me.add(S.vehicle); S.me.children[0].position.y = 1.5; S.me.children[1].position.y = 2.55; } else { S.me.children[0].position.y = 1.0; S.me.children[1].position.y = 2.05; }
-  }
-  if (S.me.userData.label) S.me.userData.label.position.y = mode === 'car' ? 3.4 : 3.0;
+  setPersonVisible(S.me, mode !== 'car');
+  if (mode === 'car') { S.vehicle = makeCar(colorOf(S.uid || 'me').getHex()); S.me.add(S.vehicle); }
+  if (mode === 'bike') { S.vehicle = makeBike(); S.me.add(S.vehicle); }
+  if (S.me.userData.label) S.me.userData.label.position.y = mode === 'car' ? 3.4 : mode === 'bike' ? 2.95 : 2.75;
   const icon = { walk: 'footprints', bike: 'bike', car: 'car' }[mode];
   $('cityMode').innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
   icons();
@@ -191,21 +204,40 @@ function updateCamera(dt, t) {
     return;
   }
   const p = S.me.position;
+  const gy = p.y;
   if (S.cam === 'follow' && performance.now() > cam.manualUntil && S.moving) {
     const target = S.rot + Math.PI;
     let d = target - cam.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     cam.yaw += d * Math.min(1, dt * 2.5);
   }
-  const h = Math.sin(cam.pitch) * cam.dist, r = Math.cos(cam.pitch) * cam.dist;
-  camera.position.set(p.x + Math.sin(cam.yaw) * r, h + 2, p.z + Math.cos(cam.yaw) * r);
-  camera.lookAt(p.x, 1.5, p.z);
+  // В здании камера смотрит сверху, через срез крыши
+  const pitch = indoors() && S.cam === 'follow' ? Math.max(cam.pitch, 0.85) : cam.pitch;
+  const h = Math.sin(pitch) * cam.dist, r = Math.cos(pitch) * cam.dist;
+  camera.position.set(p.x + Math.sin(cam.yaw) * r, gy + h + 2, p.z + Math.cos(cam.yaw) * r);
+  camera.lookAt(p.x, gy + 1.5, p.z);
 }
 
 // ---------- движение ----------
 function blocked(x, z, r) {
-  for (const w of world.walls) if (x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
+  const lv = S.level;
+  for (const w of world.walls) if ((w.lv || 0) === lv && x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
   return false;
+}
+
+/** Высота пола под точкой на этаже l: в башне — этаж, в доме — его этаж, на улице — земля */
+function floorAt(pos, l) {
+  if (!l) return 0;
+  if (world.tower.inside(pos)) return Office.levelY(l);
+  const h = world.homes.at(pos);
+  return h ? h.floorY(l) : 0;
+}
+
+/** Разрез: башня и дом, где стоит герой, показываются без крыши выше его этажа */
+function updateCut() {
+  world.tower.setCut(world.tower.inside(S.pos) ? world.tower.cutFor(S.level) : Infinity);
+  S.house = world.homes.update(S.pos, S.level);
+  if (!S.house && !S.room && S.level) S.level = 0; // вышли из дома — снова улица
 }
 
 let lastSent = 0, wasMoving = false;
@@ -233,18 +265,19 @@ function updateMe(dt, now) {
   S.moving = moving;
   if (moving) {
     const sp = Econ.speed(S.needs, S.mode, now);
-    const r = S.mode === 'car' ? 1.4 : 0.55;
+    // в зданиях герой «тоньше»: проходит в двери и между мебелью
+    const r = S.mode === 'car' ? 1.4 : (indoors() ? 0.3 : 0.55);
     const nx = S.pos.x + vx * sp * dt, nz = S.pos.z + vz * sp * dt;
     if (!blocked(nx, S.pos.z, r)) S.pos.x = nx;
     if (!blocked(S.pos.x, nz, r)) S.pos.z = nz;
     S.rot = Math.atan2(vx, vz);
     if (S.mode === 'car') S.needs = Econ.drive(S.needs, dt * 1000);
   }
-  S.me.position.set(S.pos.x, 0, S.pos.z);
+  S.me.position.set(S.pos.x, floorAt(S.pos, S.level), S.pos.z);
   let d = S.rot - S.me.rotation.y;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   S.me.rotation.y += d * Math.min(1, dt * 10);
-  animateWalk(S.me, now / 1000, moving && S.mode === 'walk');
+  animatePerson(S.me, now / 1000, S.mode === 'bike' ? 'bike' : (moving && S.mode === 'walk' ? 'walk' : 'idle'));
   if (S.vehicle && S.vehicle.userData.hazard) {
     const on = Econ.hazard(S.needs, S.mode) && Math.floor(now / 450) % 2 === 0;
     S.vehicle.userData.hazard.forEach((l) => { l.visible = on; });
@@ -252,18 +285,24 @@ function updateMe(dt, now) {
   // В комнату — только пока двигаемся, ~4 раза в секунду, и один раз при остановке
   if ((moving && now - lastSent > 250) || (!moving && wasMoving)) {
     lastSent = now;
-    room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: S.mode });
+    sendPos();
   }
   wasMoving = moving;
 }
 
+function sendPos() {
+  room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: S.mode, l: S.level });
+}
+
 function cycleMode() {
+  if (indoors()) { toast('В здании — только пешком.'); return; }
   const list = modesAvailable();
   if (list.length === 1) { toast('Велосипед можно взять в прокате, машину купить в автосалоне.'); return; }
   setVehicle(list[(list.indexOf(S.mode) + 1) % list.length]);
 }
 
 // ---------- коллеги ----------
+const ROADSIDE = 5.6; // пешеходы идут по тротуару, в стороне от машин
 const POIS = ['restaurant', 'cafe', 'park', 'bikes', 'tower', 'fuel', 'carDealer', 'builder'];
 function walkLoop(uid) {
   let h = 0;
@@ -343,57 +382,73 @@ function setDeskTag(d, text) {
   d.tagText = text;
   if (!text) return;
   d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 20, scale: 0.5, bg: 'rgba(239,246,255,0.95)' });
-  d.tag.position.set(d.x, 2.5, d.z - 0.4);
+  d.tag.position.set(d.x, d.y + 2.5, d.z - 0.4);
   scene.add(d.tag);
 }
+
+/** Где сидит человек за столом: стул чуть ближе к столу, чем точка, куда к нему подходят */
+const sitSpot = (d) => ({ x: d.x, z: d.z + 0.9 });
 
 function updatePeople(dt, now) {
   const t = now / 1000;
   const desks = allDesks();
   for (const d of desks) { d.busy = false; d.who = ''; }
   const o = world.places.office;
+  const myRoom = S.room;
   let lkN = 0;
   for (const p of S.people.values()) {
     p.status = statusOf(p, now);
-    p.mesh.visible = p.status !== 'home';
-    let moving = false;
+    let vis = p.status !== 'home';
+    let state = 'idle';
+    const m = p.mesh.position;
     if (p.status === 'city' && p.target) {
-      const m = p.mesh.position;
       const k = Math.min(1, dt * 8);
       const dx = p.target.x - m.x, dz = p.target.z - m.z;
-      if (Math.hypot(dx, dz) > 30) { m.x = p.target.x; m.z = p.target.z; } // лифт: сразу на этаж
-      else { moving = Math.hypot(dx, dz) > 0.05; m.x += dx * k; m.z += dz * k; }
+      const l = p.target.l || 0;
+      if (Math.hypot(dx, dz) > 30 || (p.lv || 0) !== l) { m.x = p.target.x; m.z = p.target.z; } // лифт или лестница: сразу на этаж
+      else { if (Math.hypot(dx, dz) > 0.05) state = 'walk'; m.x += dx * k; m.z += dz * k; }
+      p.lv = l;
+      m.y = floorAt(m, l);
       p.mesh.rotation.y = p.target.r || 0;
+      if (p.target.m === 'bike') state = 'bike';
+      // На этаже башни коллегу видно, только когда вы на том же этаже
+      if (l > 0 && world.tower.inside(m)) vis = vis && !!myRoom && myRoom.level === l;
     } else if (p.status === 'lk') {
       // В личном кабинете — ждёт у ресепшена в лобби
       const a = lkN++;
-      p.mesh.position.set(o.reception.x - 3 + (a % 4) * 2, 0, o.reception.z + 1.5 + Math.floor(a / 4) * 1.6);
+      m.set(o.reception.x - 3 + (a % 4) * 1.6, 0, o.reception.z + 1.2 + Math.floor(a / 4) * 1.4);
       p.mesh.rotation.y = Math.PI;
+      p.lv = 0;
     } else if (p.status === 'desk') {
       const seat = S.seating.get(p.uid);
       const room = seat ? seat.room : S.rooms[floorOf(p.space)];
       const d = seat && seat.i >= 0 ? room.desks[seat.i] : null;
-      if (d) { p.mesh.position.set(d.seat.x, 0, d.seat.z); p.mesh.rotation.y = Math.PI; d.busy = true; d.who = p.card; }
-      else if (room) { p.mesh.position.set(room.x - room.W / 2 + 2 + (hashCode(p.uid) % 5) * 1.2, 0, room.z + room.D / 2 - 4); p.mesh.rotation.y = Math.PI; } // мест не хватило — стоит у входа
-      else p.mesh.visible = false;
+      if (d) { const sp = sitSpot(d); m.set(sp.x, d.y, sp.z); p.mesh.rotation.y = Math.PI; d.busy = true; d.who = p.card; state = 'sit'; }
+      else if (room) { m.set(room.x + room.W / 2 - 3 - (hashCode(p.uid) % 5) * 1.2, room.y, room.z + room.D / 2 - 5); p.mesh.rotation.y = Math.PI; } // мест не хватило — стоит у кухни
+      else vis = false;
+      p.lv = room ? room.level : 0;
+      vis = vis && !!room && myRoom === room;
     } else if (p.status === 'walk') {
       const L = p.loop;
       const dist = (p.loop.off + t * 3) % L.len;
-      const s = L.segs.find((q) => dist >= q.at && dist < q.at + q.l) || L.segs[0];
-      const k = (dist - s.at) / s.l;
-      const side = 3.2; // по краю дороги
-      const ang = Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z);
-      p.mesh.position.set(s.a.x + (s.b.x - s.a.x) * k + Math.cos(ang) * side, 0, s.a.z + (s.b.z - s.a.z) * k - Math.sin(ang) * side);
+      const s2 = L.segs.find((q) => dist >= q.at && dist < q.at + q.l) || L.segs[0];
+      const k = (dist - s2.at) / s2.l;
+      const side = ROADSIDE; // по тротуару
+      const ang = Math.atan2(s2.b.x - s2.a.x, s2.b.z - s2.a.z);
+      m.set(s2.a.x + (s2.b.x - s2.a.x) * k + Math.cos(ang) * side, 0, s2.a.z + (s2.b.z - s2.a.z) * k - Math.sin(ang) * side);
       p.mesh.rotation.y = ang;
-      moving = true;
+      p.lv = 0;
+      state = 'walk';
     }
-    animateWalk(p.mesh, t, moving);
+    p.mesh.visible = vis;
+    if (vis) animatePerson(p.mesh, t, state);
   }
   const mine = S.myDesk && S.myDesk.desk;
   if (mine && S.atPc) mine.busy = true;
   for (const d of desks) {
     d.screen.emissiveIntensity = d.busy ? 0.9 : (d === mine ? 0.45 : 0.08);
-    setDeskTag(d, d.busy && d !== mine ? d.who : '');
+    // ярлык задачи над монитором — только на этаже, где вы стоите
+    setDeskTag(d, d.busy && d !== mine && myRoom && myRoom.desks.includes(d) ? d.who : '');
   }
 }
 
@@ -440,18 +495,26 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { restaurant: 'utensils', cafe: 'coffee', fuel: 'fuel', bikes: 'bike', park: 'ferris-wheel', tower: 'tower-control', carDealer: 'car', builder: 'hammer', office: 'building-2', desk: 'monitor', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', lot: 'house' };
+const PLACE_ICON = { restaurant: 'utensils', cafe: 'coffee', fuel: 'fuel', bikes: 'bike', park: 'ferris-wheel', tower: 'tower-control', carDealer: 'car', builder: 'hammer', office: 'building-2', desk: 'monitor', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', lot: 'house', stairsUp: 'arrow-up', stairsDown: 'arrow-down', screen: 'presentation' };
 
 function nearPlace() {
   const p = S.pos;
   // Рядом с коллегой — написать ему
+  const gy = S.me ? S.me.position.y : 0;
   for (const q of S.people.values()) {
-    if (!q.mesh.visible) continue;
+    if (!q.mesh.visible || Math.abs(q.mesh.position.y - gy) > 1) continue;
     if (Math.hypot(p.x - q.mesh.position.x, p.z - q.mesh.position.z) < 1.8) return { type: 'person', uid: q.uid, key: q.uid };
+  }
+  // Лестница в коттедже
+  const h = S.house;
+  if (h && h.stairs) {
+    if (S.level === 0 && Math.hypot(p.x - h.stairs.bottom.x, p.z - h.stairs.bottom.z) < 1.8) return { type: 'stairsUp', key: h.key };
+    if (S.level === 1 && Math.hypot(p.x - h.stairs.top.x, p.z - h.stairs.top.z) < 1.8) return { type: 'stairsDown', key: h.key };
   }
   if (S.room) {
     const r = S.room;
     if (Math.hypot(p.x - r.elevator.x, p.z - r.elevator.z) < 3) return { type: 'lift', key: `r${r.idx}` };
+    if (Math.hypot(p.x - r.screenSpot.x, p.z - r.screenSpot.z) < 3.2) return { type: 'screen', key: `s${r.idx}` };
     let best = null, bd = 1.9;
     for (const d of r.desks) {
       const dd = Math.hypot(p.x - d.seat.x, p.z - d.seat.z);
@@ -463,6 +526,7 @@ function nearPlace() {
   const o = world.places.office;
   if (Math.hypot(p.x - o.elevator.x, p.z - o.elevator.z) < 3) return { type: 'lift', key: 'lobby' };
   if (Math.hypot(p.x - o.reception.x, p.z - o.reception.z) < 3) return { type: 'office' };
+  if (S.level) return null;
   const lot = lotOf(S.uid || 'me');
   if (S.econ && S.econ.owned && S.econ.owned.lot && Math.hypot(p.x - lot.x, p.z - lot.z) < 9) return { type: 'lot' };
   let best = null, bd = 7.5;
@@ -528,7 +592,7 @@ function placeActions(type, near = {}) {
     case 'office': {
       name = world.places.office.name;
       const working = Array.from(S.people.values()).filter((p) => p.status === 'desk').length;
-      note = `Этажей-офисов: ${S.floors.length}, мест в офисе: ${S.seats}.` + (working ? ` Сейчас за работой: ${working}.` : '') + ' Лифт у дальней стены.';
+      note = `Этажей-офисов: ${S.floors.length}, мест на каждом: ${S.seats}.` + (working ? ` Сейчас за работой: ${working}.` : '') + ' Лифт в левом дальнем углу лобби.';
       acts.push(act('Маршрут к лифту', 0, () => startGps(world.places.office.elevator, 'Лифт'), { main: true }));
       break;
     }
@@ -537,11 +601,26 @@ function placeActions(type, near = {}) {
       note = S.room ? `Вы на этаже «${S.room.name}».` : 'Каждая вкладка доски — свой этаж.';
       S.floors.forEach((f, i) => {
         if (S.room && S.room.idx === i) return;
-        acts.push(act(`Этаж ${i + 2}: ${f.name}`, 0, () => goFloor(i), { main: !acts.length && !S.room }));
+        acts.push(act(`${Office.floorLabel(i)}: ${f.name}`, 0, () => goFloor(i), { main: !acts.length && !S.room }));
       });
-      if (S.room) acts.unshift(act('Вниз, в лобби', 0, goLobby, { main: true }));
+      if (S.room) acts.unshift(act('Этаж 1: лобби и ресепшен', 0, goLobby, { main: true }));
       break;
     }
+    case 'stairsUp':
+      name = 'Лестница';
+      note = 'На втором этаже спальня, кабинет и ванная.';
+      acts.push(act('Подняться на второй этаж', 0, () => useStairs(1), { main: true }));
+      break;
+    case 'stairsDown':
+      name = 'Лестница';
+      note = 'Внизу гостиная и кухня.';
+      acts.push(act('Спуститься на первый этаж', 0, () => useStairs(0), { main: true }));
+      break;
+    case 'screen':
+      name = 'Большой экран этажа';
+      note = 'Доска этой вкладки, только просмотр. Работать с задачами — за компьютером.';
+      acts.push(act('Смотреть на экран', 0, openScreen, { main: true }));
+      break;
     case 'seat': {
       const d = near.desk;
       const mine = S.myDesk && S.myDesk.desk === d;
@@ -627,8 +706,12 @@ function onRoom(m) {
   if (m.t === 'welcome') {
     S.econ = m.econ; S.owners = m.owners || {}; S.homes = m.homes || {}; S.prefs = m.prefs || { noUrgent: false };
     if (m.name) { S.name = m.name; setPersonName(S.me, S.name); }
+    // Внешность: на сервере — главная; если там ещё пусто, а в браузере выбрана — отправим
+    if (Array.isArray(m.look)) applyMyLook(m.look);
+    else if (S.look && room.api) room.api.send({ t: 'look', look: S.look });
     for (const pl of m.players || []) {
       const p = personFor(pl.id, pl.name);
+      if (Array.isArray(pl.look)) setPersonLook(p.mesh, pl.look);
       p.live = true;
       if (pl.pos) { p.target = pl.pos; p.mesh.position.set(pl.pos.x, 0, pl.pos.z); } else { const o = world.places.office.door; p.target = { x: o.x, z: o.z, r: 0 }; p.mesh.position.set(o.x, 0, o.z); }
     }
@@ -648,9 +731,12 @@ function onRoom(m) {
     if (m.id === S.uid || m.id === 'me') { if (S.econ) S.econ.owned = m.owned; } else { const p = S.people.get(m.id); S.homes[m.id] = { house: m.owned.house || null, name: p ? p.name : '' }; }
     renderHomes();
   }
-  if (m.t === 'join') { const p = personFor(m.id, m.name); p.live = true; const o = world.places.office.door; p.target = { x: o.x, z: o.z, r: 0 }; p.mesh.position.set(o.x, 0, o.z); }
+  if (m.t === 'join') { const p = personFor(m.id, m.name); if (Array.isArray(m.look)) setPersonLook(p.mesh, m.look); p.live = true; const o = world.places.office.door; p.target = { x: o.x, z: o.z, r: 0 }; p.mesh.position.set(o.x, 0, o.z); }
   if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; }
   if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.target = m; }
+  if (m.t === 'look') {
+    if (m.id === S.uid || m.id === 'me') { applyMyLook(m.look); toast('Внешность сохранена, коллеги видят её так же.'); } else setPersonLook(personFor(m.id).mesh, m.look);
+  }
   if (m.t === 'name') {
     if (m.id === S.uid || m.id === 'me') { S.name = m.name; setPersonName(S.me, m.name); toast('Имя в городе сохранено.'); } else personFor(m.id, m.name);
   }
@@ -675,7 +761,22 @@ function openSheet(title, html) {
   $('citySheet').classList.remove('hidden');
   icons();
 }
-function closeSheet() { $('citySheet').classList.add('hidden'); }
+function closeSheet() {
+  $('citySheet').classList.add('hidden');
+  // примеряли внешность и не сохранили — вернуть прежнюю
+  if (S.lookDraft) { if (S.me) setPersonLook(S.me, S.lookDraft.saved); S.lookDraft = null; }
+}
+
+/** Редактор внешности: цвета — кружками, фасоны — кнопками */
+function lookEditorHtml(look) {
+  return Look.PARTS.map((part, i) => `
+    <div class="mt-2">
+      <div class="text-xs text-gray-500 mb-1">${esc(part.name)}: ${esc(part.options[look[i]].name)}</div>
+      <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (o.color
+    ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" class="w-7 h-7 rounded-full border-2 ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30' : 'border-white dark:border-gray-700 shadow'}" style="background:${o.color}"></button>`
+    : `<button type="button" data-part="${i}" data-opt="${k}" class="h-8 px-2.5 rounded-lg text-sm ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800'}">${esc(o.name)}</button>`)).join('')}</div>
+    </div>`).join('');
+}
 $('citySheetClose').addEventListener('click', closeSheet);
 
 $('cityCoins').addEventListener('click', () => {
@@ -708,9 +809,10 @@ $('cityPeopleBtn').addEventListener('click', () => {
   $('citySheetBody').querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
   $('citySheetBody').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
     const p = S.people.get(b.dataset.go);
-    if (!p || !p.mesh.visible) return;
+    if (!p || p.status === 'home') return;
     const pos = { x: p.mesh.position.x, z: p.mesh.position.z };
-    startGps(pos, p.name, false, S.rooms.find((r) => r.inside(pos)) || null);
+    const lv = p.lv || 0;
+    startGps(pos, p.name, false, lv > 0 && world.tower.inside(pos) ? S.rooms[lv - 1] || null : null);
     closeSheet();
   }));
 });
@@ -723,12 +825,17 @@ $('cityMeBtn').addEventListener('click', () => {
   if (o.car) things.push(Econ.ITEMS[o.car].name);
   if (o.lot) things.push(o.house ? Econ.ITEMS[o.house].name : 'Участок');
   if (e.business) things.push(`Бизнес: ${Econ.BUSINESSES[e.business].name}`);
+  const saved = Look.normLook(S.look, S.uid || 'me');
+  const draft = saved.slice();
   openSheet('Мой герой', `
     <label class="block text-xs font-medium text-gray-500 mb-1" for="cityNick">Имя в городе (в Blocko остаётся прежним)</label>
     <div class="flex gap-2">
       <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
       <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
     </div>
+    <div class="mt-4 flex items-center justify-between"><span class="font-medium">Внешность</span><button id="cityLookRandom" type="button" class="text-sm text-blue-600 font-medium">Случайная</button></div>
+    <div id="cityLook" class="mt-1">${lookEditorHtml(draft)}</div>
+    <button id="cityLookSave" type="button" class="mt-3 w-full h-10 rounded-xl bg-blue-600 text-white font-semibold">Сохранить внешность</button>
     <div class="mt-4 font-medium">Имущество</div>
     <p class="text-gray-500 mt-1">${things.length ? things.map(esc).join(', ') : 'Пока ничего. Блоки даются за задачи в «Готово».'}</p>
     <div class="mt-4 font-medium">Что видят коллеги</div>
@@ -738,6 +845,26 @@ $('cityMeBtn').addEventListener('click', () => {
       <span>Принимать срочные сообщения из города в Telegram</span></label>
     <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки, V — пешком/велосипед/авто, G — маршрут, C — камера, E — действие рядом со зданием или коллегой.</p>`);
   $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); closeSheet(); });
+  // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
+  const lookBox = $('cityLook');
+  const redraw = () => { lookBox.innerHTML = lookEditorHtml(draft); setPersonLook(S.me, draft); };
+  lookBox.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-part]');
+    if (!b) return;
+    draft[Number(b.dataset.part)] = Number(b.dataset.opt);
+    redraw();
+  });
+  $('cityLookRandom').addEventListener('click', () => {
+    Look.PARTS.forEach((part, i) => { draft[i] = Math.floor(Math.random() * part.options.length); });
+    redraw();
+  });
+  $('cityLookSave').addEventListener('click', () => {
+    applyMyLook(draft);
+    if (room.api && S.live) room.api.send({ t: 'look', look: S.look }); else toast('Внешность сохранена в этом браузере.');
+    S.lookDraft = null;
+    closeSheet();
+  });
+  S.lookDraft = { saved };
   $('cityShowCard').addEventListener('change', (ev) => {
     try { if (ev.target.checked) localStorage.removeItem(HIDE_CARD_KEY); else localStorage.setItem(HIDE_CARD_KEY, '1'); } catch (e) { /* ок */ }
     toast(ev.target.checked ? 'Коллеги увидят, над какой задачей вы работаете.' : 'Название задачи скрыто от коллег.');
@@ -773,12 +900,19 @@ function startGps(to, name, auto = false, toRoom = null) {
   let pts;
   if (S.room && toRoom === S.room) pts = roomRoute(S.room, S.pos, to);
   else if (S.room) { pts = roomRoute(S.room, S.pos, S.room.elevator); name = `лифт, дальше: ${name}`; }
-  else if (toRoom) { pts = routeIn(world, S.pos, world.places.office.elevator); name = `лифт, этаж «${toRoom.name}»`; }
+  else if (toRoom) { pts = routeIn(world, S.pos, world.places.office.elevator); name = `лифт, ${Office.floorLabel(toRoom.idx)} «${toRoom.name}»`; }
+  else if (S.house && S.level > 0) { pts = [{ x: S.pos.x, z: S.pos.z }, S.house.stairs.top]; name = `лестница, дальше: ${name}`; }
+  else if (S.house) {
+    // из дома — сначала к двери изнутри, потом наружу
+    const h = S.house, inDoor = { x: h.door.x, z: h.z + h.D / 2 - 0.8 };
+    pts = [{ x: S.pos.x, z: S.pos.z }, { x: S.pos.x, z: inDoor.z }, inDoor, ...routeIn(world, h.door, to)];
+  }
   else pts = routeIn(world, S.pos, to);
   S.gps = { pts: pts.slice(1), name };
   S.autopilot = auto;
   if (gpsLine) scene.remove(gpsLine);
-  const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0.25, p.z)));
+  const gy = S.me ? S.me.position.y : 0;
+  const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, gy + 0.25, p.z)));
   gpsLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x3b82f6 }));
   scene.add(gpsLine);
   toast(auto ? `Едем: ${name}` : `Маршрут: ${name}`);
@@ -790,48 +924,80 @@ function arrive() {
 }
 
 // ---------- этажи-офисы ----------
-/** Построить комнаты этажей под вкладки проекта и места тарифа */
+/** Построить комнаты этажей под вкладки проекта и места тарифа: этажи внутри стеклянной башни */
 function buildRooms() {
   const wasIn = S.room ? S.room.idx : -1;
   for (const r of S.rooms) { for (const d of r.desks) setDeskTag(d, ''); r.dispose(); }
-  S.rooms = S.floors.map((f, i) => buildRoom(scene, world.walls, i, { name: f.name, seats: S.seats, theme: 'light' }));
+  S.rooms = S.floors.map((f, i) => buildRoom(scene, world.walls, i, { name: f.name, seats: S.seats, theme: 'light', tower: world.tower }));
   S.myDesk = null;
   if (wasIn >= 0) { if (S.rooms[wasIn]) goFloor(wasIn, true); else goLobby(); }
 }
 
 function teleport(pt) {
   S.pos = { x: pt.x, z: pt.z };
-  S.me.position.set(pt.x, 0, pt.z);
+  S.me.position.set(pt.x, floorAt(S.pos, S.level), pt.z);
   S.gps = null; S.autopilot = false;
   if (gpsLine) { scene.remove(gpsLine); gpsLine = null; }
-  room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: S.mode });
+  updateCut();
+  showRooms();
+  sendPos();
 }
+
+/** Видна только комната этажа, где герой: остальные этажи не рисуем */
+function showRooms() { for (const r of S.rooms) r.setVisible(S.room === r); }
+
+/** Лифт: выходим у кабины, лицом в этаж */
+function liftOut(e) { return { x: e.x + 1.2, z: e.z }; }
 
 function goFloor(i, quiet) {
   const r = S.rooms[i];
   if (!r) return;
   if (S.mode !== 'walk') setVehicle('walk');
   S.room = r;
-  teleport({ x: r.elevator.x, z: r.elevator.z - 1 });
-  S.rot = Math.PI; cam.yaw = 0;
+  S.level = r.level;
+  teleport(liftOut(r.elevator));
+  S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
   watchScreen(i);
-  if (!quiet) toast(`Этаж ${i + 2}: ${r.name}`);
+  if (!quiet) toast(`${Office.floorLabel(i)}: ${r.name}`);
   renderPlace(true);
 }
 
 function goLobby() {
   const o = world.places.office;
   S.room = null;
+  S.level = 0;
   watchScreen(-1);
-  teleport({ x: o.elevator.x, z: o.elevator.z + 1.5 });
-  toast('Лобби бизнес-центра');
+  teleport(liftOut(o.elevator));
+  toast('Этаж 1: лобби и ресепшен');
+  renderPlace(true);
+}
+
+/** Лестница в коттедже */
+function useStairs(level) {
+  const h = S.house;
+  if (!h || !h.stairs) return;
+  S.level = level;
+  teleport(level ? h.stairs.top : h.stairs.bottom);
+  toast(level ? 'Второй этаж' : 'Первый этаж');
   renderPlace(true);
 }
 
 function sitAt(r, d) {
   S.myDesk = { room: r, desk: d };
   teleport(d.seat);
+  const sp = sitSpot(d);
+  S.me.position.set(sp.x, d.y, sp.z);
+  S.rot = Math.PI; S.me.rotation.y = Math.PI;
   openPc();
+}
+
+/** Большой экран крупно: картинка того же холста, что висит на стене */
+function openScreen() {
+  const r = S.room;
+  if (!r) return;
+  const f = S.floors[r.idx];
+  openSheet(`Экран: ${f ? f.name : r.name}`, `<img alt="Доска вкладки на большом экране" class="w-full rounded-xl border border-gray-200 dark:border-gray-800" src="${r.canvas.toDataURL('image/png')}" />
+    <p class="mt-3 text-xs text-gray-500">Экран обновляется сам, пока вы на этаже. Менять задачи можно за компьютером на любом свободном столе.</p>`);
 }
 
 /** Большой экран этажа: доска этой вкладки, только просмотр. Слушаем задачи, пока стоим на этаже */
@@ -861,10 +1027,10 @@ function demoCards() {
   return titles.map((t, i) => ({ id: `d${i}`, title: t, columnId: cols[i % Math.max(1, cols.length)], order: i }));
 }
 
-/** Маршрут внутри этажа: по боковому проходу, мимо столов */
+/** Маршрут внутри этажа: по ряду до прохода у восточного окна, вдоль него, по нужному ряду к цели */
 function roomRoute(r, from, to) {
-  const side = r.x + (from.x <= r.x ? -1 : 1) * (r.W / 2 - 2);
-  return [{ x: from.x, z: from.z }, { x: side, z: from.z }, { x: side, z: to.z }, { x: to.x, z: to.z }];
+  const ax = r.aisleX;
+  return [{ x: from.x, z: from.z }, { x: ax, z: from.z }, { x: ax, z: to.z }, { x: to.x, z: to.z }];
 }
 
 /** Места тарифа владельца проекта: руководитель + места команды */
@@ -1093,7 +1259,7 @@ function frame(nowPerf) {
   if (!S.me) { renderer.render(scene, camera); return; }
   const now = Date.now();
   const t = nowPerf / 1000;
-  if (!S.atPc) updateMe(dt, now);
+  if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
   traffic(t);
   for (const a of world.animated) a(t);
@@ -1101,7 +1267,10 @@ function frame(nowPerf) {
   needsAcc += dt;
   if (needsAcc > 1) { S.needs = Econ.tickNeeds(S.needs, needsAcc * 1000); needsAcc = 0; renderNeeds(); }
   slowAcc += dt;
-  if (slowAcc > 0.4) { slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now); }
+  if (slowAcc > 0.4) {
+    slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now);
+    if (S.mode !== 'walk' && indoors()) { setVehicle('walk'); toast('Транспорт оставили у входа.'); }
+  }
   renderer.render(scene, camera);
 }
 
