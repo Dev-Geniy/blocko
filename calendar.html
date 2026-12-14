@@ -461,6 +461,7 @@
     if (t) { t.date = newDate; t.dueDate = newDate; }
     selectedDate = newDate;
     render();
+    try { if (navigator.vibrate && window.matchMedia('(pointer: coarse)').matches) navigator.vibrate(12); } catch (e) { /* без вибрации */ }
     const label = parseYmd(newDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     try {
       if (isLocal) {
