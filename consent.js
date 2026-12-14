@@ -14,7 +14,7 @@
 
   const KEY = 'blocko_consent';
   const GA_ID = 'G-WM851HTC0E';
-  const META_PIXEL_ID = ''; // ID пикселя из Meta Events Manager; пусто — пиксель выключен
+  const META_PIXEL_ID = '2560103887798479'; // пиксель «Blocko Cloud» из Meta Events Manager; пусто — пиксель выключен
   const script = document.currentScript;
   const wantsBanner = !!(script && script.dataset && script.dataset.banner === 'true');
   let gaLoaded = false;
