@@ -961,9 +961,18 @@
     </div>
 
     <!-- ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Глобальный полноэкранный просмотрщик (Lightbox) -->
-    <div id="fullscreenImageOverlay" onclick="closeFullscreenImage()" class="hidden fixed inset-0 z-[1000] bg-black/95 backdrop-blur-md flex items-center justify-center cursor-zoom-out opacity-0 transition-opacity duration-300">
-       <button class="absolute top-6 right-6 text-white/70 hover:text-white bg-white/10 p-3 rounded-full backdrop-blur-lg transition-colors z-50 hover:bg-white/20 active:scale-95 border border-white/20"><i data-lucide="x" class="w-6 h-6 pointer-events-none"></i></button>
-       <img id="fullscreenImageSrc" src="" class="max-w-[95vw] max-h-[95vh] object-contain rounded-xl shadow-2xl scale-95 transition-transform duration-300 pointer-events-none" />
+    <div id="fullscreenImageOverlay" onclick="if (window.BlockoMarkup && BlockoMarkup.active()) return; if (event.target === this || event.target.id === 'fsStage') closeFullscreenImage()" class="hidden fixed inset-0 z-[1000] bg-black/95 backdrop-blur-md flex flex-col cursor-zoom-out opacity-0 transition-opacity duration-300">
+       <div class="absolute top-4 right-4 sm:top-6 sm:right-6 flex items-center gap-2 z-50">
+         <button type="button" id="fsMarkBtn" onclick="event.stopPropagation(); BlockoMarkup.start()" class="hidden h-12 px-4 inline-flex items-center gap-2 text-white bg-white/10 hover:bg-white/20 rounded-full backdrop-blur-lg transition-colors border border-white/20 text-sm font-semibold" title="Отметить на картинке"><i data-lucide="pencil" class="w-5 h-5 pointer-events-none"></i><span class="hidden sm:inline">Карандаш</span></button>
+         <button type="button" onclick="event.stopPropagation(); closeFullscreenImage()" class="text-white/70 hover:text-white bg-white/10 p-3 rounded-full backdrop-blur-lg transition-colors hover:bg-white/20 active:scale-95 border border-white/20" aria-label="Закрыть"><i data-lucide="x" class="w-6 h-6 pointer-events-none"></i></button>
+       </div>
+       <div id="fsStage" class="flex-1 min-h-0 flex items-center justify-center p-4">
+         <div id="fsFrame" class="relative inline-block max-w-full max-h-full">
+           <img id="fullscreenImageSrc" src="" alt="" class="block max-w-[95vw] max-h-[95vh] object-contain rounded-xl shadow-2xl scale-95 transition-transform duration-300 pointer-events-none select-none" />
+           <canvas id="fsMarkCanvas" class="hidden absolute inset-0 w-full h-full rounded-xl cursor-crosshair" style="touch-action:none"></canvas>
+         </div>
+       </div>
+       <div id="fsMarkPanel" class="hidden cursor-default flex-none px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)]"></div>
     </div>
 
 <div id="tableConstructorModal" class="hidden fixed inset-0 z-[310] flex items-start justify-center bg-gray-900/60 dark:bg-black/80 glass-modal opacity-0 transition-opacity duration-300 px-4 overflow-y-auto py-10">
@@ -3005,13 +3014,13 @@ function openViewModal(colId, cardId) {
         } else if (card.type === 'image') {
             const imgUrl = safeUrl(card.image);
             header.innerHTML = `<div class="flex items-center gap-2 text-indigo-500 mb-2"><i data-lucide="image" class="w-4 h-4"></i><span class="text-[10px] font-black uppercase tracking-widest">Изображение${card.width ? ` · ${esc(card.width)}×${esc(card.height)}` : ''}</span></div>`;
-            body.innerHTML = `${imgUrl ? `<div class="relative group cursor-zoom-in overflow-hidden rounded-[1.5rem] border border-gray-100 dark:border-gray-700 bg-[repeating-conic-gradient(#f3f4f6_0_25%,#fff_0_50%)] dark:bg-[repeating-conic-gradient(#1f2937_0_25%,#111827_0_50%)] bg-[length:16px_16px]" onclick="openFullscreenImage(${jsArg(imgUrl)})">
+            body.innerHTML = `${imgUrl ? `<div class="relative cursor-zoom-in overflow-hidden rounded-[1.5rem] border border-gray-100 dark:border-gray-700 bg-[repeating-conic-gradient(#f3f4f6_0_25%,#fff_0_50%)] dark:bg-[repeating-conic-gradient(#1f2937_0_25%,#111827_0_50%)] bg-[length:16px_16px]" onclick="openFullscreenImage(${jsArg(imgUrl)}, true)">
                 <img src="${esc(imgUrl)}" alt="${esc(card.title || '')}" class="w-full max-h-[70vh] object-contain">
-                <div class="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"><i data-lucide="maximize-2" class="w-9 h-9 text-white drop-shadow-lg pointer-events-none"></i></div>
+                ${fullscreenCornerButton(imgUrl)}
               </div>` : ''}
               ${card.caption ? `<p class="mt-5 text-[15px] leading-relaxed text-gray-700 dark:text-gray-300 whitespace-pre-wrap">${esc(card.caption)}</p>` : ''}
               ${imgUrl ? `<div class="mt-5 flex flex-wrap gap-2">
-                <button type="button" onclick="openFullscreenImage(${jsArg(imgUrl)})" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="maximize-2" class="w-4 h-4"></i> На весь экран</button>
+                <button type="button" onclick="openFullscreenImage(${jsArg(imgUrl)}, true)" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="maximize-2" class="w-4 h-4"></i> На весь экран</button>
                 <a href="${esc(imgUrl)}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="external-link" class="w-4 h-4"></i> Оригинал</a>
               </div>` : ''}`;
         } else {
@@ -3020,11 +3029,9 @@ function openViewModal(colId, cardId) {
             const safeImage = safeUrl(card.image);
             const safeYt = safeYoutubeEmbed(card.youtubeEmbed);
             if (safeImage) taskHtml += `
-              <div class="relative group mb-6 cursor-zoom-in overflow-hidden rounded-[2rem] shadow-sm border border-gray-100 dark:border-gray-700" onclick="openFullscreenImage(${jsArg(safeImage)})">
-                <img src="${esc(safeImage)}" class="w-full h-64 object-cover transition-transform duration-500 group-hover:scale-105">
-                <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center backdrop-blur-[2px]">
-                  <i data-lucide="maximize-2" class="w-10 h-10 text-white drop-shadow-lg pointer-events-none"></i>
-                </div>
+              <div class="relative mb-6 cursor-zoom-in overflow-hidden rounded-[2rem] shadow-sm border border-gray-100 dark:border-gray-700" onclick="openFullscreenImage(${jsArg(safeImage)}, true)">
+                <img src="${esc(safeImage)}" alt="" class="w-full h-64 object-cover">
+                ${fullscreenCornerButton(safeImage)}
               </div>`;
             if (safeYt) taskHtml += `<div class="relative w-full overflow-hidden rounded-[2rem] mb-6 border border-gray-100 dark:border-gray-800 shadow-md bg-black"><iframe src="${esc(safeYt)}" class="w-full aspect-video rounded-[2rem] pointer-events-auto" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`;
             if (card.description) taskHtml += `<div class="md-content mb-6 text-gray-700 dark:text-gray-300">${sanitizeHTML(marked.parse(String(card.description)))}</div>`;
@@ -3346,12 +3353,22 @@ function renderTagsPicker() { document.getElementById('editTagsContainer').inner
 function toggleTag(tagId) { activeTags.includes(tagId) ? activeTags = activeTags.filter(t => t !== tagId) : activeTags.push(tagId); renderTagsPicker(); }
 
 // GRANULAR WRITE: Сохранение отдельного документа в подколлекцию
+// Маленькая кнопка «На весь экран» в углу картинки (картинку при наведении не затемняем)
+function fullscreenCornerButton(url) {
+  return `<button type="button" onclick="event.stopPropagation(); openFullscreenImage(${jsArg(url)}, true)" class="absolute right-3 top-3 w-9 h-9 flex items-center justify-center rounded-xl bg-black/55 hover:bg-black/75 text-white shadow-sm transition-colors" title="На весь экран" aria-label="На весь экран"><i data-lucide="maximize-2" class="w-4 h-4 pointer-events-none"></i></button>`;
+}
+
 // ГЛОБАЛЬНЫЙ КОНТРОЛЛЕР ПОЛНОЭКРАННЫХ ИЗОБРАЖЕНИЙ (Lightbox API)
-function openFullscreenImage(url) {
+// canMark — картинку из карточки можно отметить карандашом (image-markup.js)
+function openFullscreenImage(url, canMark) {
   const overlay = document.getElementById('fullscreenImageOverlay');
   const img = document.getElementById('fullscreenImageSrc');
+  if (window.BlockoMarkup) BlockoMarkup.stop();
   img.src = url;
+  const markBtn = document.getElementById('fsMarkBtn');
+  if (markBtn) markBtn.classList.toggle('hidden', !(canMark && window.BlockoMarkup && activeContentView));
   overlay.classList.remove('hidden');
+  lucide.createIcons({ root: overlay });
   setTimeout(() => {
      overlay.classList.remove('opacity-0');
      img.classList.remove('scale-95');
@@ -3362,6 +3379,8 @@ function openFullscreenImage(url) {
 function closeFullscreenImage() {
   const overlay = document.getElementById('fullscreenImageOverlay');
   const img = document.getElementById('fullscreenImageSrc');
+  if (overlay.classList.contains('hidden')) return;
+  if (window.BlockoMarkup) BlockoMarkup.stop();
   overlay.classList.add('opacity-0');
   img.classList.remove('scale-100');
   img.classList.add('scale-95');
@@ -4616,6 +4635,11 @@ function archiveWithUndo(cardId, colId, what) {
 // 1. Закрытие окон на клавишу Escape
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    const fs = document.getElementById('fullscreenImageOverlay');
+    if (fs && !fs.classList.contains('hidden')) {
+      if (window.BlockoMarkup && BlockoMarkup.active()) BlockoMarkup.stop(); else closeFullscreenImage();
+      return;
+    }
     if (typeof closeViewModal === 'function') closeViewModal();
     if (typeof closeEditModal === 'function') closeEditModal();
     if (typeof closeColModal === 'function') closeColModal();
@@ -4831,9 +4855,10 @@ function renderContentComments(comments = []) {
             return `
             <div class="flex gap-3 bg-white dark:bg-gray-800/50 p-4 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm">
                 ${getAvatarHTML(actualUser, 'w-8 h-8')}
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-2 mb-1"><span class="font-bold text-xs dark:text-white">${esc(actualUser.name)}</span><span class="text-[9px] text-gray-400">${esc(c.time)}</span></div>
-                    <div class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed break-words">${esc(c.text)}</div>
+                    ${c.text ? `<div class="text-sm text-gray-600 dark:text-gray-300 leading-relaxed break-words">${esc(c.text)}</div>` : ''}
+                    ${safeUrl(c.image) ? `<button type="button" onclick="openFullscreenImage(${jsArg(safeUrl(c.image))}, true)" class="relative mt-2 block max-w-[16rem] cursor-zoom-in overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700" title="Открыть и отметить снова"><img src="${esc(safeUrl(c.image))}" alt="Картинка с отметками" loading="lazy" class="block w-full max-h-48 object-cover"><span class="absolute right-2 bottom-2 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-black/60 text-white text-[10px] font-semibold"><i data-lucide="pencil" class="w-3 h-3"></i>Отметки</span></button>` : ''}
                 </div>
             </div>`;
         }).join('');
@@ -4856,18 +4881,24 @@ function addCommentToContent() {
     const input = document.getElementById('cvCommentInput');
     const text = input.value.trim();
     if (!text || !activeContentView) return;
+    if (postContentComment({ text })) input.value = '';
+}
 
+// Комментарий к открытой карточке: { text, image } — image есть у картинки с отметками (image-markup.js)
+function postContentComment(fields) {
+    if (!activeContentView) return false;
     const col = columns.find(c => c.id == activeContentView.colId);
     const card = col?.cards.find(c => c.id == activeContentView.cardId);
-    if (!card) return;
+    if (!card) return false;
 
-    const newComment = { text, user: currentUser, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) };
+    const newComment = { text: fields.text || '', user: currentUser, time: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) };
+    if (fields.image) newComment.image = fields.image;
     const updatedComments = [...(card.comments || []), newComment];
 
-    input.value = '';
     dispatchCardUpdate(card.id, activeContentView.colId, { comments: updatedComments });
     card.comments = updatedComments;
     renderContentComments(updatedComments);
+    return true;
 }
 
 function closeContentViewModal() {
@@ -5661,6 +5692,7 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="templates.js"></script>
 <script src="board-start.js"></script>
 <script src="board-objects.js"></script>
+<script src="image-markup.js"></script>
 <script src="page-modal.js"></script>
 <script src="crm-core.js"></script>
 <script src="crm-board.js"></script>
