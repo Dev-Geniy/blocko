@@ -78,7 +78,7 @@
     <div class="flex items-center gap-2 no-drag">
         <!-- Твоя идея: Кнопка Инфо (?) -->
         <div class="relative group-hover flex flex-col items-center">
-            <button onclick="openInfoModal()" class="p-1.5 bg-white/5 hover:bg-white/20 rounded-full transition-all border border-transparent hover:border-gray-500 text-gray-400 hover:text-white">
+            <button title="Как это работает" aria-label="Как это работает" onclick="openInfoModal()" class="p-1.5 bg-white/5 hover:bg-white/20 rounded-full transition-all border border-transparent hover:border-gray-500 text-gray-400 hover:text-white">
               <i data-lucide="help-circle" class="w-4 h-4"></i>
             </button>
             <div class="tooltip absolute top-8 bg-gray-800 text-gray-300 text-[10px] font-bold px-2 py-1 rounded border border-gray-700 whitespace-nowrap transform -translate-y-1 shadow-lg pointer-events-none z-50">
@@ -88,7 +88,7 @@
 
         <!-- Кнопка закрытия (X) -->
         <div class="relative group-hover flex flex-col items-end">
-            <button onclick="window.close()" class="p-1.5 bg-white/5 hover:bg-red-500/20 rounded-full transition-all border border-transparent hover:border-red-500/50 text-gray-400 hover:text-red-500">
+            <button title="Закрыть окно" aria-label="Закрыть окно" onclick="window.close()" class="p-1.5 bg-white/5 hover:bg-red-500/20 rounded-full transition-all border border-transparent hover:border-red-500/50 text-gray-400 hover:text-red-500">
               <i data-lucide="x" class="w-4 h-4"></i>
             </button>
             <div class="tooltip absolute top-8 right-0 bg-gray-800 text-gray-300 text-[10px] font-bold px-2 py-1 rounded border border-gray-700 whitespace-nowrap transform -translate-y-1 shadow-lg pointer-events-none z-50">
@@ -143,7 +143,7 @@
   <!-- Твоя идея: Модальное окно "Об Инструменте" -->
   <div id="infoModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm opacity-0 transition-opacity duration-300 no-drag p-4">
     <div class="bg-gray-900 border border-gray-700 p-6 rounded-3xl max-w-sm w-full text-center relative transform scale-95 transition-transform duration-300" id="infoContent">
-       <button onclick="closeInfoModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors">
+       <button title="Закрыть" aria-label="Закрыть" onclick="closeInfoModal()" class="absolute top-4 right-4 text-gray-500 hover:text-white transition-colors">
          <i data-lucide="x" class="w-4 h-4"></i>
        </button>
        

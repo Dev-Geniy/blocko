@@ -151,6 +151,7 @@
   let currentView = localStorage.getItem('blocko_calendar_view') || (window.innerWidth < 640 ? 'list' : 'month');
   if (!['month', 'week', 'list'].includes(currentView)) currentView = 'month';
   let sortables = [];
+  let loadingTasks = true;          // пока задачи грузятся — серые полоски вместо пустых дней
 
   const MONTHS = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
   const DOW = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -187,9 +188,12 @@
     const loader = document.getElementById('globalLoader');
     if (!user) { window.location.href = 'index.html'; return; }
     currentUser = user;
-    await fetchCalendarTasks(false);
+    // сразу показываем сетку календаря со скелетоном, а не экран загрузки
+    populateFilters();
+    render();
     loader.style.opacity = '0';
     setTimeout(() => loader.classList.add('hidden'), 500);
+    try { await fetchCalendarTasks(false); } finally { if (loadingTasks) { loadingTasks = false; render(); } }
   });
 
   async function fetchCalendarTasks(manual) {
@@ -233,6 +237,7 @@
 
     allTasks = tasks;
     boardsMeta = meta;
+    loadingTasks = false;
     if (filterBoardId !== 'all' && !boardsMeta[filterBoardId]) filterBoardId = 'all';
     populateFilters();
     render();
@@ -327,9 +332,10 @@
       const list = tasksOn(ds);
       const isToday = ds === today, isSel = ds === selectedDate, weekend = i % 7 >= 5;
       const max = mobile ? 0 : 3;
-      const chips = list.slice(0, max).map((t) => chipHtml(t, true)).join('');
+      const skN = loadingTasks && inMonth ? (i * 5 + 2) % 4 % 3 : 0; // 0–2 полоски, чтобы сетка не выглядела одинаковой
+      const chips = loadingTasks ? Array.from({ length: mobile ? 0 : skN }, (_, k) => `<span class="bl-sk h-5" style="width:${[92, 70, 82][(i + k) % 3]}%"></span>`).join('') : list.slice(0, max).map((t) => chipHtml(t, true)).join('');
       const more = list.length > max && max > 0 ? `<button type="button" class="text-[11px] text-gray-500 hover:text-gray-900 dark:hover:text-white px-1.5 text-left" onclick="event.stopPropagation(); selectDay('${ds}')">ещё ${list.length - max}</button>` : '';
-      const dots = mobile && list.length ? `<div class="flex justify-center gap-0.5 mt-1">${list.slice(0, 3).map((t) => `<span class="w-1 h-1 rounded-full" style="background:${isOverdue(t) ? '#ef4444' : (boardsMeta[t.boardId] || {}).color || '#94a3b8'}"></span>`).join('')}</div>` : '';
+      const dots = mobile && loadingTasks && skN ? '<div class="flex justify-center mt-1.5"><span class="bl-sk w-4 h-1"></span></div>' : mobile && list.length ? `<div class="flex justify-center gap-0.5 mt-1">${list.slice(0, 3).map((t) => `<span class="w-1 h-1 rounded-full" style="background:${isOverdue(t) ? '#ef4444' : (boardsMeta[t.boardId] || {}).color || '#94a3b8'}"></span>`).join('')}</div>` : '';
       cells += `<div role="gridcell" tabindex="0" data-date="${ds}" onclick="selectDay('${ds}')" ondblclick="selectDay('${ds}'); focusQuickAdd()" onkeydown="if(event.key==='Enter') selectDay('${ds}')"
         class="cal-day group relative flex flex-col min-h-0 ${mobile ? 'h-14 items-center pt-1.5' : 'p-1.5'} ${inMonth ? 'bg-white dark:bg-gray-900' : 'bg-gray-50/70 dark:bg-gray-950/60'} ${isSel ? 'ring-2 ring-inset ring-blue-500 z-[1]' : ''} cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors outline-none">
         <div class="flex items-center ${mobile ? 'justify-center' : 'justify-between'} mb-1 flex-shrink-0">
@@ -364,7 +370,7 @@
           <span class="w-6 h-6 flex items-center justify-center rounded-full text-xs font-semibold ${isToday ? 'bg-blue-600 text-white' : 'text-gray-800 dark:text-gray-100'}">${d.getDate()}</span>
           ${list.length ? `<span class="ml-auto text-[10px] text-gray-400">${list.length}</span>` : ''}
         </div>
-        <div class="cal-drop flex-1 p-1.5 flex flex-col gap-1 overflow-y-auto" data-date="${ds}">${list.map((t) => chipHtml(t, false)).join('') || '<span class="m-auto text-[11px] text-gray-300 dark:text-gray-600 pointer-events-none">—</span>'}</div>
+        <div class="cal-drop flex-1 p-1.5 flex flex-col gap-1 overflow-y-auto" data-date="${ds}">${loadingTasks ? Array.from({ length: 1 + (i * 3) % 3 }, (_, k) => `<span class="bl-sk h-7" style="width:${[95, 75, 85][(i + k) % 3]}%"></span>`).join('') : list.map((t) => chipHtml(t, false)).join('') || '<span class="m-auto text-[11px] text-gray-300 dark:text-gray-600 pointer-events-none">—</span>'}</div>
       </div>`;
     }
     vp.innerHTML = `<div class="cal-in flex-1 lg:min-h-0 grid grid-cols-1 sm:grid-cols-7 gap-px bg-gray-200 dark:bg-gray-800 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">${cols}</div>`;
@@ -393,6 +399,7 @@
       const label = ds === todayStr() ? 'Сегодня' : ds === ymd(new Date(Date.now() + 864e5)) ? 'Завтра' : d.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
       html += `<div class="mb-2"><button type="button" onclick="selectDay('${ds}')" class="w-full text-left px-3 pt-2 pb-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400 first-letter:uppercase hover:text-gray-900 dark:hover:text-white">${label} · ${byDate[ds].length}</button>${byDate[ds].sort((a, b) => a.done - b.done).map(row).join('')}</div>`;
     });
+    if (loadingTasks) html = Array.from({ length: 6 }, (_, k) => `<div class="flex items-center gap-3 px-3 py-3" aria-hidden="true"><span class="bl-sk w-2 h-2 rounded-full flex-none"></span><span class="flex-1 min-w-0 space-y-1.5"><span class="bl-sk h-3.5" style="width:${[70, 55, 80, 62, 48, 74][k]}%"></span><span class="bl-sk h-2.5 w-1/3"></span></span></div>`).join('');
     if (!html) html = `<div class="py-16 text-center text-gray-400"><div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center"><i data-lucide="calendar-check" class="w-6 h-6"></i></div><p class="text-sm font-medium text-gray-600 dark:text-gray-300">На ближайшие 2 недели сроков нет</p><p class="text-xs mt-1">Добавьте задачу справа или в проекте.</p></div>`;
     vp.innerHTML = `<div class="cal-in flex-1 lg:min-h-0 overflow-y-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-2">${html}</div>`;
   }
@@ -405,6 +412,11 @@
     document.getElementById('dayPanelSub').textContent = list.length ? `Задач: ${list.length}${open !== list.length ? ` · открытых ${open}` : ''}` : 'Задач нет';
     document.getElementById('dayPanelBadge').classList.toggle('hidden', selectedDate !== todayStr());
     const box = document.getElementById('dayPanelList');
+    if (loadingTasks) {
+      document.getElementById('dayPanelSub').textContent = 'Загружаем задачи…';
+      box.innerHTML = [72, 58, 66].map((w) => `<div class="px-3 py-2.5 space-y-1.5" aria-hidden="true"><span class="bl-sk h-3.5" style="width:${w}%"></span><span class="bl-sk h-2.5 w-1/3"></span></div>`).join('');
+      return;
+    }
     if (!list.length) {
       box.innerHTML = `<div class="py-10 text-center text-gray-400 text-xs px-6">На этот день ничего не запланировано.<button type="button" onclick="focusQuickAdd()" class="mt-3 mx-auto flex items-center gap-1.5 h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors"><i data-lucide="plus" class="w-4 h-4"></i>Добавить задачу</button></div>`;
       if (window.lucide) lucide.createIcons({ root: box });
@@ -450,6 +462,7 @@
     if (t) { t.date = newDate; t.dueDate = newDate; }
     selectedDate = newDate;
     render();
+    try { if (navigator.vibrate && window.matchMedia('(pointer: coarse)').matches) navigator.vibrate(12); } catch (e) { /* без вибрации */ }
     const label = parseYmd(newDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     try {
       if (isLocal) {
