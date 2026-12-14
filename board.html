@@ -3206,6 +3206,7 @@ function addColumn() {
   const newName = "Новая колонка";
   // ЭНТЕРПРАЙЗ: Привязываем новую колонку к активной вкладке (пространству)
   columns.push({ id: Date.now(), name: newName, color: 'default', sortBy: 'manual', spaceId: currentSpaceId, cards: [] }); 
+  haptic('success');
   persist(); 
   if (!isLocalBoard) logActivity(`Создал(а) колонку "${newName}"`, 'layout-template');
   render(); // Обновляем UI после добавления
@@ -3788,6 +3789,7 @@ async function saveCard() {
   }
   
   const cardId = editingCard ? editingCard.id : 'card_' + Date.now();
+  if (!editingCard) haptic('success'); // создана новая задача
   
   // Тщательная санация объекта от возможных undefined (превращаем в null или дефолт)
   const cardData = { 
@@ -4497,8 +4499,8 @@ function render() {
           const colIdOf = (raw) => { const col = columns.find(c => String(c.id) === raw); return col ? col.id : raw; };
           const fromColId = colIdOf(evt.from.id.replace('cards-', ''));
           const toColId = colIdOf(evt.to.id.replace('cards-', ''));
-          if (String(fromColId) !== String(toColId)) haptic(isDoneColId(toColId) ? 'done' : 'drop');
-          else if (evt.oldIndex !== evt.newIndex) haptic('drop');
+          // Карточка встала на новое место — двойной отклик
+          if (String(fromColId) !== String(toColId) || evt.oldIndex !== evt.newIndex) haptic('success');
           
           // Получаем актуальный срез DOM-элементов для обеих колонок
           const toItems = Array.from(evt.to.querySelectorAll('.card-item'));
@@ -4634,6 +4636,7 @@ function render() {
       onEnd: function (evt) {
         document.body.classList.remove('is-dragging-column');
         if (evt.oldIndex !== evt.newIndex) {
+          haptic('success'); // колонка встала на новое место
           const orderedIds = Array.from(board.querySelectorAll(':scope > .board-column')).map(el => String(el.dataset.id));
           const byId = new Map(columns.map(c => [String(c.id), c]));
           const visible = orderedIds.map(id => byId.get(id)).filter(Boolean);
@@ -4678,13 +4681,43 @@ document.getElementById('dueQuick')?.addEventListener('click', (e) => {
 });
 
 // Лёгкая вибрация на телефоне: перенос карточки, выполнение задачи, галочка в чек-листе
+// Виброотклик на телефоне.
+// 'success' — двойной «тук-тук», как в приложении GitHub при мёрже (там это нативный
+// UINotificationFeedbackGenerator.success). Только на мгновенных действиях: создали новое
+// (колонку, задачу), отпустили карточку или колонку на новом месте (пункт 63).
+// Android и другие браузеры с navigator.vibrate — два коротких импульса.
+// iPhone: Safari не даёт сайтам вибрацию (navigator.vibrate нет). Единственный способ —
+// системный отклик переключателя <input type="checkbox" switch> (Safari 17.4+): переключаем
+// скрытый переключатель дважды с паузой. На iOS 26.5 и новее Apple это закрыла — там тихо.
+let iosHapticLabel = null;
+function iosHapticTap() {
+  if (!iosHapticLabel) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    input.tabIndex = -1;
+    if (!('switch' in input)) { iosHapticLabel = false; return; } // не Safari с переключателем
+    iosHapticLabel = document.createElement('label');
+    iosHapticLabel.setAttribute('aria-hidden', 'true');
+    iosHapticLabel.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none;z-index:-1';
+    iosHapticLabel.appendChild(input);
+    document.body.appendChild(iosHapticLabel);
+  }
+  if (iosHapticLabel) iosHapticLabel.click();
+}
 function haptic(kind) {
   try {
-    if (!navigator.vibrate || !window.matchMedia('(pointer: coarse)').matches) return;
+    if (!window.matchMedia('(pointer: coarse)').matches) return;
+    if (kind === 'success') {
+      if (navigator.vibrate) { navigator.vibrate([16, 90, 26]); return; }
+      iosHapticTap();
+      setTimeout(iosHapticTap, 110);
+      return;
+    }
+    if (!navigator.vibrate) return;
     navigator.vibrate(kind === 'done' ? [14, 70, 28] : kind === 'tick' ? 8 : 12);
   } catch (e) { /* браузер без вибрации */ }
 }
-const isDoneColId = (colId) => { const d = repeatDoneColumn(colId); return !!d && String(d.id) === String(colId); };
 
 // Повтор задачи: подписи «Каждый понедельник» / «Каждый месяц, 15-го» по сроку и подсказка, когда появится следующая
 function repeatDoneColumn(colId) {
@@ -5042,6 +5075,7 @@ function confirmQuickAdd() {
   const title = parsed.title;
   const description = document.getElementById('quickAddDesc').value.trim();
   if (!title || !quickAddTargetColId) return;
+  haptic('success');
   
   // Теги: из «#Тег» в названии, иначе базовый тег доски, как раньше
   const currentTags = getBoardTags();
