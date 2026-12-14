@@ -94,7 +94,7 @@ test('настройки: подписка, почта, отписка; пров
   assert.equal(t.g.read('reminders/u1').subs.length, 1);
 
   r = await t.call('remindersTest', { endpoint: br.json.endpoint, mail: true });
-  assert.deepEqual(r.body.result, { push: 1, mail: true });
+  assert.deepEqual(r.body.result, { push: 1, mail: true, tg: false });
   assert.equal(out.pushes[0].data.type, 'reminder');
   assert.equal(out.mails[0].to[0].email, 'anna@example.com');
 

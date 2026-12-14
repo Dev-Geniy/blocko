@@ -10,9 +10,11 @@
 // Пуш — стандарт Web Push (VAPID, шифрование aes128gcm, RFC 8291/8292), без сторонних сервисов.
 // Ключи: VAPID_PUBLIC_KEY (wrangler.toml) и VAPID_PRIVATE_KEY (секрет GitHub).
 // Письмо — Brevo, ключ BREVO_API_KEY (секрет GitHub), отправитель MAIL_FROM.
+// Telegram — бот @blocko_pro_bot, ключ TELEGRAM_BOT_TOKEN (секрет GitHub), см. telegram.js.
 // Нет ключа — этот канал просто молчит, остальное работает.
 // =====================================================================
 import { ApiError } from './firestore.js';
+import { tgReady, tgView, deliverTelegram, unlinkTelegram, sendTelegram } from './telegram.js';
 
 const err = (code, message) => { const e = new ApiError(code, message); e.expose = true; return e; };
 const DONE_RE = /готов|done|заверш|выполн|closed|закрыт|complete/i;
@@ -195,6 +197,7 @@ function view(rec, env, endpoint) {
     vapidKey: env.VAPID_PUBLIC_KEY || null,
     pushReady: !!(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY),
     mailReady: !!env.BREVO_API_KEY,
+    tg: tgView(rec, env),
     hour: SEND_HOUR,
   };
 }
@@ -232,6 +235,13 @@ async function remindersSave(ctx) {
   next.subs = subs;
   next.push = subs.length > 0;
   next.updatedAt = Date.now();
+  if (data.tgUnlink === true && rec.tg && rec.tg.chatId) {
+    const chatId = rec.tg.chatId;
+    await unlinkTelegram(db, uid, chatId);
+    next.tg = null;
+    const fetchImpl = ctx.fetch || ((...a) => fetch(...a));
+    await sendTelegram(env, fetchImpl, chatId, { title: 'Telegram отключён от Blocko', body: 'Уведомления сюда больше не придут. Подключить снова можно в профиле Blocko → «Напоминания о сроках».' }).catch(() => {});
+  }
   await db.set(path, next, { merge: true });
   return view({ ...rec, ...next }, env, endpoint);
 }
@@ -243,13 +253,16 @@ async function remindersTest(ctx) {
   const rec = await db.get(`reminders/${uid}`);
   if (!rec) throw err('failed-precondition', 'Сначала включите напоминания.');
   const msg = { title: 'Проверка напоминаний Blocko', body: 'Так будут выглядеть напоминания о сроках задач.', url: 'index.html?tool=tasks&scope=dated', tag: 'blocko-reminder-test', type: 'reminder' };
-  let push = 0, mail = false;
+  let push = 0, mail = false, tg = false;
   const subs = (rec.subs || []).filter((s) => !data.endpoint || s.endpoint === data.endpoint);
   for (const s of subs) { const st = await sendPush(s, msg, env, fetchImpl).catch(() => 0); if (st >= 200 && st < 300) push++; }
   if (data.mail && rec.email && rec.emailAddr) {
     mail = await sendMail(env, fetchImpl, rec.emailAddr, msg.title, `<div style="font:14px/1.5 system-ui,sans-serif;padding:24px"><p style="font-weight:700;font-size:18px;margin:0 0 8px">Blocko</p><p>${msg.body}</p></div>`, msg.body).catch(() => false);
   }
-  return { push, mail };
+  if (data.tg && rec.tg && rec.tg.chatId) {
+    tg = await deliverTelegram(db, env, fetchImpl, uid, rec, { title: msg.title, body: 'Так будут приходить напоминания о сроках задач, @упоминания и задачи на проверку.', url: msg.url });
+  }
+  return { push, mail, tg };
 }
 
 // ---------- @упоминание в комментарии (ROADMAP 17) ----------
@@ -324,7 +337,7 @@ async function mentionNotify(ctx) {
 
   const key = await vapidKey(env).catch(() => null);
   const mailOn = !!env.BREVO_API_KEY;
-  if (!key && !mailOn) return { notified: 0 };
+  if (!key && !mailOn && !tgReady(env)) return { notified: 0 };
   const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
   const users = board.users || {};
   const author = String((users[uid] && users[uid].name) || comment.user.name || 'Участник').slice(0, 80);
@@ -342,7 +355,7 @@ async function mentionNotify(ctx) {
   return { notified };
 }
 
-/** Пуш на все устройства человека и письмо, если он их включил. true — хоть что-то дошло */
+/** Пуш на все устройства человека, письмо и Telegram, если он их включил. true — хоть что-то дошло */
 async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
   const rec = await db.get(`reminders/${t}`).catch(() => null);
   if (!rec) return false;
@@ -358,6 +371,7 @@ async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
     if (alive.length !== subs.length) await db.set(`reminders/${t}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
   }
   if (mailOn && rec.email && rec.emailAddr && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) got = true;
+  if (await deliverTelegram(db, env, fetchImpl, t, rec, m).catch(() => false)) got = true;
   return got;
 }
 
@@ -413,7 +427,7 @@ async function reviewNotify(ctx) {
 
   const key = await vapidKey(env).catch(() => null);
   const mailOn = !!env.BREVO_API_KEY;
-  if (!key && !mailOn) return { notified: 0 };
+  if (!key && !mailOn && !tgReady(env)) return { notified: 0 };
   const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
   const users = board.users || {};
   const m = buildReviewMessage({
@@ -433,7 +447,8 @@ export const REMINDER_HANDLERS = { remindersGet, remindersSave, remindersTest, m
 export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), now = new Date()) {
   const key = await vapidKey(env).catch(() => null);
   const mailOn = !!env.BREVO_API_KEY;
-  if (!key && !mailOn) return { users: 0, sent: 0 };
+  const tgOn = tgReady(env);
+  if (!key && !mailOn && !tgOn) return { users: 0, sent: 0 };
   const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
   const recs = await db.listDocs('reminders', MAX_USERS).catch(() => []);
   const boardCache = new Map();
@@ -446,7 +461,8 @@ export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), 
     const subs = Array.isArray(rec.subs) ? rec.subs : [];
     const wantPush = key && subs.length > 0;
     const wantMail = mailOn && rec.email && rec.emailAddr;
-    if (!wantPush && !wantMail) continue;
+    const wantTg = tgOn && rec.tg && rec.tg.chatId;
+    if (!wantPush && !wantMail && !wantTg) continue;
     const { date: today, hour } = localParts(rec.tz, now);
     if (hour !== SEND_HOUR || rec.lastSent === today) continue;
     users++;
@@ -472,6 +488,7 @@ export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), 
         if (alive.length !== subs.length) await db.set(`reminders/${uid}`, { subs: alive, push: alive.length > 0 }, { merge: true });
       }
       if (wantMail && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) sent++;
+      if (wantTg && await deliverTelegram(db, env, fetchImpl, uid, rec, m).catch(() => false)) sent++;
     } catch (e) {
       console.error('[reminders]', uid, e && e.message);
     }
@@ -505,7 +522,7 @@ export function buildTrialMessage({ endsAt, tz }, site) {
 export async function trialCron(db, env, fetchImpl = (...a) => fetch(...a), now = new Date()) {
   const key = await vapidKey(env).catch(() => null);
   const mailOn = !!env.BREVO_API_KEY;
-  if (!key && !mailOn) return { trials: 0, sent: 0 };
+  if (!key && !mailOn && !tgReady(env)) return { trials: 0, sent: 0 };
   const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
   const ms = now.getTime();
   const trials = await db.queryEq('billing', 'plan', 'trial', 500).catch(() => []);
@@ -534,6 +551,7 @@ export async function trialCron(db, env, fetchImpl = (...a) => fetch(...a), now 
       const user = await db.get(`users/${uid}`).catch(() => null);
       const to = (user && user.email) || rec.emailAddr || '';
       if (mailOn && to && await sendMail(env, fetchImpl, to, m.title, m.html, m.text).catch(() => false)) got = true;
+      if (await deliverTelegram(db, env, fetchImpl, uid, rec, { ...m, button: 'Открыть тариф' }).catch(() => false)) got = true;
       if (got) sent++;
     } catch (e) { console.error('[trialCron]', uid, e && e.message); }
   }

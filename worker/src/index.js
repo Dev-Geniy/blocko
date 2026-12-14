@@ -12,6 +12,7 @@ import { handleMcp } from './mcp.js';
 import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
 import { remindersCron, trialCron } from './reminders.js';
+import { handleTelegramWebhook, WEBHOOK_PATH } from './telegram.js';
 
 const HOURLY_CRON = '7 * * * *';
 import { refreshPublicProfiles } from './company.js';
@@ -80,6 +81,9 @@ export async function handle(request, env, deps = {}) {
     }
   }
 
+  // Бот уведомлений Telegram: сюда Telegram присылает /start и /stop (проверка по секрету в заголовке)
+  if (url.pathname === WEBHOOK_PATH) return handleTelegramWebhook(request, env, () => getDb(env, deps), deps.fetch || ((...a) => fetch(...a)));
+
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
     return json({ ok: true, service: 'blocko-api', operations: Object.keys(HANDLERS) }, 200, origin);
@@ -106,7 +110,7 @@ export async function handle(request, env, deps = {}) {
     const db = getDb(env, deps);
     // Заблокированный пользователь не может ничего делать на сервере
     if (name !== 'adminModerate' && await db.get(`banned/${token.uid}`)) throw new ApiError('permission-denied', 'Аккаунт заблокирован.');
-    const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch });
+    const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch, origin: url.origin });
     return json({ result: result === undefined ? null : result }, 200, origin);
   } catch (e) {
     const code = e instanceof ApiError && PUBLIC_CODES.has(e.code) ? e.code : 'internal';
