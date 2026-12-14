@@ -58,6 +58,7 @@ const CORE_ASSETS = [
   './claude-banner.js',
   './claude-bridge.js',
   './project-menu.js',
+  './quick-search.js',
   './project-look.js',
   './company-profile.js',
   './ui.css',
