@@ -92,8 +92,56 @@
     });
   }
 
+  // ---------- «Мой день»: что сегодня по сроку и что просрочено ----------
+  const MYDAY_KEY = 'blocko_myday_hidden';
+  const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
+  function myDayStats(cards, now = Date.now()) {
+    const d = new Date(now);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const end = start + DAY;
+    const open = cards.filter((c) => !c.done && c.due);
+    const rank = (c) => (c.mine ? 0 : 1);
+    const order = (a, b) => rank(a) - rank(b) || a.due - b.due;
+    const late = open.filter((c) => c.due < start).sort(order);
+    const today = open.filter((c) => c.due >= start && c.due < end).sort(order);
+    return { late, today, top: [...late, ...today].slice(0, 3) };
+  }
+  function renderMyDay(cards) {
+    const box = $('myDay');
+    if (!box) return;
+    const st = myDayStats(cards);
+    if (lsGet(MYDAY_KEY) === dayKey() || (!st.late.length && !st.today.length)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+    const date = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
+    const bits = [];
+    if (st.today.length) bits.push(`сегодня по сроку ${st.today.length} ${plural(st.today.length, 'задача', 'задачи', 'задач')}`);
+    if (st.late.length) bits.push(`${st.late.length} ${plural(st.late.length, 'просрочена', 'просрочены', 'просрочено')}`);
+    const line = bits.join(', ');
+    const row = (c) => {
+      const href = c.href ? c.href : c.isLocal ? `board.html?b=${encodeURIComponent(c.boardId)}` : `board.html?b=${encodeURIComponent(c.boardId)}&c=${encodeURIComponent(c.id)}`;
+      const lab = dueLabel(c.due);
+      return `<a href="${esc(href)}" class="flex items-center gap-2 py-1.5 px-2 -mx-2 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800/60 min-w-0">
+        <span class="w-1.5 h-1.5 rounded-full flex-shrink-0 ${lab.tone === 'red' ? 'bg-red-500' : 'bg-amber-500'}"></span>
+        <span class="truncate text-sm text-gray-800 dark:text-gray-100">${esc(c.title)}</span>
+        <span class="truncate text-xs text-gray-400 hidden sm:inline">${esc(c.boardTitle || '')}</span>
+        <span class="ml-auto flex-shrink-0 text-xs ${lab.tone === 'red' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}">${esc(lab.text)}</span></a>`;
+    };
+    box.innerHTML = `<div class="relative rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 sm:p-5">
+      <button type="button" data-myday-hide title="Скрыть до завтра" aria-label="Скрыть до завтра" class="absolute top-3 right-3 w-8 h-8 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center">${icon('x', 'w-4 h-4')}</button>
+      <div class="flex items-center gap-2 pr-8"><span class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">${icon('sun', 'w-4 h-4')}</span>
+        <div class="min-w-0"><div class="text-sm font-semibold text-gray-900 dark:text-white">Мой день <span class="font-normal text-gray-400">· ${esc(date)}</span></div>
+        <div class="text-xs text-gray-500 dark:text-gray-400 first-letter:uppercase">${esc(line)}. Начните с первой:</div></div></div>
+      <div class="mt-3">${st.top.map(row).join('')}</div>
+      <button type="button" onclick="BlockoTasks.open('urgent')" class="mt-2 inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10">Все задачи на сегодня ${icon('arrow-right', 'w-3.5 h-3.5')}</button>
+    </div>`;
+    box.querySelector('[data-myday-hide]').onclick = () => { lsSet(MYDAY_KEY, dayKey()); box.classList.add('hidden'); };
+    box.classList.remove('hidden');
+    icons(box);
+  }
+
   function renderPulse(cards) {
     applyProjectStats(cards);
+    renderMyDay(cards);
     const box = $('taskPulse');
     if (!box) return;
     const now = Date.now();
