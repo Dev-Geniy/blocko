@@ -111,6 +111,7 @@
       </div>
 
       <!-- Мой апгрейд: Поле для записи задачи (Focus Intent) -->
+      <a id="focusTask" href="#" class="hidden mt-6 max-w-[85%] items-center gap-1.5 text-[11px] font-bold text-indigo-300 hover:text-white transition-colors no-drag" title="Открыть задачу"><i data-lucide="link-2" class="w-3.5 h-3.5 flex-none"></i><span class="truncate">Задача</span><span id="focusTaskCount" class="flex-none text-gray-500 font-semibold"></span></a>
       <input type="text" id="focusIntent" placeholder="Над чем работаем?" class="mt-6 bg-transparent border-b border-dashed border-gray-700 hover:border-gray-500 focus:border-indigo-500 text-center text-xs font-bold text-white outline-none w-3/4 py-1.5 transition-colors placeholder-gray-600 no-drag" autocomplete="off" spellcheck="false" />
   </div>
 
@@ -227,6 +228,37 @@
     const glow1 = document.getElementById('glow1');
     const glow2 = document.getElementById('glow2');
 
+    // Привязка к задаче: pomodoro.html?b=<доска>&c=<карточка>&t=<название>
+    const TASK = (() => {
+      const q = new URLSearchParams(location.search);
+      const b = (q.get('b') || '').slice(0, 120), c = (q.get('c') || '').slice(0, 120), t = (q.get('t') || '').trim().slice(0, 120);
+      return b && c ? { b, c, t, key: `blocko_pomo_${b}_${c}` } : null;
+    })();
+    const taskCount = () => { try { return Number(localStorage.getItem(TASK.key)) || 0; } catch (e) { return 0; } };
+    function paintTask() {
+      if (!TASK) return;
+      const a = document.getElementById('focusTask');
+      a.href = `board.html?b=${encodeURIComponent(TASK.b)}&c=${encodeURIComponent(TASK.c)}`;
+      a.querySelector('.truncate').textContent = TASK.t || 'Задача';
+      const n = taskCount();
+      document.getElementById('focusTaskCount').textContent = n ? `· 🍅 ${n}` : '';
+      a.classList.remove('hidden'); a.classList.add('inline-flex');
+    }
+    if (TASK) {
+      if (TASK.t) intentInput.value = TASK.t;
+      document.getElementById('focusTask').addEventListener('click', (e) => {
+        // если задачу открыли из доски — возвращаемся в то же окно, иначе открываем доску
+        try { if (window.opener && !window.opener.closed && window.opener.location.origin === location.origin) { e.preventDefault(); window.opener.focus(); } } catch (err) { /* окно другой страницы */ }
+      });
+      paintTask();
+    }
+    function taskSessionDone() {
+      if (!TASK) return;
+      try { localStorage.setItem(TASK.key, String(taskCount() + 1)); } catch (e) { /* приватный режим */ }
+      paintTask();
+      try { if (window.opener && !window.opener.closed) window.opener.postMessage({ type: 'blocko:pomodoro-done', boardId: TASK.b, cardId: TASK.c, minutes: WORK_MINUTES }, location.origin); } catch (e) { /* окно закрыто */ }
+    }
+
     // Логика Модалки Инфо
     function openInfoModal() {
         const m = document.getElementById('infoModal');
@@ -312,7 +344,9 @@
         
         completedPomodoros++;
         updateDots();
-        showPushNotification("Отличная работа!", "Самое время размяться и сделать перерыв 5 минут.");
+        const what = (intentInput.value || '').trim();
+        showPushNotification("Отличная работа!", `${what ? `«${what.slice(0, 80)}»: 25 минут фокуса. ` : ''}Самое время размяться и сделать перерыв 5 минут.`);
+        if (!skippingPhase) taskSessionDone(); // пропуск фазы — не 25 минут фокуса
         playBeep();
         
         ring.classList.replace('border-indigo-500/20', 'border-emerald-500/20');
@@ -405,10 +439,12 @@
       updateUI();
     }
 
+    let skippingPhase = false;
     function skipSession() {
       pauseTimer();
       timeLeft = 0;
-      switchMode();
+      skippingPhase = true;
+      try { switchMode(); } finally { skippingPhase = false; }
       if (!isWorkMode) startTimer(); 
     }
 
