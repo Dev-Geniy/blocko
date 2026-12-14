@@ -294,3 +294,4 @@ select.crm-in option { background: var(--crm-card); color: var(--crm-text); }
 .crm-qc { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; color: var(--crm-mute); transition: background .15s, color .15s, opacity .15s; }
 .crm-qc:hover { background: var(--crm-soft); color: var(--crm-blue); }
 @media (hover: hover) and (pointer: fine) { .crm-card .crm-qcs { opacity: 0; } .crm-card:hover .crm-qcs, .crm-card:focus-within .crm-qcs { opacity: 1; } }
+.crm-sk-card { background: var(--crm-card); border: 1px solid var(--crm-line); border-radius: 13px; padding: 10px 11px 9px; display: flex; flex-direction: column; pointer-events: none; }

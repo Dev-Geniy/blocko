@@ -94,6 +94,12 @@
 
 <main class="p-4 sm:p-8 max-w-7xl mx-auto w-full flex-1 overflow-y-auto hide-scroll">
   <input oninput="document.getElementById('archiveSearch').value = this.value; renderArchive()" placeholder="Поиск в архиве" aria-label="Поиск в архиве" class="sm:hidden w-full h-11 mb-4 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-blue-500 dark:text-white">
+  <div id="archiveSelBar" class="hidden sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20">
+    <span class="text-sm font-bold" id="archiveSelCount">Выбрано: 0</span>
+    <button type="button" onclick="selectAllShown()" class="h-8 px-3 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25">Выбрать все найденные</button>
+    <button type="button" onclick="clearSelection()" class="h-8 px-3 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25">Снять выбор</button>
+    <button type="button" onclick="restoreSelected()" class="ml-auto h-8 px-3 rounded-lg text-xs font-bold bg-white text-blue-700 hover:bg-blue-50 inline-flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>Вернуть выбранные</button>
+  </div>
   <div id="archiveGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
     <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 rounded-3xl shadow-sm animate-pulse flex flex-col h-40">
       <div class="flex justify-between mb-4"><div class="h-4 bg-gray-200 dark:bg-gray-800 rounded w-16"></div><div class="h-4 bg-gray-200 dark:bg-gray-800 rounded w-20"></div></div>
@@ -151,6 +157,8 @@
   let currentBoardData = null;
   let currentUser = null;
   let onlineArchivedCards = []; // Эксклюзивно для Cloud синхронизации
+  const SELECTED = new Map(); // id → исходная колонка: несколько карточек вернуть за раз
+  let shownCards = [];
 
   const DEFAULT_BOARD_TAGS = [
     { id: 'tag_bug', name: 'Баг', color: 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400 border-red-200 dark:border-red-800' },
@@ -284,7 +292,14 @@
     if (countBadge) countBadge.innerText = archivedCards.length > 0 ? `(${archivedCards.length})` : '';
     if (burnBtn) burnBtn.style.display = (archivedCards.length > 0 && isOwner) ? 'flex' : 'none';
 
+    // выбор держим только для карточек, которые всё ещё в архиве
+    const stillArchived = new Set(archivedCards.map((c) => String(c.id)));
+    [...SELECTED.keys()].forEach((id) => { if (!stillArchived.has(id)) SELECTED.delete(id); });
+    if (!isOwner) SELECTED.clear();
+
     if (archivedCards.length === 0) {
+      shownCards = [];
+      paintSelBar();
       grid.innerHTML = `
         <div class="col-span-full py-24 flex flex-col items-center opacity-70">
           <div class="p-4 bg-gray-100 dark:bg-gray-800 rounded-full mb-4">
@@ -303,6 +318,9 @@
       String(c.title || '').toLowerCase().includes(searchQuery) || 
       (c.description && c.description.toLowerCase().includes(searchQuery))
     );
+
+    shownCards = isOwner ? archivedCards.map((c) => ({ id: String(c.id), col: c.originColId })) : [];
+    paintSelBar();
 
     if (archivedCards.length === 0 && searchQuery !== '') {
       grid.innerHTML = `<div class="col-span-full py-16 text-center"><p class="text-gray-500">По запросу "${esc(searchQuery)}" не найдено.</p></div>`;
@@ -340,10 +358,12 @@
             </span>
           </div>`;
 
+      const sel = SELECTED.has(String(card.id));
+      const pick = isOwner ? `<label class="flex-none -m-1 p-1 cursor-pointer" title="Выбрать"><input type="checkbox" class="w-4 h-4 accent-blue-600 cursor-pointer align-middle" ${sel ? 'checked' : ''} onchange="toggleSelect(${jsArg(String(card.id))}, ${jsArg(card.originColId)}, this.checked)" aria-label="Выбрать «${esc(card.title || 'карточку')}»"></label>` : '';
       return `
-        <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 p-5 rounded-3xl shadow-sm relative group flex flex-col hover:border-amber-400 transition-colors">
+        <div class="bg-white dark:bg-gray-900 border ${sel ? 'border-blue-500 ring-2 ring-blue-500/30' : 'border-gray-200 dark:border-gray-800'} p-5 rounded-3xl shadow-sm relative group flex flex-col hover:border-amber-400 transition-colors">
           <div class="flex justify-between items-start mb-3">
-            <div class="flex items-center gap-2">${typeIconHtml} ${tagsHtml}</div>
+            <div class="flex items-center gap-2">${pick}${typeIconHtml} ${tagsHtml}</div>
             <div class="text-[10px] font-bold text-gray-400 bg-gray-50 dark:bg-gray-800 px-2 py-1 rounded-md uppercase tracking-wider ml-auto whitespace-nowrap" title="Исходная колонка">${esc(card.colName)}</div>
           </div>
           ${imageHtml}
@@ -377,53 +397,77 @@
     });
   }
 
+  // --- ВЫБОР НЕСКОЛЬКИХ ---
+  function paintSelBar() {
+    const bar = document.getElementById('archiveSelBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', SELECTED.size === 0);
+    bar.classList.toggle('flex', SELECTED.size > 0);
+    document.getElementById('archiveSelCount').textContent = `Выбрано: ${SELECTED.size}`;
+  }
+  function toggleSelect(id, col, on) {
+    if (on) SELECTED.set(String(id), col); else SELECTED.delete(String(id));
+    renderArchive();
+  }
+  function selectAllShown() { shownCards.forEach((c) => SELECTED.set(c.id, c.col)); renderArchive(); }
+  function clearSelection() { SELECTED.clear(); renderArchive(); }
+  function restoreSelected() {
+    const items = [...SELECTED.entries()].map(([id, col]) => ({ id, col }));
+    if (!items.length) return;
+    restoreCards(items);
+  }
+
   // --- ВОССТАНОВЛЕНИЕ ---
-  function restoreCard(cardId, originColId) {
-    openConfirmModal('Вернуть на доску?', 'Карточка будет восстановлена для дальнейшей работы.', 'Восстановить', false, async () => {
+  function restoreCard(cardId, originColId) { restoreCards([{ id: String(cardId), col: originColId }]); }
+
+  function restoreCards(items) {
+    const many = items.length > 1;
+    const n = items.length;
+    const word = (n % 10 === 1 && n % 100 !== 11) ? 'карточка' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? 'карточки' : 'карточек';
+    openConfirmModal(many ? `Вернуть ${n} ${word}?` : 'Вернуть на доску?', many ? 'Карточки вернутся в свои колонки. Если колонки уже нет, они попадут в «Восстановленные».' : 'Карточка будет восстановлена для дальнейшей работы.', 'Восстановить', false, async () => {
+      const ids = new Set(items.map((x) => String(x.id)));
       if (isLocalBoard) {
-        let cardFoundAndRestored = false;
-        let targetCardData = null;
-
-        let updatedColumns = currentBoardData.columns.map(col => {
-          if (col.id == originColId) {
-            col.cards = col.cards.map(c => {
-              if (c.id == cardId) { c.archived = false; cardFoundAndRestored = true; }
-              return c;
-            });
-          } else {
-            const found = (col.cards || []).find(c => c.id == cardId);
-            if (found) { targetCardData = found; }
-          }
-          return col;
-        });
-
-        if (!cardFoundAndRestored && targetCardData) {
-          let recoveryCol = updatedColumns.find(c => c.name === "Восстановленные");
-          targetCardData.archived = false;
-          if (recoveryCol) recoveryCol.cards.push(targetCardData);
-          else updatedColumns.push({ id: Date.now(), name: "Восстановленные", color: "amber", cards: [targetCardData] });
-          updatedColumns = updatedColumns.map(col => {
-            if (col.name !== "Восстановленные") col.cards = col.cards.filter(c => c.id != cardId);
-            return col;
+        let updatedColumns = currentBoardData.columns;
+        const moved = [];
+        updatedColumns.forEach((col) => {
+          col.cards = (col.cards || []).filter((c) => {
+            if (!ids.has(String(c.id))) return true;
+            c.archived = false;
+            const origin = items.find((x) => String(x.id) === String(c.id));
+            if (!origin || col.id == origin.col) return true;
+            moved.push(c); return false; // лежит не в своей колонке — в «Восстановленные»
           });
+        });
+        if (moved.length) {
+          let recoveryCol = updatedColumns.find((c) => c.name === 'Восстановленные');
+          if (!recoveryCol) { recoveryCol = { id: Date.now(), name: 'Восстановленные', color: 'amber', cards: [] }; updatedColumns.push(recoveryCol); }
+          recoveryCol.cards = [...(recoveryCol.cards || []), ...moved];
         }
         updateBoardData({ columns: updatedColumns });
       } else {
-        // Cloud: Восстанавливаем прямо в подколлекции, проверяя наличие колонки
-        let targetColId = originColId;
-        if (!currentBoardData.columns.find(c => c.id == originColId)) {
-           let recoveryCol = currentBoardData.columns.find(c => c.name === "Восстановленные");
-           if (recoveryCol) { targetColId = recoveryCol.id; } 
-           else {
-             const newCol = { id: Date.now(), name: "Восстановленные", color: "amber" };
-             const newColumns = [...currentBoardData.columns, newCol];
-             await db.collection("boards").doc(BOARD_ID).update({ columns: newColumns });
-             targetColId = newCol.id;
-           }
+        // Cloud: карточки в подколлекции; если исходной колонки нет — одна общая «Восстановленные»
+        let recoveryId = null;
+        const recovery = async () => {
+          if (recoveryId !== null) return recoveryId;
+          const existing = currentBoardData.columns.find((c) => c.name === 'Восстановленные');
+          if (existing) { recoveryId = existing.id; return recoveryId; }
+          const newCol = { id: Date.now(), name: 'Восстановленные', color: 'amber' };
+          await db.collection('boards').doc(BOARD_ID).update({ columns: [...currentBoardData.columns, newCol] });
+          recoveryId = newCol.id;
+          return recoveryId;
+        };
+        const ref = (id) => db.collection('boards').doc(BOARD_ID).collection('cards').doc(String(id));
+        const list = [];
+        for (const x of items) list.push([x.id, currentBoardData.columns.find((c) => c.id == x.col) ? x.col : await recovery()]);
+        for (let i = 0; i < list.length; i += 400) {
+          const batch = db.batch();
+          list.slice(i, i + 400).forEach(([id, col]) => batch.update(ref(id), { archived: false, columnId: col }));
+          await batch.commit();
         }
-        await db.collection("boards").doc(BOARD_ID).collection("cards").doc(String(cardId)).update({ archived: false, columnId: targetColId });
       }
-      showSystemToast('Восстановлено', 'Объект успешно возвращен на доску.', 'refresh-cw', 'text-green-500', 'bg-green-50');
+      items.forEach((x) => SELECTED.delete(String(x.id)));
+      paintSelBar();
+      showSystemToast('Восстановлено', many ? `${n} ${word} снова на доске.` : 'Объект успешно возвращен на доску.', 'refresh-cw', 'text-green-500', 'bg-green-50');
     });
   }
 
