@@ -6,6 +6,9 @@
 #   CLOUDFLARE_API_TOKEN     — токен Cloudflare (шаблон «Edit Cloudflare Workers»)
 #   CLOUDFLARE_ACCOUNT_ID    — ID аккаунта Cloudflare
 #   FIREBASE_SERVICE_ACCOUNT — JSON-ключ сервисного аккаунта Firebase
+# Необязательные (без них этот канал напоминаний просто выключен):
+#   VAPID_PRIVATE_KEY — закрытый ключ пуш-уведомлений
+#   BREVO_API_KEY     — ключ Brevo для писем-напоминаний
 # После деплоя адрес сервера автоматически записывается в api-endpoint.json — сайт начинает им пользоваться.
 name: Деплой API (Cloudflare)
 
@@ -97,10 +100,12 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
         run: |
           node -e '
             const out = {};
-            for (const k of ["FIREBASE_SERVICE_ACCOUNT"]) {
+            for (const k of ["FIREBASE_SERVICE_ACCOUNT", "VAPID_PRIVATE_KEY", "BREVO_API_KEY"]) {
               const v = (process.env[k] || "").trim();
               if (v) out[k] = v;
             }
