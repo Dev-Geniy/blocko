@@ -30,6 +30,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script src="security.js"></script>
+  <script src="copy-hint.js"></script>
   <script src="repeat.js"></script>
   
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
@@ -708,7 +709,7 @@
         <button onclick="deleteCard()" title="Удалить" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         <button onclick="archiveCard()" title="В архив" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="archive" class="w-4 h-4"></i></button>
         <button onclick="duplicateCard()" id="btnDuplicateCard" title="Дублировать" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="copy" class="w-4 h-4"></i></button>
-        <button onclick="copyCardDeepLink()" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
+        <button onclick="copyCardDeepLink(this)" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button onclick="clearCardDraft(); closeEditModal()" title="Закрыть без сохранения и без черновика" class="hidden sm:inline-flex h-10 px-3 items-center rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Отмена</button>
@@ -965,7 +966,7 @@
         <!-- Обновленные квадратные кнопки действий -->
         <div id="cvActionsPanel" class="flex justify-between items-center pt-4 border-t border-gray-100 dark:border-gray-800 mt-2 gap-2">
           <div class="flex gap-1">
-            <button onclick="copyDeepLinkFromView()" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Скопировать ссылку на задачу">
+            <button onclick="copyDeepLinkFromView(this)" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Скопировать ссылку на задачу">
               <i data-lucide="link" class="w-4 h-4"></i><span class="hidden sm:inline">Ссылка</span>
             </button>
             <button onclick="handleViewArchive()" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Убрать в архив">
@@ -2649,8 +2650,6 @@ function copyShareLink(role = 'editor') {
   }
   // ЭНТЕРПРАЙЗ: Формируем ссылку с параметром выбранной роли + пришиваем реферальный код владельца ссылки
   const url = window.location.origin + window.location.pathname.replace('board.html', '').replace('index.html', '') + '?join=' + BOARD_ID + '&r=' + role + '&ref=' + currentUser.id;
-  navigator.clipboard.writeText(url);
-  
   const menu = document.getElementById('shareMenuDropdown');
   if (menu) menu.classList.add('hidden');
   
@@ -2659,13 +2658,9 @@ function copyShareLink(role = 'editor') {
   const color = role === 'editor' ? 'text-blue-500' : 'text-emerald-500';
   const bg = role === 'editor' ? 'bg-blue-50 dark:bg-blue-900/30' : 'bg-emerald-50 dark:bg-emerald-900/30';
   
-  showSystemToast(
-    'Ссылка скопирована!', 
-    `Инвайт для ${roleName} скопирован в буфер обмена.`, 
-    icon, 
-    color, 
-    bg
-  );
+  // Подсказка прямо у кнопки «Пригласить»; если её не видно (телефон) — обычное уведомление
+  copyWithHint(url, document.getElementById('shareLinkContainer'), `Ссылка для ${role === 'editor' ? 'редактора' : 'зрителя'} скопирована`,
+    () => showSystemToast('Ссылка скопирована!', `Инвайт для ${roleName} скопирован в буфер обмена.`, icon, color, bg));
 }
   
 function handleSearchAndFilter() { render(); }
@@ -3163,11 +3158,21 @@ function openViewModal(colId, cardId) {
     if (window.BO) BO.hydrate();
 }
 
-function copyDeepLinkFromView() {
+function copyDeepLinkFromView(btn) {
   if (!activeContentView) return;
   const url = window.location.origin + window.location.pathname + '?b=' + BOARD_ID + '&c=' + activeContentView.cardId;
-  navigator.clipboard.writeText(url);
-  showSystemToast('Ссылка скопирована!', 'Прямая ссылка на этот объект скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30');
+  copyWithHint(url, btn, 'Ссылка скопирована',
+    () => showSystemToast('Ссылка скопирована!', 'Прямая ссылка на этот объект скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30'));
+}
+
+/** Копирует и показывает «Скопировано» у кнопки (пункт 18); fallback — когда кнопки не видно */
+function copyWithHint(text, btn, label, fallback) {
+  if (!window.BlockoCopy) { navigator.clipboard.writeText(text); if (fallback) fallback(); return Promise.resolve({ ok: true, shown: false }); }
+  return BlockoCopy.copy(text, btn, label).then(r => {
+    if (!r.ok) showSystemToast('Скопируйте вручную', text, 'link', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+    else if (!r.shown && fallback) fallback();
+    return r;
+  });
 }
 
 function addColumn() { 
@@ -3453,11 +3458,11 @@ function duplicateCard() {
   });
 }
 
-function copyCardDeepLink() {
+function copyCardDeepLink(btn) {
   if (!editingCard) return;
   const url = window.location.origin + window.location.pathname + '?b=' + BOARD_ID + '&c=' + editingCard.id;
-  navigator.clipboard.writeText(url);
-  showSystemToast('Ссылка скопирована!', 'Прямая ссылка на эту задачу скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30');
+  copyWithHint(url, btn, 'Ссылка на задачу скопирована',
+    () => showSystemToast('Ссылка скопирована!', 'Прямая ссылка на эту задачу скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30'));
 }
 
 const dropzone = document.getElementById('dropzoneLabel');
