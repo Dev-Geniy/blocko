@@ -148,6 +148,16 @@
   }
 
   // ---------- каркас почты ----------
+  function renderSkeleton() {
+    const row = (w) => `<div class="flex items-center gap-3 p-4 rounded-2xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900"><span class="bl-sk w-10 h-10 rounded-xl flex-none"></span><span class="flex-1 min-w-0 space-y-2"><span class="bl-sk h-3.5" style="width:${w}%"></span><span class="bl-sk h-2.5 w-1/3"></span></span><span class="bl-sk h-8 w-20 rounded-lg flex-none"></span></div>`;
+    $('#mlApp').innerHTML = `
+      <aside class="hidden lg:flex flex-col w-60 flex-shrink-0 border-r border-gray-200/80 dark:border-gray-800 p-3 gap-2" aria-hidden="true">${[70, 55, 62, 48].map((w) => `<span class="bl-sk h-9 rounded-xl" style="width:${w + 25}%"></span>`).join('')}</aside>
+      <div class="flex-1 min-w-0 p-4 sm:p-6 space-y-3" aria-busy="true" aria-label="Загружаем рассылки">
+        <span class="bl-sk h-6 w-48 mb-4"></span>
+        ${[62, 48, 70, 54].map(row).join('')}
+      </div>`;
+  }
+
   function render() {
     if (S.channel !== 'email') return renderSoon(CHANNELS.find((c) => c.id === S.channel));
     if (!S.status || !S.status.connected) return renderConnect();
@@ -397,7 +407,7 @@
           </div>
           ${c.sel.size ? `<div class="px-4 py-2 flex items-center gap-3 bg-blue-500/5 text-sm"><b>${c.sel.size}</b> выбрано<button type="button" id="mlRemoveSel" class="ml-auto text-sm font-semibold text-rose-600 hover:underline">Убрать из списка</button><button type="button" id="mlMailSel" class="text-sm font-semibold text-blue-600 dark:text-blue-400 hover:underline">Написать письмо</button></div>` : ''}
           <div class="overflow-x-auto thin-scroll"><table class="w-full text-sm"><thead><tr class="text-left text-xs text-gray-500 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800"><th class="pl-4 py-2.5 w-8"><input type="checkbox" id="mlSelAll" aria-label="Выбрать все"></th><th class="px-3 py-2.5 font-medium">Почта</th><th class="px-3 py-2.5 font-medium">Имя</th><th class="px-3 py-2.5 font-medium">Статус</th></tr></thead>
-          <tbody>${items.map((x) => `<tr class="border-b last:border-0 border-gray-100 dark:border-gray-800/70"><td class="pl-4 py-2.5"><input type="checkbox" data-sel="${esc(x.email)}" ${c.sel.has(x.email) ? 'checked' : ''} aria-label="Выбрать ${esc(x.email)}"></td><td class="px-3 py-2.5 font-medium">${esc(x.email)}</td><td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">${esc(`${x.firstName} ${x.lastName}`.trim()) || '—'}</td><td class="px-3 py-2.5">${x.unsubscribed ? '<span class="ml-chip bg-rose-500/10 text-rose-600 dark:text-rose-400">отписался</span>' : '<span class="ml-chip bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">подписан</span>'}</td></tr>`).join('') || `<tr><td colspan="4" class="px-4 py-10 text-center text-sm text-gray-500">${c.loading ? 'Загружаем…' : 'В списке нет контактов — загрузите файл или добавьте вручную.'}</td></tr>`}</tbody></table></div>
+          <tbody>${items.map((x) => `<tr class="border-b last:border-0 border-gray-100 dark:border-gray-800/70"><td class="pl-4 py-2.5"><input type="checkbox" data-sel="${esc(x.email)}" ${c.sel.has(x.email) ? 'checked' : ''} aria-label="Выбрать ${esc(x.email)}"></td><td class="px-3 py-2.5 font-medium">${esc(x.email)}</td><td class="px-3 py-2.5 text-gray-500 dark:text-gray-400">${esc(`${x.firstName} ${x.lastName}`.trim()) || '—'}</td><td class="px-3 py-2.5">${x.unsubscribed ? '<span class="ml-chip bg-rose-500/10 text-rose-600 dark:text-rose-400">отписался</span>' : '<span class="ml-chip bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">подписан</span>'}</td></tr>`).join('') || (c.loading ? [58, 44, 66, 50, 40].map((w) => `<tr class="border-b last:border-0 border-gray-100 dark:border-gray-800/70" aria-hidden="true"><td class="pl-4 py-3"><span class="bl-sk w-4 h-4 rounded"></span></td><td class="px-3 py-3"><span class="bl-sk h-3.5" style="width:${w + 20}%"></span></td><td class="px-3 py-3"><span class="bl-sk h-3.5 w-24"></span></td><td class="px-3 py-3"><span class="bl-sk h-5 w-20 rounded-full"></span></td></tr>`).join('') : '<tr><td colspan="4" class="px-4 py-10 text-center text-sm text-gray-500">В списке нет контактов — загрузите файл или добавьте вручную.</td></tr>')}</tbody></table></div>
           ${c.items.length < c.count ? `<div class="p-3 text-center"><button type="button" id="mlMore" class="ml-btn ghost !h-9">Показать ещё</button></div>` : ''}` : `<div class="p-10 text-center"><p class="font-semibold">Создайте первый список</p><p class="text-sm text-gray-500 mt-1">Например: «Клиенты», «Подписчики сайта», «Партнёры».</p></div>`}
         </div>
       </div></div>`;
@@ -1029,10 +1039,12 @@
   auth.onAuthStateChanged(async (user) => {
     if (!user) { location.href = 'index.html'; return; }
     S.user = user;
+    // пока ждём Brevo — скелетон разделов и списка, а не экран загрузки
+    if (S.channel === 'email') renderSkeleton();
+    document.getElementById('globalLoader').classList.add('is-done');
     try { await loadAll(false); }
     catch (e) { S.status = { connected: false }; toast(errText(e, 'Не удалось связаться с сервером')); }
     render();
-    document.getElementById('globalLoader').classList.add('is-done');
   });
   // Esc в редакторе — «назад» к списку (с вопросом о несохранённом), а не закрытие всей панели
   window.addEventListener('keydown', (ev) => {

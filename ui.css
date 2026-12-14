@@ -433,3 +433,8 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 /* Быстрые сроки в карточке задачи: одна строка с прокруткой, без полосы */
 #dueQuick { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 #dueQuick::-webkit-scrollbar { display: none; }
+
+/* Скелетон загрузки: серая полоска с бегущим бликом (календарь, CRM, рассылки) */
+.bl-sk { display: block; border-radius: 6px; background: linear-gradient(90deg, rgba(148,163,184,.12), rgba(148,163,184,.28), rgba(148,163,184,.12)); background-size: 200% 100%; animation: blSk 1.2s linear infinite; }
+@keyframes blSk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .bl-sk { animation: none; } }
