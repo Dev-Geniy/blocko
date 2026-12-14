@@ -262,7 +262,13 @@
     return tags.find(t => t.id === tagId);
   }
 
-  function renderArchive() {
+  // Пустой результат поиска: одна кнопка — очистить оба поля поиска (на компьютере и телефоне)
+function resetArchiveSearch() {
+  document.querySelectorAll('input[placeholder="Поиск в архиве"]').forEach((i) => { i.value = ''; });
+  renderArchive();
+}
+
+function renderArchive() {
     const loader = document.getElementById('globalLoader');
     if (loader) loader.classList.add('is-done');
     const grid = document.getElementById('archiveGrid');
@@ -323,7 +329,7 @@
     paintSelBar();
 
     if (archivedCards.length === 0 && searchQuery !== '') {
-      grid.innerHTML = `<div class="col-span-full py-16 text-center"><p class="text-gray-500">По запросу "${esc(searchQuery)}" не найдено.</p></div>`;
+      grid.innerHTML = `<div class="col-span-full py-16 text-center"><p class="text-gray-500">По запросу "${esc(searchQuery)}" не найдено.</p><button type="button" onclick="resetArchiveSearch()" class="mt-4 h-10 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-blue-400 text-sm font-semibold">Сбросить поиск</button></div>`;
       return;
     }
 
