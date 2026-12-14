@@ -30,6 +30,7 @@
   <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script src="security.js"></script>
+  <script src="copy-hint.js"></script>
   <script src="repeat.js"></script>
   
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
@@ -708,7 +709,7 @@
         <button onclick="deleteCard()" title="Удалить" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         <button onclick="archiveCard()" title="В архив" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="archive" class="w-4 h-4"></i></button>
         <button onclick="duplicateCard()" id="btnDuplicateCard" title="Дублировать" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="copy" class="w-4 h-4"></i></button>
-        <button onclick="copyCardDeepLink()" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
+        <button onclick="copyCardDeepLink(this)" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
         <button onclick="clearCardDraft(); closeEditModal()" title="Закрыть без сохранения и без черновика" class="hidden sm:inline-flex h-10 px-3 items-center rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors">Отмена</button>
@@ -965,7 +966,7 @@
         <!-- Обновленные квадратные кнопки действий -->
         <div id="cvActionsPanel" class="flex justify-between items-center pt-4 border-t border-gray-100 dark:border-gray-800 mt-2 gap-2">
           <div class="flex gap-1">
-            <button onclick="copyDeepLinkFromView()" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Скопировать ссылку на задачу">
+            <button onclick="copyDeepLinkFromView(this)" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Скопировать ссылку на задачу">
               <i data-lucide="link" class="w-4 h-4"></i><span class="hidden sm:inline">Ссылка</span>
             </button>
             <button onclick="handleViewArchive()" class="h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" title="Убрать в архив">
@@ -2649,8 +2650,6 @@ function copyShareLink(role = 'editor') {
   }
   // ЭНТЕРПРАЙЗ: Формируем ссылку с параметром выбранной роли + пришиваем реферальный код владельца ссылки
   const url = window.location.origin + window.location.pathname.replace('board.html', '').replace('index.html', '') + '?join=' + BOARD_ID + '&r=' + role + '&ref=' + currentUser.id;
-  navigator.clipboard.writeText(url);
-  
   const menu = document.getElementById('shareMenuDropdown');
   if (menu) menu.classList.add('hidden');
   
@@ -2659,13 +2658,9 @@ function copyShareLink(role = 'editor') {
   const color = role === 'editor' ? 'text-blue-500' : 'text-emerald-500';
   const bg = role === 'editor' ? 'bg-blue-50 dark:bg-blue-900/30' : 'bg-emerald-50 dark:bg-emerald-900/30';
   
-  showSystemToast(
-    'Ссылка скопирована!', 
-    `Инвайт для ${roleName} скопирован в буфер обмена.`, 
-    icon, 
-    color, 
-    bg
-  );
+  // Подсказка прямо у кнопки «Пригласить»; если её не видно (телефон) — обычное уведомление
+  copyWithHint(url, document.getElementById('shareLinkContainer'), `Ссылка для ${role === 'editor' ? 'редактора' : 'зрителя'} скопирована`,
+    () => showSystemToast('Ссылка скопирована!', `Инвайт для ${roleName} скопирован в буфер обмена.`, icon, color, bg));
 }
   
 function handleSearchAndFilter() { render(); }
@@ -3163,11 +3158,21 @@ function openViewModal(colId, cardId) {
     if (window.BO) BO.hydrate();
 }
 
-function copyDeepLinkFromView() {
+function copyDeepLinkFromView(btn) {
   if (!activeContentView) return;
   const url = window.location.origin + window.location.pathname + '?b=' + BOARD_ID + '&c=' + activeContentView.cardId;
-  navigator.clipboard.writeText(url);
-  showSystemToast('Ссылка скопирована!', 'Прямая ссылка на этот объект скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30');
+  copyWithHint(url, btn, 'Ссылка скопирована',
+    () => showSystemToast('Ссылка скопирована!', 'Прямая ссылка на этот объект скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30'));
+}
+
+/** Копирует и показывает «Скопировано» у кнопки (пункт 18); fallback — когда кнопки не видно */
+function copyWithHint(text, btn, label, fallback) {
+  if (!window.BlockoCopy) { navigator.clipboard.writeText(text); if (fallback) fallback(); return Promise.resolve({ ok: true, shown: false }); }
+  return BlockoCopy.copy(text, btn, label).then(r => {
+    if (!r.ok) showSystemToast('Скопируйте вручную', text, 'link', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+    else if (!r.shown && fallback) fallback();
+    return r;
+  });
 }
 
 function addColumn() { 
@@ -3453,11 +3458,11 @@ function duplicateCard() {
   });
 }
 
-function copyCardDeepLink() {
+function copyCardDeepLink(btn) {
   if (!editingCard) return;
   const url = window.location.origin + window.location.pathname + '?b=' + BOARD_ID + '&c=' + editingCard.id;
-  navigator.clipboard.writeText(url);
-  showSystemToast('Ссылка скопирована!', 'Прямая ссылка на эту задачу скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30');
+  copyWithHint(url, btn, 'Ссылка на задачу скопирована',
+    () => showSystemToast('Ссылка скопирована!', 'Прямая ссылка на эту задачу скопирована в буфер обмена.', 'link', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/30'));
 }
 
 const dropzone = document.getElementById('dropzoneLabel');
@@ -3906,6 +3911,12 @@ if (!window.blockoDelegationInited) {
         case 'editCard': 
           openEditModal(col, card); 
           break;
+        case 'quickDue':
+          openQuickDue(col, card, actionTarget);
+          break;
+        case 'quickDone':
+          quickMoveToDone(col, card);
+          break;
         case 'saveCard': 
           saveCard(); 
           break;
@@ -4131,6 +4142,8 @@ function render() {
           sortedCards.sort((a,b) => (a.order || 0) - (b.order || 0));
       }
 
+      // Быстрая кнопка «Готово» (пункт 11): колонка «Готово» этой вкладки, если она есть
+      const quickDoneCol = isViewer ? null : repeatDoneColumn(col.id);
       const cardsHtml = sortedCards.map(c => {
         const displayTitle = highlightText(c.title, searchQuery);
         // ЭНТЕРПРАЙЗ: Динамическая резолюция пользователя. Берем актуальный профиль из меты доски, а не старый слепок
@@ -4211,7 +4224,11 @@ function render() {
 
         return `
           <div data-id="${esc(c.id)}" data-action="viewCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="card-item ${overdueClass} bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 p-3.5 rounded-xl ${isViewer ? 'cursor-pointer' : 'cursor-grab'} shadow-sm hover:shadow-md transition-all group relative select-none flex flex-col justify-between">
-            ${isViewer ? '' : `<button data-action="editCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" class="absolute top-2 right-2 text-gray-400 hover:text-blue-500 opacity-0 group-hover:opacity-100 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm z-10 transition-opacity"><i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i></button>`}
+            ${isViewer ? '' : `<div class="absolute top-2 right-2 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 z-10 transition-opacity">
+              <button type="button" data-action="quickDue" data-col="${esc(col.id)}" data-card="${esc(c.id)}" title="Срок" aria-label="Поставить срок" class="text-gray-400 hover:text-blue-500 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm"><i data-lucide="calendar-clock" class="w-3.5 h-3.5 pointer-events-none"></i></button>
+              ${quickDoneCol && String(quickDoneCol.id) !== String(col.id) ? `<button type="button" data-action="quickDone" data-col="${esc(col.id)}" data-card="${esc(c.id)}" title="Готово: в «${esc(quickDoneCol.name || 'Готово')}»" aria-label="Перенести в «${esc(quickDoneCol.name || 'Готово')}»" class="text-gray-400 hover:text-emerald-600 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm"><i data-lucide="check" class="w-3.5 h-3.5 pointer-events-none"></i></button>` : ''}
+              <button type="button" data-action="editCard" data-col="${esc(col.id)}" data-card="${esc(c.id)}" title="Изменить" aria-label="Изменить задачу" class="text-gray-400 hover:text-blue-500 bg-white dark:bg-gray-800 p-1.5 rounded-lg border dark:border-gray-700 shadow-sm"><i data-lucide="pencil" class="w-3.5 h-3.5 pointer-events-none"></i></button>
+            </div>`}
             
             <!-- ЭНТЕРПРАЙЗ МИКРО-УЛУЧШЕНИЕ: Легковесное сжатое превью для ускорения рендеринга доски -->
             ${c.image ? `<div class="compact-hide mb-3 w-full h-32 rounded-lg overflow-hidden border border-gray-100 dark:border-gray-700/50 pointer-events-none flex-shrink-0 bg-gray-50 dark:bg-gray-900/50"><img src="${esc(safeUrl(c.imageThumb, {allowData:true}) || safeUrl(c.image, {allowData:true}))}" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" fetchpriority="low" style="content-visibility: auto;" class="w-full h-full object-cover block scale-105" /></div>` : ''}
@@ -4563,6 +4580,104 @@ function syncRepeatUi(fromSelect) {
 document.getElementById('editRepeat')?.addEventListener('change', () => syncRepeatUi(true));
 document.getElementById('editDueDate')?.addEventListener('change', () => syncRepeatUi(false));
 document.getElementById('editDueDate')?.addEventListener('input', () => syncRepeatUi(false));
+
+// ---------- Быстрые кнопки на карточке (пункт 11): срок и «Готово» ----------
+function quickYmd(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function closeQuickDue() {
+  const pop = document.getElementById('quickDuePop');
+  if (pop) pop.remove();
+  document.removeEventListener('mousedown', quickDueOutside, true);
+  document.removeEventListener('keydown', quickDueKey, true);
+  window.removeEventListener('resize', closeQuickDue);
+  document.getElementById('mainScroll')?.removeEventListener('scroll', closeQuickDue);
+}
+function quickDueOutside(e) { if (!e.target.closest('#quickDuePop') && !e.target.closest('[data-action="quickDue"]')) closeQuickDue(); }
+function quickDueKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeQuickDue(); } }
+function openQuickDue(colId, cardId, anchor) {
+  const open = document.getElementById('quickDuePop');
+  const wasSame = open && open.dataset.card === String(cardId);
+  closeQuickDue();
+  if (wasSame) return; // второе нажатие закрывает
+  const { card } = getCardById(colId, cardId);
+  if (!card) return;
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  const plus = (n) => { const x = new Date(d); x.setDate(x.getDate() + n); return quickYmd(x); };
+  let toFri = (5 - d.getDay() + 7) % 7; if (toFri === 0) toFri = 7;
+  const opts = [['Сегодня', plus(0)], ['Завтра', plus(1)], ['В пятницу', plus(toFri)], ['Через неделю', plus(7)]];
+  const cur = card.dueDate ? String(card.dueDate).slice(0, 10) : '';
+  const pop = document.createElement('div');
+  pop.id = 'quickDuePop';
+  pop.dataset.card = String(cardId);
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', 'Срок задачи');
+  pop.className = 'fixed z-[120] w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-1.5 text-sm';
+  pop.innerHTML = `
+    <div class="px-2 pt-1 pb-1.5 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Срок</div>
+    ${opts.map(([label, v]) => `<button type="button" data-qd="${v}" class="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700/50 ${v === cur ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : ''}"><span>${label}</span><span class="text-xs text-gray-400">${esc(new Date(v + 'T12:00').toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' }))}</span></button>`).join('')}
+    <label class="flex items-center gap-2 px-2 py-1.5"><span class="text-gray-500 dark:text-gray-400 text-xs">Дата</span><input type="date" value="${esc(cur)}" class="flex-1 min-w-0 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1 text-xs dark:text-white"></label>
+    ${cur ? '<button type="button" data-qd="" class="w-full px-2 py-1.5 rounded-lg text-left text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">Убрать срок</button>' : ''}`;
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect();
+  const w = pop.offsetWidth || 224, h = pop.offsetHeight || 240;
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+  pop.style.top = (r.bottom + 6 + h > window.innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  const apply = (v) => {
+    closeQuickDue();
+    if (v === cur) return;
+    dispatchCardUpdate(card.id, colId, { dueDate: v });
+    showSystemToast(v ? 'Срок поставлен' : 'Срок убран', v ? `«${card.title || 'Задача'}» — ${new Date(v + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}.` : `«${card.title || 'Задача'}» теперь без срока.`, 'calendar-clock', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+  };
+  pop.addEventListener('click', (e) => { const b = e.target.closest('[data-qd]'); if (b) { e.stopPropagation(); apply(b.dataset.qd); } });
+  pop.querySelector('input[type="date"]').addEventListener('change', (e) => { if (e.target.value) apply(e.target.value); });
+  setTimeout(() => {
+    document.addEventListener('mousedown', quickDueOutside, true);
+    document.addEventListener('keydown', quickDueKey, true);
+    window.addEventListener('resize', closeQuickDue);
+    document.getElementById('mainScroll')?.addEventListener('scroll', closeQuickDue, { passive: true });
+  }, 0);
+  pop.querySelector('button')?.focus();
+}
+
+/** Перенести карточку в колонку «Готово» своей вкладки (в конец), с «Вернуть» в уведомлении */
+async function moveCardToColumn(cardId, fromColId, toColId, order) {
+  if (isLocalBoard) {
+    const from = columns.find(c => c.id == fromColId), to = columns.find(c => c.id == toColId);
+    if (!from || !to) return null;
+    const idx = (from.cards || []).findIndex(c => c.id == cardId);
+    if (idx < 0) return null;
+    const [obj] = from.cards.splice(idx, 1);
+    obj.columnId = toColId;
+    obj.order = order;
+    if (!to.cards) to.cards = [];
+    to.cards.push(obj);
+    to.cards.sort((a, b) => (a.order || 0) - (b.order || 0));
+    persist();
+    render();
+    return obj;
+  }
+  await db.collection("boards").doc(BOARD_ID).collection("cards").doc(String(cardId)).update({
+    columnId: toColId, order, updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  return allCardsMap.get(String(cardId)) || null;
+}
+async function quickMoveToDone(colId, cardId) {
+  const { col, card } = getCardById(colId, cardId);
+  const done = repeatDoneColumn(colId);
+  if (!col || !card || !done || String(done.id) === String(colId)) return;
+  const before = { ...card };
+  const oldOrder = card.order || 0;
+  const newOrder = (done.cards || []).filter(c => !c.archived).length;
+  try {
+    await moveCardToColumn(card.id, colId, done.id, newOrder);
+    if (!isLocalBoard) logActivity(`Переместил(а) "${card.title || 'Задачу'}" из "${col.name || '...'}" в "${done.name || '...'}"`, 'move');
+    setUndoAction(() => moveCardToColumn(card.id, done.id, colId, oldOrder).catch(() => {}),
+      `«${card.title || 'Задача'}» в «${done.name || 'Готово'}»`, { title: 'Готово', icon: 'check-circle-2', color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/30' });
+    spawnRepeatAfterMove(before, colId, done.id);
+  } catch (err) {
+    console.error('Quick done error:', err);
+    showSystemToast('Не получилось', 'Задача не перенеслась. Попробуйте ещё раз.', 'alert-triangle', 'text-red-500', 'bg-red-50');
+  }
+}
 
 // Задачу с повтором перенесли в «Готово» — создаём следующую в первой колонке вкладки
 async function spawnRepeatAfterMove(card, fromColId, toColId) {
