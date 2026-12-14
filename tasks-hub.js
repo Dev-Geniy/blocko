@@ -264,6 +264,7 @@
       if (gr) { S.group = gr.dataset.group; saveView(); render(); return; }
       if (e.target.closest('#thMore')) { S.limit += 120; render(); return; }
       if (e.target.closest('#thReset')) { S.q = ''; S.project = 'all'; S.bucket = 'all'; $('thSearch').value = ''; render(); return; }
+      if (e.target.closest('[data-th-show-done]')) { S.showDone = true; render(); return; }
       const go = e.target.closest('[data-go-scope]');
       if (go) setScope(go.dataset.goScope);
     });
@@ -412,8 +413,10 @@
         hint('urgent', 'Срочные', urgent) + hint('dated', 'Со сроком', dated));
     }
     if (S.scope === 'urgent') return box('party-popper', 'Срочного нет', 'Ни одной задачи со сроком в ближайшие 24 часа и ни одной просроченной.', hint('dated', 'Все со сроком', dated));
-    if (S.scope === 'dated') return box('calendar-x', 'Нет задач со сроком', 'Поставьте срок в карточке — и задача появится здесь и в календаре.');
-    return box('inbox', 'Открытых задач нет', cards.length ? 'Все задачи выполнены. Включите «Выполненные», чтобы увидеть их.' : 'Создайте проект и добавьте первую карточку.');
+    const btn = (attr, label) => `<button type="button" ${attr} class="h-10 px-4 rounded-xl text-sm font-semibold bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-indigo-400">${label}</button>`;
+    if (S.scope === 'dated') return box('calendar-x', 'Нет задач со сроком', 'Поставьте срок в карточке — и задача появится здесь и в календаре.', open.length ? btn('data-go-scope="all"', 'Все задачи') : '');
+    return box('inbox', 'Открытых задач нет', cards.length ? 'Все задачи выполнены.' : 'Создайте проект и добавьте первую карточку.',
+      cards.length ? btn('data-th-show-done', 'Показать выполненные') : '');
   }
 
   // ---------------------------------------------------------------
