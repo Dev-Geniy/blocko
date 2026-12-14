@@ -312,6 +312,12 @@
   // =====================================================================
   // Воронка (канбан). compact — вкладка на доске
   // =====================================================================
+  // Скелетон, пока клиенты грузятся: серые карточки вместо «Пусто»
+  const skCard = (i) => `<div class="crm-sk-card" aria-hidden="true"><span class="bl-sk" style="height:13px;width:${[78, 60, 70][i % 3]}%"></span><span class="bl-sk" style="height:10px;width:42%;margin-top:8px"></span></div>`;
+  function skTable() {
+    return `<div class="crm-tablewrap" aria-busy="true"><table class="crm-table"><tbody>${[64, 48, 72, 56, 40].map((w) => `<tr aria-hidden="true"><td><span class="bl-sk" style="height:13px;width:${w}%"></span></td><td><span class="bl-sk" style="height:13px;width:60%"></span></td><td><span class="bl-sk" style="height:13px;width:50%"></span></td><td><span class="bl-sk" style="height:13px;width:70%"></span></td></tr>`).join('')}</tbody></table></div>`;
+  }
+
   function pipelineHtml(s, opts = {}) {
     const crm = s.crm;
     const st = stats(s);
@@ -327,7 +333,7 @@
           ${stage.kind === 'won' ? icon('trophy', 'w-3.5 h-3.5 text-emerald-500') : stage.kind === 'lost' ? icon('x-circle', 'w-3.5 h-3.5 text-rose-500') : ''}
         </header>
         <div class="crm-col__sum">${b.sum ? short(b.sum, crm.currency) : '&nbsp;'}</div>
-        <div class="crm-col__list" data-stage-list="${E(stage.id)}">${items.map((c) => clientCard(s, c)).join('')}${!items.length ? `<div class="crm-col__empty">${stage.kind ? 'Перетащите сюда' : 'Пусто'}</div>` : ''}</div>
+        <div class="crm-col__list" data-stage-list="${E(stage.id)}">${!s.ready ? Array.from({ length: stage.kind ? 1 : 2 + (idxOf(crm, stage.id) % 2) }, (_, i) => skCard(i + idxOf(crm, stage.id))).join('') : `${items.map((c) => clientCard(s, c)).join('')}${!items.length ? `<div class="crm-col__empty">${stage.kind ? 'Перетащите сюда' : 'Пусто'}</div>` : ''}`}</div>
         ${w && !stage.kind ? `<button type="button" class="crm-col__add" data-crm-add="${E(stage.id)}">${icon('plus', 'w-4 h-4')}Клиент</button>` : ''}
       </section>`;
     }).join('')}</div>`;
@@ -656,6 +662,7 @@
     const val = (c) => (k === 'stage' ? idxOf(crm, c.stage) : k === 'next' ? (c.nextStep && c.nextStep.at) || 9e15 : k === 'name' ? String(c.name).toLowerCase() : Number(c[k]) || 0);
     const list = s.visible().slice().sort((a, b) => (val(a) > val(b) ? 1 : val(a) < val(b) ? -1 : 0) * (k === 'name' || k === 'next' || k === 'stage' ? -dir : dir));
     const th = (key, label, cls = '') => `<th class="${cls}"><button type="button" data-sort="${key}">${label}${k === key ? icon(dir > 0 ? 'arrow-up' : 'arrow-down', 'w-3 h-3') : ''}</button></th>`;
+    if (!s.ready) return skTable();
     if (!list.length) return emptyClients(s);
     return `<div class="crm-tablewrap"><table class="crm-table"><thead><tr>${th('name', 'Клиент')}${th('stage', 'Этап')}${th('amount', 'Сумма', 'is-num')}${th('next', 'Следующий шаг')}<th><span>Контакт</span></th><th><span>Ответственный</span></th>${th('updatedAt', 'Изменён')}</tr></thead><tbody>
       ${list.map((c) => {
@@ -681,6 +688,7 @@
   // Сводка
   // =====================================================================
   function statsHtml(s) {
+    if (!s.ready) return `<div class="crm-loading" aria-busy="true"><i></i><i></i><i></i></div>`;
     const crm = s.crm;
     const st = stats(s);
     const max = Math.max(1, ...(crm.stages || []).filter((x) => !x.kind).map((x) => (st.byStage[x.id] || {}).n || 0));
