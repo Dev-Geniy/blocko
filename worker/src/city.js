@@ -25,8 +25,13 @@ const finite = (v) => Number.isFinite(Number(v));
  * Логика комнаты без Cloudflare: её проверяют тесты.
  * store — {get, put}; db — FirestoreRest (get, listDocs); verify(token) → {uid};
  * peers() — данные всех подключённых (у каждого {uid, name, pos, lastPos}).
+ * notify(uid, {title, body, url, button}) → true, если ушло в Telegram.
  */
-export function createCityLogic({ boardId, store, db, verify, now = () => Date.now(), peers = () => [] }) {
+const URGENT_GAP = 60 * 60 * 1000; // одному человеку — не чаще раза в час
+const URGENT_DAY = 10; // от одного человека — не больше 10 в день
+const URGENT_MAX = 500;
+
+export function createCityLogic({ boardId, store, db, verify, now = () => Date.now(), peers = () => [], notify = async () => false }) {
   let state = null;
   let work = null; // { at, byUid: {uid: {amount, tasks}}, board }
 
@@ -70,6 +75,38 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     const u = work && work.board && work.board.users && work.board.users[uid];
     return (u && u.name) || 'Коллега';
   };
+
+  const prefsOf = (uid) => ({ noUrgent: !!player(uid).noUrgent });
+
+  /** Срочное сообщение коллеге в Telegram: только участнику, с лимитами и выключателем у получателя */
+  async function urgent(uid, msg) {
+    const to = String(msg.to || '');
+    const text = String(msg.text || '').replace(/\s+/g, ' ').trim().slice(0, URGENT_MAX);
+    const b = work.board || {};
+    const isMember = (id) => id === b.owner || (b.members || []).includes(id);
+    if (!to || to === uid || !isMember(to)) return err('bad', 'Этого человека нет в проекте.');
+    if (!text) return err('bad', 'Напишите текст сообщения.');
+    if (state.players[to] && state.players[to].noUrgent) return err('off', 'Коллега выключил срочные сообщения из города. Напишите обычное.');
+    const u = state.urgent || (state.urgent = { pairs: {}, days: {} });
+    const t = now();
+    const day = new Date(t).toISOString().slice(0, 10);
+    const pair = `${uid}>${to}`;
+    if (u.pairs[pair] && t - u.pairs[pair] < URGENT_GAP) return err('often', 'Этому коллеге срочное уже ушло меньше часа назад.');
+    const mine = u.days[uid] && u.days[uid].d === day ? u.days[uid] : { d: day, n: 0 };
+    if (mine.n >= URGENT_DAY) return err('limit', 'На сегодня срочные сообщения закончились (10 в день).');
+    const ok = await notify(to, {
+      title: `Срочно от ${displayName(uid)} · ${String(b.title || 'Blocko City').slice(0, 80)}`,
+      body: text,
+      url: `board.html?b=${encodeURIComponent(boardId)}`,
+      button: 'Открыть доску',
+    }).catch(() => false);
+    if (!ok) return err('tg', 'У коллеги не подключён Telegram. Напишите обычное сообщение.');
+    u.pairs[pair] = t;
+    for (const k of Object.keys(u.pairs)) if (t - u.pairs[k] >= URGENT_GAP) delete u.pairs[k];
+    u.days[uid] = { d: day, n: mine.n + 1 };
+    await save();
+    return [{ to: 'self', msg: { t: 'urgentOk', to, left: URGENT_DAY - mine.n - 1 } }];
+  }
 
   const err = (code, text) => [{ to: 'self', msg: { t: 'err', code, text } }];
   const econMsg = (uid) => ({ t: 'econ', econ: econView(uid) });
@@ -115,7 +152,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
     }
     return [
-      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players, homes } },
+      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players, homes, prefs: prefsOf(token.uid) } },
       { to: 'others', msg: { t: 'join', id: token.uid, name: session.name } },
     ];
   }
@@ -143,6 +180,14 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     const out = [];
 
     if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
+
+    if (msg.t === 'urgent') return urgent(uid, msg);
+
+    if (msg.t === 'urgentOff') {
+      player(uid).noUrgent = !!msg.off;
+      await save();
+      return [{ to: 'self', msg: { t: 'prefs', ...prefsOf(uid) } }];
+    }
 
     if (msg.t === 'name') {
       const name = String(msg.name || '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
@@ -221,8 +266,9 @@ export class CityRoom {
 
   getLogic(boardId) {
     if (this.logic) return this.logic;
-    const { getDb, verify } = this.deps;
+    const { getDb, verify, notify } = this.deps;
     this.logic = createCityLogic({
+      notify: notify ? (uid, m) => notify(this.env, uid, m) : undefined,
       boardId,
       store: { get: (k) => this.ctx.storage.get(k), put: (k, v) => this.ctx.storage.put(k, v) },
       db: getDb(this.env),
