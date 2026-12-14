@@ -101,6 +101,23 @@
     });
     s.start();
     header();
+    openFromUrl(s);
+  }
+
+  // ссылка из «Моих задач»: crm.html?b=…&crm=…&client=… — сразу открыть карточку клиента
+  function openFromUrl(s) {
+    const q = new URLSearchParams(location.search);
+    const id = q.get('client');
+    if (!id) return;
+    q.delete('client');
+    history.replaceState(null, '', `${location.pathname}?${q}`);
+    let done = false;
+    const off = s.on(() => {
+      if (done || !s.ready) return;
+      done = true;
+      setTimeout(() => off && off(), 0);
+      if (s.clients.some((c) => c.id === id)) BlockoCRM.openClient(s, id); // нет клиента или доступа — просто остаёмся в воронке
+    });
   }
 
   async function refresh(want) {
