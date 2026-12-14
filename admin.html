@@ -604,7 +604,7 @@ function openBoard(boardId) {
   if (!b) return toast('Доска не найдена', true);
   openModal(`
     <div class="p-5 border-b border-gray-800 flex items-center justify-between"><div class="font-black text-white flex items-center gap-2"><i data-lucide="shield-alert" class="w-5 h-5 text-amber-400"></i> Конфиденциальный просмотр</div>
-      <button class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <button title="Закрыть" aria-label="Закрыть" class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button></div>
     <div class="p-5 space-y-4 overflow-y-auto">
       <p class="text-sm text-gray-400">Вы откроете содержимое доски <b class="text-white">${esc(b.title || 'Без названия')}</b> только для чтения. Участники этого не увидят. Открытие, ваш email и причина сохранятся в «Логах системы».</p>
       <div class="flex flex-wrap gap-2">${VIEW_REASONS.map((r) => `<button class="btn btn-ghost" onclick="$('viewReason').value=${jsArg(r)}">${esc(r)}</button>`).join('')}</div>
@@ -657,7 +657,7 @@ function renderBoardView() {
       <div class="flex-1 min-w-0"><div class="text-lg font-black text-white truncate">${esc(b.title || 'Без названия')}</div>
         <div class="text-xs text-gray-500 truncate">Владелец: ${esc(o.name)} ${o.email ? '· ' + esc(o.email) : ''} · создана ${fmtDate(b.createdAt)}</div>
         <div class="text-[11px] text-amber-400/80 mt-1">Только чтение · причина: ${esc(S.view.reason)}</div></div>
-      <button class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <button title="Закрыть" aria-label="Закрыть" class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
     <div class="px-4 sm:px-5 pt-3 flex gap-1">
       <button class="tab ${tab === 'cards' ? 'active' : ''}" onclick="S.view.tab='cards';renderBoardView()">Задачи · ${cards.length}</button>
@@ -815,7 +815,7 @@ function openTicket(id) {
     <div class="p-5 border-b border-gray-800 flex items-start gap-3">${avatar(u, 'w-11 h-11')}
       <div class="flex-1 min-w-0"><div class="font-black text-white">${esc(u.name || 'Аноним')} <span class="chip text-${c}-300 border-${c}-500/40 ml-1">${label}</span></div>
       <div class="text-xs text-gray-500 break-all">${esc(u.email || 'email скрыт')} · ${fmtDate(t.createdAt)}</div></div>
-      <button class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <button title="Закрыть" aria-label="Закрыть" class="btn btn-ghost" onclick="closeModal()"><i data-lucide="x" class="w-4 h-4"></i></button></div>
     <div class="p-5 overflow-y-auto flex-1"><div class="text-gray-200 whitespace-pre-wrap break-words">${esc(t.message || '')}</div></div>
     <div class="p-5 border-t border-gray-800 flex flex-wrap gap-2 justify-end">
       ${u.id && S.usersById.has(u.id) ? `<button class="btn btn-ghost" onclick="openUser(${jsArg(u.id)})"><i data-lucide="user" class="w-4 h-4"></i> Профиль</button>` : ''}
