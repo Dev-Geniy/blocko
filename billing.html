@@ -168,7 +168,7 @@
               <p class="text-sm font-semibold">На сколько</p>
               <div class="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Период оплаты">
                 <button type="button" role="radio" data-m="1" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 месяц</button>
-                <button type="button" role="radio" data-m="6" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">6 месяцев<span class="ck-gift">1 мес. в подарок</span></button>
+                <button type="button" role="radio" data-m="6" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">6 месяцев<span class="ck-gift">−10%</span></button>
                 <button type="button" role="radio" data-m="12" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">Год<span class="ck-gift">2 мес. в подарок</span></button>
               </div>
               <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 empty:hidden"></p>
@@ -537,9 +537,9 @@
     return {
       code: inv.code, uah: inv.uah, usd: inv.usd, status: inv.status, rejectReason: inv.rejectReason,
       title: `Тариф «Команда» на ${monthsText(inv.months)}`,
-      subtitle: inv.freeMonths ? `$4 за место в месяц · ${monthsText(inv.months)} по цене ${inv.months - inv.freeMonths}` : '$4 за место в месяц',
+      subtitle: inv.freeMonths ? `$4 за место в месяц · ${monthsText(inv.months)} по цене ${inv.months - inv.freeMonths}` : inv.discountPct ? `$4 за место в месяц · скидка ${inv.discountPct}%` : '$4 за место в месяц',
       service: `Команда: ${seatsText}, 1 ГБ${extra ? ` ${extra}` : ''}, все функции и подключение Claude`,
-      tariffLine: `Команда · ${seatsText}${extra ? ` · ${extra}` : ''} · ${monthsText(inv.months)}${inv.freeMonths ? `, из них ${inv.freeMonths} в подарок` : ''}`,
+      tariffLine: `Команда · ${seatsText}${extra ? ` · ${extra}` : ''} · ${monthsText(inv.months)}${inv.freeMonths ? `, из них ${inv.freeMonths} в подарок` : inv.discountPct ? `, скидка ${inv.discountPct}%` : ''}`,
       term: `${monthsText(inv.months)} с момента подтверждения оплаты (или с окончания текущего оплаченного периода)`,
       purpose: `Blocko · Команда ${inv.seats} мест · ${inv.months} мес · ${inv.code}`,
       card: PAY.tariffCard, link: B.jarLink(PAY.tariffJar, inv.uah, `${inv.code} Blocko`),
@@ -698,24 +698,25 @@
   let invoices = [];
   let tMonths = 1;
   const tVal = (id) => Math.max(0, parseInt(id === 'tSeats' ? $('tSeats').value : $(id).textContent, 10) || 0);
-  // Сколько месяцев оплачивается: полгода — 1 в подарок, год — 2 в подарок (как на сервере, PLANS.billedMonths)
-  const BILLED = { 1: 1, 6: 5, 12: 10 };
-  const giftText = (n) => (n === 1 ? '1 месяц' : `${n} месяца`);
+  // Цена за период — как periodUsd на сервере: год — 10 месяцев (2 в подарок), полгода — скидка 10%
+  const HALF_YEAR_PCT = 10;
+  const periodUsd = (monthly, m) => (m === 12 ? monthly * 10 : m === 6 ? Math.round((monthly * 6 * (100 - HALF_YEAR_PCT)) / 100) : monthly * m);
+  const discountText = (m) => (m === 12 ? '2 месяца в подарок' : m === 6 ? `Скидка ${HALF_YEAR_PCT}%` : '');
   function tQuote() {
     const seats = Math.max(1, Math.min(200, tVal('tSeats')));
     const p10 = tVal('tP10'); const p100 = tVal('tP100');
-    const billed = BILLED[tMonths];
-    const perMonth = seats * B.PRICES.seatUsd + p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd;
-    const seatsUsd = seats * B.PRICES.seatUsd * billed;
-    const packsUsd = (p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd) * billed;
-    return { seats, months: tMonths, billed, freeMonths: tMonths - billed, plus10: p10, plus100: p100, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: perMonth * tMonths };
+    const seatsMonth = seats * B.PRICES.seatUsd;
+    const packsMonth = p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd;
+    const seatsUsd = periodUsd(seatsMonth, tMonths);
+    const packsUsd = periodUsd(packsMonth, tMonths);
+    return { seats, months: tMonths, plus10: p10, plus100: p100, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: (seatsMonth + packsMonth) * tMonths };
   }
   function quoteLines(q) {
     const per = monthsText(q.months);
     let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × $4 × ${per}`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
     if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${per}`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
     if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${per}`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
-    if (q.freeMonths) html += `<div class="flex justify-between gap-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold"><dt>${giftText(q.freeMonths)} в подарок</dt><dd>−$${q.full - q.usd}</dd></div>`;
+    if (q.full > q.usd) html += `<div class="flex justify-between gap-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold"><dt>${discountText(q.months)}</dt><dd>−$${q.full - q.usd}</dd></div>`;
     return html;
   }
   function renderQuote() {
@@ -724,9 +725,12 @@
     $('cTop').textContent = `$${q.seatsUsd}`;
     $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} · ${q.months === 12 ? 'на год' : `на ${monthsText(q.months)}`}`;
     const seatMonth = q.seats * B.PRICES.seatUsd;
-    $('tSave').textContent = q.freeMonths
-      ? `${giftText(q.freeMonths)} в подарок: экономия $${seatMonth * q.freeMonths}`
-      : `За год — $${seatMonth * 10} вместо $${seatMonth * 12}: 2 месяца в подарок`;
+    const yearNote = `за год — $${periodUsd(seatMonth, 12)} вместо $${seatMonth * 12}, 2 месяца в подарок`;
+    $('tSave').textContent = q.months === 12
+      ? `2 месяца в подарок: экономия $${seatMonth * 12 - q.seatsUsd}`
+      : q.months === 6
+        ? `Скидка ${HALF_YEAR_PCT}%: экономия $${seatMonth * 6 - q.seatsUsd}. Выгоднее всего ${yearNote}`
+        : `Выгоднее всего ${yearNote}`;
     renderNext();
     renderPacks();
   }
