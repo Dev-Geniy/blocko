@@ -13,25 +13,58 @@
     set(k, s = localStorage) { try { s.setItem(k, '1'); } catch (e) {} },
   };
 
+  // Шаги обучения. el — что подсветить (первый видимый из списка), fallback — если основного нет.
+  // Шаг, для которого на экране ничего не нашлось, пропускается (кроме шагов без el).
   const TOURS = {
     home: [
-      { title: 'Добро пожаловать в Blocko', text: 'Шесть коротких карточек, и вы всё освоите. Листайте кнопкой «Далее» или стрелками.' },
-      { el: '[onclick="openCreateModal()"]', title: 'Создайте проект', text: 'Нажмите «Новый проект», дайте название и выберите: облачный (для команды) или локальный (только на этом устройстве).' },
-      { el: '#boardsGrid', title: 'Ваши проекты', text: 'Здесь все доски. Нажмите на карточку проекта, чтобы открыть её.' },
-      { el: '[onclick="promptJoinById()"]', title: 'Работа с командой', text: 'Вас пригласили? Откройте ссылку из приглашения или введите ID проекта здесь.' },
-      { el: '#toolsMenuBtn', title: 'Инструменты', text: 'Мои задачи, календарь, планер смен и встреч, аналитика с картой активности и таймер фокуса.' },
-      { el: '#dashAvatar', title: 'Подключите Claude', text: 'Нажмите на свою аватарку → «Подключить Claude к Blocko». Скопируйте адрес и добавьте его в Claude: Настройки → Коннекторы. Потом просто пишите Claude: «Создай задачу…», «Что у меня просрочено?» — и он всё сделает в Blocko сам.' },
+      { title: 'Добро пожаловать в Blocko', text: 'Покажем главное за минуту. Листайте кнопкой «Далее» или стрелками, Esc — закрыть.' },
+      { el: '[onclick="openCreateModal()"]', title: 'Создайте проект', text: 'Нажмите «Новый проект», дайте название и выберите: облачный — для работы с командой, локальный — только на этом устройстве. Готовые шаблоны помогут начать за минуту.' },
+      { el: '#boardsGrid', title: 'Ваши проекты', text: 'Здесь все доски. На карточке видно, сколько задач сделано. Нажмите на проект, чтобы открыть его, шестерёнка — переименовать, сменить вид или удалить.' },
+      { el: ['#searchInput', '#searchInputMobile'], title: 'Быстрый поиск', text: 'Начните вводить название — список проектов сразу отфильтруется.' },
+      { el: '[onclick="promptJoinById()"]', title: 'Вас пригласили?', text: 'Откройте ссылку из приглашения или введите здесь ID проекта, который прислал коллега.' },
+      { el: '#dmBtn', title: 'Личные сообщения', text: 'Пишите коллегам напрямую. Переписку можно удалить у себя или у обоих — второй человек подтверждает.' },
+      { el: '#toolsMenuBtn', title: 'Инструменты', text: 'Все задачи из всех проектов в одном списке, календарь сроков, планер смен и встреч, аналитика, рассылки и таймер фокуса.' },
+      { el: '#dashAvatar', title: 'Подключите Claude', text: 'Нажмите на аватарку → «Подключить Claude к Blocko». Скопируйте адрес и добавьте его в Claude: Настройки → Коннекторы. Дальше просто пишите: «Создай задачу…», «Что у меня просрочено?»' },
+      { el: '[onclick="BlockoWelcome.tour()"]', title: 'Обучение всегда под рукой', text: 'Захотите пройти его снова — ссылка «Обучение» внизу страницы. На каждой доске и в инструментах есть своё короткое обучение.' },
     ],
     board: [
-      { title: 'Это ваша доска', text: 'Колонки — это этапы, карточки — задачи. Всё делается вручную и в пару нажатий.' },
-      { el: ['#bmAddTask', '#board [data-action="editCard"]:not([data-card])'], title: 'Добавьте задачу', text: 'Нажмите «Добавить задачу»: название, описание, срок, чек-лист, картинка.' },
-      { el: '#board .card-item', fallback: '#board .board-column', title: 'Перетаскивайте', text: 'Возьмите карточку и перенесите в другую колонку. Пунктирная рамка показывает, куда она встанет. На телефоне сначала задержите палец.' },
-      { el: ['#bmAddColumn', '#addColumnBtn'], title: 'Новая колонка', text: 'Добавьте свой этап. Колонки тоже можно менять местами: тяните за их заголовок.' },
-      { el: ['#shareMenuWrapper', '#bmMenu'], title: 'Пригласите команду', text: 'Отправьте ссылку: редактор меняет задачи, читатель только смотрит.' },
-      { el: ['#bmChat', '#btnChat'], title: 'Чат проекта', text: 'Обсуждайте задачи прямо на доске.' },
-      { el: '#claudeBanner', title: 'Работайте с Claude', text: 'Подключите своего Claude, и он будет вести эту доску по вашим сообщениям: создавать задачи и таблицы, менять сроки, переносить карточки. Подключение — в профиле на главной.' },
+      { title: 'Это ваша доска', text: 'Колонки — этапы работы, карточки — задачи. Покажем, как здесь всё устроено: {n} коротких шагов.' },
+      { el: ['#boardSpacesContainer', '#bmChips'], title: 'Вкладки и колонки', text: 'Вверху — вкладки проекта: отдельные разделы, например «Задачи» и «Клиенты». На телефоне здесь колонки: нажмите, чтобы перейти к нужной.' },
+      { el: ['#bmAddTask', '#board [data-action="editCard"]:not([data-card])'], title: 'Добавьте задачу', text: 'Нажмите «Добавить задачу»: название, описание, срок, приоритет, подзадачи, файлы и картинки.' },
+      { el: '#board [data-dblaction="quickAdd"]', title: 'Быстрая задача', text: 'Двойной клик по пустому месту колонки — и пишите сразу: «Позвонить клиенту завтра !» — срок и приоритет поставятся сами. Работают «сегодня», «в пятницу», «через 3 дня», «25.12», «!» и «!!».' },
+      { el: '#board .card-item', fallback: '#board .board-column', title: 'Карточка задачи', text: 'Нажмите на карточку, чтобы открыть её: срок одной кнопкой, чек-лист, комментарии, ответственные и история.' },
+      { el: '#board .card-item', fallback: '#board .board-column', title: 'Перетаскивайте', text: 'Возьмите карточку и перенесите в другую колонку — пунктирная рамка покажет, куда она встанет. На телефоне сначала задержите палец на секунду.' },
+      { el: ['#bmAddColumn', '#addColumnBtn'], title: 'Новая колонка', text: 'Добавьте свой этап. Колонки тоже можно менять местами: тяните за заголовок.' },
+      { el: '#board [data-action="editCol"]', title: 'Настройки колонки', text: 'Три точки у названия: переименовать, выбрать цвет, задать лимит задач в работе и порядок сортировки.' },
+      { el: ['#boardSearch', '#tagFilterWrapper'], title: 'Поиск и теги', text: 'Найдите задачу по словам или оставьте на доске только карточки с нужным тегом.' },
+      { el: ['#shareMenuWrapper', '#bmMenu'], title: 'Пригласите команду', text: 'Скопируйте ссылку и отправьте коллеге: редактор меняет задачи, зритель только смотрит и пишет в чат — бесплатно. На телефоне ссылка — в меню «Ещё».' },
+      { el: ['#btnChat', '#bmChat'], title: 'Чат проекта', text: 'Обсуждайте работу прямо на доске — всё в одном месте, без лишних мессенджеров.' },
+      { el: ['[onclick="toggleArchive()"]', '#bmMenu'], title: 'Архив и настройки', text: 'Выполненное убирайте в архив — оттуда задачу можно вернуть. В настройках проекта: фон, теги и доступ. На телефоне всё это в меню «Ещё».' },
+      { el: '#claudeBanner', title: 'Работайте с Claude', text: 'Подключите своего Claude, и он будет вести эту доску по вашим сообщениям: создавать задачи, менять сроки, переносить карточки. Подключение — в профиле на главной.' },
     ],
   };
+
+  // Обучение не открываем поверх других окон: ждём, пока закроются модалки, окно приветствия,
+  // окно согласия на cookie, выбор шаблона и экран загрузки.
+  const BLOCKERS = ['.bw-overlay', '.bs-modal', '#consentBanner', '#globalLoader', '.glass-modal', '[role="dialog"][aria-modal="true"]', '#boardStart:not(.is-docked)', '.bt-spot-live'];
+  function blocked() {
+    return BLOCKERS.some((sel) => [...document.querySelectorAll(sel)].some((n) => {
+      if (n.classList.contains('hidden') || n.classList.contains('is-done')) return false;
+      const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+      const r = n.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }));
+  }
+  function whenClear(fn, ms = 400) {
+    let calm = 0;
+    const tick = () => {
+      if (document.visibilityState === 'visible' && !blocked()) { if (++calm >= 2) return fn(); }
+      else calm = 0;
+      setTimeout(tick, ms);
+    };
+    setTimeout(tick, ms);
+  }
 
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
@@ -92,7 +125,7 @@
     if (!overlay) return;
     overlay.remove();
     overlay = null;
-    if (!store.get('blocko_tour_' + (isBoard ? 'board' : 'home'))) setTimeout(() => tour(), 250);
+    if (!store.get('blocko_tour_' + (isBoard ? 'board' : 'home'))) whenClear(() => tour());
   }
 
   function open() {
@@ -224,7 +257,12 @@
     const step = state.steps[state.i];
     const last = state.i === state.steps.length - 1;
     const el = find(step);
-    if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (el) {
+      // Подсвеченное должно быть видно целиком и не прятаться под карточкой с текстом
+      const r = el.getBoundingClientRect();
+      const fits = r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 0 && r.right <= innerWidth;
+      if (!fits) el.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center', inline: 'nearest' });
+    }
     const next = h('button', { type: 'button', class: 'bw-primary', onclick: () => (last ? end() : show(state.i + 1)) }, last ? 'Готово' : 'Далее');
     state.card.replaceChildren(
       h('h3', {}, step.title),
@@ -235,6 +273,7 @@
         state.i ? h('button', { type: 'button', class: 'bw-ghost', onclick: () => show(state.i - 1) }, 'Назад') : null,
         next));
     place();
+    setTimeout(place, 350); // после плавной прокрутки
     next.focus({ preventScroll: true });
   }
 
@@ -251,17 +290,21 @@
     store.set('blocko_tour_' + state.name);
     [state.block, state.spot, state.card].forEach((n) => n.remove());
     removeEventListener('resize', place);
+    removeEventListener('scroll', place, true);
     removeEventListener('keydown', onKey, true);
     state = null;
   }
 
   function tour(name = isBoard ? 'board' : 'home') {
     if (state) return;
-    state = { name, steps: TOURS[name], i: 0, block: h('div', { class: 'bt-block' }), spot: h('div', { class: 'bt-spot' }), card: h('div', { class: 'bt-card', role: 'dialog', 'aria-label': 'Обучение' }) };
+    const steps = (TOURS[name] || []).filter((st) => !st.el || find(st)).map((st) => ({ ...st, text: st.text.replace('{n}', String((TOURS[name] || []).filter((x) => !x.el || find(x)).length - 1)) }));
+    if (!steps.length) return;
+    state = { name, steps, i: 0, block: h('div', { class: 'bt-block' }), spot: h('div', { class: 'bt-spot' }), card: h('div', { class: 'bt-card', role: 'dialog', 'aria-label': 'Обучение' }) };
     // Клики внутри обучения не должны долетать до обработчиков страницы (закрытие панелей и т.п.)
     [state.block, state.card].forEach((n) => n.addEventListener('click', (e) => e.stopPropagation()));
     document.body.append(state.block, state.spot, state.card);
     addEventListener('resize', place);
+    addEventListener('scroll', place, true);
     addEventListener('keydown', onKey, true);
     show(0);
   }
@@ -282,7 +325,7 @@
     afterLogin() {
       if (store.get('blocko_welcome', sessionStorage)) return;
       store.set('blocko_welcome', sessionStorage);
-      const firstTour = () => { if (!store.get('blocko_tour_home')) setTimeout(() => tour(), 600); };
+      const firstTour = () => { if (!store.get('blocko_tour_home')) whenClear(() => { if (!store.get('blocko_tour_home')) tour(); }); };
       const B = window.BlockoBilling;
       if (!B || !B.get) { setTimeout(open, 600); return; }
       const timer = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
@@ -292,7 +335,7 @@
     },
     // Доска: обучение при первом открытии
     boardReady() {
-      if (!store.get('blocko_tour_board')) setTimeout(() => tour('board'), 700);
+      if (!store.get('blocko_tour_board')) whenClear(() => { if (!store.get('blocko_tour_board')) tour('board'); });
     },
     // Другие страницы (Планер и т.п.): своё обучение
     register(name, steps) { TOURS[name] = steps; },
@@ -304,7 +347,7 @@
         return !l || l.classList.contains('hidden') || l.classList.contains('is-done') || getComputedStyle(l).opacity === '0';
       };
       let tries = 0;
-      const wait = () => (loaderGone() || ++tries > 60 ? setTimeout(() => tour(name), delay) : setTimeout(wait, 250));
+      const wait = () => (loaderGone() || ++tries > 60 ? setTimeout(() => whenClear(() => { if (!store.get('blocko_tour_' + name)) tour(name); }), delay) : setTimeout(wait, 250));
       wait();
     },
   };
