@@ -696,6 +696,7 @@
     <i data-lucide="search" class="w-4 h-4 text-gray-400 mr-2 group-focus-within:text-blue-500 transition-colors"></i>
     <input id="searchInput" oninput="debouncedRender()" placeholder="Поиск проектов" class="bg-transparent outline-none text-sm w-full dark:text-white placeholder-gray-400" autocomplete="off" />
     <kbd class="hidden lg:inline text-[10px] font-semibold text-gray-400 border border-gray-200 dark:border-gray-700 rounded px-1.5 py-0.5">/</kbd>
+    <button type="button" onclick="event.preventDefault(); window.BlockoQuickSearch && BlockoQuickSearch.open()" title="Поиск по всем проектам и задачам" class="hidden lg:inline ml-1.5 text-[10px] font-semibold text-gray-400 hover:text-blue-600 border border-gray-200 dark:border-gray-700 hover:border-blue-300 rounded px-1.5 py-0.5 whitespace-nowrap" id="qsHint">Ctrl K</button>
   </label>
 
   <div class="flex items-center gap-1.5 sm:gap-2 ml-auto md:ml-0 shrink-0">
@@ -3221,6 +3222,7 @@ document.addEventListener('keydown', (e) => {
 <script src="first-steps.js"></script>
 <script src="reminders.js"></script>
 <script src="project-menu.js"></script>
+<script src="quick-search.js"></script>
 <script src="project-look.js"></script>
 <script src="qrcode.js"></script>
 <script src="welcome.js"></script>
