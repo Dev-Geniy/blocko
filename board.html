@@ -963,6 +963,14 @@
 
       <div id="cvBody" class="mb-8"></div>
 
+      <details id="cvHistory" class="hidden group/hist mb-6 rounded-xl border border-gray-200 dark:border-gray-800">
+        <summary class="cursor-pointer select-none list-none flex items-center justify-between px-4 h-11 text-sm font-medium text-gray-700 dark:text-gray-300">
+          <span class="flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-gray-400"></i>История изменений <span id="cvHistoryCount" class="text-xs text-gray-400 font-normal"></span></span>
+          <i data-lucide="chevron-down" class="w-4 h-4 text-gray-400 transition-transform group-open/hist:rotate-180"></i>
+        </summary>
+        <ol id="cvHistoryList" class="px-4 pb-3 space-y-2.5"></ol>
+      </details>
+
       <div class="mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-4">Комментарии</h3>
         <div id="cvCommentsList" class="space-y-4 mb-6"></div>
@@ -3113,6 +3121,7 @@ function openViewModal(colId, cardId) {
     const body = document.getElementById('cvBody');
     const header = document.getElementById('cvHeader');
     document.getElementById('cvTitle').innerText = card.title;
+    renderCardHistory(card);
     
     // ЭНТЕРПРАЙЗ: Динамический аватар автора в модалке
     const actualAuthor = (card.author && boardData.users && boardData.users[card.author.id]) ? boardData.users[card.author.id] : card.author;
@@ -3796,6 +3805,9 @@ async function saveCard() {
     storyPoints: spVal || null,
     checklist: activeChecklist || [],
     blockedBy: activeDeps.filter(id => findAnyCard(id)),
+    history: editingCard
+      ? historyWith(editingCard, (editingCard.dueDate || '') !== (dateVal || '') ? historyEntry('due', editingCard.dueDate, dateVal) : null)
+      : historyWith(null, historyEntry('create', '', (columns.find(c => c.id == currentColumn) || {}).name || '')),
     repeat: repeatVal,
     repeatDay: repeatDayVal,
     repeatOf: repeatVal && editingCard && editingCard.repeatOf ? editingCard.repeatOf : null,
@@ -4754,7 +4766,7 @@ function openQuickDue(colId, cardId, anchor) {
   const apply = (v) => {
     closeQuickDue();
     if (v === cur) return;
-    dispatchCardUpdate(card.id, colId, { dueDate: v });
+    dispatchCardUpdate(card.id, colId, { dueDate: v, history: historyWith(card, historyEntry('due', cur, v)) });
     showSystemToast(v ? 'Срок поставлен' : 'Срок убран', v ? `«${card.title || 'Задача'}» — ${new Date(v + 'T12:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}.` : `«${card.title || 'Задача'}» теперь без срока.`, 'calendar-clock', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
   };
   pop.addEventListener('click', (e) => { const b = e.target.closest('[data-qd]'); if (b) { e.stopPropagation(); apply(b.dataset.qd); } });
@@ -4829,6 +4841,49 @@ async function quickMoveToDone(colId, cardId) {
 // --- ЗАВИСИМОСТИ: «сначала эта задача, потом та» (пункт 43) ---
 // card.blockedBy — id задач этого проекта, которые нужно сделать раньше. Пока они не в «Готово»
 // (и не в архиве), на карточке замок «Ждёт: …»; перенос такой задачи в «Готово» не запрещён, но с предупреждением.
+// --- ИСТОРИЯ ИЗМЕНЕНИЙ ЗАДАЧИ (пункт 48): кто и когда менял срок и колонку ---
+// card.history — последние HISTORY_MAX записей { at, by: {id, name}, kind: 'create'|'due'|'move', from, to }.
+const HISTORY_MAX = 30;
+function historyEntry(kind, from, to) {
+  return { at: Date.now(), by: currentUser ? { id: currentUser.id || '', name: currentUser.name || '' } : null, kind, from: from == null ? '' : String(from), to: to == null ? '' : String(to) };
+}
+function historyWith(card, entry) {
+  const h = card && Array.isArray(card.history) ? card.history : [];
+  return entry ? [...h, entry].slice(-HISTORY_MAX) : h;
+}
+function recordMoveHistory(card, fromColId, toColId) {
+  if (!card || String(fromColId) === String(toColId)) return;
+  const f = findAnyCard(card.id);
+  if (!f) return;
+  const name = (id) => (columns.find(c => String(c.id) === String(id)) || {}).name || 'колонка';
+  dispatchCardUpdate(card.id, f.colId, { history: historyWith(f.card, historyEntry('move', name(fromColId), name(toColId))) }).catch(() => {});
+}
+function historyDate(v) {
+  if (!v) return 'без срока';
+  const d = new Date(String(v).length <= 10 ? v + 'T12:00' : v);
+  if (isNaN(d)) return String(v);
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + (String(v).length > 10 ? ', ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '');
+}
+function renderCardHistory(card) {
+  const box = document.getElementById('cvHistory'), list = document.getElementById('cvHistoryList');
+  if (!box || !list) return;
+  const h = card && Array.isArray(card.history) ? card.history.slice().reverse() : [];
+  box.classList.toggle('hidden', !h.length);
+  if (!h.length) { list.innerHTML = ''; return; }
+  document.getElementById('cvHistoryCount').textContent = h.length;
+  list.innerHTML = h.map(e => {
+    const who = esc((e.by && e.by.name) || 'Кто-то');
+    const when = esc(new Date(e.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    let what = '', icon = 'circle';
+    if (e.kind === 'move') { icon = 'move-right'; what = `перенёс(ла) из «${esc(e.from)}» в «${esc(e.to)}»`; }
+    else if (e.kind === 'due') { icon = 'calendar-clock'; what = e.to ? (e.from ? `сменил(а) срок: ${esc(historyDate(e.from))} → <b class="font-medium text-gray-900 dark:text-white">${esc(historyDate(e.to))}</b>` : `поставил(а) срок <b class="font-medium text-gray-900 dark:text-white">${esc(historyDate(e.to))}</b>`) : `убрал(а) срок (был ${esc(historyDate(e.from))})`; }
+    else if (e.kind === 'create') { icon = 'plus-circle'; what = e.to ? `создал(а) задачу в «${esc(e.to)}»` : 'создал(а) задачу'; }
+    else return '';
+    return `<li class="flex items-start gap-2.5 text-[13px] text-gray-600 dark:text-gray-400"><i data-lucide="${icon}" class="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-gray-400"></i><span class="min-w-0"><span class="font-medium text-gray-800 dark:text-gray-200">${who}</span> ${what}<span class="block text-[11px] text-gray-400 mt-0.5">${when}</span></span></li>`;
+  }).join('');
+  if (window.lucide) lucide.createIcons({ root: box });
+}
+
 function findAnyCard(id) {
   const k = String(id);
   if (!isLocalBoard) { const c = allCardsMap.get(k); return c ? { card: c, colId: c.columnId } : null; }
@@ -4888,6 +4943,7 @@ function warnBlockedDone(card, fromColId, toColId) {
 }
 
 async function spawnRepeatAfterMove(card, fromColId, toColId) {
+  recordMoveHistory(card, fromColId, toColId);
   warnBlockedDone(card, fromColId, toColId); // зависимости: предупредить, если до этой задачи что-то не сделано
   try {
     if (!window.BlockoRepeat || !card || String(fromColId) === String(toColId)) return;
