@@ -659,7 +659,7 @@
         <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-gray-100/70 dark:bg-gray-900/40">
           <div class="flex-shrink-0 h-12 px-4 flex items-center gap-3 text-xs text-gray-500">
             <span class="truncate"><b class="text-gray-700 dark:text-gray-200">${esc(e.subject || 'Тема письма')}</b>${e.previewText ? ` — ${esc(e.previewText)}` : ''}</span>
-            <div class="ml-auto ml-seg" style="grid-template-columns:1fr 1fr"><button type="button" data-device="desktop" class="${e.device === 'desktop' ? 'on' : ''} px-3"><i data-lucide="monitor" class="w-4 h-4 mx-auto"></i></button><button type="button" data-device="mobile" class="${e.device === 'mobile' ? 'on' : ''} px-3"><i data-lucide="smartphone" class="w-4 h-4 mx-auto"></i></button></div>
+            <div class="ml-auto ml-seg" style="grid-template-columns:1fr 1fr"><button title="Как на компьютере" aria-label="Как на компьютере" type="button" data-device="desktop" class="${e.device === 'desktop' ? 'on' : ''} px-3"><i data-lucide="monitor" class="w-4 h-4 mx-auto"></i></button><button title="Как на телефоне" aria-label="Как на телефоне" type="button" data-device="mobile" class="${e.device === 'mobile' ? 'on' : ''} px-3"><i data-lucide="smartphone" class="w-4 h-4 mx-auto"></i></button></div>
           </div>
           <div class="flex-1 min-h-0 overflow-auto thin-scroll flex justify-center p-3 sm:p-6"><iframe id="mlPreview" title="Предпросмотр письма" sandbox="" class="h-full min-h-[560px] rounded-2xl bg-white shadow-xl border border-gray-200 dark:border-gray-800" style="width:${e.device === 'mobile' ? '390px' : '100%'};max-width:760px"></iframe></div>
         </div>
