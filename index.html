@@ -206,6 +206,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode@1.4.4/build/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
   <script src="security.js"></script>
+  <script src="copy-hint.js"></script>
     <!-- Client ID -->
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
@@ -2270,31 +2271,27 @@ function handleEnterBoardError(e) {
 }
 
 function copyBoardId(btn, id) { 
-  navigator.clipboard.writeText(id); 
   if(btn) showToastFeedback(btn, 'check', 'text-green-500'); 
-  
-  showSystemToast(
-    'ID скопирован!', 
-    'Отправьте этот код коллеге. Ему нужно будет нажать "Войти по ID" на главной странице.', 
-    'copy', 
-    'text-blue-500', 
-    'bg-blue-50 dark:bg-blue-900/30'
-  );
+  copyWithHint(id, btn, 'ID скопирован',
+    () => showSystemToast('ID скопирован!', 'Отправьте этот код коллеге. Ему нужно будет нажать "Войти по ID" на главной странице.', 'copy', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30'));
+}
+
+/** Копирует и показывает «Скопировано» у кнопки (пункт 18); fallback — когда кнопки не видно */
+function copyWithHint(text, btn, label, fallback) {
+  if (!window.BlockoCopy) { navigator.clipboard.writeText(text); if (fallback) fallback(); return Promise.resolve({ ok: true, shown: false }); }
+  return BlockoCopy.copy(text, btn, label).then(r => {
+    if (!r.ok) showSystemToast('Скопируйте вручную', text, 'link', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+    else if (!r.shown && fallback) fallback();
+    return r;
+  });
 }
   
 function copyBoardLink(btn, id) {
   // Генерируем ссылку, ведущую на index.html с параметром join
   const url = window.location.origin + window.location.pathname.replace('index.html', '') + '?join=' + id;
-  navigator.clipboard.writeText(url); 
   if(btn) showToastFeedback(btn, 'check', 'text-green-500');
-  
-  showSystemToast(
-    'Ссылка скопирована!', 
-    'Отправьте её коллеге. Она добавит проект в его дашборд.', 
-    'link', 
-    'text-indigo-500', 
-    'bg-indigo-50 dark:bg-indigo-900/30'
-  );
+  copyWithHint(url, btn, 'Ссылка-приглашение скопирована',
+    () => showSystemToast('Ссылка скопирована!', 'Отправьте её коллеге. Она добавит проект в его дашборд.', 'link', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30'));
 }
   
 function showToastFeedback(el, icon, color) {
@@ -3331,13 +3328,15 @@ function shareBlocko(btn, native) {
   const url = 'https://blocko.cloud/?utm_source=share&utm_medium=referral&utm_campaign=footer';
   const text = 'Blocko — задачи, чат и CRM для команды на одной доске. Бесплатно для троих:';
   if (native && navigator.share) { navigator.share({ title: 'Blocko Cloud', text, url }).catch(() => {}); return; }
-  navigator.clipboard.writeText(url).then(() => {
-    const old = btn.innerHTML;
-    btn.innerHTML = '<i data-lucide="check" class="w-4 h-4 text-emerald-500"></i>';
-    try { lucide.createIcons({ root: btn }); } catch (e) {}
-    setTimeout(() => { btn.innerHTML = old; try { lucide.createIcons({ root: btn }); } catch (e) {} }, 1600);
-    showSystemToast('Ссылка скопирована', 'Отправьте её коллегам — спасибо, что делитесь Blocko!', 'heart', 'text-rose-500', 'bg-rose-50 dark:bg-rose-900/20');
-  }, () => showSystemToast('Скопируйте вручную', url, 'link', 'text-blue-500', 'bg-blue-50'));
+  copyWithHint(url, btn, 'Ссылка скопирована, спасибо!',
+    () => showSystemToast('Ссылка скопирована', 'Отправьте её коллегам — спасибо, что делитесь Blocko!', 'heart', 'text-rose-500', 'bg-rose-50 dark:bg-rose-900/20'))
+    .then((r) => {
+      if (!r || !r.ok) return;
+      const old = btn.innerHTML;
+      btn.innerHTML = '<i data-lucide="check" class="w-4 h-4 text-emerald-500"></i>';
+      try { lucide.createIcons({ root: btn }); } catch (e) {}
+      setTimeout(() => { btn.innerHTML = old; try { lucide.createIcons({ root: btn }); } catch (e) {} }, 1600);
+    });
 }
 </script>
 </body>
