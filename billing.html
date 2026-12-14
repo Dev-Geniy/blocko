@@ -55,6 +55,8 @@
     .ck-radio:focus-visible { outline: 2px solid rgb(59 130 246); outline-offset: 2px; }
     .ck-opt--promo .ck-radio { border-color: rgba(255,255,255,.45); }
     .ck-opt--promo .ck-radio:checked { border-color: rgb(251 191 36); } .ck-opt--promo .ck-radio:checked::before { background: rgb(251 191 36); }
+    .ck-gift { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; color: rgb(5 150 105); }
+    .dark .ck-gift { color: rgb(52 211 153); }
     .ck-hot { padding: .1rem .5rem; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgb(244 63 94); color: #fff; white-space: nowrap; }
     .ck-new { background: linear-gradient(90deg, #fde68a, #fcd34d 45%, #fda4af); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .ck-pack { border-radius: 1.25rem; border: 2px solid rgb(229 231 235); padding: 1rem; transition: border-color .15s; }
@@ -140,6 +142,7 @@
               <b id="promoTimer" class="tabular-nums text-white" role="timer"><span data-t="d">0</span> дн. <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></b></span>
             <span class="inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>Осталось <b id="promoLeft" class="text-amber-300">78</b> из <span id="promoLimit">100</span> мест по акции</span>
           </div>
+          <p id="promoFit" class="hidden mt-3 text-xs text-white/80"></p>
           <p id="promoState" class="hidden mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold"></p>
         </div>
 
@@ -148,7 +151,7 @@
             <input type="radio" name="ckOpt" value="custom" class="ck-radio">
             <span class="flex-1 min-w-0">
               <b class="text-base sm:text-lg">Своё количество мест</b>
-              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">$4 за место в месяц · за год от 10 мест — $40 за место</span>
+              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">$4 за место в месяц · за год 2 месяца в подарок</span>
             </span>
             <span class="text-right flex-none"><b id="cTop" class="block text-2xl font-extrabold tracking-tight">$4</b><span id="cTopSub" class="block text-[11px] text-gray-400">за 1 месяц</span></span>
           </label>
@@ -163,15 +166,13 @@
             </div>
             <div>
               <p class="text-sm font-semibold">На сколько</p>
-              <div class="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Период оплаты">
-                <button type="button" role="radio" data-m="1" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 мес.</button>
-                <button type="button" role="radio" data-m="3" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">3 мес.</button>
-                <button type="button" role="radio" data-m="6" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">6 мес.</button>
-                <button type="button" role="radio" data-m="12" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">12 мес.</button>
+              <div class="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Период оплаты">
+                <button type="button" role="radio" data-m="1" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 месяц</button>
+                <button type="button" role="radio" data-m="6" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">6 месяцев<span class="ck-gift">1 мес. в подарок</span></button>
+                <button type="button" role="radio" data-m="12" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">Год<span class="ck-gift">2 мес. в подарок</span></button>
               </div>
               <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 empty:hidden"></p>
             </div>
-            <button type="button" id="tPromoHint" class="hidden w-full text-left rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-200 px-3 py-2.5 text-xs font-semibold flex items-center gap-2"><i data-lucide="gift" class="w-4 h-4 flex-none"></i><span>Выгоднее по акции: 10 мест на весь 2027 год за $290. Выбрать</span></button>
           </div>
         </div>
       </div>
@@ -363,6 +364,8 @@
   let step = 1;
   let opt = 'promo'; // 'promo' — новогодняя акция, 'custom' — своё количество мест
   let currentInv = null; // счёт, выставленный на шаге 3 (своё количество мест)
+  let needSeats = 0; // сколько платных мест нужно команде сейчас (редакторы сверх бесплатных)
+  let userPicked = false; // человек сам выбрал вариант — больше не переключаем за него
   const promoEnded = () => Date.now() >= P.endsAt;
   const promoMine = () => (promo && promo.mine) || null;
   const promoVisible = () => !promoEnded() || !!(promoMine() && promoMine().code);
@@ -434,6 +437,7 @@
     else if (mine && mine.code) s = `Ваш счёт № ${mine.code} ждёт оплаты`;
     st.textContent = s;
     st.classList.toggle('hidden', !s);
+    renderFit();
     if (opt === 'promo' && !promoVisible()) setOpt('custom'); else renderNext();
     if (step === 3 && opt === 'promo') renderPay();
   }
@@ -490,7 +494,6 @@
         <span class="text-sm text-gray-500">К оплате</span>
         <span class="text-right"><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.uah(q.usd)} · один платёж</span></span>
       </div>
-      ${q.annual ? `<p class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 text-right">Экономия $${q.full - q.usd} против помесячной оплаты</p>` : ''}
       <button type="button" id="tCreate" class="mt-5 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт на $${q.usd}</button>
       <p class="mt-2 text-[11px] text-gray-400 text-center">Тариф включится после проверки оплаты, обычно до 12 часов</p>
       ${trustLine()}`;
@@ -534,9 +537,9 @@
     return {
       code: inv.code, uah: inv.uah, usd: inv.usd, status: inv.status, rejectReason: inv.rejectReason,
       title: `Тариф «Команда» на ${monthsText(inv.months)}`,
-      subtitle: inv.annual ? 'Годовая оплата: $40 за место вместо $48' : '$4 за место в месяц',
+      subtitle: inv.freeMonths ? `$4 за место в месяц · ${monthsText(inv.months)} по цене ${inv.months - inv.freeMonths}` : '$4 за место в месяц',
       service: `Команда: ${seatsText}, 1 ГБ${extra ? ` ${extra}` : ''}, все функции и подключение Claude`,
-      tariffLine: `Команда · ${seatsText}${extra ? ` · ${extra}` : ''} · ${monthsText(inv.months)}`,
+      tariffLine: `Команда · ${seatsText}${extra ? ` · ${extra}` : ''} · ${monthsText(inv.months)}${inv.freeMonths ? `, из них ${inv.freeMonths} в подарок` : ''}`,
       term: `${monthsText(inv.months)} с момента подтверждения оплаты (или с окончания текущего оплаченного периода)`,
       purpose: `Blocko · Команда ${inv.seats} мест · ${inv.months} мес · ${inv.code}`,
       card: PAY.tariffCard, link: B.jarLink(PAY.tariffJar, inv.uah, `${inv.code} Blocko`),
@@ -695,27 +698,35 @@
   let invoices = [];
   let tMonths = 1;
   const tVal = (id) => Math.max(0, parseInt(id === 'tSeats' ? $('tSeats').value : $(id).textContent, 10) || 0);
+  // Сколько месяцев оплачивается: полгода — 1 в подарок, год — 2 в подарок (как на сервере, PLANS.billedMonths)
+  const BILLED = { 1: 1, 6: 5, 12: 10 };
+  const giftText = (n) => (n === 1 ? '1 месяц' : `${n} месяца`);
   function tQuote() {
     const seats = Math.max(1, Math.min(200, tVal('tSeats')));
     const p10 = tVal('tP10'); const p100 = tVal('tP100');
-    const annual = tMonths === 12 && seats >= 10;
-    const seatsUsd = annual ? seats * B.PRICES.annualSeatUsd : seats * B.PRICES.seatUsd * tMonths;
-    const packsUsd = (p10 * 3 + p100 * 7) * tMonths;
-    return { seats, months: tMonths, plus10: p10, plus100: p100, annual, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: seats * B.PRICES.seatUsd * tMonths + packsUsd };
+    const billed = BILLED[tMonths];
+    const perMonth = seats * B.PRICES.seatUsd + p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd;
+    const seatsUsd = seats * B.PRICES.seatUsd * billed;
+    const packsUsd = (p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd) * billed;
+    return { seats, months: tMonths, billed, freeMonths: tMonths - billed, plus10: p10, plus100: p100, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: perMonth * tMonths };
   }
   function quoteLines(q) {
-    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.annual ? '$40 в год' : `$4 × ${monthsText(q.months)}`}`, `$${q.seatsUsd}`, B.uah(q.seatsUsd));
-    if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${monthsText(q.months)}`, `$${q.plus10 * 3 * q.months}`, B.uah(q.plus10 * 3 * q.months));
-    if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${monthsText(q.months)}`, `$${q.plus100 * 7 * q.months}`, B.uah(q.plus100 * 7 * q.months));
+    const per = monthsText(q.months);
+    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × $4 × ${per}`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
+    if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${per}`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
+    if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${per}`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
+    if (q.freeMonths) html += `<div class="flex justify-between gap-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold"><dt>${giftText(q.freeMonths)} в подарок</dt><dd>−$${q.full - q.usd}</dd></div>`;
     return html;
   }
   function renderQuote() {
     const q = tQuote();
     document.querySelectorAll('.ck-period').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.m) === tMonths)));
     $('cTop').textContent = `$${q.seatsUsd}`;
-    $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} · ${q.annual ? 'на год' : `на ${monthsText(q.months)}`}`;
-    $('tSave').textContent = q.annual ? `Экономия $${q.full - q.usd} против помесячной оплаты` : (tMonths === 12 && q.seats < 10 ? `$40 за место в год — от 10 мест (сейчас ${q.seats})` : '');
-    $('tPromoHint').classList.toggle('hidden', !(Date.now() < P.endsAt && q.seats >= 4 && promoVisible()));
+    $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} · ${q.months === 12 ? 'на год' : `на ${monthsText(q.months)}`}`;
+    const seatMonth = q.seats * B.PRICES.seatUsd;
+    $('tSave').textContent = q.freeMonths
+      ? `${giftText(q.freeMonths)} в подарок: экономия $${seatMonth * q.freeMonths}`
+      : `За год — $${seatMonth * 10} вместо $${seatMonth * 12}: 2 месяца в подарок`;
     renderNext();
     renderPacks();
   }
@@ -726,11 +737,37 @@
     $('skip2').classList.toggle('hidden', !gb);
     $('toStep3').textContent = gb ? `Добавить +${gb} ГБ и перейти к оплате` : 'Пропустить и перейти к оплате';
   }
+  // Что предложить первым: акция — если команде нужно 8–10 мест или пока не нужно ни одного;
+  // до 7 мест своё количество дешевле ($40 за место в год против $290 за 10), больше 10 — акция не вмещает
+  function bestOpt() {
+    if (!promoVisible() || promoEnded()) return 'custom';
+    if (promoMine() && promoMine().code) return 'promo';
+    return needSeats === 0 || (needSeats >= 8 && needSeats <= P.seats) ? 'promo' : 'custom';
+  }
+  function renderFit() {
+    const el = $('promoFit');
+    const seatsWord = (n) => `${n} ${B.plural(n, 'место', 'места', 'мест')}`;
+    let t = '';
+    if (needSeats && !(promoMine() && promoMine().code)) {
+      if (needSeats > P.seats) t = `Акция — на ${P.seats} мест, а вашей команде нужно ${needSeats}. Ниже можно взять своё количество, за год тоже 2 месяца в подарок.`;
+      else if (needSeats >= 8) t = `Подходит вашей команде: сейчас нужно ${seatsWord(needSeats)}, здесь ${P.seats}.`;
+      else t = `Сейчас вам нужно ${seatsWord(needSeats)}. Акция даёт ${P.seats} — с запасом, если команда будет расти.`;
+    }
+    el.textContent = t;
+    el.classList.toggle('hidden', !t);
+  }
   function setSeatsHint(b) {
     if (!b) return;
     const need = Math.max(0, b.editorsUsed - b.freeEditors);
+    needSeats = need;
     $('tSeatsHint').textContent = need ? `Сейчас редакторов: ${b.editorsUsed}, нужно ${need} ${B.plural(need, 'платное место', 'платных места', 'платных мест')}` : `Сейчас редакторов: ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
-    if (!setSeatsHint.done) { setSeatsHint.done = true; $('tSeats').value = Math.max(1, need); renderQuote(); }
+    if (!setSeatsHint.done) {
+      setSeatsHint.done = true;
+      $('tSeats').value = Math.max(1, need);
+      if (!userPicked && step === 1) setOpt(bestOpt());
+      renderQuote();
+    }
+    renderFit();
   }
   async function createTariffInvoice() {
     const q = tQuote();
@@ -788,6 +825,7 @@
     hashDone = true;
     const h = location.hash;
     if (h === '#promo' && promoVisible()) {
+      userPicked = true;
       setOpt('promo');
       if (promoMine() && promoMine().code) goStep(3, { quiet: true });
     }
@@ -821,8 +859,7 @@
   B.countdown($('promoTimer'), P.endsAt, () => { if (promo) renderPromo(promo); else setOpt('custom'); });
 
   // Варианты на шаге 1: клик по карточке выбирает её
-  document.querySelectorAll('.ck-opt').forEach((el) => el.addEventListener('click', () => { if (opt !== el.dataset.opt) setOpt(el.dataset.opt); }));
-  $('tPromoHint').addEventListener('click', (e) => { e.stopPropagation(); setOpt('promo'); $('optPromo').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  document.querySelectorAll('.ck-opt').forEach((el) => el.addEventListener('click', () => { userPicked = true; if (opt !== el.dataset.opt) setOpt(el.dataset.opt); }));
   $('toStep2').addEventListener('click', () => goStep(opt === 'promo' ? 3 : 2));
   $('skip2').addEventListener('click', () => { $('tP10').textContent = '0'; $('tP100').textContent = '0'; renderQuote(); goStep(3); });
   $('toStep3').addEventListener('click', () => goStep(3));
