@@ -1608,6 +1608,8 @@ grid.className = "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5 
 grid.innerHTML = filtered.map(data => projectCardHtml(data)).join('');
   // Прогресс облачных проектов: задачи собирает tasks-hub.js (home.js дорисует полоску)
   if (window.BlockoHome && BlockoHome.applyProjectStats) BlockoHome.applyProjectStats();
+  // Чек-лист «Первые шаги» (first-steps.js)
+  if (window.BlockoFirstSteps) BlockoFirstSteps.update();
   lucide.createIcons();
   
   if (sortableInstance) sortableInstance.destroy();
@@ -3214,6 +3216,7 @@ document.addEventListener('keydown', (e) => {
 <script src="page-modal.js"></script>
 <script src="home.js"></script>
 <script src="claude-connect.js"></script>
+<script src="first-steps.js"></script>
 <script src="project-menu.js"></script>
 <script src="project-look.js"></script>
 <script src="qrcode.js"></script>
