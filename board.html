@@ -666,6 +666,12 @@
           </select>
           <p id="editRepeatHint" class="hidden mt-2 text-xs text-gray-500 dark:text-gray-400 leading-relaxed"></p>
         </div>
+        <div class="order-6 col-span-2 sm:col-span-3 min-w-0">
+          <label for="editDepsAdd" class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2 flex items-center gap-1.5"><i data-lucide="lock" class="w-3.5 h-3.5 text-gray-400"></i>Сначала нужно сделать</label>
+          <div id="editDepsList" class="flex flex-wrap gap-1.5"></div>
+          <select id="editDepsAdd" onchange="addCardDep(this.value); this.value = ''" class="mt-2 w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl outline-none text-sm dark:text-white focus:ring-2 focus:ring-blue-500 cursor-pointer"><option value="">Выбрать задачу…</option></select>
+          <p class="mt-1.5 text-xs text-gray-400">Пока эти задачи не в «Готово», на карточке виден замок «Ждёт».</p>
+        </div>
       </div>
       <div><span class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-2">Теги</span><div id="editTagsContainer" class="flex gap-2 flex-wrap"></div></div>
       <details class="group/media rounded-xl border border-gray-200 dark:border-gray-800">
@@ -1516,7 +1522,7 @@ let BOARD_ID = new URLSearchParams(window.location.search).get('b');
 let isLocalBoard = BOARD_ID && BOARD_ID.startsWith('local_');
 let columns = [], sortableInstances = [];
 let currentColumn = null, editingCard = null, viewingCard = null, editingColId = null;
-let activeTags = [], pendingImageFile = null, activeChecklist = [];
+let activeTags = [], pendingImageFile = null, activeChecklist = [], activeDeps = [];
 let selectedColColor = 'default';
 let boardData = {};
 // Первый символ вкладки для свёрнутой панели: эмодзи целиком (не половина суррогатной пары), иначе первая буква
@@ -3304,6 +3310,8 @@ async function archiveAllCardsInColumn() {
   activeTags = editingCard ? [...(editingCard.tags || [])] : []; 
   pendingImageFile = null;
   activeChecklist = editingCard && editingCard.checklist ? [...editingCard.checklist] : [];
+  activeDeps = editingCard && Array.isArray(editingCard.blockedBy) ? editingCard.blockedBy.map(String) : [];
+  renderDepsEdit();
   
   document.getElementById('editTitle').value = editingCard?.title || ''; 
   document.getElementById('editDescription').value = editingCard?.description || '';
@@ -3781,6 +3789,7 @@ async function saveCard() {
     priority: priorityVal || 'normal',
     storyPoints: spVal || null,
     checklist: activeChecklist || [],
+    blockedBy: activeDeps.filter(id => findAnyCard(id)),
     repeat: repeatVal,
     repeatDay: repeatDayVal,
     repeatOf: repeatVal && editingCard && editingCard.repeatOf ? editingCard.repeatOf : null,
@@ -4296,6 +4305,8 @@ function render() {
               </div>
             </div>`;
         }
+        const waitFor = pendingBlockers(c);
+        const depsHtml = waitFor.length ? `<div class="mt-2 flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-400 pointer-events-none min-w-0" title="${esc('Сначала: ' + waitFor.map(x => x.title || 'Без названия').join(', '))}"><i data-lucide="lock" class="w-3 h-3 flex-shrink-0"></i><span class="truncate">Ждёт: «${esc(waitFor[0].title || 'Без названия')}»</span>${waitFor.length > 1 ? `<span class="flex-shrink-0">+${waitFor.length - 1}</span>` : ''}</div>` : '';
         const repeatRule = window.BlockoRepeat ? BlockoRepeat.rule(c) : null;
         const repeatIcon = repeatRule ? '<i data-lucide="repeat" class="w-3 h-3 ml-0.5"></i>' : '';
         let dueDateHtml = c.dueDate ? `<div class="flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md ${isOverdue ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400' : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'} pointer-events-none"><i data-lucide="clock" class="w-3 h-3"></i> ${new Date(c.dueDate).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}${repeatIcon}</div>`
@@ -4337,6 +4348,7 @@ function render() {
               ${tagsHtml}
               <div class="font-semibold text-sm leading-snug text-gray-900 dark:text-white pr-6 line-clamp-3">${displayTitle}</div>
             </div>
+            ${depsHtml}
             ${(dueDateHtml || checklistHtml || normalComments || priorityHtml || spHtml || ytBadgeHtml || peopleHtml) ? `
             <div class="flex items-center justify-between gap-2 w-full mt-3 pointer-events-none">
               <div class="flex items-center gap-1.5 min-w-0">${dueDateHtml}${checklistHtml || normalComments}</div>
@@ -4808,7 +4820,69 @@ async function quickMoveToDone(colId, cardId) {
 }
 
 // Задачу с повтором перенесли в «Готово» — создаём следующую в первой колонке вкладки
+// --- ЗАВИСИМОСТИ: «сначала эта задача, потом та» (пункт 43) ---
+// card.blockedBy — id задач этого проекта, которые нужно сделать раньше. Пока они не в «Готово»
+// (и не в архиве), на карточке замок «Ждёт: …»; перенос такой задачи в «Готово» не запрещён, но с предупреждением.
+function findAnyCard(id) {
+  const k = String(id);
+  if (!isLocalBoard) { const c = allCardsMap.get(k); return c ? { card: c, colId: c.columnId } : null; }
+  for (const col of columns) { const c = (col.cards || []).find(x => String(x.id) === k); if (c) return { card: c, colId: col.id }; }
+  return null;
+}
+function isCardDone(f) { return !!(f && window.BlockoRepeat && BlockoRepeat.isDoneColumn(columns, f.colId)); }
+function pendingBlockers(card) {
+  if (!card || !Array.isArray(card.blockedBy) || !card.blockedBy.length) return [];
+  return card.blockedBy.map(findAnyCard).filter(f => f && !f.card.archived && !isCardDone(f)).map(f => f.card);
+}
+function depWouldCycle(candidateId) {
+  if (!editingCard) return false;
+  const target = String(editingCard.id), seen = new Set(), stack = [String(candidateId)];
+  while (stack.length) {
+    const id = stack.pop();
+    if (id === target) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const f = findAnyCard(id);
+    if (f && Array.isArray(f.card.blockedBy)) f.card.blockedBy.forEach(x => stack.push(String(x)));
+  }
+  return false;
+}
+function renderDepsEdit() {
+  const list = document.getElementById('editDepsList'), sel = document.getElementById('editDepsAdd');
+  if (!list || !sel) return;
+  list.innerHTML = activeDeps.map(id => {
+    const f = findAnyCard(id);
+    if (!f) return '';
+    const done = isCardDone(f);
+    return `<span class="inline-flex items-center h-8 max-w-full rounded-lg border ${done ? 'border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400' : 'border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300'} text-xs font-medium overflow-hidden"><span class="pl-2.5 pr-1 flex items-center gap-1.5 min-w-0"><i data-lucide="${done ? 'check' : 'lock'}" class="w-3.5 h-3.5 flex-shrink-0"></i><span class="truncate">${esc(f.card.title || 'Без названия')}</span></span><button type="button" onclick="removeCardDep(${jsArg(id)})" title="Убрать" aria-label="Убрать зависимость" class="h-full px-1.5 opacity-60 hover:opacity-100 hover:text-red-500"><i data-lucide="x" class="w-3 h-3"></i></button></span>`;
+  }).join('');
+  const me = editingCard ? String(editingCard.id) : null;
+  const colName = (id) => (columns.find(c => c.id == id) || {}).name || '';
+  const pool = (isLocalBoard ? columns.flatMap(col => (col.cards || []).map(c => ({ c, colId: col.id }))) : Array.from(allCardsMap.values()).map(c => ({ c, colId: c.columnId })))
+    .filter(({ c }) => c && !c.archived && (!c.type || c.type === 'task') && String(c.id) !== me && !activeDeps.includes(String(c.id)))
+    .sort((a, b) => String(a.c.title || '').localeCompare(String(b.c.title || ''), 'ru'))
+    .slice(0, 300);
+  sel.innerHTML = '<option value="">Выбрать задачу…</option>' + pool.map(({ c, colId }) => `<option value="${esc(String(c.id))}">${esc((c.title || 'Без названия').slice(0, 80))}${colName(colId) ? ' · ' + esc(colName(colId)) : ''}</option>`).join('');
+  sel.disabled = !pool.length;
+  if (window.lucide) lucide.createIcons({ root: list });
+}
+function addCardDep(id) {
+  if (!id || activeDeps.includes(String(id))) return;
+  if (depWouldCycle(id)) return showSystemToast('Получится круг', 'Та задача сама ждёт эту. Уберите одну из зависимостей.', 'alert-triangle', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30');
+  if (activeDeps.length >= 20) return;
+  activeDeps.push(String(id));
+  renderDepsEdit();
+}
+function removeCardDep(id) { activeDeps = activeDeps.filter(x => x !== String(id)); renderDepsEdit(); }
+function warnBlockedDone(card, fromColId, toColId) {
+  if (!card || String(fromColId) === String(toColId) || !window.BlockoRepeat || !BlockoRepeat.isDoneColumn(columns, toColId)) return;
+  const wait = pendingBlockers(card);
+  if (!wait.length) return;
+  showSystemToast('Остались задачи до этой', `Сначала нужно было сделать «${wait[0].title || 'Без названия'}»${wait.length > 1 ? ` и ещё ${wait.length - 1}` : ''}.`, 'lock', 'text-amber-500', 'bg-amber-50 dark:bg-amber-900/30');
+}
+
 async function spawnRepeatAfterMove(card, fromColId, toColId) {
+  warnBlockedDone(card, fromColId, toColId); // зависимости: предупредить, если до этой задачи что-то не сделано
   try {
     if (!window.BlockoRepeat || !card || String(fromColId) === String(toColId)) return;
     if (BlockoRepeat.isDoneColumn(columns, fromColId)) return; // переставили внутри «готовых»
