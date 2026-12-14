@@ -12,10 +12,13 @@ ALLOWED_ORIGINS = "https://blocko.cloud,https://www.blocko.cloud,https://dev-gen
 SITE_URL = "https://blocko.cloud"
 # Ключ imgbb уже публичен в config.js сайта; сервер грузит через него картинки, пока не включён R2
 IMGBB_KEY = "22de10db6eb1f3ec3fca012dcc566961"
+# Напоминания о сроках: открытый ключ пушей (закрытый — секрет VAPID_PRIVATE_KEY) и адрес отправителя писем (ключ — секрет BREVO_API_KEY)
+VAPID_PUBLIC_KEY = "BAPxplilZYFOYkcqwHAnD_7TWE_5Sot64pA5F3meKs8n151jYI4qtxwXy1LzS_HuDn5_rRs4B3ed6gH7YJt0J74"
+MAIL_FROM = "noreply@blocko.cloud"
 
-# Ежедневная проверка команд сверх лимита (05:17 по Киеву)
+# Ежедневная проверка команд сверх лимита (05:17 по Киеву) и ежечасные напоминания о сроках задач
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "7 * * * *"]
 
 # Хранилище файлов Cloudflare R2 (10 ГБ бесплатно; Cloudflare просит привязать карту, чтобы включить R2).
 # Как включить: Cloudflare → R2 → создать корзину blocko-files → убрать «#» у трёх строк ниже.

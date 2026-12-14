@@ -11,6 +11,9 @@ import { handleOAuth } from './oauth.js';
 import { handleMcp } from './mcp.js';
 import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
+import { remindersCron } from './reminders.js';
+
+const HOURLY_CRON = '7 * * * *';
 import { refreshPublicProfiles } from './company.js';
 
 const DEFAULT_ORIGINS = ['https://blocko.cloud', 'https://www.blocko.cloud'];
@@ -147,8 +150,13 @@ async function handleUpload(request, env, deps, origin, url) {
 export default {
   fetch: (request, env) => handle(request, env),
   // Ежедневно: команды сверх лимита (через 7 дней — «только чтение», после исправления — снова норма)
+  // Каждый час: напоминания о сроках задач (у кого сейчас 9 утра)
   scheduled: (event, env, ctx) => {
     const db = getDb(env, {});
+    if (event && event.cron === HOURLY_CRON) {
+      ctx.waitUntil(remindersCron(db, env).then((r) => console.log('[reminders]', JSON.stringify(r))).catch((e) => console.error('[cron reminders]', e)));
+      return;
+    }
     ctx.waitUntil(billingCron(db, env).catch((e) => console.error('[cron]', e)));
     ctx.waitUntil(refreshPublicProfiles(db, env).catch((e) => console.error('[cron company]', e)));
   },

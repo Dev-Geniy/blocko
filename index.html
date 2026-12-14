@@ -1184,6 +1184,8 @@
       <div class="mt-3 rounded-2xl border border-gray-200 dark:border-white/[0.06] overflow-hidden divide-y divide-gray-100 dark:divide-white/[0.06]">
         <!-- Подключение Claude (claude-connect.js) -->
         <div id="claudeConnectBlock"></div>
+        <!-- Напоминания о сроках (reminders.js) -->
+        <div id="remindersBlock"></div>
         <button type="button" onclick="closeProfileModal(); setTimeout(openSupportModal, 320)" class="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-gray-50 dark:hover:bg-white/[0.04] transition-colors">
           <span class="w-9 h-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-none"><i data-lucide="life-buoy" class="w-4 h-4"></i></span>
           <span class="min-w-0 flex-1"><span class="block text-sm font-semibold text-gray-900 dark:text-white">Поддержка</span><span class="block text-xs text-gray-500 dark:text-gray-400 truncate">Вопрос, идея или ошибка — ответим</span></span>
@@ -3217,6 +3219,7 @@ document.addEventListener('keydown', (e) => {
 <script src="home.js"></script>
 <script src="claude-connect.js"></script>
 <script src="first-steps.js"></script>
+<script src="reminders.js"></script>
 <script src="project-menu.js"></script>
 <script src="project-look.js"></script>
 <script src="qrcode.js"></script>

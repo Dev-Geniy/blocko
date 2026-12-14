@@ -4,7 +4,7 @@
 // а кэш нужен только для работы без интернета. Раньше ядро отдавалось из кэша
 // (stale-while-revalidate), и после обновления сайта люди неделями видели старые файлы
 // вперемешку с новыми.
-const VERSION = 'v53';
+const VERSION = 'v54';
 const CORE_CACHE_NAME = `blocko-pro-core-${VERSION}`;
 const MEDIA_CACHE_NAME = 'blocko-media-cache-v2';
 // Библиотеки и шрифты с CDN: без них сайт и программа для ПК не открылись бы без интернета
@@ -52,6 +52,7 @@ const CORE_ASSETS = [
   './chat.js',
   './home.js',
   './first-steps.js',
+  './reminders.js',
   './claude-connect.js',
   './claude-banner.js',
   './claude-bridge.js',
@@ -150,6 +151,21 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
+// Пуш с сервера: напоминание о сроках задач (worker/src/reminders.js)
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  const title = String(d.title || 'Blocko');
+  event.waitUntil(self.registration.showNotification(title, {
+    body: String(d.body || ''),
+    icon: './assets/icon-192.png',
+    badge: './assets/icon-192.png',
+    tag: String(d.tag || 'blocko-reminder'),
+    renotify: true,
+    data: { type: String(d.type || 'reminder'), url: String(d.url || './') },
+  }));
+});
+
 // Нажатие на уведомление (новое сообщение в чате, дедлайн задачи):
 // открываем уже открытую вкладку доски или новую, и сразу показываем чат
 self.addEventListener('notificationclick', (event) => {
@@ -162,6 +178,13 @@ self.addEventListener('notificationclick', (event) => {
       // Личное сообщение: открываем диалог на главной (или в любой открытой вкладке сайта)
       const home = windows.find((w) => { try { return /(^|\/)(index\.html)?$/.test(new URL(w.url).pathname); } catch (e) { return false; } });
       if (home) { await home.focus(); home.postMessage({ type: 'blocko-open-dm', threadId: data.threadId }); return; }
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+      return;
+    }
+    if (data.type === 'reminder') {
+      // Напоминание о сроках: открываем задачу или окно «Задачи» в уже открытой вкладке сайта или в новой
+      const win = windows.find((w) => w.focused) || windows[0];
+      if (win && win.navigate) { try { await win.focus(); await win.navigate(target); return; } catch (e) { /* чужая вкладка */ } }
       if (self.clients.openWindow) await self.clients.openWindow(target);
       return;
     }
