@@ -40,6 +40,7 @@ const CORE_ASSETS = [
   './landing.css',
   './qrcode.js',
   './mobile.js',
+  './bulk-select.js',
   './board-objects.js',
   './board-objects.css',
   './image-markup.js',
