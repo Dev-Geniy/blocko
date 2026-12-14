@@ -349,7 +349,15 @@ service cloud.firestore {
       // deleteRequest — «удалить у обоих»: ставит только сам автор запроса, снять может любой из двоих
       allow update: if inDmPair(threadId)
         && request.resource.data.members == resource.data.members
-        && changed().hasOnly(['users', 'lastMessage', 'updatedAt', 'unread', 'readAt', 'hiddenFor', 'deleteRequest'])
+        && changed().hasOnly(['users', 'lastMessage', 'updatedAt', 'unread', 'readAt', 'hiddenFor', 'deleteRequest', 'blocked'])
+        // blocked.{uid} — «заблокировать»: каждый ставит и снимает только свою отметку
+        && (!changed().hasAny(['blocked'])
+            || (request.resource.data.get('blocked', {}) is map
+                && request.resource.data.get('blocked', {}).diff(resource.data.get('blocked', {})).affectedKeys().hasOnly([uid()])))
+        // Пока в диалоге есть блокировка, новых сообщений нет: нельзя менять превью, счётчик собеседника и т.п.
+        && (resource.data.get('blocked', {}).size() == 0
+            || (!changed().hasAny(['users', 'lastMessage', 'updatedAt'])
+                && request.resource.data.get('unread', {}).diff(resource.data.get('unread', {})).affectedKeys().hasOnly([uid()])))
         && (!changed().hasAny(['hiddenFor'])
             || (request.resource.data.hiddenFor is map
                 && request.resource.data.hiddenFor.diff(resource.data.get('hiddenFor', {})).affectedKeys().hasOnly([uid()])))
@@ -366,6 +374,7 @@ service cloud.firestore {
         allow read: if inDmPair(threadId);
         allow create: if inDmPair(threadId)
           && request.resource.data.user.id == uid()
+          && getAfter(/databases/$(database)/documents/dms/$(threadId)).data.get('blocked', {}).size() == 0
           && request.resource.data.get('text', '') is string
           && request.resource.data.get('text', '').size() <= 5000;
         allow update: if inDmPair(threadId) && resource.data.user.id == uid()
