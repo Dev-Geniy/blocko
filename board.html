@@ -3823,6 +3823,7 @@ document.getElementById('newChecklistItem')?.addEventListener('paste', (e) => {
 
 function toggleChecklistItemEdit(index) { 
   activeChecklist[index].isCompleted = !activeChecklist[index].isCompleted; 
+  if (activeChecklist[index].isCompleted) haptic('tick');
   renderChecklistEdit(); 
 }
 
@@ -3852,6 +3853,7 @@ function renderChecklistView() {
 
 function toggleChecklistView(index) {
   viewingCard.checklist[index].isCompleted = !viewingCard.checklist[index].isCompleted;
+  if (viewingCard.checklist[index].isCompleted) haptic('tick');
   
   // Отправляем точечное обновление в Store без полного перерендера UI модалки
   dispatchCardUpdate(viewingCard.id, currentColumn, { checklist: viewingCard.checklist });
@@ -4367,6 +4369,8 @@ function render() {
           const colIdOf = (raw) => { const col = columns.find(c => String(c.id) === raw); return col ? col.id : raw; };
           const fromColId = colIdOf(evt.from.id.replace('cards-', ''));
           const toColId = colIdOf(evt.to.id.replace('cards-', ''));
+          if (String(fromColId) !== String(toColId)) haptic(isDoneColId(toColId) ? 'done' : 'drop');
+          else if (evt.oldIndex !== evt.newIndex) haptic('drop');
           
           // Получаем актуальный срез DOM-элементов для обеих колонок
           const toItems = Array.from(evt.to.querySelectorAll('.card-item'));
@@ -4544,6 +4548,15 @@ document.getElementById('dueQuick')?.addEventListener('click', (e) => {
   b.classList.add('ring-2', 'ring-blue-500/40'); setTimeout(() => b.classList.remove('ring-2', 'ring-blue-500/40'), 500);
 });
 
+// Лёгкая вибрация на телефоне: перенос карточки, выполнение задачи, галочка в чек-листе
+function haptic(kind) {
+  try {
+    if (!navigator.vibrate || !window.matchMedia('(pointer: coarse)').matches) return;
+    navigator.vibrate(kind === 'done' ? [14, 70, 28] : kind === 'tick' ? 8 : 12);
+  } catch (e) { /* браузер без вибрации */ }
+}
+const isDoneColId = (colId) => { const d = repeatDoneColumn(colId); return !!d && String(d.id) === String(colId); };
+
 // Повтор задачи: подписи «Каждый понедельник» / «Каждый месяц, 15-го» по сроку и подсказка, когда появится следующая
 function repeatDoneColumn(colId) {
   if (!window.BlockoRepeat) return null;
@@ -4669,6 +4682,7 @@ async function quickMoveToDone(colId, cardId) {
   const newOrder = (done.cards || []).filter(c => !c.archived).length;
   try {
     await moveCardToColumn(card.id, colId, done.id, newOrder);
+    haptic('done');
     if (!isLocalBoard) logActivity(`Переместил(а) "${card.title || 'Задачу'}" из "${col.name || '...'}" в "${done.name || '...'}"`, 'move');
     setUndoAction(() => moveCardToColumn(card.id, done.id, colId, oldOrder).catch(() => {}),
       `«${card.title || 'Задача'}» в «${done.name || 'Готово'}»`, { title: 'Готово', icon: 'check-circle-2', color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/30' });
@@ -5605,7 +5619,7 @@ function toggleBoardTodo(colId, cardId, idx) {
   const { card } = getCardById(colId, cardId);
   if (!card || !card.checklist) return;
   card.checklist[idx].isCompleted = !card.checklist[idx].isCompleted;
-  if (card.checklist[idx].isCompleted) fireConfetti();
+  if (card.checklist[idx].isCompleted) { haptic('tick'); fireConfetti(); }
   dispatchCardUpdate(cardId, colId, { checklist: card.checklist });
 }
 
