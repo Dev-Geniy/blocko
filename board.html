@@ -709,6 +709,7 @@
         <button onclick="deleteCard()" title="Удалить" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
         <button onclick="archiveCard()" title="В архив" class="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="archive" class="w-4 h-4"></i></button>
         <button onclick="duplicateCard()" id="btnDuplicateCard" title="Дублировать" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="copy" class="w-4 h-4"></i></button>
+        <button onclick="openFocusForCard()" id="btnFocusCard" title="Фокус 25 минут на этой задаче" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors"><i data-lucide="timer" class="w-4 h-4"></i></button>
         <button onclick="copyCardDeepLink(this)" id="btnCopyDeepLink" title="Ссылка на задачу" class="hidden w-10 h-10 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"><i data-lucide="link" class="w-4 h-4"></i></button>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -3340,12 +3341,15 @@ async function archiveAllCardsInColumn() {
   // ЭНТЕРПРАЙЗ: Управление видимостью кнопок клонирования и ссылки
   const btnDup = document.getElementById('btnDuplicateCard');
   const btnLink = document.getElementById('btnCopyDeepLink');
+  const btnFocus = document.getElementById('btnFocusCard');
   if (editingCard) {
       if(btnDup) { btnDup.classList.remove('hidden'); btnDup.classList.add('flex'); }
       if(btnLink) { btnLink.classList.remove('hidden'); btnLink.classList.add('flex'); }
+      if(btnFocus) { btnFocus.classList.remove('hidden'); btnFocus.classList.add('flex'); }
   } else {
       if(btnDup) { btnDup.classList.add('hidden'); btnDup.classList.remove('flex'); }
       if(btnLink) { btnLink.classList.add('hidden'); btnLink.classList.remove('flex'); }
+      if(btnFocus) { btnFocus.classList.add('hidden'); btnFocus.classList.remove('flex'); }
   }
   
   renderTagsPicker(); 
@@ -3457,6 +3461,25 @@ function duplicateCard() {
     showSystemToast('Скопировано', 'Точная копия задачи добавлена на доску.', 'copy', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
   });
 }
+
+// Pomodoro, привязанный к задаче: окно таймера знает доску и карточку, по окончании фокуса пишет в журнал проекта
+function openFocusForCard() {
+  if (!editingCard) return;
+  const q = new URLSearchParams({ b: BOARD_ID, c: editingCard.id, t: String(editingCard.title || '').slice(0, 120) });
+  const w = 340, h = 560;
+  const win = window.open(`pomodoro.html?${q}`, 'BlockoPomodoro', `width=${w},height=${h},top=${Math.max(0, screen.height / 2 - h / 2)},left=${Math.max(0, screen.width / 2 - w / 2)},resizable=no,scrollbars=no,status=no,menubar=no`);
+  if (!win) location.href = `pomodoro.html?${q}`;
+}
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin) return;
+  const d = e.data;
+  if (!d || d.type !== 'blocko:pomodoro-done' || d.boardId !== BOARD_ID) return;
+  const id = String(d.cardId);
+  const card = (columns || []).flatMap((c) => c.cards || []).find((x) => String(x.id) === id) || allCardsMap.get(id);
+  if (!card) return;
+  const min = Math.max(1, Math.min(120, Number(d.minutes) || 25));
+  logActivity(`провёл ${min} мин фокуса над задачей «${String(card.title || '').slice(0, 80)}»`, 'timer');
+});
 
 function copyCardDeepLink(btn) {
   if (!editingCard) return;
