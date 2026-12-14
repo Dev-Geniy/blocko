@@ -370,15 +370,22 @@ test('ссылки благодарности из админки: новая з
   assert.match(r.body.error.message, /отключена/);
 });
 
-test('счёт на тариф: цена (месяц, год от 10 мест, пакеты), ссылка благодарности, подтверждение продлевает срок', async () => {
+test('счёт на тариф: цена (месяц, полгода −10%, год = 10 мес. при любом числе мест, пакеты), ссылка благодарности, подтверждение продлевает срок', async () => {
   const { priceInvoice } = await import('../src/billing.js');
   assert.deepEqual([priceInvoice({ seats: 1, months: 1 }).usd, priceInvoice({ seats: 1, months: 1 }).uah], [4, 180]);
-  assert.equal(priceInvoice({ seats: 3, months: 6 }).usd, 72);
-  assert.equal(priceInvoice({ seats: 10, months: 12 }).usd, 400, 'год от 10 мест — $40 за место');
-  assert.equal(priceInvoice({ seats: 9, months: 12 }).usd, 432, 'меньше 10 мест — помесячная цена');
-  assert.equal(priceInvoice({ seats: 2, months: 3, plus10: 1, plus100: 1 }).usd, 24 + 30);
+  assert.equal(priceInvoice({ seats: 3, months: 6 }).usd, 65, 'полгода — скидка 10%: $72 → $64,8 → $65');
+  assert.equal(priceInvoice({ seats: 4, months: 6 }).usd, 86);
+  assert.equal(priceInvoice({ seats: 10, months: 12 }).usd, 400, 'год — платите 10 месяцев');
+  assert.equal(priceInvoice({ seats: 4, months: 12 }).usd, 160, 'год со скидкой и для маленькой команды');
+  assert.equal(priceInvoice({ seats: 25, months: 12 }).usd, 1000);
+  const y = priceInvoice({ seats: 19, months: 12 });
+  assert.deepEqual([y.usd, y.fullUsd, y.freeMonths, y.discountPct, y.annual], [760, 912, 2, 0, true]);
+  assert.ok(priceInvoice({ seats: 4, months: 12 }).usd / 12 < priceInvoice({ seats: 4, months: 6 }).usd / 6, 'месяц в годовой оплате дешевле, чем в полугодовой');
+  assert.equal(priceInvoice({ seats: 2, months: 6, plus10: 1, plus100: 1 }).usd, 43 + 54, 'пакеты памяти — тоже со скидкой 10%');
+  assert.equal(priceInvoice({ seats: 1, months: 12, plus100: 1 }).usd, 40 + 70);
   assert.throws(() => priceInvoice({ seats: 0, months: 1 }));
   assert.throws(() => priceInvoice({ seats: 1, months: 2 }));
+  assert.throws(() => priceInvoice({ seats: 1, months: 3 }), 'три месяца больше не продаём');
 
   const t = setup();
   const { createHash } = await import('node:crypto');
@@ -412,9 +419,10 @@ test('счёт на тариф: цена (месяц, год от 10 мест, �
   assert.ok(b1.paidUntil > Date.now() + 27 * DAY && b1.paidUntil < Date.now() + 32 * DAY);
 
   // Второй счёт продлевает от текущей даты окончания
-  r = await t.call('createInvoice', { seats: 3, months: 3 }, 'c1');
+  r = await t.call('createInvoice', { seats: 3, months: 6 }, 'c1');
+  assert.deepEqual([r.body.result.usd, r.body.result.freeMonths, r.body.result.discountPct], [65, 0, 10]);
   r = await t.call('adminInvoiceDecision', { id: r.body.result.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
-  assert.ok(t.g.read('billing/c1').paidUntil > b1.paidUntil + 85 * DAY);
+  assert.ok(t.g.read('billing/c1').paidUntil > b1.paidUntil + 180 * DAY, 'полгода продлевает на 6 месяцев');
   r = await t.call('getBilling', { force: true }, 'c1');
   assert.equal(r.body.result.editorsLimit, 5);
 });

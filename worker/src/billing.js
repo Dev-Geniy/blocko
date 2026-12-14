@@ -28,10 +28,11 @@ export const PLANS = {
     claimUntil: Date.parse('2027-01-08T00:00:00+02:00'), // «Я оплатил» после 31.12 — для оплативших в последний день
     paidUntil: Date.parse('2028-01-01T00:00:00+02:00'),
   },
-  annualSeatUsd: 40, // после акции: годовая оплата для команд от 10 человек
-  annualMinSeats: 10,
+  annualSeatUsd: 40, // годовая оплата: 10 месяцев по $4 за место при любом числе мест
   uahRate: 45.11, // курс для счетов в гривнах (НБУ 7.12.2026); сумма округляется до 10 ₴
-  periods: [1, 3, 6, 12],
+  periods: [1, 6, 12],
+  // Скидки за период (места и пакеты памяти): год — 10 месяцев вместо 12, полгода — 10%
+  halfYearDiscountPct: 10,
 };
 
 // Пересчёт читает все карточки и чат команды, поэтому не чаще: экран тарифа — раз в 10 минут,
@@ -446,25 +447,36 @@ async function adminPromoDecision(ctx) {
 // =====================================================================
 const round10 = (n) => Math.max(10, Math.round(n / 10) * 10);
 
-/** Цена счёта: места × период; год от 10 мест — $40 за место, иначе $4 за место в месяц; пакеты — помесячно */
+/** Цена за период по месячной цене: год — 10 месяцев (2 в подарок), полгода — скидка 10%, округление до $1 */
+export function periodUsd(monthlyUsd, months) {
+  if (months === 12) return monthlyUsd * 10;
+  if (months === 6) return Math.round((monthlyUsd * 6 * (100 - PLANS.halfYearDiscountPct)) / 100);
+  return monthlyUsd * months;
+}
+
+/** Цена счёта: места и пакеты памяти за период при любом числе мест (см. periodUsd) */
 export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0 }) {
   const s = Math.floor(Number(seats));
   const m = Math.floor(Number(months));
   const p10 = Math.floor(Number(plus10) || 0);
   const p100 = Math.floor(Number(plus100) || 0);
   if (!(s >= 1 && s <= 200)) throw err('invalid-argument', 'Мест: от 1 до 200.');
-  if (!PLANS.periods.includes(m)) throw err('invalid-argument', 'Период: 1, 3, 6 или 12 месяцев.');
+  if (!PLANS.periods.includes(m)) throw err('invalid-argument', 'Период: 1, 6 или 12 месяцев.');
   if (!(p10 >= 0 && p10 <= 20 && p100 >= 0 && p100 <= 20)) throw err('invalid-argument', 'Пакетов хранилища: до 20.');
-  const annual = m === 12 && s >= PLANS.annualMinSeats;
-  const seatsUsd = annual ? s * PLANS.annualSeatUsd : s * PLANS.seatUsd * m;
-  const packsUsd = (p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd) * m;
+  const annual = m === 12;
+  const freeMonths = annual ? 2 : 0;
+  const discountPct = m === 6 ? PLANS.halfYearDiscountPct : 0;
+  const seatsUsd = periodUsd(s * PLANS.seatUsd, m);
+  const packsUsd = periodUsd(p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd, m);
   const usd = seatsUsd + packsUsd;
-  return { seats: s, months: m, packs: { plus10: p10, plus100: p100 }, annual, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd: s * PLANS.seatUsd * m + packsUsd };
+  const fullUsd = (s * PLANS.seatUsd + p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd) * m;
+  return { seats: s, months: m, packs: { plus10: p10, plus100: p100 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
 }
 
 function invoiceView(id, d) {
   return {
     id, code: d.code, seats: d.seats, months: d.months, packs: d.packs || {}, annual: !!d.annual,
+    freeMonths: d.freeMonths != null ? d.freeMonths : (d.annual ? 2 : 0), discountPct: d.discountPct || 0,
     usd: d.usd, uah: d.uah, fullUsd: d.fullUsd || d.usd, status: d.status, claim: d.claim || null,
     thanksAt: d.thanksAt || null, rejectReason: d.rejectReason || null, confirmedAt: d.confirmedAt || null,
     paidUntil: d.paidUntil || null, createdAt: d.createdAt,
@@ -483,7 +495,7 @@ async function createInvoice(ctx) {
   const id = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const rec = {
     uid, email: token.email || null, name: token.name || null, code: promoCode(),
-    seats: q.seats, months: q.months, packs: q.packs, annual: q.annual, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
+    seats: q.seats, months: q.months, packs: q.packs, annual: q.annual, freeMonths: q.freeMonths, discountPct: q.discountPct, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
     rate: PLANS.uahRate, status: 'issued', createdAt: Date.now(),
   };
   await db.set(`invoices/${id}`, rec);
