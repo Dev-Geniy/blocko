@@ -131,7 +131,7 @@
       if (!celebrated) {
         celebrated = true;
         paint(ctx);
-        try { if (typeof global.fireConfetti === 'function') global.fireConfetti(); else if (global.confetti) global.confetti({ particleCount: 140, spread: 80, origin: { y: 0.3 } }); } catch (e) {}
+        try { if (typeof global.fireConfetti === 'function') global.fireConfetti(); else if (global.confetti) global.confetti({ particleCount: 140, spread: 80, origin: { y: 0.3 }, disableForReducedMotion: true }); } catch (e) {}
         saveState({ done: true });
         setTimeout(() => remove(true), 2200);
       }

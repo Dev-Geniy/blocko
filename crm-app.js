@@ -11,6 +11,17 @@
   const LAST = 'blocko_crm_last';
   try { A.view = localStorage.getItem('blocko_crm_view') || 'pipeline'; } catch (e) { A.view = 'pipeline'; }
 
+  // Выигранная сделка — значимый момент: в окне CRM тоже салют (на доске fireConfetti свой).
+  if (typeof window.fireConfetti !== 'function') {
+    let last = 0;
+    window.fireConfetti = function () {
+      if (typeof confetti !== 'function' || Date.now() - last < 2000) return;
+      last = Date.now();
+      confetti({ particleCount: 150, spread: 100, origin: { y: 0 }, zIndex: 9999, disableForReducedMotion: true,
+        colors: ['#3b82f6', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6'] });
+    };
+  }
+
   const boardOf = (id) => A.boards.find((b) => b.id === id);
   const key = (c) => `${c.boardId}/${c.id}`;
   const TPL_ICON = (t) => (BlockoCRM.TEMPLATES[t] || BlockoCRM.TEMPLATES.sales).icon;

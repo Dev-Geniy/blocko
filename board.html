@@ -3457,7 +3457,6 @@ function duplicateCard() {
     }
     
     closeEditModal();
-    if(typeof fireConfetti === 'function') fireConfetti();
     showSystemToast('Скопировано', 'Точная копия задачи добавлена на доску.', 'copy', 'text-indigo-500', 'bg-indigo-50 dark:bg-indigo-900/30');
   });
 }
@@ -5166,9 +5165,16 @@ function executeConfirm() {
   closeConfirmModal();
 }
 
-// --- ЛОГИКА ЭПИЧНЫХ КОНФЕТТИ ---
+// --- КОНФЕТТИ: только для значимых моментов ---
+// (весь чек-лист закрыт, первые шаги пройдены, сделка выиграна). Не чаще раза в 2 секунды.
+let lastConfettiAt = 0;
 function fireConfetti() {
+  if (typeof confetti !== 'function') return;
+  const now = Date.now();
+  if (now - lastConfettiAt < 2000) return;
+  lastConfettiAt = now;
   confetti({
+    disableForReducedMotion: true,
     particleCount: 150,
     spread: 100,
     origin: { y: 0 }, // Выстрел сверху экрана
@@ -5642,7 +5648,11 @@ function toggleBoardTodo(colId, cardId, idx) {
   const { card } = getCardById(colId, cardId);
   if (!card || !card.checklist) return;
   card.checklist[idx].isCompleted = !card.checklist[idx].isCompleted;
-  if (card.checklist[idx].isCompleted) { haptic('tick'); fireConfetti(); }
+  if (card.checklist[idx].isCompleted) {
+    haptic('tick');
+    // Конфетти только когда закрыт последний пункт, а не на каждую галочку
+    if (card.checklist.every(x => x.isCompleted)) fireConfetti();
+  }
   dispatchCardUpdate(cardId, colId, { checklist: card.checklist });
 }
 
