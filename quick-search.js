@@ -137,6 +137,7 @@
     if (!it || typeof tryEnterBoard !== 'function') return;
     close();
     if (it.kind === 'project') { tryEnterBoard(it.id, hasPassword(it.board)); return; }
+    if (it.card.href) { location.href = it.card.href; return; }
     const b = boardById(it.card.boardId);
     tryEnterBoard(it.card.boardId, hasPassword(b), 'card_' + it.card.id);
   }

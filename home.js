@@ -54,7 +54,7 @@
   }
 
   function chip(c) {
-    const href = c.isLocal ? `board.html?b=${encodeURIComponent(c.boardId)}` : `board.html?b=${encodeURIComponent(c.boardId)}&c=${encodeURIComponent(c.id)}`;
+    const href = c.href ? c.href : c.isLocal ? `board.html?b=${encodeURIComponent(c.boardId)}` : `board.html?b=${encodeURIComponent(c.boardId)}&c=${encodeURIComponent(c.id)}`;
     const lab = c.due ? dueLabel(c.due) : null;
     const dot = !lab ? 'bg-gray-300 dark:bg-gray-600' : lab.tone === 'red' ? 'bg-red-500' : lab.tone === 'amber' ? 'bg-amber-500' : 'bg-gray-300 dark:bg-gray-600';
     const title = `${c.title} · ${c.boardTitle}${c.col ? ` / ${c.col}` : ''}${lab ? ` · срок: ${lab.text}` : ''}`;
