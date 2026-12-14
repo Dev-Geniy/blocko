@@ -239,28 +239,35 @@
   }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
 
+  // Второй шаг создания проекта: шаблон или пустая доска.
+  // Название, место хранения, компания и пароль уже выбраны на первом шаге (окно «Новый проект»).
   function open(opts) {
     opts = opts || {};
     if (root) return;
-    selected = 'team';
-    const first = !!opts.first;
+    const step = opts.step || { title: 'Новый проект', type: 'online' };
+    selected = 'blank';
     root = document.createElement('div');
     root.className = 'fixed inset-0 z-[95] flex items-start sm:items-center justify-center bg-gray-900/60 dark:bg-black/70 backdrop-blur-sm px-3 py-6 overflow-y-auto overflow-x-hidden';
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-labelledby', 'tplTitle');
+    const where = step.type === 'local' ? 'на устройстве' : 'в облаке';
     root.innerHTML = `
       <div class="w-full min-w-0 max-w-3xl m-auto rounded-3xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl">
         <div class="p-5 sm:p-8">
           <div class="flex items-start gap-4">
             <div class="flex-1 min-w-0">
-              <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">${first ? 'Добро пожаловать в Blocko' : 'Новый проект из шаблона'}</p>
-              <h2 id="tplTitle" class="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">${first ? 'С чего начнём?' : 'Выберите шаблон'}</h2>
-              <p class="mt-2 text-sm sm:text-base text-gray-500 dark:text-gray-400">Доска сразу будет с колонками и примерами задач — увидите, как всё работает, и замените примеры своими.</p>
+              <p class="text-sm font-semibold text-blue-600 dark:text-blue-400">Шаг 2 из 2 · «${esc(step.title)}», ${where}</p>
+              <h2 id="tplTitle" class="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900 dark:text-white">Чем наполнить доску?</h2>
+              <p class="mt-2 text-sm sm:text-base text-gray-500 dark:text-gray-400">Шаблон добавит колонки и примеры задач — увидите, как всё работает, и замените их своими. Или начните с чистой доски.</p>
             </div>
             <button type="button" data-tpl-close aria-label="Закрыть" class="shrink-0 w-10 h-10 flex items-center justify-center rounded-xl text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800"><i data-lucide="x" class="w-5 h-5"></i></button>
           </div>
           <div class="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="Шаблоны">
+            <button type="button" role="radio" data-tpl="blank" class="tpl-opt w-full min-w-0 text-left p-4 rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-800 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex gap-3.5 items-start">
+              <span class="shrink-0 w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 flex items-center justify-center"><i data-lucide="plus" class="w-5 h-5"></i></span>
+              <span class="min-w-0 flex-1"><b class="block text-gray-900 dark:text-white">Пустая доска</b><span class="block mt-0.5 text-sm text-gray-500 dark:text-gray-400 leading-snug">Три колонки без задач — настроите всё под себя.</span><span class="block mt-2 text-xs text-gray-400 dark:text-gray-500 truncate">Бэклог → В работе → Готово</span></span>
+            </button>
             ${TEMPLATES.map((t) => `
               <button type="button" role="radio" data-tpl="${t.id}" class="tpl-opt group w-full min-w-0 text-left p-4 rounded-2xl border-2 border-gray-200 dark:border-gray-800 hover:border-blue-300 dark:hover:border-blue-700 transition-colors flex gap-3.5 items-start">
                 <span class="shrink-0 w-11 h-11 rounded-xl ${ACCENT[t.accent]} flex items-center justify-center"><i data-lucide="${t.icon}" class="w-5 h-5"></i></span>
@@ -270,29 +277,19 @@
                   <span class="block mt-2 text-xs text-gray-400 dark:text-gray-500 truncate">${t.columns.map((c) => esc(c[0])).join(' → ')}</span>
                 </span>
               </button>`).join('')}
-            <button type="button" data-tpl-blank class="w-full min-w-0 text-left p-4 rounded-2xl border-2 border-dashed border-gray-200 dark:border-gray-800 hover:border-gray-300 dark:hover:border-gray-700 transition-colors flex gap-3.5 items-start">
-              <span class="shrink-0 w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-500 flex items-center justify-center"><i data-lucide="plus" class="w-5 h-5"></i></span>
-              <span><b class="block text-gray-900 dark:text-white">Пустая доска</b><span class="block mt-0.5 text-sm text-gray-500 dark:text-gray-400 leading-snug">Свои колонки с нуля, в облаке или на устройстве.</span></span>
-            </button>
           </div>
-          <div class="mt-6 flex flex-col sm:flex-row sm:items-end gap-3">
-            <label class="flex-1 min-w-0">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">Название проекта</span>
-              <input id="tplName" type="text" maxlength="120" class="mt-1.5 w-full h-12 px-4 bg-white dark:bg-gray-950 border border-gray-200 dark:border-gray-800 rounded-xl outline-none text-sm dark:text-white focus:border-blue-500">
-            </label>
-            <button type="button" data-tpl-go class="h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"><span>Создать доску</span><i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+          <div class="mt-6 flex flex-col-reverse sm:flex-row sm:items-center gap-3">
+            <button type="button" data-tpl-back class="h-12 px-5 rounded-xl text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center gap-2"><i data-lucide="arrow-left" class="w-4 h-4"></i> Назад</button>
+            <button type="button" data-tpl-go class="sm:ml-auto h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-blue-600/20"><span>Создать пустую доску</span><i data-lucide="arrow-right" class="w-4 h-4"></i></button>
           </div>
-          <p class="mt-3 text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1.5"><i data-lucide="cloud" class="w-3.5 h-3.5"></i> Проект в облаке: откроется с любого устройства, коллег можно позвать по ссылке.</p>
-          ${first ? '<button type="button" data-tpl-close class="mt-4 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white underline-offset-4 hover:underline">Пропустить — посмотрю сам</button>' : ''}
         </div>
       </div>`;
     document.body.appendChild(root);
 
-    const name = root.querySelector('#tplName');
     const go = root.querySelector('[data-tpl-go]');
+    const goLabel = () => (selected === 'blank' ? 'Создать пустую доску' : 'Создать с шаблоном');
     function select(id) {
       selected = id;
-      const tpl = TEMPLATES.find((t) => t.id === id);
       root.querySelectorAll('.tpl-opt').forEach((b) => {
         const on = b.dataset.tpl === id;
         b.setAttribute('aria-checked', on ? 'true' : 'false');
@@ -302,34 +299,32 @@
         b.classList.toggle('border-gray-200', !on);
         b.classList.toggle('dark:border-gray-800', !on);
       });
-      if (!name.dataset.touched) name.value = tpl.title;
+      go.querySelector('span').textContent = goLabel();
     }
-    name.addEventListener('input', () => { name.dataset.touched = '1'; });
-    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
     root.addEventListener('click', (e) => {
       if (e.target === root || e.target.closest('[data-tpl-close]')) return close();
-      const opt = e.target.closest('[data-tpl]');
-      if (opt) return select(opt.dataset.tpl);
-      if (e.target.closest('[data-tpl-blank]')) {
+      if (e.target.closest('[data-tpl-back]')) {
         close();
         if (typeof global.openCreateModal === 'function') global.openCreateModal();
+        return;
       }
+      const opt = e.target.closest('[data-tpl]');
+      if (opt) select(opt.dataset.tpl);
     });
+    root.addEventListener('dblclick', (e) => { if (e.target.closest('[data-tpl]')) go.click(); });
     go.addEventListener('click', async () => {
       go.disabled = true;
       go.querySelector('span').textContent = 'Создаём…';
+      let ok = false;
       try {
-        const id = await create(selected, name.value.trim());
-        global.location.href = `board.html?b=${encodeURIComponent(id)}`;
-      } catch (e) {
-        console.error(e);
-        go.disabled = false;
-        go.querySelector('span').textContent = 'Создать доску';
-        if (typeof global.showSystemToast === 'function') global.showSystemToast('Ошибка', 'Не удалось создать проект. Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50 dark:bg-red-900/30');
-      }
+        ok = typeof global.confirmCreateBoard === 'function'
+          ? (await global.confirmCreateBoard(selected === 'blank' ? null : selected)) !== false
+          : false;
+      } catch (e) { console.error(e); }
+      if (!ok && root) { go.disabled = false; go.querySelector('span').textContent = goLabel(); }
     });
     document.addEventListener('keydown', onKey, true);
-    select('team');
+    select('blank');
     try { lucide.createIcons({ root }); } catch (e) { try { lucide.createIcons(); } catch (e2) {} }
     setTimeout(() => go.focus({ preventScroll: true }), 50);
   }
@@ -343,7 +338,8 @@
     store.set(key);
     // Окно приветствия в этот раз не показываем, чтобы не было двух окон подряд
     if (global.BlockoWelcome && global.BlockoWelcome.suppress) global.BlockoWelcome.suppress();
-    open({ first: true });
+    // Первый проект создаётся теми же двумя шагами: название и место хранения → шаблон
+    if (typeof global.openCreateModal === 'function') global.openCreateModal();
   }
 
   global.BlockoTemplates = { open, create, build, onBoards, list: TEMPLATES, accent: ACCENT };

@@ -166,28 +166,52 @@
   }
 
   // «Пригласите команду»: открываем меню приглашения и подсвечиваем кнопки копирования ссылки
+  // «Пригласите команду» — три подсказки подряд:
+  // 1) кнопка «Пригласить»; 2) ссылка «Для редактора» — для коллег; 3) «Для зрителя» — для клиентов и наблюдателей
   function showInvite() {
     const W = global.BlockoWelcome;
-    const done = { title: 'Ссылка скопирована', text: 'Отправьте её коллеге в мессенджер. Когда он войдёт в проект, шаг отметится сам.' };
+    if (!W || !W.hint) return;
+    const sent = (role) => ({
+      title: 'Ссылка скопирована',
+      text: role === 'viewer'
+        ? 'Отправьте её клиенту или наблюдателю. Он увидит доску и сможет писать в чат, но ничего не изменит.'
+        : 'Отправьте её коллеге в мессенджер. Когда он войдёт в проект, шаг «Пригласите команду» отметится сам.',
+    });
+    const roleOf = (t) => (/viewer/.test((t.closest('[onclick]') || t).getAttribute('onclick') || '') ? 'viewer' : 'editor');
     const desk = document.getElementById('shareMenuWrapper');
     const deskVisible = desk && desk.getBoundingClientRect().width > 0;
-    if (deskVisible) {
-      const menu = document.getElementById('shareMenuDropdown');
-      if (menu) menu.classList.remove('hidden');
-      if (!W || !W.hint || !menu) return;
-      W.hint({ el: menu, title: 'Скопируйте ссылку-приглашение',
-        text: '«Для редактора» — коллега сможет менять задачи. «Для зрителя» — только смотреть и писать в чат. Нажмите нужную, ссылка скопируется.',
-        watch: '#shareMenuDropdown [onclick^="copyShareLink"]', done, doneEl: '#shareLinkContainer',
-        onClose: () => menu.classList.add('hidden') });
+    if (!deskVisible) {
+      const mm = document.getElementById('mobileMenuDropdown');
+      if (mm) mm.classList.remove('hidden');
+      const btn = document.getElementById('mobileInviteBtn');
+      if (!btn) return;
+      btn.scrollIntoView({ block: 'nearest' });
+      W.hint({ el: btn, title: 'Пригласите коллег',
+        text: 'Ссылка из «Скопировать инвайт» — для коллег-редакторов: они создают и двигают задачи. Клиентам и наблюдателям давайте ссылку «Для зрителя» из меню «Пригласить» на компьютере — они видят доску и пишут в чат, но ничего не меняют.',
+        watch: '#mobileInviteBtn', done: sent('editor'), doneEl: '#bmMenu' });
       return;
     }
-    const mm = document.getElementById('mobileMenuDropdown');
-    if (mm) mm.classList.remove('hidden');
-    const btn = document.getElementById('mobileInviteBtn');
-    if (!W || !W.hint || !btn) return;
-    btn.scrollIntoView({ block: 'nearest' });
-    W.hint({ el: btn, title: 'Скопируйте приглашение', text: 'Нажмите «Скопировать инвайт» и отправьте ссылку коллеге в мессенджер.',
-      watch: '#mobileInviteBtn', done, doneEl: '#bmMenu' });
+    const menu = document.getElementById('shareMenuDropdown');
+    const openMenu = () => { if (menu) menu.classList.remove('hidden'); };
+    const closeMenu = () => { if (menu) menu.classList.add('hidden'); };
+    const watchCopy = '#shareMenuDropdown [onclick^="copyShareLink"]';
+    const done = (t) => sent(roleOf(t));
+
+    const step3 = () => { openMenu(); W.hint({
+      el: '#shareMenuDropdown [onclick*="viewer"]', step: [3, 3],
+      title: '«Для зрителя» — клиенты и наблюдатели',
+      text: 'Клиент, руководитель или подрядчик видит всю доску и ход работы и общается с командой в чате, но редактировать ничего не может. Нажмите — ссылка скопируется.',
+      ok: 'Понятно', watch: watchCopy, done, doneEl: '#shareLinkContainer', onClose: closeMenu }); };
+    const step2 = () => { openMenu(); W.hint({
+      el: '#shareMenuDropdown [onclick*="editor"]', step: [2, 3],
+      title: '«Для редактора» — коллеги по работе',
+      text: 'Так приглашайте тех, кто работает на доске: они создают и перетаскивают задачи, пишут комментарии и отмечают сделанное. Нажмите — ссылка скопируется.',
+      ok: 'Далее', onOk: step3, watch: watchCopy, done, doneEl: '#shareLinkContainer', onClose: closeMenu }); };
+    W.hint({
+      el: '#shareLinkContainer', step: [1, 3],
+      title: 'Кнопка «Пригласить»',
+      text: 'Здесь приглашают людей в проект. Нажмите её — откроется меню с двумя ссылками: для коллег и для клиентов.',
+      ok: 'Далее', onOk: step2, watch: '#shareLinkContainer', onWatch: () => setTimeout(step2, 60) });
   }
 
   function onClick(e) {
