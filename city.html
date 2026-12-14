@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <title>Blocko City — город вашей команды</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="city/city.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="config.js"></script>
+  <script src="security.js"></script>
+  <script src="city/city-econ.js"></script>
+</head>
+<body class="bg-gray-950 text-gray-900 dark:text-gray-100 font-sans antialiased overflow-hidden select-none">
+  <canvas id="cityCanvas" class="fixed inset-0 w-full h-full block outline-none" tabindex="0" aria-label="Город Blocko City"></canvas>
+
+  <!-- Загрузка и вход -->
+  <div id="cityGate" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/90 backdrop-blur-sm p-6">
+    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-6 text-center">
+      <span class="inline-flex bg-gradient-to-br from-blue-500 to-indigo-600 p-3 rounded-2xl text-white shadow-md shadow-blue-500/20 mb-4"><i data-lucide="building-2" class="w-7 h-7"></i></span>
+      <h1 class="text-xl font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">City</span></h1>
+      <p id="cityGateText" class="mt-2 text-sm text-gray-500 dark:text-gray-400">Загружаю город…</p>
+      <div id="cityGateActions" class="mt-5 flex flex-col gap-2 hidden"></div>
+    </div>
+  </div>
+
+  <!-- Верхняя панель -->
+  <header class="city-hud fixed top-0 inset-x-0 z-30 flex items-start gap-2 p-3 pointer-events-none">
+    <a href="index.html" class="pointer-events-auto flex items-center gap-2 h-11 pl-1.5 pr-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg" title="Вернуться в Blocko">
+      <span class="bg-gradient-to-br from-blue-500 to-indigo-600 p-1.5 rounded-xl text-white"><i data-lucide="layers" class="w-4 h-4"></i></span>
+      <span class="hidden sm:block text-sm font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">City</span></span>
+    </a>
+    <select id="cityBoard" class="pointer-events-auto h-11 max-w-[42vw] rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg px-3 text-sm font-medium outline-none focus:ring-4 focus:ring-blue-500/20" aria-label="Проект"></select>
+    <span id="cityDemo" class="hidden pointer-events-auto h-11 items-center px-3 rounded-2xl bg-amber-500 text-white text-sm font-semibold shadow-lg">Демо</span>
+    <div class="flex-1"></div>
+    <button id="cityCoins" type="button" class="pointer-events-auto flex items-center gap-2 h-11 px-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg text-sm font-semibold" title="Блоки">
+      <span class="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-white flex items-center justify-center"><i data-lucide="box" class="w-3.5 h-3.5"></i></span>
+      <span id="cityBalance">—</span>
+    </button>
+    <button id="cityPeopleBtn" type="button" class="pointer-events-auto w-11 h-11 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center" title="Коллеги"><i data-lucide="users" class="w-5 h-5"></i></button>
+    <button id="cityMeBtn" type="button" class="pointer-events-auto w-11 h-11 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center" title="Мой герой"><i data-lucide="user-round" class="w-5 h-5"></i></button>
+  </header>
+
+  <!-- Потребности героя -->
+  <div class="city-hud fixed left-3 top-[4.25rem] z-30 flex flex-col gap-1.5 pointer-events-none">
+    <div class="city-need" id="needSatiety" title="Сытость"><i data-lucide="utensils" class="w-3.5 h-3.5"></i><span class="city-bar"><span></span></span></div>
+    <div class="city-need" id="needHealth" title="Здоровье"><i data-lucide="heart-pulse" class="w-3.5 h-3.5"></i><span class="city-bar"><span></span></span></div>
+    <div class="city-need" id="needFuel" title="Бензин"><i data-lucide="fuel" class="w-3.5 h-3.5"></i><span class="city-bar"><span></span></span></div>
+    <div class="city-need hidden" id="needCoffee" title="Кофе бодрит до полуночи"><i data-lucide="coffee" class="w-3.5 h-3.5"></i><span class="text-[11px] font-semibold">+30% скорость</span></div>
+    <div class="city-need hidden" id="needBike" title="Велосипед на сегодня"><i data-lucide="bike" class="w-3.5 h-3.5"></i><span class="text-[11px] font-semibold">велосипед до полуночи</span></div>
+  </div>
+
+  <!-- Статус связи -->
+  <div id="cityNet" class="city-hud fixed left-1/2 -translate-x-1/2 top-[4.25rem] z-30 hidden px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-900/90 border border-gray-200/80 dark:border-gray-800 shadow text-xs text-gray-600 dark:text-gray-300"></div>
+
+  <!-- Подсказка рядом со зданием -->
+  <div id="cityPlace" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 w-[min(92vw,26rem)] rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-2xl p-4">
+    <div class="flex items-start gap-3">
+      <span id="cityPlaceIcon" class="shrink-0 w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="store" class="w-5 h-5"></i></span>
+      <div class="min-w-0 flex-1">
+        <div id="cityPlaceName" class="font-semibold leading-tight"></div>
+        <div id="cityPlaceNote" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"></div>
+      </div>
+    </div>
+    <div id="cityPlaceActions" class="mt-3 grid gap-2"></div>
+  </div>
+
+  <!-- Нижняя панель -->
+  <nav class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
+    <button id="cityMode" type="button" class="city-btn pointer-events-auto" title="Пешком / велосипед / авто (V)"><i data-lucide="footprints" class="w-5 h-5"></i></button>
+    <button id="cityGps" type="button" class="city-btn pointer-events-auto" title="Маршрут GPS (G)"><i data-lucide="navigation" class="w-5 h-5"></i></button>
+    <button id="cityCam" type="button" class="city-btn pointer-events-auto" title="Камера (C)"><i data-lucide="video" class="w-5 h-5"></i></button>
+  </nav>
+
+  <!-- Джойстик на телефоне -->
+  <div id="cityStick" class="city-hud fixed left-4 bottom-4 z-30 w-28 h-28 rounded-full bg-white/30 dark:bg-gray-900/40 border border-white/40 backdrop-blur hidden touch-none">
+    <div class="absolute left-1/2 top-1/2 w-12 h-12 -ml-6 -mt-6 rounded-full bg-white/90 dark:bg-gray-200/90 shadow"></div>
+  </div>
+
+  <!-- Боковая панель (коллеги, герой, GPS, счёт) -->
+  <aside id="citySheet" class="city-hud hidden fixed z-40 right-3 top-[4.25rem] w-[min(92vw,22rem)] max-h-[70vh] overflow-y-auto rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-2xl">
+    <div class="sticky top-0 flex items-center gap-2 px-4 py-3 border-b border-gray-200/80 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95">
+      <div id="citySheetTitle" class="font-semibold flex-1"></div>
+      <button id="citySheetClose" type="button" class="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" aria-label="Закрыть"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div id="citySheetBody" class="p-4 text-sm"></div>
+  </aside>
+
+  <!-- Рабочий компьютер -->
+  <div id="cityPc" class="hidden fixed inset-0 z-50 bg-gray-950/70 backdrop-blur-sm p-2 sm:p-6 flex items-center justify-center">
+    <div class="w-full h-full max-w-6xl flex flex-col rounded-2xl overflow-hidden border border-gray-700 shadow-2xl bg-gray-900">
+      <div class="flex items-center gap-2 px-3 h-12 bg-gray-900 border-b border-gray-800 text-gray-200">
+        <i data-lucide="monitor" class="w-4 h-4 text-blue-400"></i>
+        <span class="text-sm font-semibold">Рабочий компьютер</span>
+        <div class="flex-1"></div>
+        <button id="pcBoard" type="button" class="city-pc-btn">Доска проекта</button>
+        <button id="pcHome" type="button" class="city-pc-btn">Кабинет</button>
+        <button id="pcClaude" type="button" class="city-pc-btn" title="Откроется в новой вкладке">Claude <i data-lucide="external-link" class="w-3 h-3 inline"></i></button>
+        <button id="pcFull" type="button" class="city-pc-btn" title="Выйти из города и работать в обычном Blocko"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
+        <button id="pcClose" type="button" class="city-pc-btn" aria-label="Встать из-за стола"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <iframe id="pcFrame" title="Blocko на рабочем компьютере" class="flex-1 w-full bg-white" referrerpolicy="same-origin"></iframe>
+    </div>
+  </div>
+
+  <div id="cityToast" class="city-hud hidden fixed z-50 left-1/2 -translate-x-1/2 top-24 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm shadow-xl"></div>
+
+  <script type="module" src="city/city-app.js"></script>
+</body>
+</html>

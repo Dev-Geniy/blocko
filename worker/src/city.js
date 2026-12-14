@@ -1,0 +1,289 @@
+// =====================================================================
+// Blocko City — комната города одного проекта (Cloudflare Durable Object).
+//
+// Зачем: плавный онлайн и честная экономика без нагрузки на базу Blocko.
+// - Одна комната на проект. Пока в городе никого нет, комната спит и ничего не стоит.
+// - Вход: Firebase-токен в первом сообщении + проверка, что человек участник проекта.
+// - Движение: клиенты шлют свою позицию только когда двигаются (3–4 раза в секунду),
+//   комната пересылает её остальным и ничего не пишет на диск.
+// - Блоки: заработанное в Blocko считается по доскам (не чаще раза в 5 минут на комнату),
+//   покупки и бизнесы — только здесь, на сервере. Счёт один, статистика раздельная.
+// - Город никак не меняет доски, задачи и лимиты проекта: из базы он только читает.
+// =====================================================================
+import Econ from './city-econ.js';
+import Repeat from './repeat.js';
+
+const WORK_TTL = 5 * 60 * 1000;
+const POS_GAP = 100; // не чаще 10 сообщений движения в секунду
+const NAME_MAX = 24;
+const STATE_KEY = 'state';
+
+const round2 = (v) => Math.round(Number(v) * 100) / 100;
+const finite = (v) => Number.isFinite(Number(v));
+
+/**
+ * Логика комнаты без Cloudflare: её проверяют тесты.
+ * store — {get, put}; db — FirestoreRest (get, listDocs); verify(token) → {uid};
+ * peers() — данные всех подключённых (у каждого {uid, name, pos, lastPos}).
+ */
+export function createCityLogic({ boardId, store, db, verify, now = () => Date.now(), peers = () => [] }) {
+  let state = null;
+  let work = null; // { at, byUid: {uid: {amount, tasks}}, board }
+
+  async function loadState() {
+    if (!state) state = (await store.get(STATE_KEY)) || { players: {}, owners: {} };
+    return state;
+  }
+  const save = () => store.put(STATE_KEY, state);
+
+  function player(uid) {
+    if (!state.players[uid]) state.players[uid] = { spent: 0, business: 0, owned: {}, biz: null, bizSince: 0, nick: '' };
+    return state.players[uid];
+  }
+
+  async function loadWork(force) {
+    if (!force && work && now() - work.at < WORK_TTL) return work;
+    const board = await db.get(`boards/${boardId}`);
+    const cards = board ? (await db.listDocs(`boards/${boardId}/cards`, 3000)).map((d) => ({ id: d.id, ...d.data })) : [];
+    const columns = (board && board.columns) || [];
+    const isDone = (colId) => Repeat.isDoneColumn(columns, colId);
+    const byUid = {};
+    const people = new Set([...(board && board.members) || [], board && board.owner].filter(Boolean));
+    for (const uid of people) byUid[uid] = Econ.workEarned(cards, isDone, uid);
+    work = { at: now(), byUid, board };
+    return work;
+  }
+
+  function econView(uid) {
+    const p = player(uid);
+    const w = (work && work.byUid[uid]) || { amount: 0, tasks: 0 };
+    const acc = Econ.account({ work: w.amount, business: p.business, spent: p.spent });
+    return {
+      ...acc, tasks: w.tasks, owned: p.owned, business: p.biz,
+      pending: p.biz ? Econ.passiveIncome(p.biz, p.bizSince, now()) : 0,
+    };
+  }
+
+  const displayName = (uid) => {
+    const p = state.players[uid];
+    if (p && p.nick) return p.nick;
+    const u = work && work.board && work.board.users && work.board.users[uid];
+    return (u && u.name) || 'Коллега';
+  };
+
+  const err = (code, text) => [{ to: 'self', msg: { t: 'err', code, text } }];
+  const econMsg = (uid) => ({ t: 'econ', econ: econView(uid) });
+
+  function charge(uid, price) {
+    const view = econView(uid);
+    if (view.balance < price) return false;
+    player(uid).spent += price;
+    return true;
+  }
+
+  /** Доля владельцу бизнеса (если он есть и это не сам покупатель) */
+  function payOwner(type, amount, buyer, out) {
+    const owner = state.owners[type];
+    if (!owner || owner === buyer) return;
+    const cut = Econ.ownerCut(type, amount);
+    if (cut <= 0) return;
+    player(owner).business += cut;
+    out.push({ to: owner, msg: econMsg(owner) });
+  }
+
+  async function hello(session, msg) {
+    let token;
+    try { token = await verify(String(msg.token || '')); } catch (e) { return err('auth', 'Войдите в Blocko ещё раз.'); }
+    await loadState();
+    const w = await loadWork(false);
+    let board = w.board;
+    const allowed = (b) => b && (b.owner === token.uid || (b.members || []).includes(token.uid));
+    if (!allowed(board)) {
+      board = (await loadWork(true)).board; // вдруг человека только что добавили
+      if (!allowed(board)) return err('denied', 'Этот город только для участников проекта.');
+    }
+    if (!work.byUid[token.uid]) work.byUid[token.uid] = { amount: 0, tasks: 0 };
+    session.uid = token.uid;
+    session.name = displayName(token.uid);
+    session.lastPos = 0;
+    player(token.uid);
+    const players = peers()
+      .filter((p) => p !== session && p.uid && p.uid !== token.uid)
+      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null }));
+    const homes = {};
+    for (const [id, p] of Object.entries(state.players)) {
+      if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
+    }
+    return [
+      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, econ: econView(token.uid), owners: state.owners, players, homes } },
+      { to: 'others', msg: { t: 'join', id: token.uid, name: session.name } },
+    ];
+  }
+
+  async function onMessage(session, raw) {
+    let msg;
+    try { msg = JSON.parse(String(raw)); } catch (e) { return err('bad', 'Непонятное сообщение.'); }
+    if (!msg || typeof msg !== 'object') return err('bad', 'Непонятное сообщение.');
+    if (msg.t === 'hello') return hello(session, msg);
+    if (!session.uid) return err('auth', 'Сначала вход.');
+    const uid = session.uid;
+
+    if (msg.t === 'pos') {
+      const t = now();
+      if (t - (session.lastPos || 0) < POS_GAP) return [];
+      if (![msg.x, msg.z].every(finite)) return [];
+      session.lastPos = t;
+      const m = ['walk', 'bike', 'car'].includes(msg.m) ? msg.m : 'walk';
+      session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m };
+      return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos } }];
+    }
+
+    await loadState();
+    await loadWork(false);
+    const out = [];
+
+    if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
+
+    if (msg.t === 'name') {
+      const name = String(msg.name || '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim();
+      player(uid).nick = name;
+      session.name = displayName(uid);
+      await save();
+      return [{ to: 'all', msg: { t: 'name', id: uid, name: session.name } }];
+    }
+
+    if (msg.t === 'buy') {
+      const item = Object.prototype.hasOwnProperty.call(Econ.ITEMS, msg.item) ? Econ.ITEMS[msg.item] : null;
+      if (!item) return err('bad', 'Такого нет в продаже.');
+      const p = player(uid);
+      if (item.kind === 'house' && !p.owned.lot) return err('lot', 'Сначала купите участок.');
+      if (item.kind === 'lot' && p.owned.lot) return err('have', 'Участок уже есть.');
+      if (!charge(uid, item.price)) return err('money', 'Не хватает блоков.');
+      if (item.kind === 'look' || item.kind === 'desk') p.owned.items = Array.from(new Set([...(p.owned.items || []), msg.item]));
+      else p.owned[item.kind] = item.kind === 'lot' ? true : msg.item;
+      if (item.kind === 'car') payOwner('carDealer', item.price, uid, out);
+      if (item.kind === 'house') payOwner('builder', item.price, uid, out);
+      await save();
+      return [{ to: 'self', msg: econMsg(uid) }, { to: 'all', msg: { t: 'owned', id: uid, owned: p.owned } }, ...out];
+    }
+
+    if (msg.t === 'bizBuy') {
+      const type = msg.type;
+      const b = Object.prototype.hasOwnProperty.call(Econ.BUSINESSES, type) ? Econ.BUSINESSES[type] : null;
+      if (!b) return err('bad', 'Такого бизнеса нет.');
+      const p = player(uid);
+      if (p.biz) return err('one', 'У героя может быть только один бизнес.');
+      if (state.owners[type]) return err('taken', 'Этот бизнес уже купил коллега.');
+      if (!charge(uid, b.price)) return err('money', 'Не хватает блоков.');
+      p.biz = type;
+      p.bizSince = now();
+      state.owners[type] = uid;
+      await save();
+      return [{ to: 'self', msg: econMsg(uid) }, { to: 'all', msg: { t: 'biz', owners: state.owners } }];
+    }
+
+    if (msg.t === 'service') {
+      const b = Object.prototype.hasOwnProperty.call(Econ.BUSINESSES, msg.biz) ? Econ.BUSINESSES[msg.biz] : null;
+      const s = b && Object.prototype.hasOwnProperty.call(b.services, msg.service) ? b.services[msg.service] : null;
+      if (!s) return err('bad', 'Такой услуги нет.');
+      if (!charge(uid, s.price)) return err('money', 'Не хватает блоков.');
+      payOwner(msg.biz, s.price, uid, out);
+      await save();
+      return [{ to: 'self', msg: { ...econMsg(uid), bought: { biz: msg.biz, service: msg.service } } }, ...out];
+    }
+
+    if (msg.t === 'collect') {
+      const p = player(uid);
+      if (!p.biz) return err('bad', 'Бизнеса пока нет.');
+      const got = Econ.passiveIncome(p.biz, p.bizSince, now());
+      if (got > 0) {
+        p.business += got;
+        p.bizSince = now();
+        await save();
+      }
+      return [{ to: 'self', msg: { ...econMsg(uid), collected: got } }];
+    }
+
+    return err('bad', 'Неизвестное действие.');
+  }
+
+  return { onMessage, leave: (session) => (session.uid ? [{ to: 'others', msg: { t: 'leave', id: session.uid } }] : []) };
+}
+
+/** Durable Object: одна комната на проект, WebSocket с «засыпанием» (hibernation) */
+export class CityRoom {
+  constructor(ctx, env, deps = {}) {
+    this.ctx = ctx;
+    this.env = env;
+    this.deps = deps;
+    this.logic = null;
+  }
+
+  getLogic(boardId) {
+    if (this.logic) return this.logic;
+    const { getDb, verify } = this.deps;
+    this.logic = createCityLogic({
+      boardId,
+      store: { get: (k) => this.ctx.storage.get(k), put: (k, v) => this.ctx.storage.put(k, v) },
+      db: getDb(this.env),
+      verify: (token) => verify(token, this.env.FIREBASE_PROJECT_ID || 'blocko-pro'),
+      peers: () => this.ctx.getWebSockets().map((ws) => ws.deserializeAttachment() || {}),
+    });
+    return this.logic;
+  }
+
+  async fetch(request) {
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
+    const boardId = request.headers.get('X-City-Board') || '';
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ boardId });
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+
+  async webSocketMessage(ws, raw) {
+    const session = ws.deserializeAttachment() || {};
+    if (String(raw).length > 2000) return;
+    const out = await this.getLogic(session.boardId).onMessage(session, raw);
+    ws.serializeAttachment(session);
+    this.deliver(ws, session, out);
+    if (out.some((o) => o.to === 'self' && o.msg.t === 'err' && (o.msg.code === 'denied' || o.msg.code === 'auth') && !session.uid)) {
+      try { ws.close(4003, 'denied'); } catch (e) { /* уже закрыт */ }
+    }
+  }
+
+  async webSocketClose(ws) {
+    const session = ws.deserializeAttachment() || {};
+    if (!session.uid) return;
+    this.deliver(ws, session, [{ to: 'others', msg: { t: 'leave', id: session.uid } }]);
+  }
+
+  webSocketError(ws) { return this.webSocketClose(ws); }
+
+  deliver(ws, session, out) {
+    const all = this.ctx.getWebSockets();
+    for (const o of out) {
+      const text = JSON.stringify(o.msg);
+      for (const other of all) {
+        const s = other === ws ? session : (other.deserializeAttachment() || {});
+        const isSelf = other === ws;
+        const hit = (o.to === 'self' && isSelf) || (o.to === 'others' && !isSelf && s.uid) || (o.to === 'all' && s.uid)
+          || (o.to !== 'self' && o.to !== 'others' && o.to !== 'all' && s.uid === o.to);
+        if (hit) { try { other.send(text); } catch (e) { /* соединение закрыто */ } }
+      }
+    }
+  }
+}
+
+/** Маршрут Worker: GET /city/<boardId> (WebSocket) → комната этого проекта */
+export function cityRoute(request, env, url, origin) {
+  const m = url.pathname.match(/^\/city\/([A-Za-z0-9_-]{1,128})$/);
+  if (!m) return null;
+  if (!env.CITY) return new Response('Город ещё не включён на сервере.', { status: 503 });
+  if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
+  if (!origin) return new Response('Forbidden', { status: 403 });
+  const stub = env.CITY.get(env.CITY.idFromName(m[1]));
+  const headers = new Headers(request.headers);
+  headers.set('X-City-Board', m[1]);
+  return stub.fetch(new Request(request.url, { headers, method: 'GET' }));
+}

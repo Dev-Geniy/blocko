@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createCityLogic } from '../src/city.js';
+import Server from '../src/city-econ.js';
+
+const Site = createRequire(import.meta.url)('../../city/city-econ.js');
+const DAY = 24 * 3600 * 1000;
+const T0 = Date.UTC(2026, 11, 14, 10, 0, 0);
+
+test('сайт и сервер считают экономику города одинаково', () => {
+  assert.deepEqual(Server.BUSINESSES, Site.BUSINESSES);
+  assert.deepEqual(Server.ITEMS, Site.ITEMS);
+  assert.equal(Server.START_COINS, Site.START_COINS);
+  const card = { dueDate: '2026-12-14', priority: 'high' };
+  for (const at of [0, T0, T0 + DAY]) assert.equal(Server.taskReward(card, at), Site.taskReward(card, at));
+  for (const t of Object.keys(Site.BUSINESSES)) {
+    assert.equal(Server.passiveIncome(t, T0, T0 + 2 * DAY), Site.passiveIncome(t, T0, T0 + 2 * DAY));
+    assert.equal(Server.ownerCut(t, 1500), Site.ownerCut(t, 1500));
+  }
+});
+
+function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'] } = {}) {
+  const data = new Map();
+  const store = { get: async (k) => data.get(k), put: async (k, v) => { data.set(k, structuredClone(v)); } };
+  const board = {
+    owner: 'u1', members,
+    users: { u1: { name: 'Аня' }, u2: { name: 'Борис' }, u3: { name: 'Вика' } },
+    columns: [{ id: 'todo', name: 'Сделать' }, { id: 'done', name: 'Готово' }],
+  };
+  let reads = 0;
+  const db = {
+    get: async (p) => { reads++; return p === 'boards/b1' ? board : null; },
+    listDocs: async (p) => { reads++; return p === 'boards/b1/cards' ? cards.map((c) => ({ id: c.id, data: c })) : []; },
+  };
+  const clock = { now: T0 };
+  const sessions = [];
+  const logic = createCityLogic({
+    boardId: 'b1', store, db,
+    verify: async (tok) => { if (!String(tok).startsWith('tok-')) throw new Error('bad'); return { uid: tok.slice(4) }; },
+    now: () => clock.now,
+    peers: () => sessions,
+  });
+  async function join(uid) {
+    const s = {};
+    sessions.push(s);
+    const out = await logic.onMessage(s, JSON.stringify({ t: 'hello', token: `tok-${uid}` }));
+    return { s, out };
+  }
+  const send = (s, msg) => logic.onMessage(s, JSON.stringify(msg));
+  return { logic, join, send, clock, sessions, reads: () => reads };
+}
+
+const self = (out) => out.filter((o) => o.to === 'self').map((o) => o.msg);
+const econOf = (out) => self(out).find((m) => m.econ)?.econ;
+
+test('без входа и чужой человек в город не попадают', async () => {
+  const r = setupRoom();
+  const s = {};
+  assert.equal(self(await r.send(s, { t: 'pos', x: 1, z: 1 }))[0].code, 'auth');
+  const out = await r.logic.onMessage(s, JSON.stringify({ t: 'hello', token: 'tok-stranger' }));
+  assert.equal(self(out)[0].code, 'denied');
+  assert.equal(s.uid, undefined);
+  const bad = await r.logic.onMessage({}, JSON.stringify({ t: 'hello', token: 'nope' }));
+  assert.equal(self(bad)[0].code, 'auth');
+});
+
+test('участник входит: стартовые блоки плюс заработанное в Blocko отдельно', async () => {
+  const cards = [
+    { id: 'a', colId: 'done', tags: ['tag_user_u2'], priority: 'high', history: [{ kind: 'move', at: T0, by: { id: 'u2' } }] },
+    { id: 'b', colId: 'todo', tags: ['tag_user_u2'] },
+  ];
+  const r = setupRoom({ cards });
+  const { s, out } = await r.join('u2');
+  assert.equal(s.uid, 'u2');
+  const w = self(out).find((m) => m.t === 'welcome');
+  assert.equal(w.you, 'u2');
+  assert.equal(w.name, 'Борис');
+  assert.equal(w.econ.earnedBlocko, 35);
+  assert.equal(w.econ.earnedBusiness, 0);
+  assert.equal(w.econ.balance, Server.START_COINS + 35);
+  assert.equal(w.econ.tasks, 1);
+  assert.ok(out.some((o) => o.to === 'others' && o.msg.t === 'join' && o.msg.id === 'u2'));
+});
+
+test('доски читаются не чаще раза в пять минут', async () => {
+  const r = setupRoom();
+  await r.join('u1');
+  const after = r.reads();
+  await r.join('u2');
+  assert.equal(r.reads(), after);
+  r.clock.now += 6 * 60 * 1000;
+  await r.join('u3');
+  assert.ok(r.reads() > after);
+});
+
+test('покупка списывает блоки, на что не хватает — нельзя', async () => {
+  const r = setupRoom();
+  const { s } = await r.join('u1');
+  const ok = await r.send(s, { t: 'buy', item: 'carSmall' });
+  assert.equal(econOf(ok).balance, Server.START_COINS - 300);
+  assert.equal(econOf(ok).owned.car, 'carSmall');
+  const no = await r.send(s, { t: 'buy', item: 'carSport' });
+  assert.equal(self(no)[0].code, 'money');
+  const unknown = await r.send(s, { t: 'buy', item: 'rocket' });
+  assert.equal(self(unknown)[0].code, 'bad');
+});
+
+test('дом строится только на своём участке, стройфирма получает свою долю', async () => {
+  const cards = Array.from({ length: 300 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u1', 'tag_user_u2'] }));
+  const r = setupRoom({ cards });
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  assert.equal(self(await r.send(b.s, { t: 'buy', item: 'house' }))[0].code, 'lot');
+  await r.send(a.s, { t: 'bizBuy', type: 'builder' });
+  await r.send(b.s, { t: 'buy', item: 'lot' });
+  const out = await r.send(b.s, { t: 'buy', item: 'house' });
+  assert.equal(econOf(out).owned.house, 'house');
+  const toOwner = out.find((o) => o.to === 'u1');
+  assert.equal(toOwner.msg.econ.earnedBusiness, Server.ownerCut('builder', 1500));
+});
+
+test('бизнес: один у героя и один такой на город', async () => {
+  const cards = Array.from({ length: 200 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u1', 'tag_user_u2'] }));
+  const r = setupRoom({ cards });
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  const first = await r.send(a.s, { t: 'bizBuy', type: 'cafe' });
+  assert.equal(econOf(first).business, 'cafe');
+  assert.ok(first.some((o) => o.to === 'all' && o.msg.t === 'biz' && o.msg.owners.cafe === 'u1'));
+  assert.equal(self(await r.send(a.s, { t: 'bizBuy', type: 'park' }))[0].code, 'one');
+  assert.equal(self(await r.send(b.s, { t: 'bizBuy', type: 'cafe' }))[0].code, 'taken');
+});
+
+test('покупка у коллеги: владелец получает мизерную долю в статистику бизнеса', async () => {
+  const cards = Array.from({ length: 80 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u1'] }));
+  const r = setupRoom({ cards });
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  await r.send(a.s, { t: 'bizBuy', type: 'restaurant' });
+  const out = await r.send(b.s, { t: 'service', biz: 'restaurant', service: 'lunch' });
+  assert.equal(econOf(out).balance, Server.START_COINS - 25);
+  const toOwner = out.find((o) => o.to === 'u1');
+  assert.equal(toOwner.msg.econ.earnedBusiness, Server.ownerCut('restaurant', 25));
+  const ownMeal = await r.send(a.s, { t: 'service', biz: 'restaurant', service: 'meal' });
+  assert.equal(econOf(ownMeal).earnedBusiness, toOwner.msg.econ.earnedBusiness, 'у себя в ресторане владелец себе не платит');
+  assert.equal(ownMeal.filter((o) => o.to === 'u1').length, 0);
+});
+
+test('спокойный доход от города забирают в кассе, копится до трёх дней', async () => {
+  const cards = Array.from({ length: 200 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u1'] }));
+  const r = setupRoom({ cards });
+  const a = await r.join('u1');
+  await r.send(a.s, { t: 'bizBuy', type: 'park' });
+  r.clock.now += 10 * DAY;
+  const out = await r.send(a.s, { t: 'collect' });
+  assert.equal(econOf(out).earnedBusiness, Server.BUSINESSES.park.perDay * 3);
+  const again = await r.send(a.s, { t: 'collect' });
+  assert.equal(econOf(again).earnedBusiness, Server.BUSINESSES.park.perDay * 3);
+});
+
+test('движение уходит другим и не чаще 10 раз в секунду', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'pos', x: 3.14159, z: -2, r: 1.5, m: 'walk' });
+  const p = out.find((o) => o.to === 'others').msg;
+  assert.deepEqual(p, { t: 'pos', id: 'u1', x: 3.14, z: -2, r: 1.5, m: 'walk' });
+  const spam = await r.send(a.s, { t: 'pos', x: 4, z: 4, r: 0, m: 'walk' });
+  assert.equal(spam.length, 0);
+  r.clock.now += 120;
+  assert.equal((await r.send(a.s, { t: 'pos', x: 5, z: 5, r: 0, m: 'car' })).length, 1);
+});
+
+test('имя в городе меняется, длинное обрезается', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'name', name: '  Супер Аня из отдела продаж и маркетинга ' });
+  const m = out.find((o) => o.to === 'all').msg;
+  assert.equal(m.t, 'name');
+  assert.equal(m.name.length <= 24, true);
+  const b = await r.join('u2');
+  const w = self(b.out).find((x) => x.t === 'welcome');
+  assert.equal(w.players.find((p) => p.id === 'u1').name, m.name);
+});
+
+test('адрес города: без привязки комнаты сервер честно отвечает, что город выключен', async () => {
+  const { setup } = await import('./helpers.js');
+  const { req } = setup();
+  const off = await req('/city/b1', { headers: { Upgrade: 'websocket', Origin: 'https://blocko.cloud' } });
+  assert.equal(off.status, 503);
+  const bad = await req('/city/../x', { headers: { Upgrade: 'websocket', Origin: 'https://blocko.cloud' } });
+  assert.notEqual(bad.status, 101);
+});
+
+test('адрес города: только WebSocket и только с сайта Blocko', async () => {
+  const { setup } = await import('./helpers.js');
+  const { env } = setup();
+  const { handle } = await import('../src/index.js');
+  const calls = [];
+  env.CITY = { idFromName: (n) => n, get: (id) => ({ fetch: async (r) => { calls.push([id, r.headers.get('X-City-Board')]); return new Response('ok'); } }) };
+  const call = (headers) => handle(new Request('https://api.test/city/b1', { headers }), env, {});
+  assert.equal((await call({ Origin: 'https://blocko.cloud' })).status, 426);
+  assert.equal((await call({ Upgrade: 'websocket', Origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call({ Upgrade: 'websocket', Origin: 'https://blocko.cloud' })).status, 200);
+  assert.deepEqual(calls, [['b1', 'b1']]);
+});
+
+test('при входе видно, у кого какой дом и машина, даже если их нет онлайн', async () => {
+  const cards = Array.from({ length: 80 }, (_, i) => ({ id: 'c' + i, colId: 'done', tags: ['tag_user_u2'] }));
+  const r = setupRoom({ cards });
+  const b = await r.join('u2');
+  await r.send(b.s, { t: 'buy', item: 'lot' });
+  await r.send(b.s, { t: 'buy', item: 'hut' });
+  r.sessions.splice(r.sessions.indexOf(b.s), 1);
+  const a = await r.join('u1');
+  const w = self(a.out).find((x) => x.t === 'welcome');
+  assert.equal(w.homes.u2.house, 'hut');
+  assert.equal(w.homes.u2.name, 'Борис');
+  assert.equal(w.homes.u1, undefined);
+});

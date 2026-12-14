@@ -29,5 +29,15 @@ crons = ["17 3 * * *", "7 * * * *"]
 # binding = "FILES"
 # bucket_name = "blocko-files"
 
+# Blocko City: комната города для каждого проекта (Durable Object на SQLite, есть в бесплатном тарифе).
+# Пустая комната спит и не тратит лимиты; движение пересылается без записи на диск.
+[[durable_objects.bindings]]
+name = "CITY"
+class_name = "CityRoom"
+
+[[migrations]]
+tag = "city-v1"
+new_sqlite_classes = ["CityRoom"]
+
 [observability]
 enabled = true

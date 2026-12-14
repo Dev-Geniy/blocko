@@ -1,0 +1,845 @@
+// Blocko City — игра: герой, коллеги, камера, GPS, бизнесы, рабочий компьютер.
+// Город только читает данные Blocko (проекты, участники, кто сейчас на доске) и никак не меняет доски и задачи.
+import { THREE, buildWorld, makePerson, makeCar, makeBike, makeTraffic, route, routeIn, lotOf, setPersonName, animateWalk, colorOf, labelSprite } from './city-world.js';
+import { connectRoom, demoRoom } from './city-net.js';
+
+const Econ = window.BlockoCityEcon;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => (window.BlockoSec ? window.BlockoSec.esc(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`));
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
+const ONLINE_WINDOW = 3.5 * 60 * 1000; // как в чате доски
+const TZ = -new Date().getTimezoneOffset() / 60;
+const icons = () => window.lucide && window.lucide.createIcons();
+
+// ---------- сцена ----------
+const canvas = $('cityCanvas');
+const coarse = matchMedia('(pointer: coarse)').matches;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.5));
+renderer.shadowMap.enabled = !coarse;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 900);
+const hemi = new THREE.HemisphereLight(0xffffff, 0xa1a1aa, 0.9);
+const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 220 });
+scene.add(hemi, sun, sun.target);
+scene.fog = new THREE.Fog(0xdbeafe, 160, 420);
+
+const world = buildWorld(scene);
+const traffic = makeTraffic(scene, coarse ? 5 : 8);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- состояние ----------
+const S = {
+  uid: null, name: 'Вы', boardId: null, board: null, boards: [],
+  econ: null, owners: {}, homes: {}, live: false,
+  needs: null, mode: 'walk', cam: 'follow',
+  me: null, vehicle: null, pos: { x: 0, z: 0 }, rot: 0,
+  people: new Map(), // uid → {name, status, mesh, live, target}
+  myDesk: null, place: null, placeKey: '', gps: null, autopilot: false, show: null,
+};
+const room = { api: null };
+
+// ---------- герой ----------
+function spawnMe() {
+  if (S.me) scene.remove(S.me);
+  S.me = makePerson(S.uid || 'me', S.name);
+  const o = world.places.office;
+  S.pos = { x: o.door.x, z: o.door.z + 4 };
+  S.me.position.set(S.pos.x, 0, S.pos.z);
+  scene.add(S.me);
+  setVehicle(S.mode);
+}
+
+function setVehicle(mode) {
+  if (S.vehicle) { S.me.remove(S.vehicle); S.vehicle = null; }
+  S.mode = mode;
+  const body = S.me.children.slice(0, 2);
+  if (mode === 'car') {
+    S.vehicle = makeCar(colorOf(S.uid || 'me').getHex());
+    S.me.add(S.vehicle);
+    body.forEach((m) => { m.visible = false; });
+    S.me.userData.legs.forEach((l) => { l.visible = false; });
+  } else {
+    body.forEach((m) => { m.visible = true; });
+    S.me.userData.legs.forEach((l) => { l.visible = mode !== 'bike'; });
+    if (mode === 'bike') { S.vehicle = makeBike(); S.me.add(S.vehicle); S.me.children[0].position.y = 1.5; S.me.children[1].position.y = 2.55; } else { S.me.children[0].position.y = 1.0; S.me.children[1].position.y = 2.05; }
+  }
+  if (S.me.userData.label) S.me.userData.label.position.y = mode === 'car' ? 3.4 : 3.0;
+  const icon = { walk: 'footprints', bike: 'bike', car: 'car' }[mode];
+  $('cityMode').innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
+  icons();
+}
+
+function modesAvailable() {
+  const out = ['walk'];
+  if (S.needs && S.needs.bikeUntil > Date.now()) out.push('bike');
+  if (S.econ && S.econ.owned && S.econ.owned.car) out.push('car');
+  return out;
+}
+
+// ---------- потребности ----------
+const needsKey = () => `blocko_city_needs_${S.uid || 'demo'}`;
+function loadNeeds() {
+  try { S.needs = { ...Econ.freshNeeds(), bikeUntil: 0, ...JSON.parse(localStorage.getItem(needsKey()) || 'null') }; } catch (e) { S.needs = { ...Econ.freshNeeds(), bikeUntil: 0 }; }
+}
+function saveNeeds() { try { localStorage.setItem(needsKey(), JSON.stringify(S.needs)); } catch (e) { /* нет места */ } }
+
+function renderNeeds() {
+  const n = S.needs;
+  const bar = (id, v, low) => {
+    const el = $(id);
+    el.querySelector('.city-bar > span').style.width = `${Math.round(v)}%`;
+    el.classList.toggle('is-low', v < low);
+  };
+  bar('needSatiety', n.satiety, 15);
+  bar('needHealth', n.health, 30);
+  bar('needFuel', n.fuel, 10);
+  $('needFuel').classList.toggle('hidden', !(S.econ && S.econ.owned && S.econ.owned.car));
+  $('needCoffee').classList.toggle('hidden', !(n.coffeeUntil > Date.now()));
+  $('needBike').classList.toggle('hidden', !(n.bikeUntil > Date.now()));
+  document.body.classList.toggle('city-weak', Econ.weak(n));
+  if (S.mode === 'bike' && !(n.bikeUntil > Date.now())) setVehicle('walk');
+}
+
+// ---------- ввод ----------
+const keys = new Set();
+const stick = { x: 0, y: 0 };
+addEventListener('keydown', (e) => {
+  if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  keys.add(e.code);
+  if (e.code === 'KeyC') cycleCam();
+  if (e.code === 'KeyV') cycleMode();
+  if (e.code === 'KeyG') openGps();
+  if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
+  if (e.code === 'Escape') { closeSheet(); closePc(); }
+  if (/Arrow|KeyW|KeyA|KeyS|KeyD/.test(e.code)) { S.autopilot = false; }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+{
+  const el = $('cityStick'), knob = el.firstElementChild;
+  let id = null;
+  const move = (e) => {
+    const r = el.getBoundingClientRect();
+    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    stick.x = dx; stick.y = dy;
+    knob.style.transform = `translate(${dx * 32}px, ${dy * 32}px)`;
+    if (len > 0.2) S.autopilot = false;
+  };
+  el.addEventListener('pointerdown', (e) => { id = e.pointerId; el.setPointerCapture(id); move(e); });
+  el.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+  const end = () => { id = null; stick.x = 0; stick.y = 0; knob.style.transform = ''; };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+// ---------- камера ----------
+const cam = { yaw: Math.PI, pitch: 0.5, dist: 16, manualUntil: 0 };
+const CAMS = ['follow', 'top', 'free'];
+const CAM_NAMES = { follow: 'Камера за героем', top: 'Вид сверху', free: 'Свободная камера: тяните мышью или пальцем' };
+function cycleCam() {
+  S.cam = CAMS[(CAMS.indexOf(S.cam) + 1) % CAMS.length];
+  if (S.cam === 'top') { cam.pitch = 1.25; cam.dist = 70; }
+  if (S.cam === 'follow') { cam.pitch = 0.5; cam.dist = 16; }
+  if (S.cam === 'free') { cam.pitch = 0.75; cam.dist = 40; }
+  toast(CAM_NAMES[S.cam]);
+}
+{
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.focus(); });
+  addEventListener('pointerup', () => { drag = null; });
+  addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    cam.yaw -= (e.clientX - drag.x) * 0.006;
+    cam.pitch = Math.max(0.15, Math.min(1.45, cam.pitch + (e.clientY - drag.y) * 0.004));
+    drag = { x: e.clientX, y: e.clientY };
+    cam.manualUntil = performance.now() + 2500;
+  });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(6, Math.min(140, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+}
+
+function updateCamera(dt, t) {
+  if (S.show) {
+    const s = S.show;
+    const a = t * 0.15;
+    camera.position.set(s.x + Math.sin(a) * s.r, s.y, s.z + Math.cos(a) * s.r);
+    camera.lookAt(s.lx, s.ly, s.lz);
+    if (performance.now() > s.until) S.show = null;
+    return;
+  }
+  const p = S.me.position;
+  if (S.cam === 'follow' && performance.now() > cam.manualUntil && S.moving) {
+    const target = S.rot + Math.PI;
+    let d = target - cam.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    cam.yaw += d * Math.min(1, dt * 2.5);
+  }
+  const h = Math.sin(cam.pitch) * cam.dist, r = Math.cos(cam.pitch) * cam.dist;
+  camera.position.set(p.x + Math.sin(cam.yaw) * r, h + 2, p.z + Math.cos(cam.yaw) * r);
+  camera.lookAt(p.x, 1.5, p.z);
+}
+
+// ---------- движение ----------
+function blocked(x, z, r) {
+  for (const w of world.walls) if (x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
+  return false;
+}
+
+let lastSent = 0, wasMoving = false;
+function updateMe(dt, now) {
+  let ix = 0, iz = 0;
+  if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
+  if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
+  if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+  if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
+  ix += stick.x; iz -= stick.y;
+  let vx = 0, vz = 0;
+  if (S.autopilot && S.gps && S.gps.pts.length) {
+    const tgt = S.gps.pts[0];
+    const dx = tgt.x - S.pos.x, dz = tgt.z - S.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1.2) { S.gps.pts.shift(); if (!S.gps.pts.length) arrive(); } else { vx = dx / d; vz = dz / d; }
+  } else if (ix || iz) {
+    const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+    const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
+    vx = fx * iz + rx * ix; vz = fz * iz + rz * ix;
+    const len = Math.hypot(vx, vz);
+    if (len > 1) { vx /= len; vz /= len; }
+  }
+  const moving = Math.hypot(vx, vz) > 0.05;
+  S.moving = moving;
+  if (moving) {
+    const sp = Econ.speed(S.needs, S.mode, now);
+    const r = S.mode === 'car' ? 1.4 : 0.55;
+    const nx = S.pos.x + vx * sp * dt, nz = S.pos.z + vz * sp * dt;
+    if (!blocked(nx, S.pos.z, r)) S.pos.x = nx;
+    if (!blocked(S.pos.x, nz, r)) S.pos.z = nz;
+    S.rot = Math.atan2(vx, vz);
+    if (S.mode === 'car') S.needs = Econ.drive(S.needs, dt * 1000);
+  }
+  S.me.position.set(S.pos.x, 0, S.pos.z);
+  let d = S.rot - S.me.rotation.y;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  S.me.rotation.y += d * Math.min(1, dt * 10);
+  animateWalk(S.me, now / 1000, moving && S.mode === 'walk');
+  if (S.vehicle && S.vehicle.userData.hazard) {
+    const on = Econ.hazard(S.needs, S.mode) && Math.floor(now / 450) % 2 === 0;
+    S.vehicle.userData.hazard.forEach((l) => { l.visible = on; });
+  }
+  // В комнату — только пока двигаемся, ~4 раза в секунду, и один раз при остановке
+  if ((moving && now - lastSent > 250) || (!moving && wasMoving)) {
+    lastSent = now;
+    room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: S.mode });
+  }
+  wasMoving = moving;
+}
+
+function cycleMode() {
+  const list = modesAvailable();
+  if (list.length === 1) { toast('Велосипед можно взять в прокате, машину купить в автосалоне.'); return; }
+  setVehicle(list[(list.indexOf(S.mode) + 1) % list.length]);
+}
+
+// ---------- коллеги ----------
+const POIS = ['restaurant', 'cafe', 'park', 'bikes', 'tower', 'fuel', 'carDealer', 'builder'];
+function walkLoop(uid) {
+  let h = 0;
+  for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const stops = [POIS[h % 8], POIS[(h >> 3) % 8], POIS[(h >> 6) % 8], 'office'].map((t) => world.places[t].door);
+  const pts = [];
+  for (let i = 0; i < stops.length; i++) pts.push(...route(stops[i], stops[(i + 1) % stops.length]));
+  let len = 0;
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z); if (l > 0.01) { segs.push({ a: pts[i], b: pts[i + 1], l, at: len }); len += l; } }
+  return { segs, len, off: h % 997 };
+}
+
+function deskFor(uid) {
+  const ids = membersSorted();
+  const i = ids.indexOf(uid);
+  return i >= 0 ? world.desks[i % world.desks.length] : null;
+}
+function membersSorted() {
+  const b = S.board || {};
+  const users = b.users || {};
+  const ids = Array.from(new Set([b.owner, ...(b.members || [])].filter(Boolean)));
+  return ids.sort((a, c) => (a === b.owner ? -1 : c === b.owner ? 1 : String((users[a] || {}).name || '').localeCompare(String((users[c] || {}).name || ''), 'ru')));
+}
+
+function personFor(uid, name) {
+  let p = S.people.get(uid);
+  if (!p) {
+    p = { uid, name, status: 'home', mesh: makePerson(uid, name), live: false, target: null, loop: walkLoop(uid), presence: 0 };
+    scene.add(p.mesh);
+    S.people.set(uid, p);
+  }
+  if (name && name !== p.name) { p.name = name; setPersonName(p.mesh, name); }
+  return p;
+}
+
+function statusOf(p, now) {
+  if (p.live) return 'city';
+  if (now - p.presence < ONLINE_WINDOW) return 'desk';
+  const h = new Date(now).getHours();
+  return h >= 7 && h < 22 ? 'walk' : 'home';
+}
+const STATUS_TEXT = { city: 'Сейчас в городе', desk: 'Работает за столом в офисе', walk: 'Не в Blocko, гуляет по городу', home: 'Дома, отдыхает' };
+const STATUS_DOT = { city: '#3b82f6', desk: '#22c55e', walk: '#f59e0b', home: '#a1a1aa' };
+
+function updatePeople(dt, now) {
+  const t = now / 1000;
+  for (const d of world.desks) d.busy = false;
+  for (const p of S.people.values()) {
+    p.status = statusOf(p, now);
+    p.mesh.visible = p.status !== 'home';
+    let moving = false;
+    if (p.status === 'city' && p.target) {
+      const m = p.mesh.position;
+      const k = Math.min(1, dt * 8);
+      const dx = p.target.x - m.x, dz = p.target.z - m.z;
+      moving = Math.hypot(dx, dz) > 0.05;
+      m.x += dx * k; m.z += dz * k;
+      p.mesh.rotation.y = p.target.r || 0;
+    } else if (p.status === 'desk') {
+      const d = deskFor(p.uid);
+      if (d) { p.mesh.position.set(d.seat.x, 0, d.seat.z); p.mesh.rotation.y = Math.PI; d.busy = true; }
+    } else if (p.status === 'walk') {
+      const L = p.loop;
+      const dist = (p.loop.off + t * 3) % L.len;
+      const s = L.segs.find((q) => dist >= q.at && dist < q.at + q.l) || L.segs[0];
+      const k = (dist - s.at) / s.l;
+      const side = 3.2; // по краю дороги
+      const ang = Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z);
+      p.mesh.position.set(s.a.x + (s.b.x - s.a.x) * k + Math.cos(ang) * side, 0, s.a.z + (s.b.z - s.a.z) * k - Math.sin(ang) * side);
+      p.mesh.rotation.y = ang;
+      moving = true;
+    }
+    animateWalk(p.mesh, t, moving);
+  }
+  if (S.myDesk) S.myDesk.busy = S.atPc;
+  for (const d of world.desks) d.screen.emissiveIntensity = d.busy ? 0.9 : (d === S.myDesk ? 0.45 : 0.08);
+}
+
+async function pollPresence() {
+  if (DEMO || !S.boardId || document.hidden) return;
+  try {
+    const snap = await db.collection('boards').doc(S.boardId).collection('presence').get();
+    snap.forEach((doc) => {
+      const p = S.people.get(doc.id);
+      if (p) p.presence = Number(doc.data().lastActive) || 0;
+    });
+  } catch (e) { /* нет доступа — покажем без статусов */ }
+}
+
+// ---------- дома ----------
+function renderHomes() {
+  const all = { ...S.homes };
+  if (S.econ && S.econ.owned) all[S.uid || 'me'] = { house: S.econ.owned.house || null, name: S.name };
+  for (const [uid, h] of Object.entries(all)) world.placeHouse(lotOf(uid), h.house, h.house ? h.name : '');
+  if (S.lotMark) scene.remove(S.lotMark);
+  if (S.econ && S.econ.owned && S.econ.owned.lot && !S.econ.owned.house) {
+    const lot = lotOf(S.uid || 'me');
+    S.lotMark = labelSprite('Ваш участок', { size: 24, scale: 0.7 });
+    S.lotMark.position.set(lot.x, 3, lot.z);
+    scene.add(S.lotMark);
+  }
+}
+
+// ---------- день и ночь ----------
+function updateSky(now) {
+  const d = new Date(now);
+  const h = d.getHours() + d.getMinutes() / 60;
+  const day = Math.max(0, Math.min(1, (Math.sin(((h - 6) / 24) * Math.PI * 2) + 0.25) * 1.4));
+  const sky = new THREE.Color(0x0f172a).lerp(new THREE.Color(0xdbeafe), day);
+  scene.background = sky;
+  scene.fog.color.copy(sky);
+  sun.intensity = 0.25 + day * 1.4;
+  hemi.intensity = 0.35 + day * 0.6;
+  const night = day < 0.35;
+  for (const w of world.windows) w.material.emissiveIntensity = night ? 0.85 : 0;
+  const p = S.me ? S.me.position : { x: 0, z: 0 };
+  sun.position.set(p.x + 40, 80, p.z + 30);
+  sun.target.position.set(p.x, 0, p.z);
+}
+
+// ---------- места и действия ----------
+const PLACE_ICON = { restaurant: 'utensils', cafe: 'coffee', fuel: 'fuel', bikes: 'bike', park: 'ferris-wheel', tower: 'tower-control', carDealer: 'car', builder: 'hammer', office: 'building-2', desk: 'monitor', lot: 'house' };
+
+function nearPlace() {
+  const p = S.pos;
+  if (S.myDesk && Math.hypot(p.x - S.myDesk.seat.x, p.z - S.myDesk.seat.z) < 2.2) return { type: 'desk' };
+  const o = world.places.office;
+  if (Math.hypot(p.x - o.reception.x, p.z - o.reception.z) < 3) return { type: 'office' };
+  const lot = lotOf(S.uid || 'me');
+  if (S.econ && S.econ.owned && S.econ.owned.lot && Math.hypot(p.x - lot.x, p.z - lot.z) < 9) return { type: 'lot' };
+  let best = null, bd = 7.5;
+  for (const [type, pl] of Object.entries(world.places)) {
+    if (type === 'office') continue;
+    const d = Math.hypot(p.x - pl.door.x, p.z - pl.door.z);
+    if (d < bd) { bd = d; best = { type }; }
+  }
+  return best;
+}
+
+function personName(uid) {
+  if (!uid) return '';
+  if (uid === S.uid || uid === 'me') return 'вы';
+  const p = S.people.get(uid);
+  return (p && p.name) || 'коллега';
+}
+
+function act(label, price, onClick, { main = false, disabled = false, note = '' } = {}) {
+  return { label, price, onClick, main, disabled, note };
+}
+
+function placeActions(type) {
+  const e = S.econ || { balance: 0, owned: {} };
+  const owned = e.owned || {};
+  const acts = [];
+  let name = '', note = '';
+  const canPay = (p) => S.live && e.balance >= p;
+  const svc = (biz, key) => {
+    const s = Econ.BUSINESSES[biz].services[key];
+    acts.push(act(s.name, s.price, () => send({ t: 'service', biz, service: key }), { main: !acts.length, disabled: !canPay(s.price) }));
+  };
+  if (Econ.BUSINESSES[type]) {
+    const b = Econ.BUSINESSES[type];
+    name = b.name;
+    const owner = S.owners[type];
+    note = owner ? `Владелец: ${personName(owner)}` : 'Бизнес пока ничей, его можно купить';
+  }
+  switch (type) {
+    case 'restaurant': svc('restaurant', 'meal'); svc('restaurant', 'lunch'); note += '. Поесть нужно два раза в день, иначе тратится здоровье.'; break;
+    case 'cafe': svc('cafe', 'coffee'); note += '. Кофе даёт +30% к скорости до полуночи.'; break;
+    case 'fuel':
+      if (owned.car) svc('fuel', 'fill'); else acts.push(act('Заправка нужна, когда есть машина', 0, null, { disabled: true }));
+      break;
+    case 'bikes': svc('bikes', 'bike'); note += '. Велосипед едет как машина, бензин не нужен.'; break;
+    case 'park': svc('park', 'ride'); break;
+    case 'tower': svc('tower', 'view'); note += '. Сверху видно весь город.'; break;
+    case 'carDealer':
+      for (const k of ['carSmall', 'carCity', 'carSport']) {
+        const it = Econ.ITEMS[k];
+        acts.push(act(owned.car === k ? `${it.name} (ваша)` : it.name, it.price, () => send({ t: 'buy', item: k }), { disabled: owned.car === k || !canPay(it.price) }));
+      }
+      break;
+    case 'builder':
+    case 'lot':
+      if (type === 'lot') { name = owned.house ? 'Ваш дом' : 'Ваш участок'; note = 'Стройфирма привезёт материалы и построит дом.'; }
+      if (!owned.lot) acts.push(act(Econ.ITEMS.lot.name, Econ.ITEMS.lot.price, () => send({ t: 'buy', item: 'lot' }), { main: true, disabled: !canPay(Econ.ITEMS.lot.price) }));
+      for (const k of ['hut', 'house', 'cottage']) {
+        const it = Econ.ITEMS[k];
+        acts.push(act(owned.house === k ? `${it.name} (ваш)` : `Построить: ${it.name}`, it.price, () => send({ t: 'buy', item: k }), { disabled: !owned.lot || owned.house === k || !canPay(it.price) }));
+      }
+      break;
+    case 'office': {
+      name = world.places.office.name;
+      const working = Array.from(S.people.values()).filter((p) => p.status === 'desk').length;
+      note = working ? `Сейчас за работой: ${working}. Ваш стол подсвечен.` : 'Ваш стол подсвечен. Подойдите к нему, чтобы сесть за компьютер.';
+      if (S.myDesk) acts.push(act('Маршрут к моему столу', 0, () => startGps(S.myDesk.seat, 'Мой стол'), { main: true }));
+      break;
+    }
+    case 'desk':
+      name = 'Мой стол';
+      note = 'На компьютере открыт настоящий Blocko: доска, кабинет и чат.';
+      acts.push(act('Сесть за компьютер', 0, openPc, { main: true }));
+      break;
+    default: break;
+  }
+  if (Econ.BUSINESSES[type]) {
+    const b = Econ.BUSINESSES[type];
+    const owner = S.owners[type];
+    const mine = owner && (owner === S.uid || owner === 'me');
+    if (mine) acts.push(act(`Касса: забрать доход`, e.pending || 0, () => send({ t: 'collect' }), { disabled: !S.live || !(e.pending > 0) }));
+    else if (!owner && !e.business) acts.push(act(`Купить бизнес «${b.name}»`, b.price, () => send({ t: 'bizBuy', type }), { disabled: !canPay(b.price) }));
+  }
+  return { name, note, acts };
+}
+
+function renderPlace(force) {
+  const near = nearPlace();
+  const key = near ? `${near.type}|${JSON.stringify(S.econ)}|${JSON.stringify(S.owners)}|${S.live}` : '';
+  if (!force && key === S.placeKey) return;
+  S.placeKey = key;
+  const box = $('cityPlace');
+  if (!near || $('cityPc').classList.contains('hidden') === false) { box.classList.add('hidden'); return; }
+  const { name, note, acts } = placeActions(near.type);
+  $('cityPlaceName').textContent = name;
+  $('cityPlaceNote').textContent = note + (S.live ? '' : ' Покупки заработают, когда включат онлайн-комнату города.');
+  $('cityPlaceIcon').innerHTML = `<i data-lucide="${PLACE_ICON[near.type] || 'store'}" class="w-5 h-5"></i>`;
+  const wrap = $('cityPlaceActions');
+  wrap.textContent = '';
+  for (const a of acts) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'city-act' + (a.main ? ' is-main' : '');
+    b.disabled = a.disabled || !a.onClick;
+    b.innerHTML = `<span>${esc(a.label)}</span>${a.price ? `<span class="city-price">${a.price} блоков</span>` : ''}`;
+    if (a.onClick) b.addEventListener('click', a.onClick);
+    wrap.appendChild(b);
+  }
+  box.classList.remove('hidden');
+  icons();
+}
+
+function send(msg) {
+  if (!room.api || !S.live) { toast('Онлайн-комната города пока не включена.'); return; }
+  room.api.send(msg);
+}
+
+/** Что даёт купленная услуга герою */
+function applyService(b) {
+  const now = Date.now();
+  const n = S.needs;
+  if (b.service === 'meal' || b.service === 'lunch') { S.needs = Econ.eat(n, b.service); toast(b.service === 'lunch' ? 'Сыты и здоровы.' : 'Вкусно. Сытость вернулась.'); }
+  if (b.service === 'coffee') { S.needs = { ...n, coffeeUntil: Econ.coffeeUntil(now, TZ) }; toast('Кофе бодрит до полуночи: +30% к скорости.'); }
+  if (b.service === 'fill') { S.needs = Econ.refuel(n); toast('Полный бак.'); }
+  if (b.service === 'bike') { S.needs = { ...n, bikeUntil: Econ.coffeeUntil(now, TZ) }; setVehicle('bike'); toast('Велосипед ваш до полуночи.'); }
+  if (b.service === 'ride') {
+    const p = world.places.park;
+    S.show = { x: p.x, y: 9, z: p.z, r: 14, lx: p.x, ly: 2, lz: p.z, until: performance.now() + 9000 };
+    toast('Карусель! Через несколько секунд вернёмся.');
+  }
+  if (b.service === 'view') {
+    const p = world.places.tower;
+    S.show = { x: p.x, y: 70, z: p.z, r: 90, lx: 0, ly: 0, lz: 0, until: performance.now() + 14000 };
+    toast('Вид со смотровой башни.');
+  }
+  saveNeeds();
+  renderNeeds();
+}
+
+// ---------- сообщения комнаты ----------
+function onRoom(m) {
+  if (m.t === 'welcome') {
+    S.econ = m.econ; S.owners = m.owners || {}; S.homes = m.homes || {};
+    if (m.name) { S.name = m.name; setPersonName(S.me, S.name); }
+    for (const pl of m.players || []) {
+      const p = personFor(pl.id, pl.name);
+      p.live = true;
+      if (pl.pos) { p.target = pl.pos; p.mesh.position.set(pl.pos.x, 0, pl.pos.z); } else { const o = world.places.office.door; p.target = { x: o.x, z: o.z, r: 0 }; p.mesh.position.set(o.x, 0, o.z); }
+    }
+    renderEcon(); renderHomes(); renderPlace(true);
+  }
+  if (m.t === 'econ') {
+    S.econ = m.econ; renderEcon(); renderHomes();
+    if (m.bought) applyService(m.bought);
+    if (m.collected !== undefined) toast(m.collected > 0 ? `Касса: +${m.collected} блоков` : 'В кассе пока пусто.');
+    renderPlace(true);
+  }
+  if (m.t === 'err') { toast(m.text || 'Не получилось.'); }
+  if (m.t === 'biz') { S.owners = m.owners || {}; renderPlace(true); }
+  if (m.t === 'owned') {
+    if (m.id === S.uid || m.id === 'me') { if (S.econ) S.econ.owned = m.owned; } else { const p = S.people.get(m.id); S.homes[m.id] = { house: m.owned.house || null, name: p ? p.name : '' }; }
+    renderHomes();
+  }
+  if (m.t === 'join') { const p = personFor(m.id, m.name); p.live = true; const o = world.places.office.door; p.target = { x: o.x, z: o.z, r: 0 }; p.mesh.position.set(o.x, 0, o.z); }
+  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; }
+  if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.target = m; }
+  if (m.t === 'name') {
+    if (m.id === S.uid || m.id === 'me') { S.name = m.name; setPersonName(S.me, m.name); toast('Имя в городе сохранено.'); } else personFor(m.id, m.name);
+  }
+}
+
+function setNet(state, text) {
+  S.live = state === 'on';
+  const el = $('cityNet');
+  el.classList.toggle('hidden', state === 'on' || DEMO);
+  el.textContent = state === 'connecting' ? 'Подключаюсь к городу…' : (text || '');
+  renderPlace(true);
+}
+
+function renderEcon() {
+  $('cityBalance').textContent = S.econ ? String(S.econ.balance) : '—';
+}
+
+// ---------- боковые панели ----------
+function openSheet(title, html) {
+  $('citySheetTitle').textContent = title;
+  $('citySheetBody').innerHTML = html;
+  $('citySheet').classList.remove('hidden');
+  icons();
+}
+function closeSheet() { $('citySheet').classList.add('hidden'); }
+$('citySheetClose').addEventListener('click', closeSheet);
+
+$('cityCoins').addEventListener('click', () => {
+  const e = S.econ;
+  if (!e) { openSheet('Блоки', '<p class="text-gray-500">Счёт появится, когда включат онлайн-комнату города.</p>'); return; }
+  const row = (label, value, hint) => `<div class="city-row"><div class="flex-1"><div class="font-medium">${label}</div>${hint ? `<div class="text-xs text-gray-500">${hint}</div>` : ''}</div><div class="font-semibold tabular-nums">${value}</div></div>`;
+  openSheet('Блоки', [
+    row('На счету', e.balance),
+    row('Заработано в Blocko', e.earnedBlocko, `${e.tasks} задач в «Готово»: 25 за задачу, +10 в срок, +10 важная`),
+    row('Доход от бизнеса', e.earnedBusiness, e.business ? `${Econ.BUSINESSES[e.business].name}: в кассе ещё ${e.pending}` : 'Бизнеса пока нет'),
+    row('Потрачено', e.spent),
+    row('Подарок на старт', Econ.START_COINS),
+    '<p class="mt-3 text-xs text-gray-500">Счёт один, но заработанное в Blocko и доход от бизнеса считаются отдельно. Город не влияет на доски и задачи.</p>',
+  ].join(''));
+});
+
+$('cityPeopleBtn').addEventListener('click', () => {
+  const now = Date.now();
+  const list = Array.from(S.people.values()).map((p) => ({ p, st: statusOf(p, now) }));
+  const order = { city: 0, desk: 1, walk: 2, home: 3 };
+  list.sort((a, b) => order[a.st] - order[b.st] || String(a.p.name).localeCompare(String(b.p.name), 'ru'));
+  const html = list.length ? list.map(({ p, st }) => `
+    <button type="button" class="city-row w-full text-left" data-go="${esc(p.uid)}">
+      <span class="city-dot" style="background:${STATUS_DOT[st]}"></span>
+      <span class="flex-1 min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span><span class="block text-xs text-gray-500">${STATUS_TEXT[st]}</span></span>
+      ${st !== 'home' ? '<i data-lucide="navigation" class="w-4 h-4 text-blue-500"></i>' : ''}
+    </button>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>';
+  openSheet('Коллеги', html);
+  $('citySheetBody').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
+    const p = S.people.get(b.dataset.go);
+    if (!p || !p.mesh.visible) return;
+    startGps({ x: p.mesh.position.x, z: p.mesh.position.z }, p.name);
+    closeSheet();
+  }));
+});
+
+$('cityMeBtn').addEventListener('click', () => {
+  const e = S.econ || { owned: {} };
+  const o = e.owned || {};
+  const things = [];
+  if (o.car) things.push(Econ.ITEMS[o.car].name);
+  if (o.lot) things.push(o.house ? Econ.ITEMS[o.house].name : 'Участок');
+  if (e.business) things.push(`Бизнес: ${Econ.BUSINESSES[e.business].name}`);
+  openSheet('Мой герой', `
+    <label class="block text-xs font-medium text-gray-500 mb-1" for="cityNick">Имя в городе (в Blocko остаётся прежним)</label>
+    <div class="flex gap-2">
+      <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+      <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
+    </div>
+    <div class="mt-4 font-medium">Имущество</div>
+    <p class="text-gray-500 mt-1">${things.length ? things.map(esc).join(', ') : 'Пока ничего. Блоки даются за задачи в «Готово».'}</p>
+    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки, V — пешком/велосипед/авто, G — маршрут, C — камера, E — действие рядом со зданием.</p>`);
+  $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); closeSheet(); });
+});
+
+function openGps() {
+  const items = [];
+  if (S.myDesk) items.push(['desk', 'Мой стол в офисе', S.myDesk.seat]);
+  const o = S.econ && S.econ.owned;
+  if (o && o.lot) { const l = lotOf(S.uid || 'me'); items.push(['home', o.house ? 'Мой дом' : 'Мой участок', { x: l.x, z: l.z + 7.5 }]); }
+  for (const t of POIS) items.push([t, world.places[t].name, world.places[t].door]);
+  openSheet('Куда едем?', items.map(([k, n]) => `
+    <div class="city-row"><span class="flex-1 font-medium">${esc(n)}</span>
+      <button type="button" class="city-act !w-auto" data-gps="${k}" data-auto="0">Маршрут</button>
+      <button type="button" class="city-act is-main !w-auto" data-gps="${k}" data-auto="1">Ехать</button></div>`).join(''));
+  $('citySheetBody').querySelectorAll('[data-gps]').forEach((b) => b.addEventListener('click', () => {
+    const it = items.find((x) => x[0] === b.dataset.gps);
+    startGps(it[2], it[1], b.dataset.auto === '1');
+    closeSheet();
+  }));
+}
+$('cityGps').addEventListener('click', openGps);
+$('cityCam').addEventListener('click', cycleCam);
+$('cityMode').addEventListener('click', cycleMode);
+
+let gpsLine = null;
+function startGps(to, name, auto = false) {
+  const pts = routeIn(world, S.pos, to);
+  S.gps = { pts: pts.slice(1), name };
+  S.autopilot = auto;
+  if (gpsLine) scene.remove(gpsLine);
+  const geo = new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0.25, p.z)));
+  gpsLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x3b82f6 }));
+  scene.add(gpsLine);
+  toast(auto ? `Едем: ${name}` : `Маршрут: ${name}`);
+}
+function arrive() {
+  if (gpsLine) { scene.remove(gpsLine); gpsLine = null; }
+  toast(`На месте: ${S.gps ? S.gps.name : ''}`);
+  S.gps = null; S.autopilot = false;
+}
+
+// ---------- рабочий компьютер ----------
+function openPc() {
+  const f = $('pcFrame');
+  if (!f.src) f.src = DEMO ? 'index.html' : `board.html?b=${encodeURIComponent(S.boardId)}`;
+  $('cityPc').classList.remove('hidden');
+  $('cityPlace').classList.add('hidden');
+  S.atPc = true;
+}
+function closePc() { $('cityPc').classList.add('hidden'); S.atPc = false; renderPlace(true); }
+$('pcClose').addEventListener('click', closePc);
+$('pcBoard').addEventListener('click', () => { $('pcFrame').src = DEMO ? 'index.html' : `board.html?b=${encodeURIComponent(S.boardId)}`; });
+$('pcHome').addEventListener('click', () => { $('pcFrame').src = 'index.html'; });
+$('pcClaude').addEventListener('click', () => window.open('https://claude.ai/new', '_blank', 'noopener'));
+$('pcFull').addEventListener('click', () => {
+  let href = 'index.html';
+  try { href = $('pcFrame').contentWindow.location.href; } catch (e) { /* другой сайт */ }
+  location.href = href;
+});
+
+// ---------- подсказки ----------
+let toastTimer = null;
+function toast(text) {
+  if (!text) return;
+  const el = $('cityToast');
+  el.textContent = text;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+
+function gate(text, actions = []) {
+  $('cityGateText').textContent = text;
+  const box = $('cityGateActions');
+  box.textContent = '';
+  for (const [label, href, main] of actions) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.className = main ? 'h-11 rounded-xl bg-blue-600 text-white font-semibold flex items-center justify-center' : 'h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center';
+    a.textContent = label;
+    box.appendChild(a);
+  }
+  box.classList.toggle('hidden', !actions.length);
+  $('cityGate').classList.remove('hidden');
+}
+
+// ---------- проект ----------
+function enterBoard(boardId, board) {
+  S.boardId = boardId;
+  S.board = board;
+  try { localStorage.setItem('blocko_city_board', boardId); } catch (e) { /* ок */ }
+  for (const p of S.people.values()) scene.remove(p.mesh);
+  S.people.clear();
+  const users = board.users || {};
+  for (const uid of membersSorted()) {
+    if (uid === S.uid) continue;
+    personFor(uid, (users[uid] && users[uid].name) || 'Коллега');
+  }
+  S.myDesk = deskFor(S.uid || 'me') || world.desks[0];
+  if (room.api) room.api.close();
+  room.api = DEMO ? demoRoom({ onMessage: onRoom }) : connectRoom({
+    base: S.apiBase, boardId, getToken: () => auth.currentUser.getIdToken(), onMessage: onRoom, onStatus: setNet,
+  });
+  if (DEMO) setNet('on');
+  room.api.open();
+  pollPresence();
+}
+
+async function apiBase() {
+  try { const r = await fetch('api-endpoint.json', { cache: 'no-cache' }); const j = await r.json(); return /^https:\/\//.test(j.url || '') ? j.url.replace(/\/+$/, '') : ''; } catch (e) { return ''; }
+}
+
+function fillBoards() {
+  const sel = $('cityBoard');
+  sel.textContent = '';
+  for (const b of S.boards) {
+    const o = document.createElement('option');
+    o.value = b.id; o.textContent = b.data.title || b.data.name || 'Проект';
+    sel.appendChild(o);
+  }
+  sel.value = S.boardId;
+}
+$('cityBoard').addEventListener('change', (e) => {
+  const b = S.boards.find((x) => x.id === e.target.value);
+  if (b) enterBoard(b.id, b.data);
+});
+
+async function startReal() {
+  gate('Загружаю город…');
+  S.apiBase = await apiBase();
+  auth.onAuthStateChanged(async (user) => {
+    if (!user) { gate('Войдите в Blocko, чтобы открыть город своей команды.', [['Войти в Blocko', 'index.html', true], ['Посмотреть демо', 'city.html?demo=1']]); return; }
+    S.uid = user.uid;
+    S.name = user.displayName || 'Вы';
+    try {
+      const snap = await db.collection('boards').where('members', 'array-contains', user.uid).get();
+      S.boards = snap.docs.map((d) => ({ id: d.id, data: d.data() })).filter((b) => !b.data.isLocal);
+    } catch (e) { S.boards = []; }
+    if (!S.boards.length) { gate('Город появится, когда у вас будет проект с командой.', [['Открыть Blocko', 'index.html', true]]); return; }
+    const want = params.get('board') || (() => { try { return localStorage.getItem('blocko_city_board'); } catch (e) { return null; } })();
+    const b = S.boards.find((x) => x.id === want) || S.boards[0];
+    const me = (b.data.users || {})[S.uid];
+    if (me && me.name) S.name = me.name;
+    loadNeeds(); spawnMe(); renderNeeds();
+    S.boardId = b.id;
+    fillBoards();
+    enterBoard(b.id, b.data);
+    $('cityGate').classList.add('hidden');
+  });
+}
+
+function startDemo() {
+  $('cityDemo').classList.remove('hidden');
+  $('cityDemo').classList.add('flex');
+  S.uid = 'me';
+  const names = ['Аня', 'Борис', 'Вика', 'Олег', 'Ира', 'Дима', 'Света'];
+  const users = { me: { name: 'Вы' } };
+  names.forEach((n, i) => { users[`demo${i}`] = { name: n }; });
+  const board = { title: 'Демо-проект', owner: 'me', members: Object.keys(users), users };
+  S.boards = [{ id: 'demo', data: board }];
+  loadNeeds(); spawnMe(); renderNeeds();
+  S.boardId = 'demo';
+  fillBoards();
+  enterBoard('demo', board);
+  // Двое «за работой», остальные гуляют или дома — как будет с настоящими коллегами
+  const now = Date.now();
+  ['demo0', 'demo2'].forEach((id) => { const p = S.people.get(id); if (p) p.presence = now + 3600 * 1000; });
+  $('cityGate').classList.add('hidden');
+  toast('Демо: блоки и покупки хранятся только в этом браузере.');
+}
+
+// ---------- цикл ----------
+let last = performance.now(), needsAcc = 0, slowAcc = 0;
+function frame(nowPerf) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (nowPerf - last) / 1000);
+  last = nowPerf;
+  if (!S.me) { renderer.render(scene, camera); return; }
+  const now = Date.now();
+  const t = nowPerf / 1000;
+  if (!S.atPc) updateMe(dt, now);
+  updatePeople(dt, now);
+  traffic(t);
+  for (const a of world.animated) a(t);
+  updateCamera(dt, t);
+  needsAcc += dt;
+  if (needsAcc > 1) { S.needs = Econ.tickNeeds(S.needs, needsAcc * 1000); needsAcc = 0; renderNeeds(); }
+  slowAcc += dt;
+  if (slowAcc > 0.4) { slowAcc = 0; renderPlace(false); updateSky(now); }
+  renderer.render(scene, camera);
+}
+
+// Экономия: вкладка скрыта больше минуты — отключаемся от комнаты; вернулись — подключаемся
+let hiddenTimer = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    saveNeeds();
+    hiddenTimer = setTimeout(() => { if (room.api && !DEMO) { room.api.close(); setNet('off', 'Город на паузе, пока вкладка скрыта.'); S.paused = true; } }, 60000);
+  } else {
+    clearTimeout(hiddenTimer);
+    last = performance.now();
+    if (S.paused && room.api) { S.paused = false; room.api.open(); }
+    pollPresence();
+  }
+});
+addEventListener('pagehide', saveNeeds);
+setInterval(saveNeeds, 10000);
+setInterval(pollPresence, 60000);
+
+updateSky(Date.now());
+icons();
+requestAnimationFrame(frame);
+if (DEMO) startDemo(); else startReal();

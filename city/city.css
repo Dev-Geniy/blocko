@@ -1,0 +1,38 @@
+/* Blocko City: панели поверх игры в стиле сайта */
+.city-btn {
+  width: 3rem; height: 3rem; border-radius: 1rem; display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(228, 228, 231, 0.8);
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.15); backdrop-filter: blur(16px); color: #18181b;
+}
+.dark .city-btn { background: rgba(24, 24, 27, 0.9); border-color: #27272a; color: #f4f4f5; }
+.city-btn:hover { color: #2563eb; }
+.city-btn.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.city-pc-btn { height: 2rem; padding: 0 0.6rem; border-radius: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #e4e4e7; }
+.city-pc-btn:hover { background: #27272a; color: #fff; }
+.city-need {
+  display: flex; align-items: center; gap: 0.4rem; height: 1.75rem; padding: 0 0.55rem; border-radius: 0.7rem;
+  background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(228, 228, 231, 0.8); color: #3f3f46; backdrop-filter: blur(16px);
+}
+.dark .city-need { background: rgba(24, 24, 27, 0.9); border-color: #27272a; color: #d4d4d8; }
+.city-bar { width: 4.5rem; height: 0.4rem; border-radius: 9999px; background: rgba(113, 113, 122, 0.3); overflow: hidden; }
+.city-bar > span { display: block; height: 100%; width: 100%; border-radius: 9999px; background: #3b82f6; transition: width .4s; }
+.city-need.is-low .city-bar > span { background: #ef4444; }
+.city-need.is-low { animation: city-blink 1s steps(2, start) infinite; }
+@keyframes city-blink { to { color: #ef4444; } }
+/* Слабое здоровье: экран иногда чуть мутнеет */
+body.city-weak #cityCanvas { animation: city-haze 7s ease-in-out infinite; }
+@keyframes city-haze { 0%, 70%, 100% { filter: none; } 80%, 90% { filter: blur(1.5px) saturate(0.7); } }
+.city-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; }
+.city-row + .city-row { border-top: 1px solid rgba(113, 113, 122, 0.15); }
+.city-act {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;
+  min-height: 2.5rem; padding: 0.45rem 0.8rem; border-radius: 0.8rem; font-size: 0.85rem; font-weight: 600;
+  background: #f4f4f5; color: #18181b; text-align: left;
+}
+.dark .city-act { background: #27272a; color: #f4f4f5; }
+.city-act:hover:not(:disabled) { background: #2563eb; color: #fff; }
+.city-act:disabled { opacity: 0.45; cursor: not-allowed; }
+.city-act.is-main { background: #2563eb; color: #fff; }
+.city-price { font-variant-numeric: tabular-nums; opacity: 0.8; white-space: nowrap; }
+.city-dot { width: 0.55rem; height: 0.55rem; border-radius: 9999px; flex-shrink: 0; }
+@media (pointer: coarse) { #cityStick { display: block; } }
