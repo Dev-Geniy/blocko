@@ -1,6 +1,6 @@
 /* Меню проекта на главной (шестерёнка на карточке) и перенос между облаком и устройством.
    Требует глобальные функции и данные index.html: currentUser, db, firebase, getLocalBoards, onlineBoards,
-   exportBoard, copyBoardLink, BlockoProjectLook (project-look.js), copyBoardId, tryEnterBoard, deleteBoard, leaveBoard, renderBoardsGrid,
+   exportBoard, copyBoardLink, togglePinBoard, isBoardPinned, BlockoProjectLook (project-look.js), copyBoardId, tryEnterBoard, deleteBoard, leaveBoard, renderBoardsGrid,
    showSystemToast, BlockoAPI, lucide. */
 (function () {
   'use strict';
@@ -33,6 +33,11 @@
     const role = isLocal ? 'owner' : ((b.users || {})[me().id] || {}).role || 'editor';
     const hasPassword = !!(b.hasPassword || b.password);
     const list = [];
+    if (typeof togglePinBoard === 'function') {
+      const pinned = typeof isBoardPinned === 'function' && isBoardPinned(id);
+      list.push({ icon: pinned ? 'pin-off' : 'pin', label: pinned ? 'Открепить' : 'Закрепить сверху', hint: pinned ? '' : 'первым в списке проектов', run: () => togglePinBoard(id) });
+      list.push('sep');
+    }
     if (isOwner && window.BlockoProjectLook) list.push({ icon: 'pencil', label: 'Вид', hint: 'фон, эффект и логотип', run: () => BlockoProjectLook.open(id) });
     if (isOwner) list.push({ icon: 'building-2', label: 'Профиль компании', hint: 'страница-визитка для клиентов', run: () => openCompanyProfile(id, isLocal) });
     if (isOwner) list.push('sep');

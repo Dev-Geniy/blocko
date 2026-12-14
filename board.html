@@ -2368,6 +2368,8 @@ function processBoardData(data) {
   
   // ЭНТЕРПРАЙЗ: Динамическое SEO & SMO (Social Media Optimization)
   document.title = `${data.title || 'Проект'} — Blocko Cloud`;
+  // «Продолжить» на главной (пункт 4): последний открытый проект на этом устройстве
+  try { if (BOARD_ID) localStorage.setItem('blocko_last_board', JSON.stringify({ id: BOARD_ID, at: Date.now() })); } catch (e) {}
   if (window.BlockoChat) BlockoChat.refreshTitle(); // число непрочитанных в заголовке вкладки
   
   let ogTitle = document.querySelector('meta[property="og:title"]');
