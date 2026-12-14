@@ -252,7 +252,111 @@ async function remindersTest(ctx) {
   return { push, mail };
 }
 
-export const REMINDER_HANDLERS = { remindersGet, remindersSave, remindersTest };
+// ---------- @упоминание в комментарии (ROADMAP 17) ----------
+// Сайт сохраняет комментарий с полями { id, at, mentions: [uid] } и зовёт mentionNotify.
+// Сервер сам читает карточку: комментарий должен быть свежим и написан тем, кто зовёт;
+// уведомление уходит только участникам проекта и только раз на комментарий.
+// Канал — тот же, что у напоминаний: пуш на устройства и письмо, если человек их включил.
+const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const MENTION_FRESH_MS = 10 * 60 * 1000;
+const MAX_MENTIONS = 20;
+const needId = (v, name) => { if (typeof v !== 'string' || !ID_RE.test(v)) throw err('invalid-argument', `Некорректный ${name}.`); return v; };
+
+async function canReadBoard(db, boardId, uid) {
+  const board = await db.get(`boards/${boardId}`);
+  if (!board) throw err('not-found', 'Проект не найден.');
+  const isOwner = board.owner === uid;
+  if (!isOwner && !(board.members || []).includes(uid)) throw err('permission-denied', 'Нет доступа к проекту.');
+  const hasPassword = board.hasPassword === true || (typeof board.password === 'string' && !!board.password);
+  if (hasPassword && !isOwner) {
+    const unlock = await db.get(`boards/${boardId}/unlocks/${uid}`);
+    if (!unlock || !(Number(unlock.expiresAt) > Date.now())) throw err('permission-denied', 'Проект защищён паролем.');
+  }
+  return board;
+}
+
+/** Текст уведомления об упоминании */
+export function buildMentionMessage({ author, cardTitle, boardTitle, text, boardId, cardId }, site) {
+  const title = `Упоминание от ${author}`;
+  const snippet = String(text || '').replace(/\s+/g, ' ').trim();
+  const short = snippet.length > 140 ? `${snippet.slice(0, 139)}…` : snippet;
+  const body = `«${cardTitle}»${short ? `: ${short}` : ''}`;
+  const url = `board.html?b=${encodeURIComponent(boardId)}&c=${encodeURIComponent(cardId)}`;
+  const html = `<div style="max-width:560px;margin:0 auto;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#111">
+    <p style="margin:0 0 4px;font-weight:700;font-size:18px">Blocko</p>
+    <p style="margin:0;color:#374151">${escHtml(author)} упоминает вас в комментарии к задаче «${escHtml(cardTitle)}» · ${escHtml(boardTitle)}.</p>
+    ${short ? `<blockquote style="margin:16px 0 0;padding:10px 14px;border-left:3px solid #2563eb;background:#f3f4f6;border-radius:6px;color:#111">${escHtml(short)}</blockquote>` : ''}
+    <p style="margin:24px 0 0"><a href="${escHtml(`${site}/${url}`)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Открыть задачу</a></p>
+    <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Упоминания приходят туда же, куда напоминания о сроках. Отключить: <a href="${escHtml(`${site}/index.html?tool=reminders`)}" style="color:#9ca3af">настройки напоминаний</a>.</p>
+  </div>`;
+  const textOut = `${author} упоминает вас в комментарии к задаче «${cardTitle}» (${boardTitle}).\n\n${short ? `${short}\n\n` : ''}Открыть: ${site}/${url}\nОтключить: ${site}/index.html?tool=reminders`;
+  return { title, body, url, html, text: textOut };
+}
+
+/** data: { boardId, cardId, commentId } */
+async function mentionNotify(ctx) {
+  const { uid, db, env, data } = ctx;
+  const fetchImpl = ctx.fetch || ((...a) => fetch(...a));
+  const boardId = needId(data.boardId, 'boardId');
+  const cardId = needId(data.cardId, 'cardId');
+  const commentId = needId(data.commentId, 'commentId');
+  const board = await canReadBoard(db, boardId, uid);
+  const card = await db.get(`boards/${boardId}/cards/${cardId}`);
+  if (!card) throw err('not-found', 'Задача не найдена.');
+  const comment = (Array.isArray(card.comments) ? card.comments : []).find((c) => c && c.id === commentId);
+  if (!comment) throw err('not-found', 'Комментарий не найден.');
+  if (!comment.user || comment.user.id !== uid) throw err('permission-denied', 'Это чужой комментарий.');
+  if (!(Date.now() - Number(comment.at) < MENTION_FRESH_MS)) return { notified: 0, stale: true };
+
+  const allowed = new Set([board.owner, ...(board.members || [])].filter(Boolean));
+  const targets = [...new Set((Array.isArray(comment.mentions) ? comment.mentions : []).map(String))]
+    .filter((t) => t !== uid && allowed.has(t)).slice(0, MAX_MENTIONS);
+  if (!targets.length) return { notified: 0 };
+
+  // Один раз на комментарий: повторный вызов ничего не шлёт
+  const markPath = `mention_sent/${boardId}_${cardId}_${commentId}`;
+  const fresh = await db.runTransaction(async (tx) => {
+    if (await tx.get(markPath)) return false;
+    tx.set(markPath, { by: uid, at: Date.now(), targets });
+    return true;
+  });
+  if (!fresh) return { notified: 0, duplicate: true };
+
+  const key = await vapidKey(env).catch(() => null);
+  const mailOn = !!env.BREVO_API_KEY;
+  if (!key && !mailOn) return { notified: 0 };
+  const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
+  const users = board.users || {};
+  const author = String((users[uid] && users[uid].name) || comment.user.name || 'Участник').slice(0, 80);
+  const m = buildMentionMessage({
+    author,
+    cardTitle: String(card.title || 'Без названия').slice(0, 120),
+    boardTitle: String(board.title || 'Проект').slice(0, 80),
+    text: comment.text, boardId, cardId,
+  }, site);
+
+  let notified = 0;
+  for (const t of targets) {
+    const rec = await db.get(`reminders/${t}`).catch(() => null);
+    if (!rec) continue;
+    let got = false;
+    const subs = Array.isArray(rec.subs) ? rec.subs : [];
+    if (key && subs.length) {
+      const alive = [];
+      for (const s of subs) {
+        const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag: `blocko-mention-${commentId}`, type: 'mention' }, env, fetchImpl, key).catch(() => 0);
+        if (st !== 404 && st !== 410) alive.push(s);
+        if (st >= 200 && st < 300) got = true;
+      }
+      if (alive.length !== subs.length) await db.set(`reminders/${t}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
+    }
+    if (mailOn && rec.email && rec.emailAddr && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) got = true;
+    if (got) notified++;
+  }
+  return { notified };
+}
+
+export const REMINDER_HANDLERS = { remindersGet, remindersSave, remindersTest, mentionNotify };
 
 // ---------- ежечасная рассылка ----------
 export async function remindersCron(db, env, fetchImpl = (...a) => fetch(...a), now = new Date()) {
