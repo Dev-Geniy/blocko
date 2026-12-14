@@ -28,61 +28,42 @@
   <style>
     body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
     .glass-modal { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-    .bl-tbox { min-width: 4.1rem; padding: .7rem .5rem .55rem; border-radius: 1rem; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); text-align: center; }
-    .bl-tbox b { display: block; font-size: 1.9rem; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-    .bl-tbox span { display: block; margin-top: .35rem; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: rgba(255,255,255,.55); }
-    .bl-tsep { padding-bottom: 1.6rem; font-size: 1.5rem; font-weight: 700; color: rgba(255,255,255,.35); }
-    @media (max-width: 420px) { .bl-tbox { min-width: 3.4rem; } .bl-tbox b { font-size: 1.5rem; } .bl-tsep { display: none; } }
-    .pr-nav { display: inline-flex; gap: .25rem; padding: .3rem; border-radius: 1rem; background: rgb(243 244 246); }
-    .dark .pr-nav { background: rgb(17 24 39); }
-    .pr-nav a { padding: .45rem .8rem; border-radius: .75rem; font-size: 13px; font-weight: 600; color: rgb(107 114 128); white-space: nowrap; }
-    .pr-nav a:hover { background: #fff; color: rgb(17 24 39); } .dark .pr-nav a:hover { background: rgb(31 41 55); color: #fff; }
-    .pr-nav a.is-hot b { margin-left: .2rem; padding: .05rem .35rem; border-radius: .4rem; background: rgb(244 63 94); color: #fff; font-size: 11px; }
-    .pr-card { border-radius: 1.75rem; border: 1px solid rgb(229 231 235); background: #fff; }
-    .dark .pr-card { border-color: rgb(31 41 55); background: rgb(17 24 39); }
-    .pr-card--main { border: 2px solid rgb(37 99 235); box-shadow: 0 25px 50px -20px rgba(37,99,235,.35); }
-    .pr-kicker { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: rgb(107 114 128); }
-    .pr-list { display: grid; gap: .65rem; font-size: 14px; color: rgb(55 65 81); } .dark .pr-list { color: rgb(209 213 219); }
-    .pr-list li { display: flex; gap: .6rem; align-items: flex-start; }
-    .pr-list svg { width: 1.05rem; height: 1.05rem; flex: none; margin-top: .15rem; color: rgb(16 185 129); }
-    .pr-toggle { display: inline-flex; padding: .25rem; border-radius: .9rem; background: rgb(243 244 246); } .dark .pr-toggle { background: rgb(31 41 55); }
-    .pr-toggle button { height: 2.1rem; padding: 0 .85rem; border-radius: .7rem; font-size: 13px; font-weight: 600; color: rgb(107 114 128); }
-    .pr-toggle button span { margin-left: .2rem; font-size: 11px; font-weight: 800; color: rgb(5 150 105); }
-    .pr-toggle button[aria-checked="true"] { background: #fff; color: rgb(17 24 39); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-    .dark .pr-toggle button[aria-checked="true"] { background: rgb(55 65 81); color: #fff; }
-    .pr-promo-link { display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1rem; border-radius: .9rem; font-size: 13px; color: rgb(190 18 60); background: rgb(255 241 242); }
-    .dark .pr-promo-link { color: rgb(253 164 175); background: rgba(244,63,94,.12); }
-    .pr-promo-link s { opacity: .6; } .pr-promo-link:hover { filter: brightness(.97); }
-    .pr-old { position: relative; font-size: 2.6rem; font-weight: 800; color: rgba(255,255,255,.4); text-decoration: none; line-height: 1; padding-bottom: .35rem; }
-    .pr-old::after { content: ""; position: absolute; left: -6%; right: -6%; top: 42%; height: .3rem; border-radius: 1rem; background: rgb(244 63 94); transform: rotate(-12deg); }
-    .pr-ladder { display: grid; gap: .5rem; }
-    .pr-ladder li { position: relative; display: flex; align-items: center; gap: 1rem; min-height: 3.5rem; padding: .55rem 1rem; border-radius: 1rem; overflow: hidden; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
-    .pr-ladder__bar { position: absolute; left: 0; bottom: 0; height: 3px; width: var(--w); border-radius: 0 3px 3px 0; background: rgba(255,255,255,.28); }
-    .pr-new { background: linear-gradient(90deg, #fde68a, #fcd34d 45%, #fda4af); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .pr-ladder__label { position: relative; flex: 1; font-size: 14px; font-weight: 600; color: rgba(255,255,255,.75); }
-    .pr-ladder__label small { display: block; font-size: 11.5px; font-weight: 500; color: rgba(255,255,255,.45); }
-    .pr-ladder li > s, .pr-ladder li > b { position: relative; font-size: 1.15rem; font-weight: 800; }
-    .pr-ladder li > s { color: rgba(255,255,255,.45); }
-    .pr-ladder li.is-best { background: #fff; border-color: #fff; box-shadow: 0 12px 30px -10px rgba(251,191,36,.45); }
-    .pr-ladder li.is-best .pr-ladder__bar { height: 4px; background: linear-gradient(90deg, rgb(251 191 36), rgb(244 63 94)); }
-    .pr-ladder li.is-best .pr-ladder__label { color: rgb(17 24 39); } .pr-ladder li.is-best .pr-ladder__label small { color: rgb(190 18 60); font-weight: 700; }
-    .pr-ladder li.is-best > b { font-size: 1.5rem; color: rgb(17 24 39); }
-    .pr-perks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
-    @media (min-width: 768px) { .pr-perks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (min-width: 1100px) { .pr-perks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-    .pr-perks li { padding: 1rem; border-radius: 1.1rem; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); min-width: 0; }
-    .pr-perks svg, .pr-perks__x { display: inline-flex; height: 2.1rem; align-items: center; margin-bottom: .55rem; }
-    .pr-perks svg { width: 1.35rem; color: rgb(147 197 253); }
-    .pr-perks__x { font-size: 1.7rem; font-weight: 900; letter-spacing: -.03em; background: linear-gradient(90deg, rgb(253 230 138), rgb(253 164 175)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-    .pr-perks b { display: block; font-size: 14px; } .pr-perks small { display: block; margin-top: .15rem; font-size: 12px; line-height: 1.35; color: rgba(255,255,255,.5); }
-    .pr-perks li:nth-child(-n+2) { background: rgba(251,191,36,.08); border-color: rgba(251,191,36,.25); }
-    .pr-extra { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 1.25rem; border-radius: 1.5rem; border: 1px solid rgb(229 231 235); background: #fff; transition: border-color .15s, transform .15s, box-shadow .15s; }
-    .dark .pr-extra { border-color: rgb(31 41 55); background: rgb(17 24 39); }
-    .pr-extra:hover { border-color: rgb(59 130 246); transform: translateY(-2px); box-shadow: 0 14px 30px -18px rgba(37,99,235,.5); }
-    .pr-extra__ic { width: 2.6rem; height: 2.6rem; border-radius: .9rem; display: flex; align-items: center; justify-content: center; margin-bottom: .9rem; }
-    .pr-extra b { font-size: 15px; } .pr-extra small { font-size: 12.5px; color: rgb(107 114 128); margin-top: .1rem; }
-    .pr-extra__price { margin-top: 1rem; font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; } .pr-extra__price span { font-size: 13px; font-weight: 500; color: rgb(107 114 128); }
-    .pr-extra__uah { font-size: 11px; color: rgb(156 163 175); }
+    /* Шаги: Места → Память → Оплата */
+    .ck-steps { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; font-size: 13px; font-weight: 600; color: rgb(156 163 175); }
+    .ck-steps li { display: flex; align-items: center; gap: .4rem; }
+    .ck-steps li + li::before { content: ""; width: 1.25rem; height: 1px; background: currentColor; opacity: .5; }
+    .ck-steps button { display: inline-flex; align-items: center; gap: .45rem; padding: .15rem .1rem; border-radius: .5rem; }
+    .ck-steps button:disabled { cursor: default; }
+    .ck-steps b { width: 1.5rem; height: 1.5rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; background: rgb(243 244 246); color: rgb(107 114 128); }
+    .dark .ck-steps b { background: rgb(31 41 55); color: rgb(156 163 175); }
+    .ck-steps li.is-on { color: rgb(17 24 39); } .dark .ck-steps li.is-on { color: #fff; }
+    .ck-steps li.is-on b { background: rgb(37 99 235); color: #fff; }
+    .ck-steps li.is-done { color: rgb(75 85 99); } .dark .ck-steps li.is-done { color: rgb(209 213 219); }
+    .ck-steps li.is-done b { background: rgb(209 250 229); color: rgb(4 120 87); }
+    .dark .ck-steps li.is-done b { background: rgba(16,185,129,.18); color: rgb(110 231 183); }
+    .ck-steps li.is-skip { opacity: .45; text-decoration: line-through; }
+    /* Варианты оплаты */
+    .ck-opt { display: block; border-radius: 1.25rem; border: 2px solid rgb(229 231 235); padding: 1rem 1.1rem; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+    .dark .ck-opt { border-color: rgb(55 65 81); }
+    .ck-opt.is-on { border-color: rgb(37 99 235); box-shadow: 0 12px 30px -20px rgba(37,99,235,.7); }
+    .ck-opt--promo { position: relative; overflow: hidden; color: #fff; border-color: transparent !important; background: radial-gradient(70% 140% at 0% 0%, rgba(37,99,235,.55), transparent 60%), radial-gradient(60% 140% at 100% 100%, rgba(124,58,237,.5), transparent 60%), #0a0f22; }
+    .ck-opt--promo.is-on { box-shadow: 0 0 0 2px rgb(251 191 36), 0 16px 36px -18px rgba(251,191,36,.55); }
+    .ck-radio { appearance: none; -webkit-appearance: none; flex: none; width: 1.25rem; height: 1.25rem; margin-top: .2rem; border-radius: 999px; border: 2px solid rgb(209 213 219); display: grid; place-content: center; }
+    .dark .ck-radio { border-color: rgb(75 85 99); }
+    .ck-radio::before { content: ""; width: .55rem; height: .55rem; border-radius: 999px; transform: scale(0); transition: transform .12s; background: rgb(37 99 235); }
+    .ck-radio:checked { border-color: rgb(37 99 235); } .ck-radio:checked::before { transform: scale(1); }
+    .ck-radio:focus-visible { outline: 2px solid rgb(59 130 246); outline-offset: 2px; }
+    .ck-opt--promo .ck-radio { border-color: rgba(255,255,255,.45); }
+    .ck-opt--promo .ck-radio:checked { border-color: rgb(251 191 36); } .ck-opt--promo .ck-radio:checked::before { background: rgb(251 191 36); }
+    .ck-hot { padding: .1rem .5rem; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgb(244 63 94); color: #fff; white-space: nowrap; }
+    .ck-new { background: linear-gradient(90deg, #fde68a, #fcd34d 45%, #fda4af); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .ck-pack { border-radius: 1.25rem; border: 2px solid rgb(229 231 235); padding: 1rem; transition: border-color .15s; }
+    .dark .ck-pack { border-color: rgb(55 65 81); }
+    .ck-pack.is-on { border-color: rgb(37 99 235); }
+    .ck-step-btn { width: 2.25rem; height: 2.25rem; border-radius: .7rem; background: rgb(243 244 246); font-weight: 700; font-size: 1.1rem; }
+    .dark .ck-step-btn { background: rgb(31 41 55); }
+    .ck-period[aria-checked="true"] { border-color: rgb(37 99 235); background: rgb(239 246 255); color: rgb(29 78 216); }
+    .dark .ck-period[aria-checked="true"] { background: rgba(59,130,246,.12); color: rgb(147 197 253); }
     .inv-row { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; border-top: 1px dashed rgb(229 231 235); }
     .dark .inv-row { border-color: rgb(31 41 55); }
     .inv-row dt { width: 6.5rem; flex: none; font-size: 12px; color: rgb(107 114 128); }
@@ -90,6 +71,8 @@
     .inv-copy { flex: none; width: 2rem; height: 2rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; color: rgb(107 114 128); }
     .inv-copy:hover { background: rgb(243 244 246); color: rgb(17 24 39); }
     .dark .inv-copy:hover { background: rgb(31 41 55); color: #fff; }
+    details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+    details[open] .ck-chev { transform: rotate(180deg); }
   </style>
 </head>
 <body class="bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 min-h-[100dvh] transition-colors duration-300">
@@ -105,7 +88,7 @@
 <header class="px-3 sm:px-6 h-16 border-b border-gray-200/80 dark:border-gray-800 bg-white/80 dark:bg-gray-950/80 backdrop-blur-xl sticky top-0 z-20 flex items-center gap-2 sm:gap-3">
   <a href="index.html" class="bl-icon-btn" title="В рабочее пространство" aria-label="В рабочее пространство"><i data-lucide="arrow-left" class="w-5 h-5"></i></a>
   <div class="min-w-0">
-    <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Тариф и лимиты</h1>
+    <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">Тариф и оплата</h1>
     <p class="hidden sm:block text-xs text-gray-500 dark:text-gray-400">Места редакторов и хранилище вашей команды</p>
   </div>
   <div class="ml-auto flex items-center gap-1.5">
@@ -114,257 +97,148 @@
   </div>
 </header>
 
-<main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+<main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5">
   <div id="statusBanner" class="hidden"></div>
 
-  <!-- Текущий тариф -->
-  <section class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7" aria-labelledby="planTitle">
-    <div class="flex flex-wrap items-start justify-between gap-4">
+  <!-- Сейчас: тариф и две шкалы -->
+  <section class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6" aria-labelledby="planTitle">
+    <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Ваш тариф</p>
+    <h2 id="planTitle" class="mt-0.5 text-xl sm:text-2xl font-extrabold tracking-tight">Личный</h2>
+    <p id="planDesc" class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.</p>
+    <div id="meters" class="mt-5 grid sm:grid-cols-2 gap-5"></div>
+  </section>
+
+  <!-- Оплата: 1 места → 2 память (можно пропустить) → 3 счёт -->
+  <section id="checkout" class="scroll-mt-20 rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7" aria-label="Оплата">
+    <ol id="ckSteps" class="ck-steps" aria-label="Шаги оплаты">
+      <li data-s="1"><button type="button" data-go="1"><b>1</b>Места</button></li>
+      <li data-s="2"><button type="button" data-go="2"><b>2</b>Память</button></li>
+      <li data-s="3"><button type="button" data-go="3"><b>3</b>Оплата</button></li>
+    </ol>
+
+    <!-- Шаг 1. Места -->
+    <div id="step1" class="mt-6">
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Сколько мест нужно команде?</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора — бесплатно. Зрители всегда бесплатно.</p>
+
+      <div class="mt-5 grid gap-3" role="radiogroup" aria-label="Как оплатить места">
+        <div id="optPromo" class="ck-opt ck-opt--promo" data-opt="promo">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="radio" name="ckOpt" value="promo" class="ck-radio">
+            <span class="flex-1 min-w-0">
+              <span class="flex flex-wrap items-center gap-2"><b class="text-base sm:text-lg">10 мест на весь 2027 год</b><span class="ck-hot">Новогодняя цена</span></span>
+              <span class="block mt-1 text-sm text-white/70">Команда на 10 редакторов + 2 бесплатных, 1 ГБ, все функции и Claude</span>
+            </span>
+            <span class="text-right flex-none">
+              <s class="block text-sm font-semibold text-white/45 leading-none">$400</s>
+              <b class="ck-new block text-4xl font-black tracking-tight leading-tight">$290</b>
+              <span class="block text-[11px] text-white/55" data-promo-uah></span>
+            </span>
+          </label>
+          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/70">
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="timer" class="w-3.5 h-3.5 text-amber-300"></i>До конца акции
+              <b id="promoTimer" class="tabular-nums text-white" role="timer"><span data-t="d">0</span> дн. <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></b></span>
+            <span class="inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>Осталось <b id="promoLeft" class="text-amber-300">78</b> из <span id="promoLimit">100</span> мест по акции</span>
+          </div>
+          <p id="promoState" class="hidden mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold"></p>
+        </div>
+
+        <div id="optCustom" class="ck-opt" data-opt="custom">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="radio" name="ckOpt" value="custom" class="ck-radio">
+            <span class="flex-1 min-w-0">
+              <b class="text-base sm:text-lg">Своё количество мест</b>
+              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">$4 за место в месяц · за год от 10 мест — $40 за место</span>
+            </span>
+            <span class="text-right flex-none"><b id="cTop" class="block text-2xl font-extrabold tracking-tight">$4</b><span id="cTopSub" class="block text-[11px] text-gray-400">за 1 месяц</span></span>
+          </label>
+          <div id="customBody" class="hidden mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-4">
+            <div>
+              <div class="flex items-center justify-between gap-3"><label class="text-sm font-semibold" for="tSeats">Платных мест</label><span id="tSeatsHint" class="text-xs text-gray-400 text-right"></span></div>
+              <div class="mt-2 flex items-center gap-2">
+                <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="-1" aria-label="Меньше мест">−</button>
+                <input id="tSeats" type="number" min="1" max="200" value="1" class="h-11 w-20 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-center font-bold text-lg outline-none focus:border-blue-500">
+                <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="1" aria-label="Больше мест">+</button>
+              </div>
+            </div>
+            <div>
+              <p class="text-sm font-semibold">На сколько</p>
+              <div class="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Период оплаты">
+                <button type="button" role="radio" data-m="1" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 мес.</button>
+                <button type="button" role="radio" data-m="3" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">3 мес.</button>
+                <button type="button" role="radio" data-m="6" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">6 мес.</button>
+                <button type="button" role="radio" data-m="12" class="ck-period h-11 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">12 мес.</button>
+              </div>
+              <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 empty:hidden"></p>
+            </div>
+            <button type="button" id="tPromoHint" class="hidden w-full text-left rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-200 px-3 py-2.5 text-xs font-semibold flex items-center gap-2"><i data-lucide="gift" class="w-4 h-4 flex-none"></i><span>Выгоднее по акции: 10 мест на весь 2027 год за $290. Выбрать</span></button>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="toStep2" class="mt-6 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base">Дальше</button>
+    </div>
+
+    <!-- Шаг 2. Память: предложить и дать пропустить -->
+    <div id="step2" class="mt-6" hidden>
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Нужно больше памяти?</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">1 ГБ уже входит: хватает на задачи, чат и обычные файлы. Добавьте, если храните видео или большие архивы.</p>
+      <div class="mt-5 grid sm:grid-cols-2 gap-3">
+        <div class="ck-pack" data-pack="tP10">
+          <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-none"><i data-lucide="hard-drive" class="w-5 h-5"></i></span>
+            <div class="flex-1 min-w-0"><b>+10 ГБ</b><span class="block text-xs text-gray-500 dark:text-gray-400">Фото, документы, голосовые</span></div>
+            <b class="text-right">$3<span class="block text-[11px] font-normal text-gray-400">в месяц</span></b></div>
+          <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tP10" data-d="-1" aria-label="Убрать 10 ГБ">−</button><output id="tP10" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tP10" data-d="1" aria-label="Добавить 10 ГБ">+</button></div>
+        </div>
+        <div class="ck-pack" data-pack="tP100">
+          <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center flex-none"><i data-lucide="database" class="w-5 h-5"></i></span>
+            <div class="flex-1 min-w-0"><b>+100 ГБ</b><span class="block text-xs text-gray-500 dark:text-gray-400">Видео и большие архивы</span></div>
+            <b class="text-right">$7<span class="block text-[11px] font-normal text-gray-400">в месяц</span></b></div>
+          <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="-1" aria-label="Убрать 100 ГБ">−</button><output id="tP100" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="1" aria-label="Добавить 100 ГБ">+</button></div>
+        </div>
+      </div>
+      <div class="mt-6 grid gap-2 sm:grid-cols-[auto_1fr_1.4fr]">
+        <button type="button" data-go="1" class="h-12 px-4 rounded-xl text-sm font-semibold text-gray-500 hover:text-gray-900 dark:hover:text-white inline-flex items-center justify-center gap-1.5 order-3 sm:order-none"><i data-lucide="arrow-left" class="w-4 h-4"></i>Назад</button>
+        <button type="button" id="skip2" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold order-2 sm:order-none">Пропустить</button>
+        <button type="button" id="toStep3" class="h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold sm:col-start-3 order-1 sm:order-none">Пропустить и перейти к оплате</button>
+      </div>
+    </div>
+
+    <!-- Шаг 3. Счёт и оплата -->
+    <div id="step3" class="mt-6" hidden>
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Оплата</h2>
+      <div id="payBox" class="mt-4" aria-live="polite"></div>
+      <button type="button" id="back3" class="mt-4 h-10 px-1 text-sm font-semibold text-gray-500 hover:text-gray-900 dark:hover:text-white inline-flex items-center gap-1.5"><i data-lucide="arrow-left" class="w-4 h-4"></i>Изменить выбор</button>
+    </div>
+  </section>
+
+  <!-- Счета -->
+  <section id="tInvoicesWrap" class="hidden scroll-mt-20 rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6">
+    <h2 class="text-base font-bold">Ваши счета</h2>
+    <ul id="tInvoices" class="mt-2 divide-y divide-gray-100 dark:divide-gray-800"></ul>
+  </section>
+
+  <!-- Подробно: кто занимает места и память (свёрнуто) -->
+  <details class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+    <summary class="cursor-pointer p-5 sm:px-6 flex items-center gap-2 text-sm font-semibold">Кто занимает места и память<i data-lucide="chevron-down" class="ck-chev ml-auto w-4 h-4 text-gray-400 transition-transform"></i></summary>
+    <div class="px-5 sm:px-6 pb-6 grid sm:grid-cols-2 gap-6">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Ваш тариф</p>
-        <h2 id="planTitle" class="mt-1 text-2xl sm:text-3xl font-extrabold tracking-tight">Личный</h2>
-        <p id="planDesc" class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.</p>
+        <h3 class="text-sm font-bold">Участники</h3>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Роль меняется на доске: «Участники» → Редактор или Зритель.</p>
+        <ul id="peopleList" class="mt-3 divide-y divide-gray-100 dark:divide-gray-800"></ul>
       </div>
-      <a href="#grow" class="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2"><i data-lucide="trending-up" class="w-4 h-4"></i> Увеличить лимит</a>
-    </div>
-    <div id="meters" class="mt-6 grid sm:grid-cols-2 gap-5"></div>
-    <dl id="stats" class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"></dl>
-    <p class="mt-5 text-xs text-gray-400 leading-relaxed">Команда — все ваши облачные проекты. Редактор считается один раз, сколько бы ваших досок он ни редактировал. Вы как владелец и зрители — бесплатно. Хранилище — задачи, чат, голосовые и файлы во всех проектах.</p>
-  </section>
-
-  <!-- Тарифы: прайс · акция · доп. услуги · оплата -->
-  <section id="grow" class="scroll-mt-20" aria-labelledby="growTitle">
-    <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h2 id="growTitle" class="text-2xl font-extrabold tracking-tight">Тарифы</h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Начните бесплатно. Платите, когда команде станет тесно.</p>
-      </div>
-      <nav class="pr-nav" aria-label="Разделы тарифов">
-        <a href="#price">Прайс</a>
-        <a href="#promo" class="is-hot">Акция <b>−40%</b></a>
-        <a href="#extras">Доп. услуги</a>
-        <a href="#payTariff">Оплата</a>
-      </nav>
-    </div>
-
-    <!-- 1. Прайс -->
-    <div id="price" class="mt-6 scroll-mt-20 grid md:grid-cols-[1fr_1.35fr] gap-4">
-      <article class="pr-card p-6 sm:p-7 flex flex-col">
-        <div class="flex items-center justify-between"><p class="pr-kicker">Личный</p><span id="badgeFree" class="empty:hidden text-[11px] font-semibold px-2 py-0.5 rounded-md bg-gray-100 dark:bg-gray-800 text-gray-500"></span></div>
-        <p class="mt-4 flex items-baseline gap-2"><span class="text-5xl font-extrabold tracking-tight">$0</span><span class="text-sm text-gray-400">навсегда</span></p>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Чтобы попробовать Blocko самому или с парой коллег.</p>
-        <ul class="pr-list mt-6">
-          <li><i data-lucide="check"></i>Вы и 2 редактора</li>
-          <li><i data-lucide="check"></i>Зрители без ограничений</li>
-          <li><i data-lucide="check"></i>10 МБ на файлы и данные</li>
-          <li><i data-lucide="check"></i>Все инструменты и Claude</li>
-        </ul>
-      </article>
-
-      <article class="pr-card pr-card--main p-6 sm:p-7 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p class="pr-kicker text-blue-600 dark:text-blue-400">Команда</p>
-          <div class="pr-toggle" role="radiogroup" aria-label="Как платить">
-            <button type="button" role="radio" data-bill="1" aria-checked="false">Помесячно</button>
-            <button type="button" role="radio" data-bill="12" aria-checked="true">За год <span>−17%</span></button>
-          </div>
-        </div>
-        <div class="mt-4 flex flex-wrap items-end gap-x-3 gap-y-1">
-          <span id="teamPrice" class="text-5xl font-extrabold tracking-tight">$400</span>
-          <span id="teamPer" class="pb-1.5 text-sm text-gray-500 dark:text-gray-400">за команду в год</span>
-        </div>
-        <p id="teamSub" class="mt-1 text-sm text-gray-500 dark:text-gray-400"></p>
-        <div class="mt-6 grid sm:grid-cols-2 gap-x-6">
-          <ul class="pr-list">
-            <li><i data-lucide="check"></i>Места редакторов для всей команды</li>
-            <li><i data-lucide="check"></i><span><b>1 ГБ</b> — в 100 раз больше места</span></li>
-            <li><i data-lucide="check"></i>Зрители без ограничений</li>
-          </ul>
-          <ul class="pr-list">
-            <li><i data-lucide="check"></i>Все инструменты, рассылки и Claude</li>
-            <li><i data-lucide="check"></i>Без подписок и автосписаний</li>
-            <li><i data-lucide="check"></i>Первый месяц бесплатно</li>
-          </ul>
-        </div>
-        <div class="mt-auto pt-6 flex flex-col sm:flex-row sm:items-center gap-3">
-          <button type="button" id="teamBuy" class="whitespace-nowrap h-12 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold">Оформить Команду</button>
-          <a href="#promo" class="pr-promo-link"><i data-lucide="gift" class="w-4 h-4"></i><span>До 31 декабря — <s>$400</s> <b>$290</b> за весь год</span><i data-lucide="arrow-right" class="w-4 h-4"></i></a>
-        </div>
-      </article>
-    </div>
-
-    <!-- 2. Акционное окно -->
-    <div id="promo" class="mt-10 scroll-mt-20 relative overflow-hidden rounded-[2rem] text-white bg-[#0a0f22] shadow-2xl shadow-blue-950/30">
-      <div aria-hidden="true" class="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_80%_at_0%_0%,rgba(37,99,235,.5),transparent_60%),radial-gradient(50%_70%_at_100%_100%,rgba(124,58,237,.45),transparent_60%),radial-gradient(30%_40%_at_85%_5%,rgba(244,63,94,.28),transparent_70%)]"></div>
-      <div aria-hidden="true" class="pointer-events-none absolute inset-0 opacity-[.06] bg-[radial-gradient(circle_at_1px_1px,#fff_1px,transparent_0)] [background-size:22px_22px]"></div>
-
-      <div class="relative p-6 sm:p-10">
-        <div class="flex flex-wrap items-center justify-between gap-5">
-          <p class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-semibold"><i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i> Предновогодняя предоплата · только первым 100 командам</p>
-          <div id="promoTimer" class="flex items-end gap-1.5 sm:gap-2" role="timer" aria-label="До конца акции">
-            <div class="bl-tbox"><b data-t="d">0</b><span>дней</span></div><span class="bl-tsep">:</span>
-            <div class="bl-tbox"><b data-t="h">00</b><span>часов</span></div><span class="bl-tsep">:</span>
-            <div class="bl-tbox"><b data-t="m">00</b><span>минут</span></div><span class="bl-tsep">:</span>
-            <div class="bl-tbox"><b data-t="s">00</b><span>секунд</span></div>
-          </div>
-        </div>
-
-        <div class="mt-8 grid lg:grid-cols-[1.25fr_1fr] gap-8 lg:gap-10">
-          <div class="min-w-0">
-            <h3 class="text-3xl sm:text-5xl leading-[1.02] font-extrabold tracking-tight">Весь 2027 год<br>для вашей команды</h3>
-            <p class="mt-5 flex flex-wrap items-end gap-x-4 gap-y-1">
-              <s class="pr-old">$400</s>
-              <span class="pr-new text-6xl sm:text-7xl font-black tracking-tight leading-none">$290</span>
-              <span class="pb-2 text-sm text-white/60">за 12 месяцев<br><span data-promo-uah></span></span>
-            </p>
-            <p class="mt-5 text-white/75 text-sm sm:text-base max-w-xl">Перед Новым годом мы щедро раздаём скидку тем, кто с нами с самого начала. Для небольшой команды это <b class="text-white">самый выгодный вариант</b>: один платёж — и целый год работы без оплат и продлений.</p>
-
-            <div class="mt-6 flex gap-3 rounded-2xl bg-amber-300/10 border border-amber-300/25 p-4 text-sm">
-              <i data-lucide="badge-info" class="w-5 h-5 flex-none text-amber-300"></i>
-              <p class="text-white/85"><b class="text-white">Акция заменяет прайс.</b> Участвуете — и до 31 декабря 2027 года не платите ни помесячно, ни за год по обычной цене. Всё уже включено.</p>
-            </div>
-
-            <!-- Лестница цены -->
-            <div class="mt-7" aria-label="Сколько стоит год">
-              <p class="text-xs font-semibold uppercase tracking-wider text-white/50">Сколько стоит год «Команды»</p>
-              <ol class="pr-ladder mt-3">
-                <li><span class="pr-ladder__bar" style="--w:100%"></span><span class="pr-ladder__label">Помесячно<small>12 × $40</small></span><s>$480</s></li>
-                <li><span class="pr-ladder__bar" style="--w:83%"></span><span class="pr-ladder__label">Сразу за год<small>скидка за предоплату −$80</small></span><s>$400</s></li>
-                <li class="is-best"><span class="pr-ladder__bar" style="--w:60%"></span><span class="pr-ladder__label">До Нового года<small>−$190 · почти 5 месяцев в подарок</small></span><b>$290</b></li>
-              </ol>
-            </div>
-          </div>
-
-          <!-- Панель оплаты: счёт → «Я оплатил» → проверка → оплачено -->
-          <div class="flex flex-col gap-4 min-w-0">
-            <div id="payPanel" class="rounded-3xl bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100 p-5 sm:p-6 shadow-2xl" aria-live="polite"></div>
-            <div class="rounded-2xl bg-white/5 border border-white/10 p-4">
-              <div class="flex items-baseline justify-between gap-3 text-sm"><span class="font-semibold"><span id="promoTaken">22</span> забронировано</span><span class="text-amber-300 font-bold">осталось <span id="promoLeft">78</span></span></div>
-              <div class="mt-2.5 h-2 rounded-full bg-white/15 overflow-hidden"><i id="promoBar" class="block h-full bg-gradient-to-r from-amber-300 to-rose-400 rounded-full transition-all duration-700" style="width:22%"></i></div>
-              <p id="promoCount" class="mt-2 text-xs text-white/50">Цена действует для первых 100 команд</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Что входит -->
-        <div class="mt-10 pt-8 border-t border-white/10">
-          <p class="text-xs font-semibold uppercase tracking-wider text-white/50">Что входит</p>
-          <ul class="pr-perks mt-4">
-            <li><span class="pr-perks__x">×10</span><b>мест редакторов</b><small>плюс 2 бесплатных и вы</small></li>
-            <li><span class="pr-perks__x">×100</span><b>больше хранилища</b><small>1 ГБ вместо 10 МБ</small></li>
-            <li><i data-lucide="eye"></i><b>Зрители без лимита</b><small>клиенты, руководители, подрядчики</small></li>
-            <li><i data-lucide="layout-dashboard"></i><b>Задачи и доски</b><small>карточки, таблицы, списки, опросы</small></li>
-            <li><i data-lucide="calendar-range"></i><b>Календарь и планер</b><small>сроки и расписание команды</small></li>
-            <li><i data-lucide="bar-chart-3"></i><b>Аналитика</b><small>кто что сделал и где буксует</small></li>
-            <li><i data-lucide="send"></i><b>Рассылки</b><small>письма клиентам через ваш Brevo</small></li>
-            <li><i data-lucide="sparkles"></i><b>Claude в проектах</b><small>ИИ разбирает задачи и пишет за вас</small></li>
-            <li><i data-lucide="messages-square"></i><b>Чат и голосовые</b><small>обсуждения прямо в задачах</small></li>
-            <li><i data-lucide="building-2"></i><b>Профиль компании</b><small>страница с услугами и контактами</small></li>
-            <li><i data-lucide="graduation-cap"></i><b>Обучения</b><small>инструкции для новых сотрудников</small></li>
-            <li><i data-lucide="lock"></i><b>Цена закреплена</b><small>без автосписаний до конца 2027</small></li>
-          </ul>
-          <p class="mt-6 text-xs text-white/45">После акции — по обычному прайсу: $400 за год или $480 при помесячной оплате. Условия тарифа — в <a href="terms.html" class="underline hover:text-white/70">договоре оферты</a>.</p>
-        </div>
+        <h3 class="text-sm font-bold">Хранилище по проектам</h3>
+        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Удалённые файлы перестают учитываться при следующем пересчёте.</p>
+        <ul id="boardsList" class="mt-3 space-y-3"></ul>
       </div>
     </div>
+  </details>
 
-    <!-- 3. Доп. услуги -->
-    <div id="extras" class="mt-10 scroll-mt-20">
-      <h3 class="text-xl font-bold tracking-tight">Доп. услуги</h3>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Добавляются к тарифу «Команда», когда нужно больше. Отключаются в любой момент.</p>
-      <div class="mt-4 grid sm:grid-cols-3 gap-3">
-        <button type="button" data-checkout="seat" class="checkout pr-extra">
-          <span class="pr-extra__ic bg-blue-500/10 text-blue-600 dark:text-blue-400"><i data-lucide="user-plus" class="w-5 h-5"></i></span>
-          <b>Ещё редактор</b><small>Новый сотрудник или подрядчик</small>
-          <span class="pr-extra__price">$4<span> / мес</span></span><span class="pr-extra__uah" data-uah="4"></span>
-        </button>
-        <button type="button" data-checkout="plus10" class="checkout pr-extra">
-          <span class="pr-extra__ic bg-cyan-500/10 text-cyan-600 dark:text-cyan-400"><i data-lucide="hard-drive" class="w-5 h-5"></i></span>
-          <b>+10 ГБ</b><small>Для файлов, фото и голосовых</small>
-          <span class="pr-extra__price">$3<span> / мес</span></span><span class="pr-extra__uah" data-uah="3"></span>
-        </button>
-        <button type="button" data-checkout="plus100" class="checkout pr-extra">
-          <span class="pr-extra__ic bg-violet-500/10 text-violet-600 dark:text-violet-400"><i data-lucide="database" class="w-5 h-5"></i></span>
-          <b>+100 ГБ</b><small>Для видео и больших архивов</small>
-          <span class="pr-extra__price">$7<span> / мес</span></span><span class="pr-extra__uah" data-uah="7"></span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Оплата тарифа «Команда»: конструктор счёта -->
-    <div id="payTariff" class="mt-5 scroll-mt-20 rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-7">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div><h3 class="text-xl font-bold tracking-tight">Оплата</h3>
-          <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Соберите счёт под свою команду: места, период и хранилище. Один платёж в monobank — без подписок и автосписаний.</p></div>
-        <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 bg-gray-100 dark:bg-gray-800 rounded-full px-3 py-1"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i> Карта любого банка · Apple Pay · Google Pay</span>
-      </div>
-      <div class="mt-6 grid lg:grid-cols-[1.2fr_1fr] gap-6">
-        <div class="space-y-6">
-          <div>
-            <div class="flex items-center justify-between"><label class="text-sm font-semibold" for="tSeats">Платных мест редактора</label><span id="tSeatsHint" class="text-xs text-gray-400"></span></div>
-            <div class="mt-2 flex items-center gap-2">
-              <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="-1" aria-label="Меньше мест">−</button>
-              <input id="tSeats" type="number" min="1" max="200" value="1" class="h-11 w-24 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-center font-bold text-lg outline-none focus:border-blue-500">
-              <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="1" aria-label="Больше мест">+</button>
-              <span class="ml-2 text-xs text-gray-400 leading-snug">+ 2 бесплатных места<br>и вы как владелец</span>
-            </div>
-          </div>
-          <div>
-            <p class="text-sm font-semibold">Период</p>
-            <div id="tPeriods" class="mt-2 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Период оплаты">
-              <button type="button" role="radio" data-m="1" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 мес.</button>
-              <button type="button" role="radio" data-m="3" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">3 мес.</button>
-              <button type="button" role="radio" data-m="6" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">6 мес.</button>
-              <button type="button" role="radio" data-m="12" class="t-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">12 мес.<span class="block text-[10px] font-bold text-emerald-600 dark:text-emerald-400">$40 от 10 мест</span></button>
-            </div>
-          </div>
-          <div>
-            <p class="text-sm font-semibold">Дополнительное хранилище <span class="font-normal text-gray-400">· к 1 ГБ команды</span></p>
-            <div class="mt-2 grid sm:grid-cols-2 gap-2">
-              <div class="flex items-center gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="hard-drive" class="w-5 h-5 text-blue-500"></i><div class="flex-1"><b class="text-sm">+10 ГБ</b><span class="block text-xs text-gray-400">$3 в месяц</span></div>
-                <button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP10" data-d="-1" aria-label="Меньше">−</button><output id="tP10" class="w-5 text-center font-bold">0</output><button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP10" data-d="1" aria-label="Больше">+</button></div>
-              <div class="flex items-center gap-3 p-3 rounded-2xl border border-gray-200 dark:border-gray-800"><i data-lucide="database" class="w-5 h-5 text-violet-500"></i><div class="flex-1"><b class="text-sm">+100 ГБ</b><span class="block text-xs text-gray-400">$7 в месяц</span></div>
-                <button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP100" data-d="-1" aria-label="Меньше">−</button><output id="tP100" class="w-5 text-center font-bold">0</output><button type="button" class="t-step w-8 h-8 rounded-lg bg-gray-100 dark:bg-gray-800 font-bold" data-t="tP100" data-d="1" aria-label="Больше">+</button></div>
-            </div>
-          </div>
-        </div>
-        <div class="rounded-3xl bg-gray-50 dark:bg-gray-800/50 p-5 flex flex-col">
-          <p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Итого</p>
-          <dl id="tLines" class="mt-3 space-y-2 text-sm"></dl>
-          <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
-            <span class="text-sm text-gray-500">К оплате</span>
-            <span class="text-right"><b id="tTotal" class="text-3xl font-extrabold tracking-tight">$4</b><span id="tTotalUah" class="block text-xs text-gray-400">≈ 180 ₴</span></span>
-          </div>
-          <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 min-h-[1rem]"></p>
-          <p id="tPromoHint" class="mt-1 text-xs text-violet-600 dark:text-violet-300"></p>
-          <button type="button" id="tCreate" class="mt-auto h-12 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт</button>
-          <p class="mt-2 text-[11px] text-gray-400 text-center">Тариф включится после проверки оплаты, обычно до 12 часов</p>
-        </div>
-      </div>
-      <div id="tInvoicesWrap" class="hidden mt-7">
-        <h4 class="text-sm font-bold">Ваши счета</h4>
-        <ul id="tInvoices" class="mt-3 divide-y divide-gray-100 dark:divide-gray-800"></ul>
-      </div>
-    </div>
-  </section>
-
-  <!-- Команда -->
-  <section class="grid lg:grid-cols-2 gap-6">
-    <div class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6">
-      <h2 class="text-lg font-bold">Участники команды</h2>
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Роль меняется на доске: «Участники» → Редактор или Зритель.</p>
-      <ul id="peopleList" class="mt-4 divide-y divide-gray-100 dark:divide-gray-800"></ul>
-    </div>
-    <div class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6">
-      <h2 class="text-lg font-bold">Что занимает место</h2>
-      <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">По проектам. Удалённые файлы перестают учитываться при следующем пересчёте.</p>
-      <ul id="boardsList" class="mt-4 space-y-3"></ul>
-    </div>
-  </section>
+  <p class="text-center text-xs text-gray-400">Без подписок и автосписаний. Условия — в <a href="terms.html" class="underline hover:text-gray-600 dark:hover:text-gray-200">договоре оферты</a>.</p>
 </main>
 
-<!-- Окно «оплата скоро» -->
-<!-- Счёт на тариф -->
+<!-- Счёт на тариф (из списка «Ваши счета») -->
 <div id="invoiceModal" class="hidden fixed inset-0 z-[200] flex items-center justify-center bg-gray-900/60 dark:bg-black/80 glass-modal px-4 py-6 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Счёт на оплату">
   <div class="relative bg-white dark:bg-gray-900 rounded-3xl w-full max-w-md p-6 sm:p-7 border border-gray-200 dark:border-gray-800 shadow-2xl my-auto">
     <button type="button" id="invoiceClose" class="absolute top-4 right-4 bl-icon-btn" aria-label="Закрыть"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -459,11 +333,7 @@
     if (b.plan === 'trial' && b.trialEndsAt) d = `Бесплатно до ${B.fmtDate(b.trialEndsAt)}. Со второго месяца пользования начнётся списание: $${Math.max(1, b.editorsUsed - b.freeEditors) * B.PRICES.seatUsd}/мес.`;
     if (b.plan === 'team') d = `${b.paidSeats} ${B.plural(b.paidSeats, 'оплаченное место', 'оплаченных места', 'оплаченных мест')} + ${b.freeEditors} бесплатных, ${B.fmtBytes(b.storageLimit)}${b.paidUntil ? ` · оплачено до ${new Date(b.paidUntil - 1).toLocaleDateString('ru-RU')}` : ''}.`;
     $('planDesc').textContent = d;
-    $('badgeFree').textContent = b.plan === 'free' ? 'Текущий тариф' : '';
     $('meters').innerHTML = B.editorsMeter(b) + B.storageMeter(b);
-    const stat = (k, v) => `<div class="rounded-2xl bg-gray-50 dark:bg-gray-800/50 p-3"><dt class="text-xs text-gray-500">${k}</dt><dd class="mt-1 font-bold">${v}</dd></div>`;
-    const free = Math.max(0, b.editorsLimit - b.editorsUsed);
-    $('stats').innerHTML = stat('Проектов', b.boards) + stat('Зрителей', `${b.viewers} · бесплатно`) + stat('Свободных мест', free) + stat('Файлы / данные', `${B.fmtBytes(b.fileBytes)} / ${B.fmtBytes(b.dataBytes)}`);
 
     const people = b.people || [];
     $('peopleList').innerHTML = people.length ? people.map((p) => {
@@ -487,9 +357,58 @@
     lucide.createIcons();
   }
 
-  // ---------- Новогодняя акция ----------
+  // ---------- Шаги оплаты ----------
   const PAY = B.PAY || {};
   const P = B.PRICES.promo;
+  let step = 1;
+  let opt = 'promo'; // 'promo' — новогодняя акция, 'custom' — своё количество мест
+  let currentInv = null; // счёт, выставленный на шаге 3 (своё количество мест)
+  const promoEnded = () => Date.now() >= P.endsAt;
+  const promoMine = () => (promo && promo.mine) || null;
+  const promoVisible = () => !promoEnded() || !!(promoMine() && promoMine().code);
+
+  function setOpt(v) {
+    if (v === 'promo' && !promoVisible()) v = 'custom';
+    opt = v;
+    document.querySelectorAll('.ck-opt').forEach((el) => {
+      const on = el.dataset.opt === v;
+      el.classList.toggle('is-on', on);
+      el.querySelector('input').checked = on;
+    });
+    $('customBody').classList.toggle('hidden', v !== 'custom');
+    renderNext();
+  }
+
+  function renderNext() {
+    const mine = promoMine();
+    let label = 'Дальше';
+    if (opt === 'promo') label = mine && mine.status === 'paid' ? 'Посмотреть оплату' : mine && mine.code ? 'Открыть мой счёт' : 'Дальше — $290 за весь 2027 год';
+    else { const q = tQuote(); label = `Дальше — ${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} за $${q.seatsUsd}`; }
+    $('toStep2').textContent = label;
+  }
+
+  function goStep(n, opts) {
+    step = n;
+    if (n < 3) currentInv = null;
+    [1, 2, 3].forEach((i) => { $(`step${i}`).hidden = i !== n; });
+    $('ckSteps').querySelectorAll('li').forEach((li) => {
+      const s = Number(li.dataset.s);
+      const skipped = s === 2 && opt === 'promo';
+      li.className = s === n ? 'is-on' : skipped ? 'is-skip' : s < n ? 'is-done' : '';
+      li.querySelector('button').disabled = !(s < n && !skipped);
+    });
+    if (n === 2) renderPacks();
+    if (n === 3) renderPay();
+    lucide.createIcons({ root: $('checkout') });
+    if (!(opts && opts.quiet)) {
+      const box = $('checkout');
+      if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const h = $(`step${n}`).querySelector('.ck-title');
+      if (h) h.focus({ preventScroll: true });
+    }
+  }
+
+  // ---------- Новогодняя акция ----------
   function copyBtn(value, label) {
     return `<button type="button" class="inv-copy no-print" data-copy="${esc(value)}" title="Копировать ${esc(label)}" aria-label="Копировать ${esc(label)}"><i data-lucide="copy" class="w-4 h-4"></i></button>`;
   }
@@ -501,65 +420,92 @@
   function renderPromo(p) {
     promo = p;
     // Показываем не меньше брони, уже собранной вне сайта (PRICES.promo.reservedFloor)
-    const taken = Math.min(p.limit, Math.max(P.reservedFloor || 0, p.reserved || 0));
-    $('promoTaken').textContent = taken;
-    $('promoLeft').textContent = Math.max(0, p.limit - taken);
-    $('promoBar').style.width = `${Math.max(3, Math.round(taken / p.limit * 100))}%`;
-    $('promoCount').textContent = `Цена действует для первых ${p.limit} команд`;
-    document.querySelectorAll('[data-uah]').forEach((el) => { el.textContent = B.uah(Number(el.dataset.uah)); });
+    const limit = (p && p.limit) || P.limit;
+    const taken = Math.min(limit, Math.max(P.reservedFloor || 0, (p && p.reserved) || 0));
+    $('promoLeft').textContent = Math.max(0, limit - taken);
+    $('promoLimit').textContent = limit;
     document.querySelectorAll('[data-promo-uah]').forEach((el) => { el.textContent = B.fmtUah(P.priceUah); });
-    renderPayPanel();
+    $('optPromo').classList.toggle('hidden', !promoVisible());
+    const mine = promoMine();
+    const st = $('promoState');
+    let s = '';
+    if (mine && mine.status === 'paid') s = 'Оплачено. Тариф «Команда» активен до 31 декабря 2027 года.';
+    else if (mine && mine.status === 'claimed') s = `Платёж на проверке · счёт № ${mine.code}`;
+    else if (mine && mine.code) s = `Ваш счёт № ${mine.code} ждёт оплаты`;
+    st.textContent = s;
+    st.classList.toggle('hidden', !s);
+    if (opt === 'promo' && !promoVisible()) setOpt('custom'); else renderNext();
+    if (step === 3 && opt === 'promo') renderPay();
   }
 
-  function renderPayPanel() {
+  function trustLine() {
+    return '<p class="mt-3 text-[11px] text-gray-400 text-center flex items-center justify-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>Карта любого банка, Apple Pay, Google Pay · без автосписаний</p>';
+  }
+  const sumRow = (k, v, u) => `<div class="flex justify-between gap-3 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="text-right font-semibold">${v}${u ? `<span class="block text-[11px] font-normal text-gray-400">${u}</span>` : ''}</dd></div>`;
+
+  function promoPayHtml() {
     const p = promo;
     const mine = p && p.mine;
-    const ended = Date.now() >= P.endsAt;
-    const box = $('payPanel');
-    let html = '';
     if (mine && mine.status === 'paid') {
-      html = `<div class="text-center py-4">
+      return `<div class="text-center py-4">
         <span class="mx-auto w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><i data-lucide="badge-check" class="w-8 h-8"></i></span>
         <h4 class="mt-4 text-xl font-bold">Оплачено — спасибо!</h4>
         <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Тариф «Команда» на 10 мест + 2 бесплатных активен до 31 декабря 2027 года.</p>
         <p class="mt-4 text-xs text-gray-400">Счёт ${esc(mine.code)} · ${B.fmtUah(mine.priceUah)}</p></div>`;
-    } else if (mine && mine.status === 'claimed') {
+    }
+    if (mine && mine.status === 'claimed') {
       const c = mine.claim || {};
-      const step = (ok, text) => `<li class="flex items-start gap-2.5"><i data-lucide="${ok ? 'check-circle-2' : 'circle'}" class="w-4 h-4 mt-0.5 ${ok ? 'text-emerald-500' : 'text-gray-300 dark:text-gray-600'}"></i><span class="${ok ? '' : 'text-gray-400'}">${text}</span></li>`;
-      html = `<div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center"><i data-lucide="hourglass" class="w-5 h-5"></i></span>
+      const st = (ok, text) => `<li class="flex items-start gap-2.5"><i data-lucide="${ok ? 'check-circle-2' : 'circle'}" class="w-4 h-4 mt-0.5 ${ok ? 'text-emerald-500' : 'text-gray-300 dark:text-gray-600'}"></i><span class="${ok ? '' : 'text-gray-400'}">${text}</span></li>`;
+      return `<div class="flex items-center gap-3"><span class="w-11 h-11 rounded-2xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center"><i data-lucide="hourglass" class="w-5 h-5"></i></span>
           <div><h4 class="font-bold">Платёж на проверке</h4><p class="text-xs text-gray-500">Обычно до 12 часов · тариф включится сам</p></div></div>
         <ul class="mt-5 space-y-2.5 text-sm">
-          ${step(true, `Счёт <b>${esc(mine.code)}</b> на ${B.fmtUah(mine.priceUah)}`)}
-          ${step(!!mine.thanksAt, mine.thanksAt ? `Переход по ссылке после оплаты · ${new Date(mine.thanksAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ссылка после оплаты (откроется на странице monobank)')}
-          ${step(!!c.payerName, c.payerName ? `Отправитель: ${esc(c.payerName)}${c.last4 ? ` · •••• ${esc(c.last4)}` : ''}` : 'Имя отправителя — поможет найти платёж быстрее')}
+          ${st(true, `Счёт <b>${esc(mine.code)}</b> на ${B.fmtUah(mine.priceUah)}`)}
+          ${st(!!mine.thanksAt, mine.thanksAt ? `Переход по ссылке после оплаты · ${new Date(mine.thanksAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Ссылка после оплаты (откроется на странице monobank)')}
+          ${st(!!c.payerName, c.payerName ? `Отправитель: ${esc(c.payerName)}${c.last4 ? ` · •••• ${esc(c.last4)}` : ''}` : 'Имя отправителя — поможет найти платёж быстрее')}
         </ul>
         <button type="button" id="openClaim" class="mt-5 w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold">${c.payerName ? 'Изменить данные платежа' : 'Добавить данные платежа'}</button>
         <p class="mt-3 text-xs text-gray-400">Если что-то не так — напишите в <a class="underline" href="index.html?open=support">Поддержку</a> и укажите код ${esc(mine.code)}.</p>`;
-    } else if (mine && mine.code) {
-      html = invoiceBlock(promoSpec(mine));
-    } else if (ended) {
-      html = `<h4 class="text-lg font-bold">Акция завершилась</h4>
-        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">Тариф «Команда» по обычному прайсу: $400 за год или $40 в месяц.</p>
-        <button type="button" class="checkout mt-5 w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold" data-checkout="team">Подключить Команду</button>`;
-    } else {
-      const full = p && p.reserved >= p.limit;
-      html = `<p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Ваша цена на 2027 год</p>
-        <p class="mt-2 flex items-end gap-3"><span class="text-5xl font-extrabold tracking-tight leading-none">$290</span><span class="pb-1"><s class="block text-base font-semibold text-gray-400 leading-none">$400</s><span class="text-xs font-bold text-rose-600 dark:text-rose-400">−$110 к годовому</span></span></p>
-        <p class="mt-1.5 text-sm text-gray-500 dark:text-gray-400">${B.fmtUah(P.priceUah)} · один платёж за 12 месяцев</p>
-        <ol class="mt-5 space-y-3 text-sm">
-          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">1</span><span>Получите счёт с личным кодом</span></li>
-          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">2</span><span>Оплатите в monobank — картой любого банка, Apple Pay или Google Pay</span></li>
-          <li class="flex gap-3"><span class="w-6 h-6 rounded-full bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center flex-none">3</span><span>Нажмите «Я оплатил» — тариф включится после проверки</span></li>
-        </ol>
-        <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-6 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все места по акции заняты' : 'Забронировать за $290'}</button>
-        <p class="mt-3 text-[11px] text-gray-400 text-center flex items-center justify-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>Без автосписаний · счёт и чек для бухгалтерии</p>`;
     }
-    box.innerHTML = html;
+    if (mine && mine.code) return invoiceBlock(promoSpec(mine));
+    const full = p && p.reserved >= p.limit;
+    return `<dl class="text-sm divide-y divide-gray-100 dark:divide-gray-800">
+        ${sumRow('Тариф', '«Команда» · 10 мест + 2 бесплатных')}
+        ${sumRow('Хранилище', '1 ГБ')}
+        ${sumRow('Срок', 'до 31 декабря 2027')}
+      </dl>
+      <div class="mt-3 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
+        <span class="text-sm text-gray-500">К оплате</span>
+        <span class="text-right"><s class="text-sm font-semibold text-gray-400 mr-1.5">$400</s><b class="text-3xl font-extrabold tracking-tight">$290</b><span class="block text-xs text-gray-400">${B.fmtUah(P.priceUah)} · один платёж</span></span>
+      </div>
+      <p class="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400 text-right">Экономия $110 · цена только до 31 декабря</p>
+      <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-5 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все места по акции заняты' : 'Получить счёт на $290'}</button>
+      ${trustLine()}`;
+  }
+
+  function customPayHtml() {
+    if (currentInv) return invoiceBlock(tariffSpec(currentInv));
+    const q = tQuote();
+    return `<dl class="text-sm divide-y divide-gray-100 dark:divide-gray-800">${quoteLines(q)}</dl>
+      <div class="mt-3 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
+        <span class="text-sm text-gray-500">К оплате</span>
+        <span class="text-right"><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.uah(q.usd)} · один платёж</span></span>
+      </div>
+      ${q.annual ? `<p class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 text-right">Экономия $${q.full - q.usd} против помесячной оплаты</p>` : ''}
+      <button type="button" id="tCreate" class="mt-5 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт на $${q.usd}</button>
+      <p class="mt-2 text-[11px] text-gray-400 text-center">Тариф включится после проверки оплаты, обычно до 12 часов</p>
+      ${trustLine()}`;
+  }
+
+  function renderPay() {
+    const box = $('payBox');
+    const mine = promoMine();
+    box.innerHTML = opt === 'promo' ? promoPayHtml() : customPayHtml();
     const on = (id, fn) => { const el = document.getElementById(id); if (el) el.addEventListener('click', fn); };
     on('getInvoice', getInvoice);
+    on('tCreate', createTariffInvoice);
     on('openClaim', () => openClaim({ kind: 'promo' }, mine && mine.claim));
-    box.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
-    bindInvoice(box, mine && mine.code ? promoSpec(mine) : null, { kind: 'promo' }, mine && mine.claim);
+    if (opt === 'promo') bindInvoice(box, mine && mine.code ? promoSpec(mine) : null, { kind: 'promo' }, mine && mine.claim);
+    else if (currentInv) bindInvoice(box, tariffSpec(currentInv), { kind: 'invoice', id: currentInv.id }, currentInv.claim);
     lucide.createIcons({ root: box });
   }
 
@@ -731,6 +677,7 @@
       if (claimTarget && claimTarget.kind === 'invoice') {
         const inv = await BlockoAPI.call('claimInvoicePayment', { ...payload, id: claimTarget.id });
         invoices = invoices.map((x) => (x.id === inv.id ? inv : x));
+        if (currentInv && currentInv.id === inv.id) { currentInv = inv; if (step === 3) renderPay(); }
         renderInvoices();
         closeInvoice();
       } else {
@@ -744,7 +691,7 @@
     } finally { btn.disabled = false; }
   }
 
-  // ---------- Конструктор счёта «Команда» ----------
+  // ---------- Своё количество мест и память ----------
   let invoices = [];
   let tMonths = 1;
   const tVal = (id) => Math.max(0, parseInt(id === 'tSeats' ? $('tSeats').value : $(id).textContent, 10) || 0);
@@ -756,42 +703,50 @@
     const packsUsd = (p10 * 3 + p100 * 7) * tMonths;
     return { seats, months: tMonths, plus10: p10, plus100: p100, annual, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: seats * B.PRICES.seatUsd * tMonths + packsUsd };
   }
+  function quoteLines(q) {
+    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.annual ? '$40 в год' : `$4 × ${monthsText(q.months)}`}`, `$${q.seatsUsd}`, B.uah(q.seatsUsd));
+    if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${monthsText(q.months)}`, `$${q.plus10 * 3 * q.months}`, B.uah(q.plus10 * 3 * q.months));
+    if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${monthsText(q.months)}`, `$${q.plus100 * 7 * q.months}`, B.uah(q.plus100 * 7 * q.months));
+    return html;
+  }
   function renderQuote() {
     const q = tQuote();
-    document.querySelectorAll('.t-period').forEach((b) => {
-      const on = Number(b.dataset.m) === tMonths;
-      b.setAttribute('aria-checked', String(on));
-      b.classList.toggle('border-blue-600', on); b.classList.toggle('bg-blue-50', on); b.classList.toggle('dark:bg-blue-500/10', on); b.classList.toggle('text-blue-700', on); b.classList.toggle('dark:text-blue-300', on);
-    });
-    const line = (k, v, u) => `<div class="flex justify-between gap-3"><dt class="text-gray-500">${k}</dt><dd class="text-right font-semibold">${v}<span class="block text-[11px] font-normal text-gray-400">${u}</span></dd></div>`;
-    let html = line(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.annual ? '$40 в год' : `$4 × ${monthsText(q.months)}`}`, `$${q.seatsUsd}`, B.uah(q.seatsUsd));
-    if (q.plus10) html += line(`+${q.plus10 * 10} ГБ × ${monthsText(q.months)}`, `$${q.plus10 * 3 * q.months}`, B.uah(q.plus10 * 3 * q.months));
-    if (q.plus100) html += line(`+${q.plus100 * 100} ГБ × ${monthsText(q.months)}`, `$${q.plus100 * 7 * q.months}`, B.uah(q.plus100 * 7 * q.months));
-    $('tLines').innerHTML = html;
-    $('tTotal').textContent = `$${q.usd}`;
-    $('tTotalUah').textContent = B.uah(q.usd);
-    $('tSave').textContent = q.annual ? `Экономия $${q.full - q.usd} против помесячной оплаты` : (tMonths === 12 && q.seats < 10 ? `Цена $40 за место в год — от 10 мест (сейчас ${q.seats})` : '');
-    const promoOn = Date.now() < B.PRICES.promo.endsAt;
-    $('tPromoHint').textContent = promoOn && q.seats >= 4 ? 'До 31 декабря выгоднее акция: команда на весь 2027 год за $290 вместо $400.' : '';
+    document.querySelectorAll('.ck-period').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.m) === tMonths)));
+    $('cTop').textContent = `$${q.seatsUsd}`;
+    $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} · ${q.annual ? 'на год' : `на ${monthsText(q.months)}`}`;
+    $('tSave').textContent = q.annual ? `Экономия $${q.full - q.usd} против помесячной оплаты` : (tMonths === 12 && q.seats < 10 ? `$40 за место в год — от 10 мест (сейчас ${q.seats})` : '');
+    $('tPromoHint').classList.toggle('hidden', !(Date.now() < P.endsAt && q.seats >= 4 && promoVisible()));
+    renderNext();
+    renderPacks();
+  }
+  function renderPacks() {
+    const q = tQuote();
+    document.querySelectorAll('.ck-pack').forEach((el) => el.classList.toggle('is-on', tVal(el.dataset.pack) > 0));
+    const gb = q.plus10 * 10 + q.plus100 * 100;
+    $('skip2').classList.toggle('hidden', !gb);
+    $('toStep3').textContent = gb ? `Добавить +${gb} ГБ и перейти к оплате` : 'Пропустить и перейти к оплате';
   }
   function setSeatsHint(b) {
     if (!b) return;
     const need = Math.max(0, b.editorsUsed - b.freeEditors);
-    $('tSeatsHint').textContent = need ? `Сейчас редакторов: ${b.editorsUsed} — нужно ${need} ${B.plural(need, 'платное место', 'платных места', 'платных мест')}` : `Сейчас редакторов: ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
+    $('tSeatsHint').textContent = need ? `Сейчас редакторов: ${b.editorsUsed}, нужно ${need} ${B.plural(need, 'платное место', 'платных места', 'платных мест')}` : `Сейчас редакторов: ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
     if (!setSeatsHint.done) { setSeatsHint.done = true; $('tSeats').value = Math.max(1, need); renderQuote(); }
   }
   async function createTariffInvoice() {
     const q = tQuote();
     const btn = $('tCreate');
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     try {
       const inv = await BlockoAPI.call('createInvoice', { seats: q.seats, months: q.months, plus10: q.plus10, plus100: q.plus100 });
       invoices = [inv, ...invoices];
       renderInvoices();
-      openInvoice(inv.id);
+      currentInv = inv;
+      renderPay();
+      toast('Счёт готов', `Ваш код ${inv.code}. Оставьте его в комментарии к оплате.`, true);
     } catch (e) {
       toast('Не получилось', BlockoAPI.errorMessage(e) || 'Попробуйте ещё раз.', false);
-    } finally { btn.disabled = false; }
+      if (btn) btn.disabled = false;
+    }
   }
   const INV_STATUS = {
     issued: ['Ждёт оплаты', 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300'],
@@ -825,16 +780,19 @@
     lucide.createIcons({ root: body });
   }
   const closeInvoice = () => $('invoiceModal').classList.add('hidden');
-  function openCheckout(kind, months) {
-    if (kind === 'team') {
-      $('tSeats').value = Math.max(10, tVal('tSeats'));
-      tMonths = months || tMonths;
+
+  // Ссылки с других страниц: #promo, #grow, #payTariff
+  let hashDone = false;
+  function applyHash() {
+    if (hashDone) return;
+    hashDone = true;
+    const h = location.hash;
+    if (h === '#promo' && promoVisible()) {
+      setOpt('promo');
+      if (promoMine() && promoMine().code) goStep(3, { quiet: true });
     }
-    if (kind === 'seat') $('tSeats').value = Math.min(200, tVal('tSeats') + 1);
-    if (kind === 'plus10') $('tP10').textContent = Math.max(1, tVal('tP10'));
-    if (kind === 'plus100') $('tP100').textContent = Math.max(1, tVal('tP100'));
-    renderQuote();
-    $('payTariff').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const target = h === '#payTariff' && invoices.length ? $('tInvoicesWrap') : ['#promo', '#grow', '#payTariff'].includes(h) ? $('checkout') : null;
+    if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 300);
   }
 
   async function load(force) {
@@ -848,7 +806,7 @@
       render(b);
       renderPromo(p);
       setSeatsHint(b);
-      BlockoAPI.call('listInvoices', {}).then((list) => { invoices = list || []; renderInvoices(); }).catch(() => {});
+      BlockoAPI.call('listInvoices', {}).then((list) => { invoices = list || []; renderInvoices(); applyHash(); }).catch(() => applyHash());
     } catch (e) {
       toast('Не удалось посчитать', BlockoAPI.errorMessage(e) || 'Проверьте интернет и попробуйте ещё раз.', false);
     } finally {
@@ -860,23 +818,18 @@
   $('claimForm').addEventListener('submit', submitClaim);
   $('claimCancel').addEventListener('click', closeClaim);
   $('claimModal').addEventListener('click', (e) => { if (e.target.id === 'claimModal') closeClaim(); });
-  B.countdown($('promoTimer'), P.endsAt, () => renderPayPanel());
-  // Прайс «Команда»: помесячно / за год
-  let teamBill = 12;
-  function renderTeamPrice() {
-    const y = teamBill === 12;
-    document.querySelectorAll('[data-bill]').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.bill) === teamBill)));
-    $('teamPrice').textContent = y ? '$400' : '$40';
-    $('teamPer').textContent = y ? 'за команду в год' : 'за команду в месяц';
-    $('teamSub').innerHTML = y
-      ? `${B.uah(400)} · <span class="text-emerald-600 dark:text-emerald-400 font-semibold">2 месяца в подарок</span> против помесячной оплаты ($480)`
-      : `${B.uah(40)} в месяц · $480 за год`;
-  }
-  document.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('click', () => { teamBill = Number(b.dataset.bill); renderTeamPrice(); }));
-  $('teamBuy').addEventListener('click', () => openCheckout('team', teamBill));
-  renderTeamPrice();
-  document.querySelectorAll('.checkout').forEach((b) => b.addEventListener('click', () => openCheckout(b.dataset.checkout)));
-  document.querySelectorAll('.t-period').forEach((b) => b.addEventListener('click', () => { tMonths = Number(b.dataset.m); renderQuote(); }));
+  B.countdown($('promoTimer'), P.endsAt, () => { if (promo) renderPromo(promo); else setOpt('custom'); });
+
+  // Варианты на шаге 1: клик по карточке выбирает её
+  document.querySelectorAll('.ck-opt').forEach((el) => el.addEventListener('click', () => { if (opt !== el.dataset.opt) setOpt(el.dataset.opt); }));
+  $('tPromoHint').addEventListener('click', (e) => { e.stopPropagation(); setOpt('promo'); $('optPromo').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  $('toStep2').addEventListener('click', () => goStep(opt === 'promo' ? 3 : 2));
+  $('skip2').addEventListener('click', () => { $('tP10').textContent = '0'; $('tP100').textContent = '0'; renderQuote(); goStep(3); });
+  $('toStep3').addEventListener('click', () => goStep(3));
+  $('back3').addEventListener('click', () => goStep(opt === 'promo' ? 1 : 2));
+  $('checkout').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => goStep(Number(b.dataset.go))));
+
+  document.querySelectorAll('.ck-period').forEach((b) => b.addEventListener('click', () => { tMonths = Number(b.dataset.m); renderQuote(); }));
   document.querySelectorAll('.t-step').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.t; const max = id === 'tSeats' ? 200 : 20; const min = id === 'tSeats' ? 1 : 0;
     const v = Math.max(min, Math.min(max, tVal(id) + Number(b.dataset.d)));
@@ -884,12 +837,12 @@
     renderQuote();
   }));
   $('tSeats').addEventListener('input', renderQuote);
-  $('tCreate').addEventListener('click', createTariffInvoice);
   $('invoiceClose').addEventListener('click', closeInvoice);
   $('invoiceModal').addEventListener('click', (e) => { if (e.target.id === 'invoiceModal') closeInvoice(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeInvoice(); closeClaim(); } });
+  setOpt(promoEnded() ? 'custom' : 'promo');
   renderQuote();
-  if (location.hash === '#payTariff') setTimeout(() => $('payTariff').scrollIntoView({ block: 'start' }), 300);
+  goStep(1, { quiet: true });
   $('refreshBtn').addEventListener('click', () => load(true));
 
   lucide.createIcons();
