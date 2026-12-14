@@ -47,6 +47,7 @@ const CORE_ASSETS = [
   './mobile.css',
   './config.js',
   './security.js',
+  './copy-hint.js',
   './repeat.js',
   './api.js',
   './consent.js',
