@@ -12,7 +12,7 @@ import { handleMcp } from './mcp.js';
 import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
 import { remindersCron, trialCron } from './reminders.js';
-import { handleTelegramWebhook, WEBHOOK_PATH } from './telegram.js';
+import { handleTelegramWebhook, WEBHOOK_PATH, deliverTelegram } from './telegram.js';
 import { CityRoom as CityRoomBase, cityRoute } from './city.js';
 
 const HOURLY_CRON = '7 * * * *';
@@ -161,7 +161,16 @@ async function handleUpload(request, env, deps, origin, url) {
 // Комната города одного проекта (Durable Object, привязка CITY в wrangler.toml)
 export class CityRoom extends CityRoomBase {
   constructor(ctx, env) {
-    super(ctx, env, { getDb: (e) => getDb(e, {}), verify: (token, projectId) => verifyIdToken(token, projectId) });
+    super(ctx, env, {
+      getDb: (e) => getDb(e, {}),
+      verify: (token, projectId) => verifyIdToken(token, projectId),
+      // Срочное сообщение из города: в Telegram получателя, если он его подключил
+      notify: async (e, uid, m) => {
+        const db = getDb(e, {});
+        const rec = await db.get(`reminders/${uid}`).catch(() => null);
+        return deliverTelegram(db, e, (...a) => fetch(...a), uid, rec, m);
+      },
+    });
   }
 }
 

@@ -20,7 +20,7 @@ test('сайт и сервер считают экономику города о
   }
 });
 
-function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'] } = {}) {
+function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'], tg = ['u2'] } = {}) {
   const data = new Map();
   const store = { get: async (k) => data.get(k), put: async (k, v) => { data.set(k, structuredClone(v)); } };
   const board = {
@@ -34,12 +34,14 @@ function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'] } = {}) {
     listDocs: async (p) => { reads++; return p === 'boards/b1/cards' ? cards.map((c) => ({ id: c.id, data: c })) : []; },
   };
   const clock = { now: T0 };
+  const sent = [];
   const sessions = [];
   const logic = createCityLogic({
     boardId: 'b1', store, db,
     verify: async (tok) => { if (!String(tok).startsWith('tok-')) throw new Error('bad'); return { uid: tok.slice(4) }; },
     now: () => clock.now,
     peers: () => sessions,
+    notify: async (uid, m) => { sent.push({ uid, ...m }); return tg.includes(uid); },
   });
   async function join(uid) {
     const s = {};
@@ -48,7 +50,7 @@ function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'] } = {}) {
     return { s, out };
   }
   const send = (s, msg) => logic.onMessage(s, JSON.stringify(msg));
-  return { logic, join, send, clock, sessions, reads: () => reads };
+  return { logic, join, send, clock, sessions, sent, reads: () => reads };
 }
 
 const self = (out) => out.filter((o) => o.to === 'self').map((o) => o.msg);
@@ -217,4 +219,43 @@ test('при входе видно, у кого какой дом и машин�
   assert.equal(w.homes.u2.house, 'hut');
   assert.equal(w.homes.u2.name, 'Борис');
   assert.equal(w.homes.u1, undefined);
+});
+
+test('срочное в Telegram: только участнику, не чаще раза в час одному человеку', async () => {
+  const r = setupRoom();
+  const { s } = await r.join('u1');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'zz', text: 'Привет' }))[0].code, 'bad');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u1', text: 'Привет' }))[0].code, 'bad');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u2', text: '   ' }))[0].code, 'bad');
+  const ok = self(await r.send(s, { t: 'urgent', to: 'u2', text: 'Посмотри задачу, пожалуйста' }));
+  assert.equal(ok[0].t, 'urgentOk');
+  assert.equal(r.sent.length, 1);
+  assert.equal(r.sent[0].uid, 'u2');
+  assert.match(r.sent[0].title, /Аня/);
+  assert.equal(r.sent[0].body, 'Посмотри задачу, пожалуйста');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u2', text: 'Ещё раз' }))[0].code, 'often');
+  assert.equal(r.sent.length, 1);
+  r.clock.now += 61 * 60 * 1000;
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u2', text: 'Через час можно' }))[0].t, 'urgentOk');
+});
+
+test('срочное: нет бота у получателя — понятная ошибка и лимит не тратится', async () => {
+  const r = setupRoom();
+  const { s } = await r.join('u1');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u3', text: 'Привет' }))[0].code, 'tg');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u2', text: 'Привет' }))[0].t, 'urgentOk');
+});
+
+test('срочное: получатель может выключить, и не больше 10 в день от одного человека', async () => {
+  const r = setupRoom({ members: ['u1', 'u2', 'u3', ...Array.from({ length: 12 }, (_, i) => `x${i}`)], tg: ['u2', 'u3', ...Array.from({ length: 12 }, (_, i) => `x${i}`)] });
+  const b = await r.join('u2');
+  const pref = self(await r.send(b.s, { t: 'urgentOff', off: true }));
+  assert.equal(pref[0].t, 'prefs');
+  assert.equal(pref[0].noUrgent, true);
+  const { s } = await r.join('u1');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'u2', text: 'Привет' }))[0].code, 'off');
+  for (let i = 0; i < 10; i++) assert.equal(self(await r.send(s, { t: 'urgent', to: `x${i}`, text: 'Привет' }))[0].t, 'urgentOk');
+  assert.equal(self(await r.send(s, { t: 'urgent', to: 'x10', text: 'Привет' }))[0].code, 'limit');
+  const again = await r.join('u2');
+  assert.equal(self(again.out).find((m) => m.t === 'welcome').prefs.noUrgent, true);
 });

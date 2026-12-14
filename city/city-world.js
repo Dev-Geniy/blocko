@@ -224,57 +224,86 @@ export function buildWorld(scene) {
     places.tower = { type: 'tower', name: 'Смотровая башня', x, z, door: { x, z: z + 6 }, top: { x, y: 42, z }, group: g };
   }
 
-  // Бизнес-центр «Blocko City»: первый этаж стеклянный, внутри офис со столами
-  const desks = [];
+  // Бизнес-центр «Blocko City»: стеклянное лобби с ресепшеном и лифтом, наверху этажи-офисы (по вкладкам доски)
+  const desks = []; // столы теперь на этажах (city-rooms.js)
+  let setFloors = () => {};
   {
     const [j, k] = PLACES.office.block;
     const x = blockCenter(j), z = blockCenter(k);
-    const W = 28, D = 24, H1 = 4.5;
+    const W = 28, D = 24, H1 = 4.5, FH = 3.25;
     const g = new THREE.Group();
     const floor = box(W, 0.2, D, 0xf4f4f5); floor.position.y = 0.1; g.add(floor);
     const glass = mat(COLORS.glass, { transparent: true, opacity: 0.28, roughness: 0.1 });
     const side = (w, d, px, pz) => { const m = box(w, H1, d, glass); m.castShadow = false; m.position.set(px, H1 / 2, pz); g.add(m); };
     side(W, 0.3, 0, -D / 2); side(0.3, D, -W / 2, 0); side(0.3, D, W / 2, 0);
     side(W / 2 - 2.5, 0.3, -(W / 4 + 1.25), D / 2); side(W / 2 - 2.5, 0.3, W / 4 + 1.25, D / 2);
-    const upper = box(W, 26, D, 0x27272a); upper.position.y = H1 + 13; g.add(upper);
-    for (let fy = H1 + 2; fy < H1 + 26; fy += 3) {
-      for (let fx = -W / 2 + 2; fx <= W / 2 - 2; fx += 3) {
-        const win = box(2, 1.6, 0.2, mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0 }));
-        win.position.set(fx, fy, D / 2 + 0.05); g.add(win); windows.push(win);
-      }
-    }
-    const crown = box(W + 0.4, 1.2, D + 0.4, COLORS.accent); crown.position.y = H1 + 26.6; g.add(crown);
-    const logo = labelSprite('Blocko City', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
-    logo.position.set(0, H1 + 30, 0); g.add(logo);
     // ресепшен
     const desk = box(6, 1.1, 1.4, COLORS.accent); desk.position.set(0, 0.55, D / 2 - 4); g.add(desk);
     const recLabel = labelSprite('Ресепшен', { size: 22, scale: 0.8 }); recLabel.position.set(0, 2.4, D / 2 - 4); g.add(recLabel);
-    // рабочие места: 4 ряда по 5
-    const deskMat = mat(0xffffff), legMat2 = mat(0x71717a), screenMat = () => mat(0x18181b, { emissive: 0x3b82f6, emissiveIntensity: 0.15 });
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 5; col++) {
-        const dx = -10 + col * 5, dz = -8 + row * 5;
-        const t = new THREE.Group();
-        const top = new THREE.Mesh(new THREE.BoxGeometry(3, 0.12, 1.4), deskMat); top.position.y = 1.0; t.add(top);
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1, 0.1), legMat2); leg.position.set(0, 0.5, -0.6); t.add(leg);
-        const scr = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.85, 0.08), screenMat()); scr.position.set(0, 1.55, -0.45); t.add(scr);
-        t.position.set(dx, 0, dz);
-        g.add(t);
-        desks.push({ x: x + dx, z: z + dz, seat: { x: x + dx, z: z + dz + 1.3 }, screen: scr.material, owner: null });
-        wall(x + dx, z + dz - 0.1, 3, 1.2);
-      }
+    // лифт у дальней стены
+    const shaft = box(4.2, H1, 1.2, COLORS.wallDark); shaft.position.set(0, H1 / 2, -D / 2 + 0.6); g.add(shaft);
+    const doors = box(3, 3.2, 0.1, mat(0xd4d4d8, { metalness: 0.6, roughness: 0.3 })); doors.position.set(0, 1.6, -D / 2 + 1.25); g.add(doors);
+    const liftLabel = labelSprite('Лифт на этажи', { size: 22, scale: 0.8 }); liftLabel.position.set(0, 4.0, -D / 2 + 1.6); g.add(liftLabel);
+    // уют лобби: диваны и растения
+    for (const sx of [-1, 1]) {
+      const sofa = box(4, 0.9, 1.6, 0x64748b); sofa.position.set(sx * 9, 0.45, -2); g.add(sofa);
+      const pot = box(0.8, 0.8, 0.8, 0xa1a1aa); pot.position.set(sx * 12.5, 0.4, -D / 2 + 1.5); g.add(pot);
+      const plant = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 0), mat(COLORS.leaf, { flatShading: true })); plant.position.set(sx * 12.5, 1.5, -D / 2 + 1.5); g.add(plant);
     }
+    // Этажи: занятые вкладками светятся и подписаны, свободные «сдаются в аренду»
+    let upper = null;
+    const rentTex = (() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 96;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fef3c7'; ctx.fillRect(0, 0, 512, 96);
+      ctx.fillStyle = '#92400e'; ctx.font = '600 40px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText('Сдаётся в аренду', 24, 50);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    })();
+    const rentMat = new THREE.MeshBasicMaterial({ map: rentTex });
+    const darkWin = mat(0x52525b);
+    let floorWins = [];
+    setFloors = (list) => {
+      if (upper) { g.remove(upper); upper.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
+      for (const w of floorWins) { const i = windows.indexOf(w); if (i >= 0) windows.splice(i, 1); }
+      floorWins = [];
+      upper = new THREE.Group();
+      const n = list.length;
+      const H = n * FH;
+      const body = box(W, H, D, 0x27272a); body.position.y = H1 + H / 2; upper.add(body);
+      list.forEach((fl, i) => {
+        const fy = H1 + i * FH + FH / 2;
+        for (let fx = -W / 2 + 2; fx <= W / 2 - 2; fx += 3) {
+          if (!fl.taken && fx > -W / 2 + 2 && fx < -W / 2 + 12) continue; // место таблички
+          const win = box(2, 1.6, 0.2, fl.taken ? mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0 }) : darkWin);
+          win.position.set(fx, fy, D / 2 + 0.05); upper.add(win);
+          if (fl.taken) { windows.push(win); floorWins.push(win); }
+        }
+        if (!fl.taken) {
+          const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.7), rentMat);
+          sign.position.set(-W / 2 + 6.5, fy, D / 2 + 0.2); upper.add(sign);
+        }
+      });
+      const crown = box(W + 0.4, 1.2, D + 0.4, COLORS.accent); crown.position.y = H1 + H + 0.6; upper.add(crown);
+      const logo = labelSprite('Blocko City', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
+      logo.position.set(0, H1 + H + 4, 0); upper.add(logo);
+      g.add(upper);
+    };
+    setFloors(Array.from({ length: 8 }, () => ({ name: null, taken: false })));
     g.position.set(x, 0, z);
     scene.add(g);
     // стены с проёмом входа
     wall(x, z - D / 2, W, 0.6); wall(x - W / 2, z, 0.6, D); wall(x + W / 2, z, 0.6, D);
     wall(x - (W / 4 + 1.25), z + D / 2, W / 2 - 2.5, 0.6); wall(x + (W / 4 + 1.25), z + D / 2, W / 2 - 2.5, 0.6);
     wall(x, z + D / 2 - 4, 6, 1.4);
+    wall(x, z - D / 2 + 0.6, 4.2, 1.2);
+    wall(x - 9, z - 2, 4, 1.6); wall(x + 9, z - 2, 4, 1.6);
     places.office = {
-      type: 'office', name: 'Бизнес-центр «Blocko City»', x, z, door: { x, z: z + D / 2 + 2.5 }, reception: { x, z: z + D / 2 - 2 }, group: g,
+      type: 'office', name: 'Бизнес-центр «Blocko City»', x, z, door: { x, z: z + D / 2 + 2.5 }, reception: { x, z: z + D / 2 - 2 },
+      elevator: { x, z: z - D / 2 + 2.6 }, group: g,
       inside: (p) => Math.abs(p.x - x) < W / 2 && Math.abs(p.z - z) < D / 2,
-      // Из любой точки офиса к двери: по проходу между столами, мимо ресепшена
-      exit: (p) => [{ x: p.x, z: p.z }, { x: x - 7.5, z: p.z }, { x: x - 7.5, z: z + D / 2 - 2 }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
+      // Из любой точки лобби к двери: по проходу мимо диванов и ресепшена
+      exit: (p) => [{ x: p.x, z: p.z }, { x: x - 5, z: p.z }, { x: x - 5, z: z + D / 2 - 2 }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
     };
   }
 
@@ -304,7 +333,7 @@ export function buildWorld(scene) {
     walls.push({ x1: lot.x - size[0] / 2, z1: lot.z - size[2] / 2, x2: lot.x + size[0] / 2, z2: lot.z + size[2] / 2, house: key });
   }
 
-  return { walls, places, desks, animated, windows, placeHouse };
+  return { walls, places, desks, animated, windows, placeHouse, setFloors };
 }
 
 // ---------- машины, велосипеды, люди ----------
