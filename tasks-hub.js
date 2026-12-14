@@ -92,6 +92,30 @@
     return out;
   }
 
+  /** CRM: «следующий шаг» с датой у моих клиентов — тоже задача в «Моих задачах» */
+  async function crmSteps(board) {
+    const uid = myId();
+    const crms = await db.collection('boards').doc(board.id).collection('crms').where('members', 'array-contains', uid).get();
+    const out = [];
+    await Promise.all(crms.docs.map(async (cd) => {
+      const crm = cd.data() || {};
+      const snap = await db.collection('boards').doc(board.id).collection('crms').doc(cd.id).collection('clients').where('ownerId', '==', uid).get();
+      snap.docs.forEach((d) => {
+        const c = d.data() || {};
+        const ns = c.nextStep;
+        if (c.closedAt || !ns || !ns.text || !Number.isFinite(Number(ns.at)) || !ns.at) return;
+        const name = String(c.name || 'Клиент');
+        out.push({
+          id: `crm_${cd.id}_${d.id}`, title: `${name}: ${String(ns.text)}`, desc: '',
+          boardId: board.id, boardTitle: board.title || 'Проект', isLocal: false, col: `CRM · ${crm.name || 'Клиенты'}`, done: false,
+          due: Number(ns.at), dueHasTime: true, priority: 'normal', cl: null, mine: true, people: [],
+          href: `crm.html?b=${encodeURIComponent(board.id)}&crm=${encodeURIComponent(cd.id)}&client=${encodeURIComponent(d.id)}`,
+        });
+      });
+    }));
+    return out;
+  }
+
   const D = { cards: null, ts: 0, key: '', skipped: 0, loading: null, waitBoards: false };
 
   function boardsList() { return ((typeof onlineBoards !== 'undefined' ? onlineBoards : []) || []).filter(Boolean); }
@@ -118,7 +142,8 @@
           const snap = await db.collection('boards').doc(board.id).collection('cards').where('archived', '==', false).get();
           const legacy = (board.columns || []).flatMap((c) => (c.cards || []).map((x) => ({ ...x, columnId: String(c.id) })));
           all.push(...normalizeBoard(board, board.id, [...legacy, ...snap.docs.map((d) => ({ id: d.id, ...d.data() }))], false));
-        } catch (e) { skipped++; /* доска с паролем без недавнего ввода */ }
+        } catch (e) { skipped++; /* доска с паролем без недавнего ввода */ return; }
+        try { all.push(...await crmSteps(board)); } catch (e) { /* CRM нет или нет доступа */ }
       }));
       try {
         const local = (typeof getLocalBoards === 'function' ? getLocalBoards() : {}) || {};
@@ -347,7 +372,7 @@
     const pr = PRIO[c.priority] || PRIO.normal;
     const due = dueText(c, b);
     const dueCls = !due ? '' : c.done ? 'text-gray-400 bg-gray-100 dark:bg-gray-800' : due.tone === 'red' ? 'text-rose-600 dark:text-rose-300 bg-rose-500/10' : due.tone === 'amber' ? 'text-amber-700 dark:text-amber-300 bg-amber-500/10' : 'text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-800';
-    const href = `board.html?b=${encodeURIComponent(c.boardId)}${c.isLocal ? '' : `&c=${encodeURIComponent(c.id)}`}`;
+    const href = c.href || `board.html?b=${encodeURIComponent(c.boardId)}${c.isLocal ? '' : `&c=${encodeURIComponent(c.id)}`}`;
     const pct = c.cl ? Math.round((c.cl.done / c.cl.all) * 100) : 0;
     const people = c.people.length ? `<span class="flex -space-x-1.5">${c.people.slice(0, 3).map((p) => `<img src="${esc(p.avatar || initialsAvatar(p.name))}" alt="" title="${esc(p.name)}" referrerpolicy="no-referrer" class="w-5 h-5 rounded-full object-cover ring-2 ring-white dark:ring-gray-900 bg-gray-200 dark:bg-gray-700">`).join('')}</span>` : '';
     return `<a href="${esc(href)}" class="th-card group relative flex flex-col gap-2 p-4 pl-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-indigo-300 dark:hover:border-indigo-500/50 hover:shadow-lg hover:shadow-gray-900/5 dark:hover:shadow-black/30 overflow-hidden ${c.done ? 'opacity-60' : ''}" title="${esc(c.title)}">
