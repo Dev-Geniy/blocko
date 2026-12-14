@@ -4443,7 +4443,6 @@ function render() {
               persist();
               render();
               spawnRepeatAfterMove(cardObj, fromColId, toColId);
-              warnBlockedDone(cardObj, fromColId, toColId);
             }
           } else {
             // CLOUD ЛОГИКА: Атомарный Batch-коммит для исключения Race Condition
@@ -4479,7 +4478,6 @@ function render() {
 
               await batch.commit();
               spawnRepeatAfterMove(allCardsMap.get(String(cardId)), fromColId, toColId);
-              warnBlockedDone(allCardsMap.get(String(cardId)), fromColId, toColId);
             } catch (err) {
               console.error("Sortable Batch Error:", err);
               showSystemToast('Ошибка синхронизации', 'Порядок задач может быть нарушен. Перезагрузите страницу.', 'alert-triangle', 'text-red-500', 'bg-red-50');
@@ -4724,7 +4722,6 @@ async function quickMoveToDone(colId, cardId) {
     setUndoAction(() => moveCardToColumn(card.id, done.id, colId, oldOrder).catch(() => {}),
       `«${card.title || 'Задача'}» в «${done.name || 'Готово'}»`, { title: 'Готово', icon: 'check-circle-2', color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/30' });
     spawnRepeatAfterMove(before, colId, done.id);
-    warnBlockedDone(before, colId, done.id);
   } catch (err) {
     console.error('Quick done error:', err);
     showSystemToast('Не получилось', 'Задача не перенеслась. Попробуйте ещё раз.', 'alert-triangle', 'text-red-500', 'bg-red-50');
@@ -4794,6 +4791,7 @@ function warnBlockedDone(card, fromColId, toColId) {
 }
 
 async function spawnRepeatAfterMove(card, fromColId, toColId) {
+  warnBlockedDone(card, fromColId, toColId); // зависимости: предупредить, если до этой задачи что-то не сделано
   try {
     if (!window.BlockoRepeat || !card || String(fromColId) === String(toColId)) return;
     if (BlockoRepeat.isDoneColumn(columns, fromColId)) return; // переставили внутри «готовых»
