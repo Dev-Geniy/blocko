@@ -13,6 +13,7 @@ import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
 import { remindersCron, trialCron } from './reminders.js';
 import { handleTelegramWebhook, WEBHOOK_PATH } from './telegram.js';
+import { CityRoom as CityRoomBase, cityRoute } from './city.js';
 
 const HOURLY_CRON = '7 * * * *';
 import { refreshPublicProfiles } from './company.js';
@@ -84,6 +85,12 @@ export async function handle(request, env, deps = {}) {
   // Бот уведомлений Telegram: сюда Telegram присылает /start и /stop (проверка по секрету в заголовке)
   if (url.pathname === WEBHOOK_PATH) return handleTelegramWebhook(request, env, () => getDb(env, deps), deps.fetch || ((...a) => fetch(...a)));
 
+  // Blocko City: WebSocket комнаты города проекта (GET /city/<boardId>)
+  if (url.pathname.startsWith('/city/')) {
+    const city = cityRoute(request, env, url, origin);
+    if (city) return city;
+  }
+
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(origin) });
   if (request.method === 'GET' && (url.pathname === '/' || url.pathname === '/health')) {
     return json({ ok: true, service: 'blocko-api', operations: Object.keys(HANDLERS) }, 200, origin);
@@ -148,6 +155,13 @@ async function handleUpload(request, env, deps, origin, url) {
     return json({ result }, 200, origin);
   } catch (e) {
     return errorResponse(e, 'upload', origin);
+  }
+}
+
+// Комната города одного проекта (Durable Object, привязка CITY в wrangler.toml)
+export class CityRoom extends CityRoomBase {
+  constructor(ctx, env) {
+    super(ctx, env, { getDb: (e) => getDb(e, {}), verify: (token, projectId) => verifyIdToken(token, projectId) });
   }
 }
 
