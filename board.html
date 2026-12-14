@@ -1292,13 +1292,69 @@ document.addEventListener('keydown', (e) => {
     const editModal = document.getElementById('editCardModal');
     if (!editModal.classList.contains('hidden')) saveCard();
   }
-  // N -> Быстрая задача (если модалки закрыты и мы не печатаем текст)
-  if (e.key && e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'SELECT' && !e.target.isContentEditable) {
-    const activeModals = document.querySelectorAll('.glass-modal:not(.hidden)');
+  // Одиночные клавиши N, /, ? (пункт 13): только когда не печатаем текст и окна закрыты
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || isTypingTarget(e.target)) return;
+  if (document.querySelector('.glass-modal:not(.hidden)') || document.getElementById('hotkeysHelp')) return;
+  // N (Т в русской раскладке) -> Быстрая задача в первую колонку вкладки
+  if (e.code === 'KeyN' || (e.key && /^[nт]$/i.test(e.key))) {
     const spaceCols = getSpaceColumns();
-    if (activeModals.length === 0 && spaceCols.length > 0) quickAddCard(spaceCols[0].id);
+    if (spaceCols.length > 0 && !boardIsReadOnly()) { e.preventDefault(); quickAddCard(spaceCols[0].id); }
+    return;
+  }
+  // ? -> Окно со списком горячих клавиш
+  if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) { e.preventDefault(); openHotkeysHelp(); return; }
+  // / -> Поиск задач на доске
+  if (e.key === '/' || (e.code === 'Slash' && !e.shiftKey)) {
+    const input = document.getElementById('boardSearch');
+    if (input && input.offsetParent !== null) { e.preventDefault(); input.focus(); input.select(); }
   }
 });
+
+function isTypingTarget(el) {
+  return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+}
+/** Только просмотр: зритель облачного проекта */
+function boardIsReadOnly() {
+  if (isLocalBoard || !currentUser) return false;
+  const me = boardData.users && boardData.users[currentUser.id];
+  return !!me && me.role === 'viewer';
+}
+
+// Окно «Горячие клавиши» (?)
+function openHotkeysHelp() {
+  if (document.getElementById('hotkeysHelp')) return;
+  const mod = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl';
+  const kbd = (k) => `<kbd class="inline-flex items-center justify-center min-w-[1.75rem] h-7 px-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-xs font-semibold text-gray-700 dark:text-gray-200">${k}</kbd>`;
+  const rows = [
+    [[kbd('N')], 'Новая задача в первую колонку'],
+    [[kbd('/')], 'Поиск задач на доске'],
+    [[kbd('?')], 'Это окно'],
+    [[kbd(mod), kbd('K')], 'Поиск задач на доске'],
+    [[kbd(mod), kbd('Z')], 'Вернуть удалённое или отправленное в архив'],
+    [[kbd(mod), kbd('Enter')], 'Сохранить задачу в окне редактирования'],
+    [[kbd('Esc')], 'Закрыть окно'],
+    [['<span class="text-xs font-semibold text-gray-500 dark:text-gray-400">Двойной клик</span>'], 'Быстрая задача в этой колонке'],
+  ];
+  const wrap = document.createElement('div');
+  wrap.id = 'hotkeysHelp';
+  wrap.className = 'fixed inset-0 z-[300] flex items-center justify-center bg-gray-900/60 backdrop-blur-sm px-4';
+  wrap.innerHTML = `
+    <div class="w-full max-w-sm bg-white dark:bg-gray-900 rounded-3xl p-6 shadow-2xl border border-gray-200 dark:border-gray-800" role="dialog" aria-modal="true" aria-labelledby="hotkeysTitle">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="hotkeysTitle" class="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2"><i data-lucide="keyboard" class="w-5 h-5 text-blue-500"></i>Горячие клавиши</h3>
+        <button type="button" data-close class="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-800" aria-label="Закрыть"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-2.5">${rows.map(([keys, text]) => `<div class="flex items-center justify-between gap-4"><span class="text-sm text-gray-600 dark:text-gray-300">${text}</span><span class="flex items-center gap-1 shrink-0">${keys.join('')}</span></div>`).join('')}</div>
+    </div>`;
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey = (ev) => { if (ev.key === 'Escape' || ev.key === '?') { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  wrap.addEventListener('click', (ev) => { if (ev.target === wrap || ev.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(wrap);
+  if (window.lucide) lucide.createIcons({ root: wrap });
+  const btn = wrap.querySelector('[data-close]');
+  if (btn) btn.focus();
+}
 
 // --- 3. MARKDOWN HELPER & VOICE DICTATION ---
 function insertMarkdown(prefix, suffix) {
