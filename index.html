@@ -1518,6 +1518,23 @@ function getLocalBoards() {
   return JSON.parse(localStorage.getItem('blocko_local_boards')) || {};
 }
 
+// Закреплённые проекты (пункт 3): список id на этом устройстве, как и порядок карточек
+function getPinnedBoards() {
+  try {
+    const list = JSON.parse(localStorage.getItem('blocko_boards_pinned') || '[]');
+    return Array.isArray(list) ? list.filter(id => typeof id === 'string') : [];
+  } catch (e) { return []; }
+}
+function isBoardPinned(id) { return getPinnedBoards().includes(id); }
+function togglePinBoard(id) {
+  const list = getPinnedBoards();
+  const pinned = list.includes(id);
+  const next = pinned ? list.filter(x => x !== id) : [id, ...list];
+  try { localStorage.setItem('blocko_boards_pinned', JSON.stringify(next)); } catch (e) {}
+  renderBoardsGrid();
+  showSystemToast(pinned ? 'Откреплён' : 'Закреплён сверху', pinned ? 'Проект снова стоит на своём месте в списке.' : 'Проект теперь первый в списке на этом устройстве.', pinned ? 'pin-off' : 'pin', 'text-blue-500', 'bg-blue-50 dark:bg-blue-900/30');
+}
+
 function subscribeToBoards(userId) {
   const grid = document.getElementById('boardsGrid');
   db.collection("boards")
@@ -1548,7 +1565,15 @@ function renderBoardsGrid() {
   const combinedBoards = [...onlineBoards, ...localBoardsArr];
 
   let safeBoardOrder = Array.isArray(savedBoardOrder) ? savedBoardOrder : [];
+  const pinnedIds = getPinnedBoards();
   let sortedBoards = combinedBoards.sort((a, b) => {
+    // Закреплённые — первыми, в порядке закрепления (последний закреплённый — самый первый)
+    const pinA = pinnedIds.indexOf(a.id), pinB = pinnedIds.indexOf(b.id);
+    if (pinA !== -1 || pinB !== -1) {
+      if (pinA === -1) return 1;
+      if (pinB === -1) return -1;
+      return pinA - pinB;
+    }
     let indexA = safeBoardOrder.indexOf(a.id);
     let indexB = safeBoardOrder.indexOf(b.id);
     if (indexA === -1) indexA = 999999; 
@@ -1657,6 +1682,7 @@ function projectCardHtml(data, opts = {}) {
     const typePill = isLocal
       ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-500 dark:text-gray-400"><i data-lucide="hard-drive" class="w-3.5 h-3.5"></i>На устройстве</span>`
       : `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400"><i data-lucide="cloud" class="w-3.5 h-3.5"></i>В облаке</span>`;
+    const pinPill = !opts.preview && isBoardPinned(data.id) ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400" title="Закреплён сверху"><i data-lucide="pin" class="w-3.5 h-3.5"></i>Закреплён</span>` : '';
     const lockPill = hasPassword ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold text-gray-400" title="Защищён паролем"><i data-lucide="lock" class="w-3.5 h-3.5"></i></span>` : '';
     const rolePill = !isLocal && !isOwner ? `<span class="text-[11px] font-semibold text-gray-400">${isViewer ? 'Читатель' : 'Редактор'}</span>` : '';
 
@@ -1672,7 +1698,7 @@ function projectCardHtml(data, opts = {}) {
          class="project-card ${bgLayers ? 'pc-onimg overflow-hidden' : ''} group relative flex flex-col gap-4 p-5 rounded-3xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 hover:border-blue-300 dark:hover:border-blue-700 hover:shadow-xl hover:shadow-blue-500/5 transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
       ${bgLayers}
       <div class="flex items-center justify-between gap-2 min-h-[32px]">
-        <div class="flex items-center gap-3 min-w-0">${typePill}${lockPill}${rolePill}</div>
+        <div class="flex items-center gap-3 min-w-0">${pinPill}${typePill}${lockPill}${rolePill}</div>
         <div class="project-gear flex items-center -mr-1.5">${actions}</div>
       </div>
 
