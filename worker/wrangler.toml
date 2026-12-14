@@ -15,6 +15,8 @@ IMGBB_KEY = "22de10db6eb1f3ec3fca012dcc566961"
 # Напоминания о сроках: открытый ключ пушей (закрытый — секрет VAPID_PRIVATE_KEY) и адрес отправителя писем (ключ — секрет BREVO_API_KEY)
 VAPID_PUBLIC_KEY = "BAPxplilZYFOYkcqwHAnD_7TWE_5Sot64pA5F3meKs8n151jYI4qtxwXy1LzS_HuDn5_rRs4B3ed6gH7YJt0J74"
 MAIL_FROM = "noreply@blocko.cloud"
+# Бот уведомлений в Telegram (токен — секрет TELEGRAM_BOT_TOKEN)
+TELEGRAM_BOT_USERNAME = "blocko_pro_bot"
 
 # Ежедневная проверка команд сверх лимита (05:17 по Киеву) и ежечасные напоминания о сроках задач
 [triggers]

@@ -10,6 +10,7 @@ import { TRAINING_HANDLERS } from './trainings.js';
 import { COMPANY_HANDLERS, dropCompanyProfile } from './company.js';
 import { MAIL_HANDLERS } from './mail.js';
 import { REMINDER_HANDLERS } from './reminders.js';
+import { TELEGRAM_HANDLERS } from './telegram.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -354,4 +355,5 @@ export const HANDLERS = {
   ...COMPANY_HANDLERS,
   ...MAIL_HANDLERS,
   ...REMINDER_HANDLERS,
+  ...TELEGRAM_HANDLERS,
 };

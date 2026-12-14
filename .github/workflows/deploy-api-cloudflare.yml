@@ -9,6 +9,7 @@
 # Необязательные (без них этот канал напоминаний просто выключен):
 #   VAPID_PRIVATE_KEY — закрытый ключ пуш-уведомлений
 #   BREVO_API_KEY     — ключ Brevo для писем-напоминаний
+#   TELEGRAM_BOT_TOKEN — токен бота @blocko_pro_bot от @BotFather (уведомления в Telegram)
 # После деплоя адрес сервера автоматически записывается в api-endpoint.json — сайт начинает им пользоваться.
 name: Деплой API (Cloudflare)
 
@@ -102,10 +103,11 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
           node -e '
             const out = {};
-            for (const k of ["FIREBASE_SERVICE_ACCOUNT", "VAPID_PRIVATE_KEY", "BREVO_API_KEY"]) {
+            for (const k of ["FIREBASE_SERVICE_ACCOUNT", "VAPID_PRIVATE_KEY", "BREVO_API_KEY", "TELEGRAM_BOT_TOKEN"]) {
               const v = (process.env[k] || "").trim();
               if (v) out[k] = v;
             }

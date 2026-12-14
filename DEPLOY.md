@@ -14,6 +14,11 @@
 6. Actions → **«Деплой API (Cloudflare)»** → **Run workflow**. Адрес сервера сам запишется в `api-endpoint.json`.
 
 Дальше сервер обновляется сам после каждого изменения `worker/` в `main`.
+
+Необязательные секреты (без них этот канал напоминаний просто выключен): `VAPID_PRIVATE_KEY` (пуши),
+`BREVO_API_KEY` (письма), `TELEGRAM_BOT_TOKEN` (токен бота @blocko_pro_bot от @BotFather — уведомления в Telegram).
+После добавления секрета запустите Actions → «Деплой API (Cloudflare)» → Run workflow, чтобы он попал на сервер.
+Вебхук бота сервер регистрирует сам, когда кто-то впервые нажимает «Подключить Telegram».
 Секреты PayPal (`PAYPAL_CLIENT_ID`, `PAYPAL_SECRET`) больше не нужны — их можно удалить из GitHub и Cloudflare.
 
 ## Правила базы
