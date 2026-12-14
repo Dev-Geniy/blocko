@@ -369,7 +369,7 @@ function renderPromoList() {
       ? `<button class="btn btn-ghost" onclick="promoDecision('${esc(p.uid)}','reject')">Отменить</button>`
       : `<button class="btn bg-emerald-600 hover:bg-emerald-500 text-white" onclick="promoDecision('${esc(p.uid)}','confirm')">Подтвердить</button><button class="btn btn-ghost" onclick="promoDecision('${esc(p.uid)}','reject')">Отклонить</button>`;
     return `<div class="px-4 py-3 text-sm flex flex-col lg:flex-row lg:items-center gap-3">
-      <div class="min-w-0 flex-1"><div class="flex items-center gap-2 flex-wrap"><span class="chip font-mono">${esc(p.code || '—')}</span><b class="text-white">${esc(p.name || 'Без имени')}</b><span class="text-xs text-gray-500">${esc(p.email || p.uid)}</span><span class="chip ${st[1]}">${st[0]}</span></div>
+      <div class="min-w-0 flex-1"><div class="flex items-center gap-2 flex-wrap"><span class="chip font-mono">${esc(p.code || '—')}</span><b class="text-white">${esc(p.name || 'Без имени')}</b><span class="text-xs text-gray-500">${esc(p.email || p.uid)}</span><span class="chip ${st[1]}">${st[0]}</span><span class="chip">${Number(p.seats) || 10} мест · ${Number(p.priceUah) || 13100} ₴</span></div>
         <div class="text-xs text-gray-400 mt-1.5">${facts || 'Данных об оплате пока нет'}</div></div>
       <div class="flex gap-2 shrink-0">${actions}</div></div>`;
   }).join('') || `<div class="px-4 py-8 text-center text-gray-500 text-sm">${promoFilter === 'all' ? 'Броней пока нет' : 'Нечего проверять'}</div>`;
@@ -381,7 +381,7 @@ async function promoDecision(uid, decision) {
   const row = promoRows.find((p) => p.uid === uid) || {};
   let reason = '';
   if (decision === 'confirm') {
-    if (!confirm(`Подтвердить оплату ${row.code || ''} (${row.email || uid})?\nВключится «Команда» до 31.12.2027.`)) return;
+    if (!confirm(`Подтвердить оплату ${row.code || ''} (${row.email || uid})?\nВключится «Команда» на ${Number(row.seats) || 10} мест до 31.12.2027.\nСумма в счёте: ${Number(row.priceUah) || 13100} ₴.`)) return;
   } else {
     reason = prompt('Причина (увидит пользователь):', row.status === 'paid' ? 'Платёж отменён' : 'Не нашли поступление с этим кодом');
     if (!reason) return;

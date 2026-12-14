@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, idToken, BASE } from './helpers.js';
 import { handle } from '../src/index.js';
-import { limitsFor, statusFor, PLANS, billingCron } from '../src/billing.js';
+import { limitsFor, statusFor, PLANS, billingCron, promoPrice } from '../src/billing.js';
 import { FirestoreRest } from '../src/firestore.js';
 
 const MB = 1024 * 1024;
@@ -200,6 +200,52 @@ test('акция: код оплаты, «Я оплатил», подтвержд
   t.g.put('public/promo', { reserved: PLANS.promo.limit });
   r = await t.call('reservePromo', {}, 'p2');
   assert.equal(r.body.error.status, 'resource-exhausted');
+});
+
+test('акция: от 10 мест, каждое следующее по $29; сумма счёта и места тарифа совпадают с выбранным числом', async () => {
+  const t = setup();
+  // Цена: $29 и 1 310 ₴ за место при любом числе мест
+  for (const n of [10, 11, 15, 25, 200]) {
+    const p = promoPrice(n);
+    assert.deepEqual([p.seats, p.priceUsd, p.priceUah, p.fullUsd], [n, n * 29, n * 1310, n * 40]);
+  }
+  assert.equal(promoPrice(10).priceUah, PLANS.promo.priceUah, '10 мест — те же 13 100 ₴');
+  assert.equal(promoPrice().seats, 10, 'без числа мест — 10');
+  for (const bad of [9, 0, -5, 10.5, 201, 'x']) assert.throws(() => promoPrice(bad), /от 10 до 200/);
+
+  let r = await t.call('reservePromo', { seats: 9 }, 'q1');
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await t.call('reservePromo', { seats: 15 }, 'q1');
+  const first = r.body.result;
+  assert.deepEqual([first.seats, first.priceUsd, first.priceUah], [15, 435, 19650]);
+
+  // Пока не оплачено — число мест можно поменять, код тот же, бронь одна
+  r = await t.call('reservePromo', { seats: 25 }, 'q1');
+  assert.equal(r.body.result.code, first.code);
+  assert.deepEqual([r.body.result.seats, r.body.result.priceUsd, r.body.result.priceUah], [25, 725, 32750]);
+  assert.equal(t.g.read('promo/q1').priceUah, 32750);
+  assert.equal(t.g.read('public/promo').reserved, 1);
+  // Старый клиент без числа мест ничего не меняет
+  r = await t.call('reservePromo', {}, 'q1');
+  assert.equal(r.body.result.seats, 25);
+
+  // После «Я оплатил» сумма уже не меняется
+  r = await t.call('claimPromoPayment', { payerName: 'Олена', paidAt: Date.now() }, 'q1');
+  assert.equal(r.body.result.status, 'claimed');
+  r = await t.call('reservePromo', { seats: 11 }, 'q1');
+  assert.equal(r.body.result.seats, 25);
+  assert.equal(t.g.read('promo/q1').priceUah, 32750);
+
+  // Подтверждение включает ровно столько мест, сколько оплачено
+  t.g.put('system/admins', { emails: ['boss@test.dev'] });
+  r = await t.call('adminPromoDecision', { uid: 'q1', decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.result.status, 'paid');
+  assert.equal(t.g.read('billing/q1').paidSeats, 25);
+  r = await t.call('getBilling', { force: true }, 'q1');
+  assert.equal(r.body.result.editorsLimit, 27, '25 оплаченных + 2 бесплатных');
+
+  r = await t.call('getPromo', {}, 'q1');
+  assert.deepEqual([r.body.result.seats, r.body.result.maxSeats, r.body.result.seatYearUsd, r.body.result.seatUah], [10, 200, 29, 1310]);
 });
 
 test('limitsFor: оплаченная «Команда» после paidUntil снова бесплатная', () => {
