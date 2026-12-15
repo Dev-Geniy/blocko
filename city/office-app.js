@@ -16,13 +16,21 @@ const HIDE_CARD_KEY = 'blocko_city_hide_card';
 const BOARDS_KEY = 'blocko_city_boards';
 const CAM_KEY = 'blocko_office_cam';
 const WALK_SPEED = 4; // м/с, герой
+const RUN_SPEED = 7; // м/с, с зажатым Shift
 const PEOPLE_SPEED = 3; // м/с, коллеги по пути в офис и обратно
 const icons = () => window.lucide && window.lucide.createIcons();
 
 // ---------- сцена ----------
 const canvas = $('cityCanvas');
 const coarse = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+if (window.__officeNo3d) throw new Error('Браузер не запускает 3D');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+} catch (e) {
+  if (window.BlockoOfficeFail) window.BlockoOfficeFail('Не получилось запустить 3D.', 'Включите аппаратное ускорение в настройках браузера или откройте офис в свежем Chrome, Edge или Safari.');
+  throw e;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.5));
 renderer.shadowMap.enabled = !coarse;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -40,7 +48,9 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 const SHADOW_SPAN = 34;
 Object.assign(sun.shadow.camera, { left: -SHADOW_SPAN, right: SHADOW_SPAN, top: SHADOW_SPAN, bottom: -SHADOW_SPAN, near: 1, far: 220 });
-scene.add(hemi, sun, sun.target);
+// свет ламп в помещении: вечером и ночью внутри светло, снаружи — лишь отсвет
+const roomLight = new THREE.HemisphereLight(0xfff1dc, 0xa8a29e, 0);
+scene.add(hemi, sun, sun.target, roomLight);
 scene.fog = new THREE.Fog(0xdbeafe, 160, 420);
 
 // Небо: купол с плавным переходом от горизонта к зениту, всегда вокруг камеры
@@ -126,7 +136,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
-  if (e.code === 'Escape') { closeSheet(); closePc(); }
+  if (e.code === 'Escape') { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -222,7 +232,7 @@ function updateCamera(dt) {
     camReady = false;
     return;
   }
-  if (performance.now() > cam.manualUntil && S.moving) {
+  if (performance.now() > cam.manualUntil && S.follow) {
     const target = S.rot + Math.PI;
     let d = target - cam.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -234,11 +244,51 @@ function updateCamera(dt) {
   const h = Math.sin(cam.pitch) * cam.dist, r = Math.cos(cam.pitch) * cam.dist;
   const ox = p.x, oy = p.y + 1.5, oz = p.z;
   const want = new THREE.Vector3(ox + Math.sin(cam.yaw) * r, Math.max(p.y + 0.35, oy + h + 0.3), oz + Math.cos(cam.yaw) * r);
+  // стена между героем и камерой: камера подходит ближе, а не смотрит сквозь стену
+  const hit = camHit(ox, oz, want.x, want.z);
+  if (hit < 1) want.set(ox + (want.x - ox) * hit, oy + (want.y - oy) * Math.max(hit, 0.35), oz + (want.z - oz) * hit);
+  const toHero = (v) => Math.hypot(v.x - ox, v.z - oz);
   if (!camReady || camPos.distanceTo(want) > 20) camPos.copy(want);
+  else if (hit < 1 && toHero(want) < toHero(camPos)) camPos.lerp(want, Math.min(1, dt * 30)); // от стены — сразу
   else camPos.lerp(want, Math.min(1, dt * 12));
   camReady = true;
   camera.position.copy(camPos);
   camera.lookAt(ox, oy, oz);
+}
+
+/**
+ * Доля пути от героя до камеры, которую можно пройти, не задев высокую стену (1 — стен нет).
+ * Учитываются только стены (tall), а не мебель: над диваном камера пролетает.
+ */
+function camHit(ox, oz, tx, tz) {
+  const lv = S.level, m = 0.3, dx = tx - ox, dz = tz - oz;
+  let best = 1;
+  for (const w of world.walls) {
+    if (!w.tall || (w.lv || 0) !== lv) continue;
+    const x1 = w.x1 - m, x2 = w.x2 + m, z1 = w.z1 - m, z2 = w.z2 + m;
+    if (ox > x1 && ox < x2 && oz > z1 && oz < z2) continue; // герой сам у стены: не прижимать камеру
+    let t0 = 0, t1 = 1;
+    for (const [o, d, lo, hi] of [[ox, dx, x1, x2], [oz, dz, z1, z2]]) {
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+      let a = (lo - o) / d, b = (hi - o) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t0 < best) best = t0;
+  }
+  // у входа в здание: камера остаётся по ту же сторону стекла, что и герой, а не смотрит сквозь рамы двери
+  if (lv === 0) {
+    const len = Math.hypot(dx, dz) || 1;
+    const heroIn = tower.inside({ x: ox, z: oz });
+    const at = (t) => tower.inside({ x: ox + dx * t, z: oz + dz * t });
+    if (at(best) !== heroIn) {
+      let lo = 0, hi = best;
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) === heroIn) lo = mid; else hi = mid; }
+      best = Math.max(0, lo - 0.6 / len);
+    }
+  }
+  return Math.max(0.12, best - 0.03);
 }
 
 // ---------- движение ----------
@@ -272,11 +322,15 @@ function updateMe(dt, now) {
   }
   const moving = Math.hypot(vx, vz) > 0.05;
   S.moving = moving;
+  // Камера догоняет героя только когда он идёт вперёд: шаг вбок или назад не крутит её по кругу
+  S.follow = moving && iz > 0.1 && Math.abs(ix) <= iz * 0.6;
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const speed = running ? RUN_SPEED : WALK_SPEED;
   const was = { x: S.pos.x, z: S.pos.z };
   if (moving) {
     // в здании герой «тоньше»: проходит в двери и между мебелью
     const r = indoors() ? 0.3 : 0.5;
-    const nx = S.pos.x + vx * WALK_SPEED * dt, nz = S.pos.z + vz * WALK_SPEED * dt;
+    const nx = S.pos.x + vx * speed * dt, nz = S.pos.z + vz * speed * dt;
     if (!blocked(nx, S.pos.z, r)) S.pos.x = nx;
     if (!blocked(S.pos.x, nz, r)) S.pos.z = nz;
     if (S.cam === 'third') S.rot = Math.atan2(vx, vz);
@@ -352,8 +406,9 @@ function setDeskTag(d, text) {
   if (d.tag) { scene.remove(d.tag); d.tag.material.map.dispose(); d.tag = null; }
   d.tagText = text;
   if (!text) return;
-  d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 20, scale: 0.5, bg: 'rgba(239,246,255,0.95)' });
-  d.tag.position.set(d.x, d.y + 2.5, d.z - 0.4);
+  d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 36, scale: 0.28, color: '#1e3a8a', bg: 'rgba(239,246,255,0.95)' });
+  // сразу над монитором: читается как подпись экрана и не налезает на имя сидящего
+  d.tag.position.set(d.x, d.y + 1.78, d.z - 0.3);
   scene.add(d.tag);
 }
 
@@ -468,6 +523,13 @@ async function pollPresence() {
 }
 
 // ---------- день и ночь ----------
+/** Лампы внутри включаются в сумерках; в здании их свет ярче, чем на улице */
+function updateRoomLight(dt) {
+  const night = Math.max(0, Math.min(1, ((S.night || 0) - 0.35) / 0.4));
+  const want = night * (indoors() ? 1.15 : 0.15);
+  roomLight.intensity += (want - roomLight.intensity) * Math.min(1, dt * 3);
+}
+
 function updateSky(now) {
   const d = new Date(now);
   const h = d.getHours() + d.getMinutes() / 60;
@@ -483,6 +545,7 @@ function updateSky(now) {
   // окна и лампы зажигаются постепенно, в сумерках
   const glow = Math.max(0, Math.min(1, (0.45 - day) / 0.2)) * 0.85;
   for (const w of world.windows) w.material.emissiveIntensity = glow;
+  S.night = 1 - day;
   // солнце: утром с востока, вечером с запада; низкое — тёплое, ночью — холодная луна
   const az = ((h - 12) / 12) * Math.PI * 0.85;
   const lift = 0.35 + day * 0.65;
@@ -503,8 +566,14 @@ const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-
 function nearPlace() {
   const p = S.pos;
   let best = null, bestK = 1;
+  // то, к чему герой повёрнут, важнее того, что просто рядом; люди уступают месту (ресепшену, лифту, столу)
+  const fx = Math.sin(S.rot), fz = Math.cos(S.rot);
   const offer = (cand, pt, radius) => {
-    const k = Math.hypot(p.x - pt.x, p.z - pt.z) / radius;
+    const dx = pt.x - p.x, dz = pt.z - p.z, dist = Math.hypot(dx, dz);
+    let k = dist / radius;
+    if (k >= 1) return;
+    if (dist > 0.4) k *= (dx * fx + dz * fz) / dist > 0.3 ? 0.85 : 1.15;
+    if (cand.type === 'person') k *= 1.2;
     if (k < bestK) { bestK = k; best = cand; }
   };
   const gy = S.me ? S.me.position.y : 0;
@@ -519,7 +588,7 @@ function nearPlace() {
     for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}` }, d.seat, 1.9);
   } else {
     offer({ type: 'lift', key: 'lobby' }, tower.elevator, 3);
-    offer({ type: 'reception', key: 'r' }, tower.reception, 3);
+    offer({ type: 'reception', key: 'r' }, tower.reception, 4.5);
   }
   return best;
 }
@@ -593,7 +662,7 @@ function renderPlace(force) {
     b.type = 'button';
     b.className = 'city-act' + (a.main ? ' is-main' : '');
     b.disabled = a.disabled || !a.onClick;
-    b.innerHTML = `<span>${esc(a.label)}</span>`;
+    b.innerHTML = `<span>${esc(a.label)}</span>${a.main && !coarse && !b.disabled ? '<span class="city-kbd" aria-hidden="true">E</span>' : ''}`;
     if (a.onClick) b.addEventListener('click', a.onClick);
     wrap.appendChild(b);
   }
@@ -709,7 +778,7 @@ $('cityMeBtn').addEventListener('click', () => {
       <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
     <label class="mt-2 flex items-start gap-3"><input id="cityUrgent" type="checkbox" class="mt-1 w-4 h-4" ${S.prefs.noUrgent ? '' : 'checked'} ${S.live ? '' : 'disabled'} />
       <span>Принимать срочные сообщения из офиса в Telegram</span></label>
-    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>`);
+    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>`);
   $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); closeSheet(); });
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
@@ -773,6 +842,7 @@ function goOffice(quiet) {
   S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
   watchScreen(true);
   if (quiet !== true) toast(`Этаж 2: офис «${r.name}»`);
+  stepDone('office');
   renderPlace(true);
 }
 
@@ -788,6 +858,7 @@ function goLobby() {
 
 function sitAt(d) {
   S.myDesk = { desk: d };
+  stepDone('desk');
   teleport(d.seat);
   const sp = sitSpot(d);
   S.me.position.set(sp.x, d.y, sp.z);
@@ -949,6 +1020,8 @@ function gate(text, actions = []) {
     box.appendChild(a);
   }
   box.classList.toggle('hidden', !actions.length);
+  $('cityGateBar').classList.toggle('hidden', !!actions.length);
+  $('cityGateHint').classList.add('hidden');
   $('cityGate').classList.remove('hidden');
 }
 
@@ -1028,6 +1101,7 @@ async function startReal() {
     fillBoards();
     enterBoard(b.id, b.data);
     $('cityGate').classList.add('hidden');
+    maybeHelp();
   });
 }
 
@@ -1057,7 +1131,98 @@ function startDemo() {
   setTimeout(() => { const p = S.people.get('demo1'); if (p) p.pres = { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }; }, 6000);
   setTimeout(() => { const p = S.people.get('demo2'); if (p) p.pres = {}; }, 40000);
   $('cityGate').classList.add('hidden');
-  toast('Демо: Борис скоро придёт в офис. Подойдите к ресепшену.');
+  maybeHelp();
+  toast('Демо: Борис скоро придёт в офис.');
+}
+
+// ---------- первые шаги: как ходить и куда идти ----------
+const HELP_KEY = 'blocko_office_help_seen';
+const STEPS_KEY = 'blocko_office_steps';
+const steps = (() => { try { return JSON.parse(localStorage.getItem(STEPS_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+function stepDone(k) {
+  if (steps[k]) return;
+  steps[k] = true;
+  try { localStorage.setItem(STEPS_KEY, JSON.stringify(steps)); } catch (e) { /* ок */ }
+}
+
+function showHelp() {
+  const key = (k) => `<span class="city-help-key">${k}</span>`;
+  const rows = coarse
+    ? [['<i data-lucide="joystick" class="w-5 h-5 text-blue-600"></i>', 'Джойстик слева внизу — идти'],
+      ['<i data-lucide="hand" class="w-5 h-5 text-blue-600"></i>', 'Ведите пальцем по экрану — осмотреться, двумя пальцами — ближе или дальше'],
+      ['<i data-lucide="mouse-pointer-click" class="w-5 h-5 text-blue-600"></i>', 'Подойдите к ресепшену, лифту или столу — внизу появится кнопка действия']]
+    : [[`${key('W')}${key('A')}${key('S')}${key('D')}`, 'или стрелки — идти'],
+      [key('Shift'), 'зажмите вместе со стрелкой — бегом'],
+      [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
+      [key('E'), 'действие рядом: подняться на лифте, сесть за компьютер'],
+      [key('C'), 'камера от 3-го или от 1-го лица']];
+  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[7.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
+    + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';
+  $('cityHelp').classList.remove('hidden');
+  icons();
+  $('cityHelpOk').focus();
+}
+function closeHelp() {
+  $('cityHelp').classList.add('hidden');
+  try { localStorage.setItem(HELP_KEY, '1'); } catch (e) { /* ок */ }
+  canvas.focus();
+}
+$('cityHelpOk').addEventListener('click', closeHelp);
+$('cityHelp').addEventListener('click', (e) => { if (e.target === $('cityHelp')) closeHelp(); });
+$('cityHelpBtn').addEventListener('click', showHelp);
+function maybeHelp() {
+  let seen = false;
+  try { seen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* ок */ }
+  if (!seen) showHelp();
+}
+
+// Метка цели: кольцо на полу и стрелка над ним, пока человек не освоился
+const beacon = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 40), new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.renderOrder = 3;
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.55, 20), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 0.8, roughness: 0.4 }));
+  arrow.rotation.x = Math.PI; arrow.position.y = 2.9;
+  beacon.add(ring, arrow);
+  beacon.userData = { ring, arrow };
+  beacon.visible = false;
+  scene.add(beacon);
+}
+
+/** Следующий шаг новичка: ресепшен → офис → свободный стол. Освоился — подсказок больше нет */
+function goalNow() {
+  if (S.atPc || !S.me || (steps.office && steps.desk)) return null;
+  if (!S.room) {
+    if (!steps.office) return { pt: tower.reception, level: 0, text: 'Подойдите к ресепшену: оттуда лифт в офис команды' };
+    return { pt: tower.elevator, level: 0, text: 'Лифт в офис — в дальнем левом углу лобби' };
+  }
+  if (!steps.desk) {
+    const free = S.room.desks.filter((d) => !d.busy && !d.boss);
+    const list = free.length ? free : S.room.desks.filter((d) => !d.busy);
+    if (!list.length) return null;
+    const p = S.pos;
+    const d = list.reduce((a, b) => (Math.hypot(a.seat.x - p.x, a.seat.z - p.z) <= Math.hypot(b.seat.x - p.x, b.seat.z - p.z) ? a : b));
+    return { pt: d.seat, level: S.room.level, text: 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
+  }
+  return null;
+}
+
+function updateGoal(t) {
+  const g = goalNow();
+  const placeOpen = !$('cityPlace').classList.contains('hidden');
+  const netOpen = !$('cityNet').classList.contains('hidden');
+  const chip = $('cityGoal');
+  chip.classList.toggle('hidden', !g || placeOpen || netOpen);
+  if (g && $('cityGoalText').textContent !== g.text) $('cityGoalText').textContent = g.text;
+  beacon.visible = !!g && g.level === S.level && !placeOpen;
+  if (beacon.visible) {
+    beacon.position.set(g.pt.x, floorAt(g.level), g.pt.z);
+    const { ring, arrow } = beacon.userData;
+    arrow.position.y = 2.9 + Math.sin(t * 3) * 0.18;
+    arrow.rotation.y = t * 1.5;
+    const k = 1 + (Math.sin(t * 3) + 1) * 0.08;
+    ring.scale.set(k, k, k);
+  }
 }
 
 // ---------- цикл ----------
@@ -1072,6 +1237,8 @@ function frame(nowPerf) {
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
   updateCamera(dt);
+  updateRoomLight(dt);
+  updateGoal(t);
   skyDome.position.copy(camera.position);
   slowAcc += dt;
   if (slowAcc > 0.4) { slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now); }
@@ -1095,4 +1262,5 @@ setInterval(pollPresence, 60000);
 updateSky(Date.now());
 applyCam();
 requestAnimationFrame(frame);
+window.__officeStarted = true;
 if (DEMO) startDemo(); else startReal();

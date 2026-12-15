@@ -474,7 +474,7 @@ export function setPersonLook(g, look) {
 
 export function setPersonName(g, name) {
   if (g.userData.label) { g.remove(g.userData.label); g.userData.label.material.map.dispose(); }
-  const l = labelSprite(name, { size: 24, scale: 0.6 });
+  const l = labelSprite(name, { size: 40, scale: 0.38 }); // крупный холст: имя чёткое и издалека
   l.position.y = 2.6;
   g.add(l);
   g.userData.label = l;

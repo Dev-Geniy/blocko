@@ -1,6 +1,6 @@
 // Мебель для домов и офисов Blocko City. Каждая вещь — группа, стоит на полу (y = 0),
 // лицом к +z; в userData.size — занимаемое место [ширина, глубина] для столкновений.
-import { THREE, mat, block, box } from './city-kit.js';
+import { THREE, mat, block, box, softBlock } from './city-kit.js';
 
 const C = {
   wood: 0xb08968, woodDark: 0x6b4f3a, woodLight: 0xd6b892, white: 0xf5f5f4, offWhite: 0xe7e5e4,
@@ -45,20 +45,21 @@ export function wardrobe(w = 1.4) {
 }
 
 export function sofa(color = 0x64748b, len = 2.2) {
-  const m = mat(color);
+  const m = mat(color, { roughness: 0.95 });
   const parts = [
-    block(len, 0.42, 0.9, m), block(len, 0.5, 0.22, m, 0, 0.42, -0.34),
-    block(0.22, 0.28, 0.9, m, -len / 2 + 0.11, 0.42, 0), block(0.22, 0.28, 0.9, m, len / 2 - 0.11, 0.42, 0),
+    softBlock(len, 0.42, 0.9, m, 0, 0, 0, { r: 0.08 }), softBlock(len, 0.52, 0.24, m, 0, 0.36, -0.33, { r: 0.1 }),
+    softBlock(0.24, 0.32, 0.9, m, -len / 2 + 0.12, 0.36, 0, { r: 0.1 }), softBlock(0.24, 0.32, 0.9, m, len / 2 - 0.12, 0.36, 0, { r: 0.1 }),
   ];
-  const seats = Math.max(1, Math.round((len - 0.44) / 0.7));
-  const sw = (len - 0.44) / seats;
-  for (let i = 0; i < seats; i++) parts.push(block(sw - 0.04, 0.12, 0.62, mat(new THREE.Color(color).multiplyScalar(1.15).getHex()), -len / 2 + 0.22 + sw * (i + 0.5), 0.42, 0.1));
+  const seats = Math.max(1, Math.round((len - 0.48) / 0.7));
+  const sw = (len - 0.48) / seats;
+  const cush = mat(new THREE.Color(color).multiplyScalar(1.15).getHex(), { roughness: 0.95 });
+  for (let i = 0; i < seats; i++) parts.push(softBlock(sw - 0.04, 0.14, 0.62, cush, -len / 2 + 0.24 + sw * (i + 0.5), 0.38, 0.1, { r: 0.06 }));
   return item(len, 0.9, ...parts);
 }
 export const armchair = (color) => sofa(color, 1.0);
 
 export function coffeeTable(w = 1.1, d = 0.6) {
-  return item(w, d, block(w, 0.05, d, mat(C.woodDark), 0, 0.38, 0), ...legs4(w, d, 0.38, mat(C.dark)));
+  return item(w, d, softBlock(w, 0.05, d, mat(C.woodDark, { roughness: 0.5 }), 0, 0.36, 0, { r: 0.02 }), ...legs4(w, d, 0.36, mat(C.dark)));
 }
 
 export function rug(w, d, color = 0xd4c4a8) {
