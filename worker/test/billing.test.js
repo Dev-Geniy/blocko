@@ -429,6 +429,12 @@ test('счёт на тариф: цена (месяц, полгода −10%, г�
   assert.ok(priceInvoice({ seats: 4, months: 12 }).usd / 12 < priceInvoice({ seats: 4, months: 6 }).usd / 6, 'месяц в годовой оплате дешевле, чем в полугодовой');
   assert.equal(priceInvoice({ seats: 2, months: 6, plus10: 1, plus100: 1 }).usd, 43 + 54, 'пакеты памяти — тоже со скидкой 10%');
   assert.equal(priceInvoice({ seats: 1, months: 12, plus100: 1 }).usd, 40 + 70);
+  const v = priceInvoice({ seats: 2, months: 1, video20: 1 });
+  assert.deepEqual([v.usd, v.packs.video20], [8 + 5, 1], 'пакет +20 ч видео — $5 в месяц');
+  assert.equal(priceInvoice({ seats: 1, months: 12, video20: 2 }).usd, 40 + 100, 'видео в годовой оплате — тоже 10 месяцев');
+  assert.equal(priceInvoice({ seats: 1, months: 6, video20: 1 }).usd, 22 + 27, 'видео за полгода — скидка 10%');
+  assert.equal(priceInvoice({ seats: 1, months: 1 }).packs.video20, 0);
+  assert.throws(() => priceInvoice({ seats: 1, months: 1, video20: 11 }), 'видео — до 10 пакетов');
   assert.throws(() => priceInvoice({ seats: 0, months: 1 }));
   assert.throws(() => priceInvoice({ seats: 1, months: 2 }));
   assert.throws(() => priceInvoice({ seats: 1, months: 3 }), 'три месяца больше не продаём');
@@ -465,10 +471,11 @@ test('счёт на тариф: цена (месяц, полгода −10%, г�
   assert.ok(b1.paidUntil > Date.now() + 27 * DAY && b1.paidUntil < Date.now() + 32 * DAY);
 
   // Второй счёт продлевает от текущей даты окончания
-  r = await t.call('createInvoice', { seats: 3, months: 6 }, 'c1');
-  assert.deepEqual([r.body.result.usd, r.body.result.freeMonths, r.body.result.discountPct], [65, 0, 10]);
+  r = await t.call('createInvoice', { seats: 3, months: 6, video20: 1 }, 'c1');
+  assert.deepEqual([r.body.result.usd, r.body.result.freeMonths, r.body.result.discountPct, r.body.result.packs.video20], [65 + 27, 0, 10, 1]);
   r = await t.call('adminInvoiceDecision', { id: r.body.result.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
   assert.ok(t.g.read('billing/c1').paidUntil > b1.paidUntil + 180 * DAY, 'полгода продлевает на 6 месяцев');
+  assert.equal(t.g.read('billing/c1').packs.video20, 1, 'пакет видео из счёта попадает в тариф — звонки берут его в videoAllowance');
   r = await t.call('getBilling', { force: true }, 'c1');
   assert.equal(r.body.result.editorsLimit, 5);
 });

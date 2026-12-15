@@ -227,11 +227,11 @@
       <button type="button" id="toStep2" class="mt-6 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base">Дальше</button>
     </div>
 
-    <!-- Шаг 2. Память: предложить и дать пропустить -->
+    <!-- Шаг 2. Память и видео: предложить и дать пропустить -->
     <div id="step2" class="mt-6" hidden>
-      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Больше памяти?</h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">1 ГБ уже входит</p>
-      <div class="mt-5 grid sm:grid-cols-2 gap-3">
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Больше памяти или видео?</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">1 ГБ и 20 ч видео в звонках в месяц уже входят</p>
+      <div class="mt-5 grid sm:grid-cols-3 gap-3">
         <div class="ck-pack" data-pack="tP10">
           <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-none"><i data-lucide="hard-drive" class="w-5 h-5"></i></span>
             <div class="flex-1 min-w-0 self-center"><b class="text-xl font-extrabold tracking-tight">+10<span class="ck-unit">ГБ</span></b></div>
@@ -243,6 +243,12 @@
             <div class="flex-1 min-w-0 self-center"><b class="text-xl font-extrabold tracking-tight">+100<span class="ck-unit">ГБ</span></b></div>
             <span class="self-center flex items-baseline"><b class="text-xl font-extrabold tracking-tight">$7</b><span class="ck-unit">/мес.</span></span></div>
           <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="-1" aria-label="Убрать 100 ГБ">−</button><output id="tP100" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="1" aria-label="Добавить 100 ГБ">+</button></div>
+        </div>
+        <div class="ck-pack" data-pack="tV20">
+          <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center flex-none"><i data-lucide="video" class="w-5 h-5"></i></span>
+            <div class="flex-1 min-w-0 self-center"><b class="text-xl font-extrabold tracking-tight">+20<span class="ck-unit">ч видео</span></b></div>
+            <span class="self-center flex items-baseline"><b class="text-xl font-extrabold tracking-tight">$5</b><span class="ck-unit">/мес.</span></span></div>
+          <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tV20" data-d="-1" aria-label="Убрать 20 часов видео">−</button><output id="tV20" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tV20" data-d="1" aria-label="Добавить 20 часов видео">+</button></div>
         </div>
       </div>
       <div class="mt-6 grid gap-2 sm:grid-cols-[auto_1fr_1.4fr]">
@@ -291,6 +297,7 @@
       <li><b>Команда · 2027 (новогодняя акция).</b> От 10 мест, каждое — $29 вместо $40 за весь год. Все добавленные места тоже по $29. Плюс 2 бесплатных места, 1 ГБ, все функции и подключение Claude. Тариф действует до 31 декабря 2027 года. Купить по этой цене можно до 31 декабря, число команд ограничено.</li>
       <li><b>Своё количество мест.</b> $4 за место в месяц. За 6 месяцев — скидка 10%, за год — 2 месяца в подарок (12 месяцев по цене 10). Новый период начинается после подтверждения оплаты или после конца уже оплаченного.</li>
       <li><b>Память.</b> 1 ГБ входит и хватает на задачи, чат и обычные файлы. +10 ГБ за $3 в месяц — для фото, документов и голосовых. +100 ГБ за $7 в месяц — для видео и больших архивов.</li>
+      <li><b>Видео в звонках.</b> На тарифе «Команда» 20 часов видео в месяц на всю команду, голосом — без ограничений. +20 часов за $5 в месяц, если не хватает. На бесплатном тарифе — 60 минут видео в неделю.</li>
       <li><b>Оплата.</b> Один платёж картой любого банка, Apple Pay или Google Pay на странице monobank. Без подписок и автосписаний.</li>
       <li>В комментарии к платежу укажите код счёта. После оплаты monobank покажет ссылку «Подяка»: откройте её, войдя в аккаунт Blocko, и мы сразу увидим платёж.</li>
       <li>Тариф включается после проверки оплаты, обычно до 12 часов.</li>
@@ -631,6 +638,7 @@
     const a = [];
     if (p && p.plus10) a.push(`+${p.plus10 * 10} ГБ`);
     if (p && p.plus100) a.push(`+${p.plus100 * 100} ГБ`);
+    if (p && p.video20) a.push(`+${p.video20 * 20} ч видео`);
     return a.length ? a.join(', ') : '';
   }
   function tariffSpec(inv) {
@@ -806,17 +814,18 @@
   const discountText = (m) => (m === 12 ? '2 мес. в подарок' : m === 6 ? `Скидка ${HALF_YEAR_PCT}%` : '');
   function tQuote() {
     const seats = Math.max(1, Math.min(200, tVal('tSeats')));
-    const p10 = tVal('tP10'); const p100 = tVal('tP100');
+    const p10 = tVal('tP10'); const p100 = tVal('tP100'); const v20 = tVal('tV20');
     const seatsMonth = seats * B.PRICES.seatUsd;
-    const packsMonth = p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd;
+    const packsMonth = p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd + v20 * B.PRICES.packs.video20.usd;
     const seatsUsd = periodUsd(seatsMonth, tMonths);
     const packsUsd = periodUsd(packsMonth, tMonths);
-    return { seats, months: tMonths, plus10: p10, plus100: p100, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: (seatsMonth + packsMonth) * tMonths };
+    return { seats, months: tMonths, plus10: p10, plus100: p100, video20: v20, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: (seatsMonth + packsMonth) * tMonths };
   }
   function quoteLines(q) {
     let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.months} мес.`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
     if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${q.months} мес.`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
     if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${q.months} мес.`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
+    if (q.video20) html += sumRow(`+${q.video20 * 20} ч видео × ${q.months} мес.`, `$${q.video20 * B.PRICES.packs.video20.usd * q.months}`);
     if (q.full > q.usd) html += `<div class="flex justify-between gap-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold"><dt>${discountText(q.months)}</dt><dd>−$${q.full - q.usd}</dd></div>`;
     return html;
   }
@@ -837,8 +846,9 @@
     const q = tQuote();
     document.querySelectorAll('.ck-pack').forEach((el) => el.classList.toggle('is-on', tVal(el.dataset.pack) > 0));
     const gb = q.plus10 * 10 + q.plus100 * 100;
-    $('skip2').classList.toggle('hidden', !gb);
-    $('toStep3').textContent = gb ? `К оплате · +${gb} ГБ` : 'К оплате';
+    const extra = [gb ? `+${gb} ГБ` : '', q.video20 ? `+${q.video20 * 20} ч видео` : ''].filter(Boolean).join(', ');
+    $('skip2').classList.toggle('hidden', !extra);
+    $('toStep3').textContent = extra ? `К оплате · ${extra}` : 'К оплате';
   }
   // Что предложить первым: акция — если команде нужно от 8 мест или пока не нужно ни одного;
   // до 7 мест своё количество дешевле ($40 за место в год против минимум $290 за 10 мест по акции)
@@ -877,7 +887,7 @@
     const btn = $('tCreate');
     if (btn) btn.disabled = true;
     try {
-      const inv = await BlockoAPI.call('createInvoice', { seats: q.seats, months: q.months, plus10: q.plus10, plus100: q.plus100 });
+      const inv = await BlockoAPI.call('createInvoice', { seats: q.seats, months: q.months, plus10: q.plus10, plus100: q.plus100, video20: q.video20 });
       invoices = [inv, ...invoices];
       renderInvoices();
       currentInv = inv;
@@ -921,7 +931,7 @@
   }
   const closeInvoice = () => $('invoiceModal').classList.add('hidden');
 
-  // Ссылки с других страниц: #promo, #grow, #payTariff
+  // Ссылки с других страниц: #promo, #grow, #payTariff, #video (из окна звонка: сразу к пакету видео)
   let hashDone = false;
   function applyHash() {
     if (hashDone) return;
@@ -932,7 +942,14 @@
       setOpt('promo');
       if (promoMine() && promoMine().code) goStep(3, { quiet: true });
     }
-    const target = h === '#payTariff' && invoices.length ? $('tInvoicesWrap') : ['#promo', '#grow', '#payTariff'].includes(h) ? $('checkout') : null;
+    if (h === '#video') {
+      userPicked = true;
+      setOpt('custom');
+      if (!tVal('tV20')) $('tV20').textContent = '1';
+      renderQuote();
+      goStep(2, { quiet: true });
+    }
+    const target = h === '#payTariff' && invoices.length ? $('tInvoicesWrap') : ['#promo', '#grow', '#payTariff', '#video'].includes(h) ? $('checkout') : null;
     if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 300);
   }
 
@@ -988,14 +1005,14 @@
     if (v >= PROMO_MIN && v <= PROMO_MAX) setPromoSeats(v, true);
   });
   $('promoSeats').addEventListener('change', () => setPromoSeats($('promoSeats').value, true));
-  $('skip2').addEventListener('click', () => { $('tP10').textContent = '0'; $('tP100').textContent = '0'; renderQuote(); goStep(3); });
+  $('skip2').addEventListener('click', () => { ['tP10', 'tP100', 'tV20'].forEach((id) => { $(id).textContent = '0'; }); renderQuote(); goStep(3); });
   $('toStep3').addEventListener('click', () => goStep(3));
   $('back3').addEventListener('click', () => goStep(opt === 'promo' ? 1 : 2));
   $('checkout').querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => goStep(Number(b.dataset.go))));
 
   document.querySelectorAll('.ck-period').forEach((b) => b.addEventListener('click', () => { tMonths = Number(b.dataset.m); renderQuote(); }));
   document.querySelectorAll('.t-step').forEach((b) => b.addEventListener('click', () => {
-    const id = b.dataset.t; const max = id === 'tSeats' ? 200 : 20; const min = id === 'tSeats' ? 1 : 0;
+    const id = b.dataset.t; const max = id === 'tSeats' ? 200 : id === 'tV20' ? B.PRICES.packs.video20.max : 20; const min = id === 'tSeats' ? 1 : 0;
     const v = Math.max(min, Math.min(max, tVal(id) + Number(b.dataset.d)));
     if (id === 'tSeats') $('tSeats').value = v; else $(id).textContent = v;
     renderQuote();
