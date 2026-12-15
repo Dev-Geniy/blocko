@@ -76,7 +76,7 @@ export async function handle(request, env, deps = {}) {
   if (oauth) return oauth;
   if (url.pathname.replace(/\/+$/, '') === '/mcp') {
     try {
-      return await handleMcp(request, env, () => getDb(env, deps));
+      return await handleMcp(request, env, () => getDb(env, deps), { fetch: deps.fetch, waitUntil: deps.waitUntil });
     } catch (e) {
       console.error('[mcp]', e && e.stack ? e.stack : e);
       return json({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Внутренняя ошибка сервера Blocko.' } }, 500, null);
