@@ -248,3 +248,58 @@ test('«Позвать» по задаче: в тексте задача, ссы
   assert.match(sent.tg[1].text, /Ремонт · нажмите/);
   assert.equal(sent.tg[1].reply_markup.inline_keyboard[0][0].url, 'https://blocko.cloud/board.html?b=b1&call=1');
 });
+
+// ---------- Звонок 1 на 1 ----------
+async function directSetup() {
+  const { t, sent } = await inviteSetup();
+  t.g.put('dms/u1_u5', { members: ['u1', 'u5'], users: { u1: { name: 'Евгений' }, u5: { name: 'Мария', avatar: 'https://img.example/m.png' } } });
+  t.g.put('dms/u1_u6', { members: ['u1', 'u6'], users: {}, blocked: { u6: 1 } });
+  t.g.put('reminders/u5', { push: true, subs: [await fakeSub('https://push.example/u5')] });
+  return { t, sent };
+}
+
+test('звонок 1 на 1: коллеге по проекту — карточка звонка, пуш и Telegram «звонит вам»', async () => {
+  const { t, sent } = await directSetup();
+  const r = await t.call('directCall', { op: 'start', to: 'u3', boardId: 'b1' });
+  const id = r.body.result.callId;
+  assert.match(id, /^[A-Za-z0-9_-]{8,}$/);
+  const call = t.g.read(`calls/${id}`);
+  assert.equal(call.from, 'u1');
+  assert.equal(call.to, 'u3');
+  assert.deepEqual(call.members, ['u1', 'u3']);
+  assert.equal(call.status, 'ringing');
+  assert.equal(call.team, 'u1');
+  assert.equal(call.users.u1.name, 'Евгений');
+  assert.equal(call.users.u3.name, 'Олег');
+  assert.equal(sent.tg.length, 1);
+  assert.match(sent.tg[0].text, /Евгений звонит вам/);
+  assert.equal(sent.tg[0].reply_markup.inline_keyboard[0][0].url, `https://blocko.cloud/index.html?dcall=${id}`);
+});
+
+test('звонок 1 на 1: тому, с кем переписывались; заблокировал — нельзя; чужому и себе — нельзя', async () => {
+  const { t, sent } = await directSetup();
+  let r = await t.call('directCall', { op: 'start', to: 'u5' });
+  assert.ok(r.body.result.callId);
+  assert.equal(t.g.read(`calls/${r.body.result.callId}`).users.u5.name, 'Мария');
+  assert.deepEqual(sent.push, ['https://push.example/u5']);
+  r = await t.call('directCall', { op: 'start', to: 'u6' });
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('directCall', { op: 'start', to: 'u9' });
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('directCall', { op: 'start', to: 'u9', boardId: 'b1' });
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('directCall', { op: 'start', to: 'u1' });
+  assert.equal(r.body.error.status, 'invalid-argument');
+  r = await t.call('directCall', { op: 'nope' });
+  assert.equal(r.body.error.status, 'invalid-argument');
+});
+
+test('звонок 1 на 1: подряд тому же человеку — не чаще раза в 10 секунд', async () => {
+  const { t } = await directSetup();
+  let r = await t.call('directCall', { op: 'start', to: 'u2', boardId: 'b1' });
+  assert.ok(r.body.result.callId);
+  r = await t.call('directCall', { op: 'start', to: 'u2', boardId: 'b1' });
+  assert.equal(r.body.error.status, 'resource-exhausted');
+  r = await t.call('directCall', { op: 'start', to: 'u3', boardId: 'b1' });
+  assert.ok(r.body.result.callId);
+});

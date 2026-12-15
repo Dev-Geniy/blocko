@@ -187,16 +187,17 @@
 
   function rebuildContacts() {
     const map = new Map();
-    const add = (uid, u, boardTitle) => {
+    const add = (uid, u, boardTitle, boardId) => {
       if (!uid || uid === myId() || !u) return;
       const c = map.get(uid) || { uid, name: u.name || 'Участник', avatar: u.avatar || null, customAvatar: u.customAvatar || null, boards: new Set() };
       if (u.name) c.name = u.name;
       if (u.customAvatar) c.customAvatar = u.customAvatar;
       if (u.avatar) c.avatar = u.avatar;
       if (boardTitle) c.boards.add(boardTitle);
+      if (boardId && !c.boardId) c.boardId = boardId; // общий проект: по нему можно позвонить
       map.set(uid, c);
     };
-    ((typeof onlineBoards !== 'undefined' ? onlineBoards : []) || []).forEach((b) => Object.entries(b.users || {}).forEach(([uid, u]) => add(uid, u, b.title || 'Проект')));
+    ((typeof onlineBoards !== 'undefined' ? onlineBoards : []) || []).forEach((b) => Object.entries(b.users || {}).forEach(([uid, u]) => add(uid, u, b.title || 'Проект', b.id)));
     D.threads.forEach((t, id) => { const o = otherOf(t, id); add(o, (t.users || {})[o], null); });
     D.contacts = map;
   }
@@ -332,7 +333,18 @@
       if (b.dataset.dm === 'back') backToList();
       if (b.dataset.dm === 'delete') openDeleteSheet();
       if (b.dataset.dm === 'block') openBlockSheet();
+      if (b.dataset.dm === 'call') callActive();
     };
+  }
+
+  // Звонок 1 на 1 (direct-call.js): только в живом диалоге, без блокировки
+  function canCall(t) {
+    return !!(window.BlockoDirectCall && window.BlockoDirectCall.supported() && t && !(t.blocked && Object.keys(t.blocked).length));
+  }
+  function callActive() {
+    if (!D.active || !window.BlockoDirectCall) return;
+    const c = contactOf(D.active.other);
+    window.BlockoDirectCall.call(D.active.other, { name: c.name, avatar: c.avatar || null, customAvatar: c.customAvatar || null, boardId: c.boardId || null });
   }
 
   function timeShort(ms) {
@@ -455,7 +467,7 @@
     const c = contactOf(D.active.other);
     const boards = c.boards && c.boards.size ? `Общие проекты: ${[...c.boards].slice(0, 3).join(', ')}` : 'Личный диалог';
     $('dmHeader').innerHTML = headerHtml(`<button type="button" data-dm="back" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex-shrink-0" title="Назад" aria-label="Назад">${icon('arrow-left', 'w-4 h-4')}</button>${av(c, 'w-8 h-8')}`, esc(c.name || 'Участник'), esc(boards))
-      .replace('<button type="button" data-dm="close"', `<button type="button" data-dm="block" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}" aria-label="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}">${icon('ban', 'w-4 h-4')}</button><button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
+      .replace('<button type="button" data-dm="close"', `${canCall(D.threads.get(D.active.id)) ? `<button type="button" data-dm="call" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-emerald-600" title="Позвонить" aria-label="Позвонить">${icon('phone', 'w-4 h-4')}</button>` : ''}<button type="button" data-dm="block" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}" aria-label="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}">${icon('ban', 'w-4 h-4')}</button><button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
     bindHeader();
     icons($('dmHeader'));
     renderMessages(true);
