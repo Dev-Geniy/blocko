@@ -19,3 +19,14 @@
 
 Тесты: `npm test` (Node 20+, без установки зависимостей).
 Деплой: GitHub → Actions → «Деплой API (Cloudflare)» → Run workflow. Подробно — `DEPLOY.md`.
+
+## Заявки с сайтов в CRM
+
+`POST /lead/<ключ>` — открытый адрес приёма заявок одной CRM (CORS `*`, без входа: ключ и есть пропуск).
+Принимает JSON, обычную HTML-форму и `text/plain` с JSON (`navigator.sendBeacon`).
+Поля узнаются по смыслу: `name` / `first_name` + `last_name`, `phone` / `tel`, `email`, `company`, `telegram`,
+`amount` / `budget`, `message` / `comment`, `source`; остальные поля попадают в заметку клиента.
+Скрытое поле `_gotcha` — ловушка для ботов. Не больше 120 заявок в час на одну CRM.
+
+Ключ включает, выключает и меняет администратор CRM (`crmLeadsGet`, `crmLeadsSave`).
+Данные только на сервере: `crm_leads/{boardId}__{crmId}` и `lead_keys/{sha256(ключа)}`.

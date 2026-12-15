@@ -14,6 +14,7 @@ import { billingCron } from './billing.js';
 import { remindersCron, trialCron } from './reminders.js';
 import { handleTelegramWebhook, WEBHOOK_PATH, deliverTelegram } from './telegram.js';
 import { CityRoom as CityRoomBase, cityRoute } from './city.js';
+import { handleLead, LEAD_PATH_RE } from './leads.js';
 
 const HOURLY_CRON = '7 * * * *';
 import { refreshPublicProfiles } from './company.js';
@@ -84,6 +85,19 @@ export async function handle(request, env, deps = {}) {
 
   // Бот уведомлений Telegram: сюда Telegram присылает /start и /stop (проверка по секрету в заголовке)
   if (url.pathname === WEBHOOK_PATH) return handleTelegramWebhook(request, env, () => getDb(env, deps), deps.fetch || ((...a) => fetch(...a)));
+
+  // Заявки с сайтов и сервисов в CRM: POST /lead/<ключ> (открыт для любого сайта, ключ — пропуск)
+  const leadMatch = url.pathname.match(LEAD_PATH_RE);
+  if (leadMatch) {
+    try {
+      return await handleLead(request, env, () => getDb(env, deps), leadMatch[1]);
+    } catch (e) {
+      console.error('[lead]', e && e.stack ? e.stack : e);
+      return new Response(JSON.stringify({ ok: false, error: 'Внутренняя ошибка сервера. Попробуйте ещё раз.' }), {
+        status: 500, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' },
+      });
+    }
+  }
 
   // Blocko City: WebSocket комнаты города проекта (GET /city/<boardId>)
   if (url.pathname.startsWith('/city/')) {
