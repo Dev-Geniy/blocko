@@ -375,6 +375,14 @@ async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
   return got;
 }
 
+/** Уведомить одного человека пушем, письмом и в Telegram (что он сам включил). true — хоть что-то дошло */
+export async function notifyUser(db, env, fetchImpl, uid, m, tag, type) {
+  const key = await vapidKey(env).catch(() => null);
+  const mailOn = !!env.BREVO_API_KEY;
+  if (!key && !mailOn && !tgReady(env)) return false;
+  return deliverTo(db, env, fetchImpl, key, mailOn, uid, m, tag, type);
+}
+
 // ---------- задача ушла «На проверку» — автору (ROADMAP 42) ----------
 // Сайт переносит карточку и зовёт reviewNotify. Сервер сам проверяет, что карточка сейчас
 // в колонке проверки и что её автор — участник проекта, но не тот, кто переносил.

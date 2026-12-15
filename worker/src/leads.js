@@ -15,6 +15,7 @@
 // Управляет приёмом администратор CRM (или владелец проекта): crmLeadsGet / crmLeadsSave.
 // =====================================================================
 import { ApiError } from './firestore.js';
+import { notifyUser } from './reminders.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -88,7 +89,7 @@ function view(rec, origin) {
 
 // Правила новой заявки: этап, ответственный (один или по очереди), источник по умолчанию
 const WORK_ROLES = ['admin', 'edit', 'own'];
-const rulesView = (r) => ({ stage: (r && r.stage) || '', ownerId: (r && r.ownerId) || '', round: !!(r && r.round), source: (r && r.source) || '', sites: (r && Array.isArray(r.sites) ? r.sites : []) });
+const rulesView = (r) => ({ stage: (r && r.stage) || '', ownerId: (r && r.ownerId) || '', round: !!(r && r.round), source: (r && r.source) || '', sites: (r && Array.isArray(r.sites) ? r.sites : []), notify: !(r && r.notify === false) });
 const MAX_SITES = 10;
 /** «https://www.Shop.com/page» → «shop.com»; мусор → '' */
 export function siteHost(v) {
@@ -124,6 +125,7 @@ function cleanRules(input, crm, prev) {
   }
   if (input.round !== undefined) r.round = input.round === true;
   if (input.source !== undefined) r.source = cut(input.source, 40);
+  if (input.notify !== undefined) r.notify = input.notify !== false;
   if (input.sites !== undefined) {
     const list = Array.isArray(input.sites) ? input.sites : String(input.sites || '').split(/[\s,;]+/);
     const hosts = [...new Set(list.map(siteHost).filter(Boolean))];
@@ -336,7 +338,11 @@ function pageHost(request, fields) {
   try { return new URL(raw).host.slice(0, 120); } catch (e) { return ''; }
 }
 
-export async function handleLead(request, env, getDb, key) {
+/**
+ * opts: { fetch, waitUntil } — чем слать уведомление и как не держать ответ сайту, пока оно уходит.
+ * Без waitUntil (тесты) уведомление уходит до ответа.
+ */
+export async function handleLead(request, env, getDb, key, opts = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'POST') return fail(request, 405, 'Заявки принимаются только методом POST.');
   if (!KEY_RE.test(key)) return fail(request, 404, 'Адрес заявок не найден или выключен.');
@@ -415,6 +421,8 @@ export async function handleLead(request, env, getDb, key) {
     }).catch((e) => console.warn('[lead event]', e && e.message));
     // Новый телефон или email этого клиента тоже узнаем в следующий раз
     for (const k2 of dups) if (k2 !== k) await db.set(`crm_lead_index/${k2}`, { boardId, crmId, clientId: idx.clientId, at: now }).catch(() => {});
+    const to = WORK_ROLES.includes((crm.access || {})[cur.ownerId]) || cur.ownerId === board.owner ? cur.ownerId : ownerId;
+    await tellOwner({ db, env, opts, rules, board, crm, boardId, crmId, clientId: idx.clientId, to, lead: { ...lead, name: cur.name || lead.name }, host, repeat: true });
     return answer(request, 200, { ok: true, id: idx.clientId, duplicate: true }, redirect);
   }
 
@@ -430,7 +438,40 @@ export async function handleLead(request, env, getDb, key) {
     type: 'created', text: intro, by: ownerId, at: now,
   }).catch((e) => console.warn('[lead event]', e && e.message));
   for (const k of dups) await db.set(`crm_lead_index/${k}`, { boardId, crmId, clientId: id, at: now }).catch(() => {});
+  await tellOwner({ db, env, opts, rules, board, crm, boardId, crmId, clientId: id, to: ownerId, lead, host, repeat: false });
   return answer(request, 200, { ok: true, id }, redirect);
+}
+
+/** Текст уведомления о заявке: пуш, Telegram и письмо */
+export function buildLeadMessage({ lead, host, crmName, boardTitle, boardId, crmId, clientId, repeat }, site) {
+  const who = cut(lead.name || lead.phone || lead.email || lead.messenger || 'Без имени', 80);
+  const title = `${repeat ? 'Повторная заявка' : 'Новая заявка'}: ${who}`;
+  const contacts = [lead.phone, lead.email, lead.messenger].filter(Boolean).filter((c) => c !== who).map((c) => cut(c, 80));
+  const from = `${host ? `с сайта ${host}` : 'с сайта'} · ${cut(lead.source || 'Сайт', 40)}`;
+  const where = `${cut(crmName || 'CRM', 60)} · ${cut(boardTitle || 'Проект', 60)}`;
+  const body = [contacts.join(' · '), from, where].filter(Boolean).join('\n');
+  const url = `crm.html?b=${encodeURIComponent(boardId)}&crm=${encodeURIComponent(crmId)}&client=${encodeURIComponent(clientId)}`;
+  const lines = [contacts.join(' · '), from, where].filter(Boolean);
+  const html = `<div style="max-width:560px;margin:0 auto;padding:24px;font:14px/1.5 system-ui,sans-serif;color:#111">
+    <p style="margin:0 0 4px;font-weight:700;font-size:18px">Blocko</p>
+    <p style="margin:0 0 8px;font-weight:600">${escHtml(title)}</p>
+    ${lines.map((l) => `<p style="margin:0;color:#374151">${escHtml(l)}</p>`).join('')}
+    <p style="margin:24px 0 0"><a href="${escHtml(`${site}/${url}`)}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Открыть клиента</a></p>
+    <p style="margin:24px 0 0;color:#9ca3af;font-size:12px">Уведомления о заявках приходят туда же, куда напоминания о сроках. Выключить их для этой CRM можно в её настройках, раздел «Заявки с сайта».</p>
+  </div>`;
+  const text = `${title}\n${lines.join('\n')}\n\nОткрыть: ${site}/${url}`;
+  return { title, body, url, button: 'Открыть клиента', html, text };
+}
+
+/** Сообщить ответственному о заявке. Ошибка уведомления заявку не ломает. */
+async function tellOwner({ db, env, opts, rules, board, crm, boardId, crmId, clientId, to, lead, host, repeat }) {
+  if (!to || (rules && rules.notify === false)) return;
+  const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
+  const m = buildLeadMessage({ lead, host, crmName: crm.name, boardTitle: board.title, boardId, crmId, clientId, repeat }, site);
+  const fetchImpl = opts.fetch || ((...a) => fetch(...a));
+  const job = notifyUser(db, env, fetchImpl, to, m, `blocko-lead-${clientId}`, 'lead')
+    .catch((e) => console.warn('[lead notify]', e && e.message));
+  if (opts.waitUntil) opts.waitUntil(job); else await job;
 }
 
 /** Ключи поиска повторов: последние 9 цифр телефона (+380… и 0… совпадают) и email без регистра */
