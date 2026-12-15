@@ -42,6 +42,7 @@ const CORE_ASSETS = [
   './mobile.js',
   './bulk-select.js',
   './board-objects.js',
+  './video-call.js',
   './board-objects.css',
   './image-markup.js',
   './welcome.css',
