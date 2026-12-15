@@ -787,7 +787,8 @@
         ${field('Этап для новой заявки', `<select class="crm-in" data-lead-rule="stage" ${dis}><option value="">Первый этап</option>${openStages(saved).map((st) => `<option value="${E(st.id)}" ${st.id === r.stage ? 'selected' : ''}>${E(st.name)}</option>`).join('')}</select>`)}
         ${field('Ответственный', `<select class="crm-in" data-lead-rule="owner" ${dis}><option value="">Создатель CRM</option>${team.length > 1 ? `<option value="__round" ${owner === '__round' ? 'selected' : ''}>По очереди между менеджерами</option>` : ''}${team.map((u) => `<option value="${E(u)}" ${owner === u ? 'selected' : ''}>${E(s.user(u).name)}</option>`).join('')}</select>`)}
         ${field('Источник, если форма его не передала', `<select class="crm-in" data-lead-rule="source" ${dis}><option value="">Сайт</option>${SOURCES.filter((x) => x !== 'Сайт').map((x) => `<option ${x === r.source ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>`)}
-      </div>`;
+      </div>
+      ${field('Принимать заявки только с этих сайтов', `<input class="crm-in" data-lead-sites value="${E((r.sites || []).join(', '))}" maxlength="600" placeholder="Любые сайты. Например: shop.com, promo.shop.com" ${dis}>`, 'Защищает от чужих форм с вашим адресом. Tilda, Make и Zapier работают и без этого списка.')}`;
     };
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
@@ -848,6 +849,12 @@
             .then(drawLeads);
         }
         root.addEventListener('change', async (e) => {
+          if (isAdmin && e.target.matches('[data-lead-sites]')) {
+            const sites = e.target.value;
+            if (sites.trim() === ((leads.rules && leads.rules.sites) || []).join(', ')) return;
+            if (await leadsCall('crmLeadsSave', { rules: { sites } })) toast('Список сайтов сохранён', (leads.rules && leads.rules.sites && leads.rules.sites.length) ? 'Заявки из браузера принимаются только с этих сайтов.' : 'Заявки принимаются с любых сайтов.', 'shield-check', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
           if (isAdmin && e.target.matches('[data-lead-rule]')) {
             const box = root.querySelector('.crm-leads__rules');
             const val = (k) => box.querySelector(`[data-lead-rule="${k}"]`).value;
