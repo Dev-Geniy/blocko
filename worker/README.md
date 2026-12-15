@@ -27,6 +27,8 @@
 Поля узнаются по смыслу: `name` / `first_name` + `last_name`, `phone` / `tel`, `email`, `company`, `telegram`,
 `amount` / `budget`, `message` / `comment`, `source`; остальные поля попадают в заметку клиента.
 Скрытое поле `_gotcha` — ловушка для ботов. Не больше 120 заявок в час на одну CRM.
+Поле `_redirect` — куда вернуть человека после HTML-формы (только на тот же сайт, откуда форма).
+Проверочный запрос Tilda `test=test` получает ответ `ok` без создания клиента.
 
 Ключ включает, выключает и меняет администратор CRM (`crmLeadsGet`, `crmLeadsSave`).
 Данные только на сервере: `crm_leads/{boardId}__{crmId}` и `lead_keys/{sha256(ключа)}`.
