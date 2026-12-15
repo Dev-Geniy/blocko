@@ -134,14 +134,20 @@ export function buildTower(scene, { x, z, walls, windows }) {
     const ctx = dirCanvas.getContext('2d');
     ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 640, 360);
     ctx.fillStyle = '#93c5fd'; ctx.font = '700 34px Inter, system-ui, sans-serif'; ctx.textBaseline = 'middle';
-    ctx.fillText('Этажи бизнес-центра', 28, 36);
+    ctx.fillText('Ваши этажи', 28, 36);
+    ctx.fillStyle = '#64748b'; ctx.font = '500 18px Inter, system-ui, sans-serif';
+    ctx.fillText('1  Лобби и ресепшен', 400, 36);
+    const two = list.length > 6;
     const rows = list.slice(0, 12);
     rows.forEach((f, i) => {
       const col = i < 6 ? 0 : 1, row = i % 6;
-      const y = 92 + row * 44, x0 = 28 + col * 306;
-      ctx.fillStyle = f.taken ? '#ffffff' : '#64748b'; ctx.font = '600 24px Inter, system-ui, sans-serif';
-      const name = f.taken ? f.name : 'Свободен';
-      ctx.fillText(`${i + 2}  ${name.length > 18 ? `${name.slice(0, 17)}…` : name}`, x0, y);
+      const rh = two ? 44 : Math.min(64, 264 / Math.max(1, rows.length)); // мало этажей — строки крупнее
+      const y = 92 + row * rh, x0 = 28 + col * 306, w = two ? 290 : 584;
+      if (f.cur) { ctx.fillStyle = '#1d4ed8'; ctx.fillRect(x0 - 10, y - rh / 2 + 2, w, rh - 4); }
+      ctx.fillStyle = f.cur ? '#ffffff' : '#e2e8f0'; ctx.font = `${f.cur ? 700 : 600} ${two ? 24 : 30}px Inter, system-ui, sans-serif`;
+      const max = two ? 17 : 36;
+      const nm = String(f.name || 'Офис');
+      ctx.fillText(`${i + 2}  ${nm.length > max ? `${nm.slice(0, max - 1)}…` : nm}`, x0, y);
     });
     if (list.length > rows.length) { ctx.fillStyle = '#94a3b8'; ctx.font = '500 20px Inter, system-ui, sans-serif'; ctx.fillText(`и ещё этажей: ${list.length - rows.length}`, 28, 344); }
     dirTex.needsUpdate = true;
@@ -250,6 +256,8 @@ export function buildTower(scene, { x, z, walls, windows }) {
     door: { x, z: z + D / 2 + 2.5 },
     reception: { x: x + recX, z: z + recZ + 1.8 },
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
+    // где встать, чтобы читать табло этажей
+    directory: { x: x - 4.2, z: z - D / 2 + 2.2 },
     inside,
     // из любой точки лобби к выходу: на ось входа и наружу
     exit: (p) => [{ x: p.x, z: p.z }, { x: x + (p.x - x > 0 ? 2 : -2), z: Math.max(p.z, z - 4) }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],

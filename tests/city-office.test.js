@@ -154,3 +154,22 @@ test('рассадка: каждый за своим столом, заняты�
   const free = O.assignDesks(['x'], 3, new Set());
   assert.equal(free.get('x'), 0);
 });
+
+test('башня: этаж на каждый проект, свободных нет, текущий отмечен', () => {
+  const boards = [{ id: 'b1', data: { title: 'Студия' } }, { id: 'b2', data: { name: 'Агентство' } }, { id: 'b3', data: {} }];
+  const f = O.towerFloors(boards, 'b2');
+  assert.equal(f.length, 3);
+  assert.deepStrictEqual(f.map((x) => x.name), ['Студия', 'Агентство', 'Офис']);
+  assert.ok(f.every((x) => x.taken));
+  assert.deepStrictEqual(f.map((x) => x.cur), [false, true, false]);
+  assert.equal(O.towerFloors(Array.from({ length: 50 }, (_, i) => ({ id: `b${i}`, data: {} }))).length, O.MAX_TOWER);
+  assert.deepStrictEqual(O.towerFloors(null), []);
+  assert.deepStrictEqual(O.sortBoards([{ id: 'z', data: { title: 'Ягода' } }, { id: 'a', data: { title: 'Арбуз' } }, { id: 'b', data: { title: 'Арбуз' } }]).map((b) => b.id), ['a', 'b', 'z']);
+});
+
+test('путь в офис на своём этаже проекта', () => {
+  const g = { door: { x: 0, z: 17 }, reception: { x: 7, z: 9.8 }, lobbyLift: { x: -11.6, z: -12.8 }, officeLift: { x: -10.4, z: -12.8 }, aisleX: 14.7, seat: { x: 3.9, z: -7.9 }, level: 3 };
+  const a = O.commutePath(g, 'arrive');
+  assert.equal(a[a.length - 1].l, 3);
+  assert.ok(a.every((p) => p.l === 0 || p.l === 3));
+});

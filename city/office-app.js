@@ -98,7 +98,7 @@ const S = {
   office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0,
   placeKey: '', prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
-  level: 0, // 0 — площадь и лобби, 1 — офис на втором этаже
+  level: 0, // 0 — площадь и лобби, дальше — этаж офиса текущего проекта (у каждого проекта свой)
   look: null, atPc: false,
 };
 const room = { api: null };
@@ -306,6 +306,9 @@ function blocked(x, z, r) {
   return false;
 }
 const floorAt = (l) => (l ? Office.levelY(l) : 0);
+/** По сети этаж передаётся как «лобби» (0) или «офис этого проекта» (1): у каждого свой порядок этажей */
+const netLevel = (l) => (l > 0 ? 1 : 0);
+const localLevel = (l) => (l > 0 && S.office ? S.office.level : 0);
 
 /** Разрез: в здании всё выше этажа героя срезается, чтобы было видно, где он стоит */
 function updateCut() {
@@ -360,7 +363,7 @@ function updateMe(dt, now) {
 }
 
 function sendPos() {
-  room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: 'walk', l: S.level });
+  room.api && room.api.send({ t: 'pos', x: S.pos.x, z: S.pos.z, r: S.rot, m: 'walk', l: netLevel(S.level) });
 }
 
 // ---------- коллеги ----------
@@ -443,7 +446,7 @@ function startWalk(p, kind) {
     // в обход стойки ресепшена и растений: по оси лобби
     door: tower.door, front: { x: tower.x, z: tower.reception.z }, reception: tower.reception,
     hall: [{ x: tower.x, z: tower.reception.z }, { x: tower.x, z: tower.elevator.z }],
-    lobbyLift: tower.elevator, officeLift: r.elevator, aisleX: r.aisleX, seat,
+    lobbyLift: tower.elevator, officeLift: r.elevator, aisleX: r.aisleX, seat, level: r.level,
   }, kind);
   p.walk = { kind, pts, len: Office.pathLength(pts), at: 0 };
 }
@@ -483,7 +486,7 @@ function updatePeople(dt, now) {
     } else if (st === 'city' && p.target) {
       const k = Math.min(1, dt * 8);
       const dx = p.target.x - m.x, dz = p.target.z - m.z;
-      const l = p.target.l || 0;
+      const l = localLevel(p.target.l);
       if (Math.hypot(dx, dz) > 20 || (p.lv || 0) !== l) { m.x = p.target.x; m.z = p.target.z; } // лифт: сразу на этаж
       else { if (Math.hypot(dx, dz) > 0.05) state = 'walk'; m.x += dx * k; m.z += dz * k; p.speed = dt > 0 ? Math.hypot(dx * k, dz * k) / dt : 0; }
       p.lv = l;
@@ -568,7 +571,7 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', screen: 'presentation' };
+const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', screen: 'presentation', directory: 'list' };
 
 /** Что рядом с героем: ближайшее из мест и коллег (у каждого места свой радиус) */
 function nearPlace() {
@@ -597,6 +600,7 @@ function nearPlace() {
   } else {
     offer({ type: 'lift', key: 'lobby' }, tower.elevator, 3);
     offer({ type: 'reception', key: 'r' }, tower.reception, 4.5);
+    offer({ type: 'directory', key: 'd' }, tower.directory, 2.6);
   }
   return best;
 }
@@ -606,6 +610,35 @@ function act(label, onClick, { main = false, disabled = false } = {}) {
 }
 
 const officeName = () => (S.office ? S.office.name : 'Офис');
+const floorName = () => (S.office ? Office.floorLabel(S.office.idx) : 'Этаж 2');
+const boardTitle = (b) => Office.officeOf(b.data).name;
+const floorIdxOf = (id) => Math.max(0, S.boards.findIndex((b) => b.id === id));
+
+/** Поехать на этаж проекта: свой — просто подняться, другой — переключиться на проект и подняться */
+function rideTo(id) {
+  closeSheet();
+  if (id === S.boardId) { goOffice(); return; }
+  const b = S.boards.find((x) => x.id === id);
+  if (!b) return;
+  enterBoard(b.id, b.data, { up: true });
+}
+
+/** Табло этажей крупно: строка — этаж проекта, нажатие — поездка на лифте */
+function openFloors() {
+  const rows = S.boards.slice(0, Office.MAX_TOWER).map((b, i) => {
+    const cur = b.id === S.boardId;
+    const here = cur && S.room;
+    return `<button type="button" data-floor="${esc(b.id)}" class="w-full flex items-center gap-3 rounded-xl px-3 h-12 text-left ${cur ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">
+      <span class="w-9 shrink-0 font-bold tabular-nums">${i + 2}</span><span class="flex-1 truncate font-semibold">${esc(boardTitle(b))}</span>${cur ? `<span class="text-xs opacity-80">${here ? 'вы здесь' : 'ваш проект сейчас'}</span>` : ''}</button>`;
+  }).join('');
+  openSheet('Этажи', `<div class="grid gap-2">
+    <button type="button" data-floor="" class="w-full flex items-center gap-3 rounded-xl px-3 h-12 text-left bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700"><span class="w-9 shrink-0 font-bold">1</span><span class="flex-1 font-semibold">Лобби и ресепшен</span>${S.room ? '' : '<span class="text-xs opacity-70">вы здесь</span>'}</button>
+    ${rows}</div>
+    <p class="mt-3 text-xs text-gray-500">Каждый ваш проект — свой этаж. Коллеги встречают вас на этаже проекта, где вы работаете вместе.</p>`);
+  for (const el of $('citySheetBody').querySelectorAll('[data-floor]')) {
+    el.addEventListener('click', () => { const id = el.dataset.floor; if (id) rideTo(id); else { closeSheet(); if (S.room) goLobby(); } });
+  }
+}
 const workingCount = () => [...S.people.values()].filter((p) => p.status === 'desk').length;
 
 function placeActions(type, near = {}) {
@@ -615,14 +648,21 @@ function placeActions(type, near = {}) {
     case 'reception': {
       name = 'Ресепшен';
       const n = workingCount();
-      note = `Офис «${officeName()}» на втором этаже, мест: ${S.seats}.` + (n ? ` Сейчас в работе: ${n}.` : ' Пока никого нет в работе.') + ' Лифт в левом дальнем углу лобби.';
+      note = `Офис «${officeName()}»: ${floorName().toLowerCase()}, мест: ${S.seats}.` + (n ? ` Сейчас в работе: ${n}.` : ' Пока никого нет в работе.') + ' Лифт в левом дальнем углу лобби.';
       acts.push(act('Подняться в офис', goOffice, { main: true }));
+      if (S.boards.length > 1) acts.push(act('Другие этажи', openFloors));
       break;
     }
+    case 'directory':
+      name = 'Табло этажей';
+      note = S.boards.length > 1 ? `Ваших проектов: ${S.boards.length}, у каждого свой этаж. Выберите строку, и лифт отвезёт.` : 'Ваш проект — на втором этаже. Новый проект в Blocko появится здесь отдельным этажом.';
+      acts.push(act('Выбрать этаж', openFloors, { main: true }));
+      break;
     case 'lift':
       name = 'Лифт';
-      if (S.room) { note = `Вы в офисе «${officeName()}».`; acts.push(act('Спуститься в лобби', goLobby, { main: true })); }
-      else { note = 'Второй этаж — офис вашего проекта.'; acts.push(act(`Этаж 2: офис «${officeName()}»`, goOffice, { main: true })); }
+      if (S.room) { note = `Вы в офисе «${officeName()}», ${floorName().toLowerCase()}.`; acts.push(act('Спуститься в лобби', goLobby, { main: true })); }
+      else { note = 'У каждого вашего проекта свой этаж.'; acts.push(act(`${floorName()}: «${officeName()}»`, goOffice, { main: true })); }
+      if (S.boards.length > 1) acts.push(act('Другие этажи', openFloors));
       break;
     case 'screen': {
       const tab = S.tabs[S.screenTab];
@@ -697,7 +737,7 @@ function onRoom(m) {
       p.live = true;
       p.walk = null;
       const pos = pl.pos || { x: tower.door.x, z: tower.door.z, r: 0, l: 0 };
-      p.target = pos; p.mesh.position.set(pos.x, floorAt(pos.l || 0), pos.z); p.lv = pos.l || 0;
+      p.target = pos; p.mesh.position.set(pos.x, floorAt(localLevel(pos.l)), pos.z); p.lv = localLevel(pos.l);
     }
     renderPlace(true);
   }
@@ -859,12 +899,12 @@ $('cityMeBtn').addEventListener('click', () => {
 $('cityCam').addEventListener('click', toggleCam);
 
 // ---------- офис проекта ----------
-/** Построить офис на втором этаже: столько столов, сколько мест в тарифе */
+/** Построить офис на этаже проекта: столько столов, сколько мест в тарифе */
 function buildOffice() {
   const wasIn = !!S.room;
   if (S.office) { for (const d of S.office.desks) setDeskTag(d, ''); S.office.dispose(); }
   const name = Office.officeOf(S.board).name;
-  S.office = buildRoom(scene, world.walls, 0, { name, seats: S.seats, theme: 'light', tower });
+  S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
   S.myDesk = null;
   if (wasIn) goOffice(true);
   else S.room = null;
@@ -890,7 +930,7 @@ function goOffice(quiet) {
   teleport(liftOut(r.elevator));
   S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
   watchScreen(true);
-  if (quiet !== true) toast(`Этаж 2: офис «${r.name}»`);
+  if (quiet !== true) toast(`${Office.floorLabel(r.idx)}: офис «${r.name}»`);
   stepDone('office');
   renderPlace(true);
 }
@@ -1075,7 +1115,10 @@ function gate(text, actions = []) {
 }
 
 // ---------- проект ----------
-function enterBoard(boardId, board) {
+function enterBoard(boardId, board, { up } = {}) {
+  const wasUp = !!S.room;
+  const goUp = up === undefined ? wasUp : !!up;
+  if (wasUp) { S.room = null; S.level = 0; watchScreen(false); }
   S.boardId = boardId;
   S.board = board;
   try { localStorage.setItem('blocko_city_board', boardId); } catch (e) { /* ок */ }
@@ -1087,13 +1130,16 @@ function enterBoard(boardId, board) {
     if (uid === S.uid) continue;
     personFor(uid, (users[uid] && users[uid].name) || 'Коллега');
   }
-  // Один офис на проект: второй этаж с названием проекта; остальные этажи «сдаются в аренду»
-  if (S.room) goLobby();
+  // Каждый проект — свой этаж с названием проекта, по порядку на табло; свободных этажей нет
   S.tabs = Office.floorsOf(board);
   S.screenTab = 0;
-  tower.setFloors(Office.facade([Office.officeOf(board)]));
+  const bi = S.boards.findIndex((b) => b.id === boardId);
+  if (bi >= 0) S.boards[bi] = { id: boardId, data: board };
+  tower.setFloors(Office.towerFloors(S.boards, boardId));
   S.seats = Office.seatsFor(null);
   buildOffice();
+  if (goUp) goOffice(); else if (wasUp) goLobby();
+  $('cityBoard').value = boardId;
   loadSeats(board).then((n) => { if (S.boardId === boardId && n !== S.seats) { S.seats = n; buildOffice(); } });
   if (!DEMO) {
     try {
@@ -1107,7 +1153,7 @@ function enterBoard(boardId, board) {
   });
   if (DEMO) setNet('on');
   room.api.open();
-  pollPresence();
+  if (DEMO) applyDemoPres(); else pollPresence();
 }
 
 async function apiBase() {
@@ -1119,14 +1165,14 @@ function fillBoards() {
   sel.textContent = '';
   for (const b of S.boards) {
     const o = document.createElement('option');
-    o.value = b.id; o.textContent = b.data.title || b.data.name || 'Проект';
+    o.value = b.id; o.textContent = `${S.boards.indexOf(b) + 2} · ${boardTitle(b)}`;
     sel.appendChild(o);
   }
   sel.value = S.boardId;
 }
 $('cityBoard').addEventListener('change', (e) => {
   const b = S.boards.find((x) => x.id === e.target.value);
-  if (b) enterBoard(b.id, b.data);
+  if (b && b.id !== S.boardId) enterBoard(b.id, b.data);
 });
 
 async function startReal() {
@@ -1138,7 +1184,7 @@ async function startReal() {
     S.name = user.displayName || 'Вы';
     try {
       const snap = await db.collection('boards').where('members', 'array-contains', user.uid).get();
-      S.boards = snap.docs.map((d) => ({ id: d.id, data: d.data() })).filter((b) => !b.data.isLocal);
+      S.boards = Office.sortBoards(snap.docs.map((d) => ({ id: d.id, data: d.data() })).filter((b) => !b.data.isLocal));
     } catch (e) { S.boards = []; }
     if (!S.boards.length) { gate('Офис появится, когда у вас будет проект с командой.', [['Открыть Blocko', 'index.html', true]]); return; }
     const want = params.get('board') || (() => { try { return localStorage.getItem('blocko_city_board'); } catch (e) { return null; } })();
@@ -1154,7 +1200,16 @@ async function startReal() {
   });
 }
 
+/** Демо: кто чем занят на этаже текущего проекта */
+function applyDemoPres() {
+  const pres = (S.demoPres || {})[S.boardId] || {};
+  for (const [id, v] of Object.entries(pres)) { const p = S.people.get(id); if (p) p.pres = v; }
+  S.presLoaded = true;
+}
+
 function startDemo() {
+  // Для проверки демо из консоли: только в демо, без доступа к данным
+  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -1166,19 +1221,28 @@ function startDemo() {
     spaces: [{ id: 'default', name: 'Главная' }, { id: 'mk', name: 'Маркетинг' }],
     columns: [{ id: 'todo', name: 'Сделать' }, { id: 'doing', name: 'В работе' }, { id: 'done', name: 'Готово' }, { id: 'mk1', name: 'Идеи', spaceId: 'mk' }, { id: 'mk2', name: 'Опубликовано', spaceId: 'mk' }],
   };
-  S.boards = [{ id: 'demo', data: board }];
+  // Ещё два проекта — свои этажи: видно табло и лифт между этажами
+  const agency = {
+    title: 'Агентство', owner: 'me', members: ['me', 'demo0', 'demo3'], users: { me: users.me, demo0: users.demo0, demo3: users.demo3 },
+    spaces: [{ id: 'default', name: 'Клиенты' }], columns: [{ id: 'a1', name: 'Новые' }, { id: 'a2', name: 'В работе' }, { id: 'a3', name: 'Сдано' }],
+  };
+  const mine = { title: 'Личные дела', owner: 'me', members: ['me'], users: { me: users.me }, spaces: [{ id: 'default', name: 'Главная' }], columns: [{ id: 'p1', name: 'Сегодня' }, { id: 'p2', name: 'Готово' }] };
+  S.boards = Office.sortBoards([{ id: 'demo', data: board }, { id: 'demo-agency', data: agency }, { id: 'demo-mine', data: mine }]);
   spawnMe();
   S.boardId = 'demo';
   fillBoards();
   enterBoard('demo', board);
   // Двое в работе, одна в кабинете у ресепшена, остальные не в работе — как будет с настоящими коллегами
   const far = Date.now() + 3600 * 1000;
-  const pres = { demo0: { lastActive: far, space: 'default', cardTitle: 'Сверстать лендинг' }, demo2: { lastActive: far, space: 'mk', cardTitle: 'Пост в Telegram' }, demo4: { lkAt: far } };
-  for (const [id, v] of Object.entries(pres)) { const p = S.people.get(id); if (p) p.pres = v; }
-  S.presLoaded = true;
+  S.demoPres = {
+    demo: { demo0: { lastActive: far, space: 'default', cardTitle: 'Сверстать лендинг' }, demo2: { lastActive: far, space: 'mk', cardTitle: 'Пост в Telegram' }, demo4: { lkAt: far } },
+    'demo-agency': { demo3: { lastActive: far, space: 'default', cardTitle: 'Бриф для клиента' } },
+  };
+  applyDemoPres();
   // Чтобы было видно приход и уход: Борис приходит через 6 секунд, Вика уходит через 40
-  setTimeout(() => { const p = S.people.get('demo1'); if (p) p.pres = { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }; }, 6000);
-  setTimeout(() => { const p = S.people.get('demo2'); if (p) p.pres = {}; }, 40000);
+  const later = (uid, v) => { S.demoPres.demo[uid] = v; if (S.boardId === 'demo') { const p = S.people.get(uid); if (p) p.pres = v; } };
+  setTimeout(() => later('demo1', { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }), 6000);
+  setTimeout(() => later('demo2', {}), 40000);
   $('cityGate').classList.add('hidden');
   maybeHelp();
   toast('Демо: Борис скоро придёт в офис.');

@@ -137,7 +137,7 @@ export function buildOfficeWorld(scene) {
 
   // Бизнес-центр «Blocko Office» в центре площади
   const tower = buildTower(scene, { x: 0, z: 0, walls, windows });
-  tower.setFloors(Array.from({ length: 8 }, () => ({ name: null, taken: false })));
+  tower.setFloors([{ name: 'Офис', taken: true }]); // до загрузки проектов: один этаж
 
   return { walls, windows, tower, plaza: PLAZA };
 }
