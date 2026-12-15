@@ -82,7 +82,38 @@ function view(rec, origin) {
     count: Number(rec.count) || 0,
     lastAt: rec.lastAt || null,
     hourlyLimit: HOURLY_LIMIT,
+    rules: rulesView(rec.rules),
   };
+}
+
+// Правила новой заявки: этап, ответственный (один или по очереди), источник по умолчанию
+const WORK_ROLES = ['admin', 'edit', 'own'];
+const rulesView = (r) => ({ stage: (r && r.stage) || '', ownerId: (r && r.ownerId) || '', round: !!(r && r.round), source: (r && r.source) || '' });
+function cleanRules(input, crm, prev) {
+  const r = { ...rulesView(prev) };
+  const stages = Array.isArray(crm.stages) ? crm.stages : [];
+  const access = crm.access || {};
+  if (input.stage !== undefined) {
+    const st = String(input.stage || '');
+    if (st && !stages.some((x) => x && x.id === st && !x.kind)) throw err('invalid-argument', 'Выберите рабочий этап воронки.');
+    r.stage = st;
+  }
+  if (input.ownerId !== undefined) {
+    const u = String(input.ownerId || '');
+    if (u && !WORK_ROLES.includes(access[u])) throw err('invalid-argument', 'Ответственным может быть только участник CRM, который ведёт клиентов.');
+    r.ownerId = u;
+  }
+  if (input.round !== undefined) r.round = input.round === true;
+  if (input.source !== undefined) r.source = cut(input.source, 40);
+  return r;
+}
+/** Кому отдать заявку: по очереди среди тех, кто ведёт клиентов, или одному человеку */
+export function pickOwner(crm, board, rules, turn) {
+  const access = crm.access || {};
+  const team = Object.keys(access).filter((u) => WORK_ROLES.includes(access[u])).sort();
+  if (rules && rules.round && team.length) return team[(Number(turn) || 0) % team.length];
+  if (rules && rules.ownerId && WORK_ROLES.includes(access[rules.ownerId])) return rules.ownerId;
+  return WORK_ROLES.includes(access[crm.createdBy]) ? crm.createdBy : board.owner;
 }
 
 async function crmLeadsGet(ctx) {
@@ -91,10 +122,10 @@ async function crmLeadsGet(ctx) {
   return view(await db.get(settingsPath(boardId, crmId)), origin);
 }
 
-/** data: { boardId, crmId, enabled?: boolean, rotate?: boolean } */
+/** data: { boardId, crmId, enabled?: boolean, rotate?: boolean, rules?: { stage, ownerId, round, source } } */
 async function crmLeadsSave(ctx) {
   const { uid, db, data, origin } = ctx;
-  const { boardId, crmId } = await requireCrmAdmin(db, uid, data);
+  const { boardId, crmId, crm } = await requireCrmAdmin(db, uid, data);
   const path = settingsPath(boardId, crmId);
   const now = Date.now();
   let out = null;
@@ -102,6 +133,7 @@ async function crmLeadsSave(ctx) {
     const cur = await tx.get(path);
     const rec = cur ? { ...cur } : { boardId, crmId, enabled: false, key: null, count: 0, lastAt: null, createdBy: uid, createdAt: now };
     if (typeof data.enabled === 'boolean') rec.enabled = data.enabled;
+    if (data.rules && typeof data.rules === 'object') rec.rules = cleanRules(data.rules, crm, rec.rules);
     const needKey = (rec.enabled && !rec.key) || data.rotate === true;
     if (needKey) {
       if (rec.key) tx.delete(`lead_keys/${await sha256Hex(rec.key)}`);
@@ -240,6 +272,7 @@ export function readUtm(fields) {
   const line = Object.keys(utm).length ? `UTM: ${Object.entries(utm).map(([k, v]) => `${k}=${v}`).join(', ')}` : '';
   return { source, tags: [...new Set(tags)], line };
 }
+const hasUtmSource = (fields) => !!readUtm(fields).source;
 const SKIP_IN_NOTE = new Set([...UTM_KEYS, ...UTM_KEYS.map((k) => k.toUpperCase()), ...Object.keys(CLICK_IDS)]);
 
 /** Поля формы → черновик клиента CRM. Неизвестные поля уходят в заметку строками «поле: значение». */
@@ -310,21 +343,26 @@ export async function handleLead(request, env, getDb, key) {
   const hour = Math.floor(now / HOUR);
   let limited = false;
   let disabled = false;
+  let rules = null;
+  let turn = 0;
   await db.runTransaction(async (tx) => {
     const rec = await tx.get(sPath);
     if (!rec || !rec.enabled || rec.key !== key) { disabled = true; return; }
     const n = rec.rate && rec.rate.hour === hour ? Number(rec.rate.n) || 0 : 0;
     if (n >= HOURLY_LIMIT) { limited = true; return; }
-    tx.update(sPath, { rate: { hour, n: n + 1 }, count: (Number(rec.count) || 0) + 1, lastAt: now });
+    rules = rec.rules || null;
+    turn = Number(rec.turn) || 0;
+    tx.update(sPath, { rate: { hour, n: n + 1 }, count: (Number(rec.count) || 0) + 1, lastAt: now, turn: turn + 1 });
   });
   if (disabled) return fail(request, 404, 'Адрес заявок не найден или выключен.');
   if (limited) return fail(request, 429, 'Слишком много заявок за час. Попробуйте позже.');
 
   const stages = Array.isArray(crm.stages) ? crm.stages : [];
-  const stage = (stages.find((s) => s && !s.kind) || stages[0] || {}).id || '';
+  const wanted = rules && rules.stage && stages.find((s) => s && s.id === rules.stage && !s.kind);
+  const stage = (wanted || stages.find((s) => s && !s.kind) || stages[0] || {}).id || '';
   const closed = new Set(stages.filter((s) => s && s.kind).map((s) => s.id));
-  const access = crm.access || {};
-  const ownerId = access[crm.createdBy] ? crm.createdBy : board.owner;
+  const ownerId = pickOwner(crm, board, rules, turn);
+  if (rules && rules.source && !fields.source && !fields._source && !hasUtmSource(fields)) lead.source = rules.source;
   const host = pageHost(request, fields);
   const clientsPath = `boards/${boardId}/crms/${crmId}/clients`;
   const intro = `Заявка с сайта${host ? ` ${host}` : ''} · источник: ${lead.source}`;
