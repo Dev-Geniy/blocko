@@ -11,6 +11,8 @@
 // «Идёт созвон · Присоединиться» (её можно скрыть до следующего созвона).
 //
 // API: BlockoCall.start(), leave(), minimize(), expand(), active(), inCall()
+// Перед входом — своя проверка камеры и микрофона (видео, уровень звука, выбор устройств,
+// войти без камеры/микрофона; выбор запоминается).
 // Окно сворачивается в маленькое (перетаскивается, место запоминается), звонок при этом не прерывается.
 // =====================================================================
 (function (global) {
@@ -23,7 +25,7 @@
   const HIDE_KEY = 'blocko_call_banner_hidden';
   const S = {
     api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
-    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false,
+    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null,
   };
 
   const boardId = () => (typeof BOARD_ID !== 'undefined' ? BOARD_ID : null);
@@ -360,18 +362,251 @@
     return ['Не получилось начать созвон', msg || 'Попробуйте ещё раз через минуту.'];
   }
 
+  // ---------- проверка камеры и микрофона перед входом ----------
+  const PREFS_KEY = 'blocko_call_prefs';
+  function readPrefs() {
+    try { const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); if (p && typeof p === 'object') return { cam: p.cam !== false, mic: p.mic !== false, camLabel: p.camLabel || '', micLabel: p.micLabel || '' }; } catch (e) { /* ignore */ }
+    return { cam: true, mic: true, camLabel: '', micLabel: '' };
+  }
+  function savePrefs(p) { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ } }
+  const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isDesktopApp = () => /Electron/.test(navigator.userAgent);
+  function permissionHint() {
+    if (isIOS()) return 'На iPhone: Настройки → Safari → Камера и Микрофон → «Разрешить», потом обновите страницу.';
+    if (isDesktopApp()) return 'В Blocko для ПК: разрешите камеру и микрофон в настройках системы (Конфиденциальность), потом «Попробовать снова».';
+    return 'Нажмите на значок замка слева от адреса сайта, разрешите камеру и микрофон и нажмите «Попробовать снова».';
+  }
+
+  function stopPreview() {
+    const P = S.pre;
+    if (!P) return;
+    if (P.stream) P.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* ignore */ } });
+    if (P.raf) cancelAnimationFrame(P.raf);
+    if (P.audioCtx) { try { P.audioCtx.close(); } catch (e) { /* ignore */ } }
+    P.stream = null; P.raf = 0; P.audioCtx = null;
+  }
+
+  /**
+   * Экран перед входом: своё видео, уровень микрофона, выбор устройств.
+   * Разрешение браузер спрашивает здесь — один раз для blocko.cloud, окно звонка его наследует.
+   * Возвращает { cam, mic, camLabel, micLabel } или null, если окно закрыли.
+   */
+  function prejoin(stage) {
+    return new Promise((resolve) => {
+      const prefs = readPrefs();
+      const P = S.pre = { prefs, stream: null, raf: 0, audioCtx: null, resolve, devices: { cam: [], mic: [] }, blocked: false };
+      const me = typeof currentUser !== 'undefined' && currentUser ? currentUser : {};
+      const initial = esc(String(me.name || '?').trim().charAt(0).toUpperCase() || '?');
+      const box = document.createElement('div');
+      box.setAttribute('data-call-prejoin', '');
+      box.className = 'absolute inset-0 overflow-y-auto flex items-center justify-center p-4 bg-gray-950';
+      box.innerHTML = `
+        <div class="w-full max-w-md flex flex-col gap-3">
+          <div class="relative aspect-video w-full rounded-2xl overflow-hidden bg-gray-900 ring-1 ring-white/10">
+            <video data-pre-video autoplay playsinline muted class="w-full h-full object-cover" style="transform:scaleX(-1)"></video>
+            <div data-pre-off class="hidden absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/70 text-sm">
+              <span class="w-16 h-16 rounded-full bg-white/10 text-2xl font-bold text-white flex items-center justify-center">${initial}</span>
+              <span data-pre-off-text>Камера выключена</span>
+            </div>
+            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-2">
+              <button type="button" data-pre-mic class="w-11 h-11 rounded-full inline-flex items-center justify-center transition-colors"></button>
+              <button type="button" data-pre-cam class="w-11 h-11 rounded-full inline-flex items-center justify-center transition-colors"></button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-white/60 text-xs" title="Уровень микрофона: скажите что-нибудь">
+            <i data-lucide="mic" class="w-3.5 h-3.5 shrink-0"></i>
+            <div class="flex-1 h-1.5 rounded-full bg-white/10 overflow-hidden"><div data-pre-level class="h-full w-0 bg-emerald-400 rounded-full transition-[width] duration-75"></div></div>
+          </div>
+          <div data-pre-selects class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          <div data-pre-error class="hidden rounded-xl bg-amber-500/10 ring-1 ring-amber-400/30 p-3 text-sm text-amber-100">
+            <div data-pre-error-title class="font-semibold">Нет доступа к камере и микрофону</div>
+            <div data-pre-error-text class="mt-1 text-amber-100/80 text-xs leading-relaxed"></div>
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button type="button" data-pre-retry class="h-8 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">Попробовать снова</button>
+            </div>
+          </div>
+          <div data-pre-who class="hidden text-center text-xs text-emerald-300"></div>
+          <button type="button" data-pre-join class="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="video" class="w-4 h-4"></i><span>Войти в созвон</span>
+          </button>
+        </div>`;
+      stage.appendChild(box);
+      const q = (sel) => box.querySelector(sel);
+      const loading = stage.querySelector('[data-call-loading]');
+      if (loading) loading.classList.add('hidden');
+
+      const who = othersInCall();
+      if (who.length) { q('[data-pre-who]').textContent = `Уже в созвоне: ${namesText(who)}`; q('[data-pre-who]').classList.remove('hidden'); }
+
+      function paintToggles() {
+        const m = q('[data-pre-mic]'), c = q('[data-pre-cam]');
+        const on = 'bg-white/15 hover:bg-white/25 text-white', off = 'bg-red-600 hover:bg-red-500 text-white';
+        m.className = `w-11 h-11 rounded-full inline-flex items-center justify-center transition-colors ${prefs.mic ? on : off}`;
+        c.className = `w-11 h-11 rounded-full inline-flex items-center justify-center transition-colors ${prefs.cam ? on : off}`;
+        m.innerHTML = `<i data-lucide="${prefs.mic ? 'mic' : 'mic-off'}" class="w-5 h-5"></i>`;
+        c.innerHTML = `<i data-lucide="${prefs.cam ? 'video' : 'video-off'}" class="w-5 h-5"></i>`;
+        m.title = prefs.mic ? 'Войти с выключенным микрофоном' : 'Включить микрофон';
+        c.title = prefs.cam ? 'Войти с выключенной камерой' : 'Включить камеру';
+        m.setAttribute('aria-label', m.title); c.setAttribute('aria-label', c.title);
+        const hasVideo = !!(P.stream && P.stream.getVideoTracks().length);
+        q('[data-pre-off]').classList.toggle('hidden', prefs.cam && hasVideo);
+        q('[data-pre-off-text]').textContent = prefs.cam && !hasVideo && P.noCam ? 'Камера не найдена' : 'Камера выключена';
+        icons(box);
+      }
+
+      function meter() {
+        const tr = P.stream && P.stream.getAudioTracks()[0];
+        const AC = global.AudioContext || global.webkitAudioContext;
+        if (!tr || !AC) return;
+        try {
+          P.audioCtx = new AC();
+          const an = P.audioCtx.createAnalyser();
+          an.fftSize = 512;
+          P.audioCtx.createMediaStreamSource(new MediaStream([tr])).connect(an);
+          const buf = new Uint8Array(an.fftSize);
+          const bar = q('[data-pre-level]');
+          const loop = () => {
+            an.getByteTimeDomainData(buf);
+            let peak = 0;
+            for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+            bar.style.width = `${prefs.mic ? Math.min(100, Math.round(peak / 0.6)) : 0}%`;
+            P.raf = requestAnimationFrame(loop);
+          };
+          loop();
+        } catch (e) { /* без шкалы */ }
+      }
+
+      async function fillSelects() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+        let list = [];
+        try { list = await navigator.mediaDevices.enumerateDevices(); } catch (e) { return; }
+        P.devices.cam = list.filter((d) => d.kind === 'videoinput' && d.label);
+        P.devices.mic = list.filter((d) => d.kind === 'audioinput' && d.label);
+        const wrap = q('[data-pre-selects]');
+        const cur = (kind) => { const tr = P.stream && (kind === 'cam' ? P.stream.getVideoTracks()[0] : P.stream.getAudioTracks()[0]); return tr ? tr.label : ''; };
+        const sel = (kind, items, label) => (items.length > 1 ? `
+          <label class="flex flex-col gap-1 text-[11px] text-white/50">${label}
+            <select data-pre-dev="${kind}" class="h-9 rounded-lg bg-white/10 text-white text-xs px-2 outline-none focus:ring-2 focus:ring-emerald-400">
+              ${items.map((d) => `<option value="${esc(d.deviceId)}" ${d.label === cur(kind) ? 'selected' : ''} class="text-gray-900">${esc(d.label)}</option>`).join('')}
+            </select>
+          </label>` : '');
+        wrap.innerHTML = sel('cam', P.devices.cam, 'Камера') + sel('mic', P.devices.mic, 'Микрофон');
+        wrap.classList.toggle('hidden', !wrap.innerHTML.trim());
+        wrap.querySelectorAll('[data-pre-dev]').forEach((el) => el.addEventListener('change', () => {
+          const kind = el.getAttribute('data-pre-dev');
+          const d = P.devices[kind].find((x) => x.deviceId === el.value);
+          if (kind === 'cam') prefs.camLabel = d ? d.label : ''; else prefs.micLabel = d ? d.label : '';
+          open({ [kind]: el.value });
+        }));
+      }
+
+      function showError(err) {
+        const name = err && err.name;
+        const panel = q('[data-pre-error]');
+        panel.classList.remove('hidden');
+        if (name === 'NotAllowedError' || name === 'SecurityError') {
+          P.blocked = true;
+          q('[data-pre-error-title]').textContent = 'Нет доступа к камере и микрофону';
+          q('[data-pre-error-text]').textContent = `${permissionHint()} Можно войти и без них: будете слышать и видеть остальных.`;
+        } else if (name === 'NotReadableError') {
+          q('[data-pre-error-title]').textContent = 'Камера или микрофон заняты';
+          q('[data-pre-error-text]').textContent = 'Закройте другие программы, которые их используют (Zoom, Teams, другая вкладка), и нажмите «Попробовать снова».';
+        } else {
+          q('[data-pre-error-title]').textContent = 'Камера и микрофон не найдены';
+          q('[data-pre-error-text]').textContent = 'Подключите наушники с микрофоном или камеру и нажмите «Попробовать снова». Можно войти и без них.';
+        }
+      }
+
+      async function open(ids = {}) {
+        if (!S.pre || S.pre !== P) return;
+        stopPreview();
+        q('[data-pre-error]').classList.add('hidden');
+        P.blocked = false; P.noCam = false;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showError({ name: 'NotFoundError' }); paintToggles(); return; }
+        const want = (kind) => {
+          const id = ids[kind] || ((kind === 'cam' ? P.devices.cam : P.devices.mic).find((d) => d.label === (kind === 'cam' ? prefs.camLabel : prefs.micLabel)) || {}).deviceId;
+          return id ? { deviceId: { exact: id } } : true;
+        };
+        const audio = { ...(want('mic') === true ? {} : want('mic')), echoCancellation: true, noiseSuppression: true };
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio, video: prefs.cam ? want('cam') : false });
+        } catch (e) {
+          if (prefs.cam && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError' || e.name === 'NotReadableError')) {
+            // Нет камеры (или занята) — пробуем только микрофон
+            try { stream = await navigator.mediaDevices.getUserMedia({ audio }); P.noCam = true; } catch (e2) { showError(e2); }
+            if (stream && e.name === 'NotReadableError') showError(e);
+          } else {
+            showError(e);
+          }
+        }
+        if (!S.pre || S.pre !== P) { if (stream) stream.getTracks().forEach((t) => t.stop()); return; }
+        P.stream = stream;
+        if (stream) {
+          stream.getAudioTracks().forEach((t) => { t.enabled = prefs.mic; });
+          const v = q('[data-pre-video]');
+          v.srcObject = stream;
+          try { const pl = v.play(); if (pl && pl.catch) pl.catch(() => {}); } catch (e) { /* ignore */ }
+          meter();
+          fillSelects();
+        }
+        paintToggles();
+      }
+
+      q('[data-pre-mic]').addEventListener('click', () => {
+        prefs.mic = !prefs.mic;
+        if (P.stream) P.stream.getAudioTracks().forEach((t) => { t.enabled = prefs.mic; });
+        paintToggles();
+      });
+      q('[data-pre-cam]').addEventListener('click', () => {
+        prefs.cam = !prefs.cam;
+        if (!prefs.cam && P.stream) { P.stream.getVideoTracks().forEach((t) => { t.stop(); P.stream.removeTrack(t); }); paintToggles(); } else open();
+      });
+      q('[data-pre-retry]').addEventListener('click', () => open());
+      q('[data-pre-join]').addEventListener('click', () => {
+        const hasVideo = !!(P.stream && P.stream.getVideoTracks().length);
+        const hasAudio = !!(P.stream && P.stream.getAudioTracks().length);
+        const tr = (k) => { const t = P.stream && (k === 'cam' ? P.stream.getVideoTracks()[0] : P.stream.getAudioTracks()[0]); return t ? t.label : ''; };
+        const choice = { cam: prefs.cam && hasVideo, mic: prefs.mic && hasAudio, camLabel: tr('cam') || prefs.camLabel, micLabel: tr('mic') || prefs.micLabel };
+        savePrefs({ cam: prefs.cam, mic: prefs.mic, camLabel: choice.camLabel, micLabel: choice.micLabel });
+        stopPreview();
+        box.remove();
+        if (loading) loading.classList.remove('hidden');
+        S.pre = null;
+        resolve(choice);
+      });
+      paintToggles();
+      open();
+    });
+  }
+
   async function start() {
-    if (S.api) return focusWindow();
+    if (S.api || S.wrap) return focusWindow();
     if (S.starting) return;
     if (isLocal()) return toast('Созвон в облачных проектах', 'В офлайн-проекте звонки недоступны.', 'wifi-off');
     if (!global.BlockoAPI) return;
     S.starting = true;
     S.wrap = buildWindow();
+    const wrap = S.wrap;
+    const fail = (e) => {
+      console.warn('[call]', e);
+      if (S.wrap !== wrap) return;
+      close();
+      if (e && e.message === 'script') return toast('Не загрузилось окно звонка', 'Проверьте интернет или блокировщик рекламы и попробуйте ещё раз.');
+      const [title, desc] = errorText(e);
+      toast(title, desc);
+    };
+    // Пропуск и окно Jitsi грузим, пока человек смотрит на себя в камеру
+    const ready = global.BlockoAPI.call('callToken', { boardId: boardId() }).then(async (t) => { await loadScript(t.appId); return t; });
+    ready.catch(fail);
     try {
-      const t = await global.BlockoAPI.call('callToken', { boardId: boardId() });
-      await loadScript(t.appId);
-      if (!S.wrap) return; // успели закрыть, пока грузилось
-      const stage = S.wrap.querySelector('[data-call-stage]');
+      const stage = wrap.querySelector('[data-call-stage]');
+      setSub('Проверьте камеру и микрофон');
+      const choice = await prejoin(stage);
+      if (!choice || S.wrap !== wrap) return;
+      setSub('Подключаем…');
+      const t = await ready;
+      if (S.wrap !== wrap) return; // успели закрыть, пока грузилось
       const me = typeof currentUser !== 'undefined' && currentUser ? currentUser : {};
       S.api = new global.JitsiMeetExternalAPI(t.domain, {
         roomName: t.roomName,
@@ -383,7 +618,9 @@
         userInfo: { displayName: me.name || undefined },
         configOverwrite: {
           subject: boardTitle(),
-          prejoinConfig: { enabled: true },
+          prejoinConfig: { enabled: false }, // свою проверку уже прошли
+          startWithAudioMuted: !choice.mic,
+          startWithVideoMuted: !choice.cam,
           disableDeepLinking: true,
           disableInviteFunctions: true,
           enableWelcomePage: false,
@@ -400,7 +637,10 @@
         if (loading) loading.remove();
         startBeat();
         setInCall(true);
-        try { S.api.isAudioMuted().then((m) => setMicState(!!m)).catch(() => setMicState(false)); } catch (e) { setMicState(false); }
+        // Те же камера и микрофон, что выбраны на проверке (у 8x8 свои id устройств — ищем по названию)
+        try { if (choice.micLabel) S.api.setAudioInputDevice(choice.micLabel); } catch (e) { /* ignore */ }
+        try { if (choice.camLabel && choice.cam) S.api.setVideoInputDevice(choice.camLabel); } catch (e) { /* ignore */ }
+        try { S.api.isAudioMuted().then((m) => setMicState(!!m)).catch(() => setMicState(!choice.mic)); } catch (e) { setMicState(!choice.mic); }
         setSub(participantsText());
       });
       const refresh = () => setSub(participantsText());
@@ -409,20 +649,15 @@
       S.api.addListener('audioMuteStatusChanged', (ev) => setMicState(!!(ev && ev.muted)));
       S.api.addListener('readyToClose', () => close());
       S.api.addListener('videoConferenceLeft', () => close());
-      // Окно Jitsi загрузилось — убираем «Подключаем» (дальше идёт экран проверки камеры Jitsi)
-      if (iframe) iframe.addEventListener('load', () => { if (loading) loading.remove(); setSub('Проверьте камеру и микрофон и нажмите «Войти»'); });
     } catch (e) {
-      console.warn('[call]', e);
-      close();
-      if (e && e.message === 'script') return toast('Не загрузилось окно звонка', 'Проверьте интернет или блокировщик рекламы и попробуйте ещё раз.');
-      const [title, desc] = errorText(e);
-      toast(title, desc);
+      fail(e);
     } finally {
       S.starting = false;
     }
   }
 
   function close() {
+    if (S.pre) { stopPreview(); const r = S.pre.resolve; S.pre = null; if (r) r(null); }
     const api = S.api;
     S.api = null;
     if (api) { try { api.dispose(); } catch (e) { /* ignore */ } }
