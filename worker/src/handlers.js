@@ -12,6 +12,7 @@ import { MAIL_HANDLERS } from './mail.js';
 import { REMINDER_HANDLERS } from './reminders.js';
 import { TELEGRAM_HANDLERS } from './telegram.js';
 import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
+import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -224,7 +225,7 @@ async function purgeBoard(db, boardId) {
   await dropCompanyProfile(db, boardId);
   // Адреса приёма заявок в CRM проекта перестают работать вместе с проектом
   const crmIds = await db.listIds(`${boardPath}/crms`, 300).catch(() => []);
-  for (const crmId of crmIds) await dropCrmLeads(db, boardId, crmId);
+  for (const crmId of crmIds) { await dropCrmLeads(db, boardId, crmId); await dropCrmHooks(db, boardId, crmId); }
   await db.commit([{ delete: db.docName(`board_secrets/${boardId}`) }, { delete: db.docName(boardPath) }]);
   return { deleted: true, removed };
 }
@@ -360,5 +361,5 @@ export const HANDLERS = {
   ...MAIL_HANDLERS,
   ...REMINDER_HANDLERS,
   ...TELEGRAM_HANDLERS,
-  ...LEAD_HANDLERS,
+  ...LEAD_HANDLERS, ...HOOK_HANDLERS,
 };
