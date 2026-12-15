@@ -16,6 +16,8 @@
 // Окно сворачивается в маленькое (перетаскивается, место запоминается), звонок при этом не прерывается.
 // «Позвать» — выбрать, кого из команды позвать: им придёт пуш и сообщение в Telegram (callInvite).
 // Ссылка board.html?b=…&call=1 (из уведомления) сразу открывает проверку камеры перед входом.
+// Созвон по задаче: кнопка «Созвон» в карточке. Комната та же (одна на проект), но у всех видно,
+// по какой задаче говорят (presence.callCard/callCardTitle), а в окне — кнопка «Открыть задачу».
 // =====================================================================
 (function (global) {
   'use strict';
@@ -27,7 +29,7 @@
   const HIDE_KEY = 'blocko_call_banner_hidden';
   const S = {
     api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
-    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null,
+    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null, topic: null,
   };
 
   const boardId = () => (typeof BOARD_ID !== 'undefined' ? BOARD_ID : null);
@@ -37,6 +39,17 @@
     if (typeof global.showSystemToast === 'function') global.showSystemToast(title, desc, icon, color, bg);
   };
   const icons = (root) => { if (global.lucide) global.lucide.createIcons({ root }); };
+  /** Карточка по id в загруженных колонках доски: { colId, card } */
+  function findCard(cardId) {
+    const cols = typeof columns !== 'undefined' && Array.isArray(columns) ? columns : [];
+    for (const c of cols) {
+      const card = (c.cards || []).find((x) => String(x.id) === String(cardId));
+      if (card) return { colId: c.id, card };
+    }
+    return null;
+  }
+  const cardTitleOf = (card) => String((card && card.title) || 'Задача').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Задача';
+  const windowTitle = () => (S.topic ? `Созвон · ${S.topic.title}` : `Созвон · ${boardTitle()}`);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // ---------- кнопка в шапке ----------
@@ -63,8 +76,15 @@
     if (!b) return;
     b.classList.toggle('hidden', !on);
     b.classList.toggle('flex', !!on);
-    if (on) subscribeLive();
+    if (on) { subscribeLive(); injectCardButton(); watchCardView(); }
     renderLive();
+  }
+  // Открыли другую карточку — обновляем подпись кнопки «Созвон» в ней
+  function watchCardView() {
+    const t = document.getElementById('cvTitle');
+    if (!t || S.cardObs || typeof MutationObserver === 'undefined') return;
+    S.cardObs = new MutationObserver(() => paintCardButton());
+    S.cardObs.observe(t, { childList: true, characterData: true, subtree: true });
   }
 
   function setInCall() { renderLive(); }
@@ -82,7 +102,8 @@
     const col = presenceCol(), me = myUid();
     if (!col || !me || S.liveOff) return;
     const now = Date.now();
-    col.doc(me).set({ callAt: on ? now : 0, callSince: on ? (S.joinedAt || now) : 0, lastActive: now }, { merge: true })
+    const topic = on && S.topic ? S.topic : null;
+    col.doc(me).set({ callAt: on ? now : 0, callSince: on ? (S.joinedAt || now) : 0, callCard: topic ? String(topic.cardId).slice(0, 128) : '', callCardTitle: topic ? topic.title : '', lastActive: now }, { merge: true })
       .catch((err) => { if (err && err.code === 'permission-denied') S.liveOff = true; });
   }
   function startBeat() {
@@ -112,7 +133,7 @@
     S.live.forEach((v, uid) => {
       if (uid === me || now - v.callAt > LIVE_MS) return;
       const u = users[uid] || {};
-      out.push({ uid, name: u.name || 'Участник', avatar: typeof u.avatar === 'string' && /^https:\/\//.test(u.avatar) ? u.avatar : '', since: v.callSince || v.callAt });
+      out.push({ uid, name: u.name || 'Участник', avatar: typeof u.avatar === 'string' && /^https:\/\//.test(u.avatar) ? u.avatar : '', since: v.callSince || v.callAt, card: typeof v.callCard === 'string' ? v.callCard : '', cardTitle: typeof v.callCardTitle === 'string' ? v.callCardTitle : '' });
     });
     return out.sort((a, b) => a.since - b.since);
   }
@@ -136,6 +157,7 @@
         : others.length ? `Идёт созвон: ${namesText(others)}. Присоединиться` : 'Созвон с командой проекта';
     }
     renderBanner(mine ? [] : others);
+    paintCardButton();
   }
   function renderBanner(others) {
     const callId = others.length ? `${boardId()}:${others[0].since}` : '';
@@ -156,7 +178,7 @@
     S.banner.innerHTML = `
       <span class="flex items-center shrink-0">${faces}</span>
       <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-      <span class="text-xs sm:text-sm font-medium text-gray-800 dark:text-gray-100 truncate">Идёт созвон · ${esc(namesText(others))}</span>
+      <span class="text-xs sm:text-sm font-medium text-gray-800 dark:text-gray-100 truncate">${others[0].cardTitle ? `Созвон по задаче «${esc(others[0].cardTitle)}»` : 'Идёт созвон'} · ${esc(namesText(others))}</span>
       <button type="button" data-call-join class="h-8 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"><i data-lucide="video" class="w-3.5 h-3.5"></i>Присоединиться</button>
       <button type="button" data-call-hide class="w-7 h-7 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 inline-flex items-center justify-center shrink-0" title="Скрыть до следующего созвона" aria-label="Скрыть"><i data-lucide="x" class="w-4 h-4"></i></button>`;
     S.banner.querySelector('[data-call-join]').addEventListener('click', () => start());
@@ -192,7 +214,9 @@
     if (url.searchParams.get('call') !== '1') return;
     url.searchParams.delete('call');
     try { global.history.replaceState(global.history.state, '', url.pathname + url.search + url.hash); } catch (e) { /* ignore */ }
-    start();
+    const c = url.searchParams.get('c');
+    const f = c ? findCard(c) : null;
+    start(f ? { card: { id: f.card.id, title: cardTitleOf(f.card) } } : undefined);
   }
 
   // ---------- скрипт Jitsi ----------
@@ -232,9 +256,10 @@
         <div data-call-bar class="flex items-center gap-1.5 px-2 sm:px-3 h-12 border-b border-white/10 shrink-0 select-none" style="padding-top:env(safe-area-inset-top)">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-1"></span>
           <div class="min-w-0 flex-1 ml-1">
-            <div data-call-title class="text-sm font-semibold truncate">Созвон · ${esc(boardTitle())}</div>
+            <div data-call-title class="text-sm font-semibold truncate">${esc(windowTitle())}</div>
             <div data-call-sub class="text-[11px] text-white/60 truncate">Подключаем…</div>
           </div>
+          <button type="button" data-call-topic class="hidden ${btnCls}" title="Открыть задачу — окно созвона свернётся" aria-label="Открыть задачу"><i data-lucide="square-arrow-out-up-right" class="w-4 h-4"></i></button>
           <button type="button" data-call-invite class="h-8 px-2 sm:px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors shrink-0" title="Позвать команду: придёт уведомление на телефон и в Telegram" aria-label="Позвать команду в созвон" aria-haspopup="dialog" aria-expanded="false">
             <i data-lucide="user-plus" class="w-4 h-4"></i><span class="hidden sm:inline">Позвать</span>
           </button>
@@ -255,6 +280,7 @@
     wrap.querySelector('[data-call-leave]').addEventListener('click', () => leave());
     wrap.querySelector('[data-call-mini]').addEventListener('click', () => setMini(true));
     wrap.querySelector('[data-call-full]').addEventListener('click', () => setMini(false));
+    wrap.querySelector('[data-call-topic]').addEventListener('click', () => openTopic());
     wrap.querySelector('[data-call-invite]').addEventListener('click', (e) => { e.stopPropagation(); toggleInvite(); });
     wrap.querySelector('[data-call-mic]').addEventListener('click', () => { if (S.api) { try { S.api.executeCommand('toggleAudio'); } catch (e) { /* ignore */ } } });
     // Двойной клик по полосе маленького окна разворачивает его
@@ -296,7 +322,8 @@
     q('[data-call-full]').classList.toggle('hidden', !on);
     q('[data-call-sub]').classList.toggle('hidden', on);
     q('[data-call-title]').classList.toggle('text-xs', on);
-    q('[data-call-title]').textContent = on ? 'Созвон' : `Созвон · ${boardTitle()}`;
+    q('[data-call-title]').textContent = on ? 'Созвон' : windowTitle();
+    q('[data-call-topic]').classList.toggle('hidden', on || !S.topic);
     q('[data-call-bar]').classList.toggle('cursor-move', on);
     q('[data-call-leave-text]').classList.toggle('sm:inline', !on);
     q('[data-call-invite]').classList.toggle('hidden', on);
@@ -370,6 +397,59 @@
     if (m10 === 1 && m100 !== 11) return one;
     if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
     return many;
+  }
+
+  // ---------- созвон по задаче ----------
+  function setTopic(topic) {
+    S.topic = topic && topic.cardId ? { cardId: String(topic.cardId), title: String(topic.title || 'Задача').slice(0, 120) } : null;
+    if (!S.wrap) return;
+    const t = S.wrap.querySelector('[data-call-title]');
+    if (t && !S.mini) t.textContent = windowTitle();
+    const b = S.wrap.querySelector('[data-call-topic]');
+    if (b) b.classList.toggle('hidden', S.mini || !S.topic);
+    if (S.api) { try { S.api.executeCommand('subject', S.topic ? S.topic.title : boardTitle()); } catch (e) { /* ignore */ } }
+    if (S.joinedAt) markInCall(true);
+  }
+  function openTopic() {
+    if (!S.topic) return;
+    const f = findCard(S.topic.cardId);
+    if (!f) return toast('Задача не найдена', 'Возможно, её убрали в архив или удалили.', 'search-x');
+    setMini(true);
+    if (typeof global.openViewModal === 'function') global.openViewModal(f.colId, f.card.id);
+  }
+  /** Кнопка «Созвон» в открытой карточке (рядом со «Ссылкой») */
+  function injectCardButton() {
+    const panel = document.getElementById('cvActionsPanel');
+    const row = panel && panel.firstElementChild;
+    if (!row || row.querySelector('#cvCallBtn')) return;
+    const b = document.createElement('button');
+    b.id = 'cvCallBtn';
+    b.type = 'button';
+    b.className = 'h-10 px-3 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 transition-colors';
+    b.innerHTML = '<i data-lucide="video" class="w-4 h-4"></i><span data-cv-call-text class="hidden sm:inline">Созвон</span>';
+    b.addEventListener('click', () => {
+      const v = typeof activeContentView !== 'undefined' && activeContentView ? activeContentView : null;
+      const card = typeof viewingCard !== 'undefined' && viewingCard ? viewingCard : null;
+      if (!v || !v.cardId) return start();
+      start({ card: { id: v.cardId, title: cardTitleOf(card) } });
+    });
+    const first = row.firstElementChild;
+    row.insertBefore(b, first ? first.nextSibling : null);
+    icons(b);
+    paintCardButton();
+  }
+  function paintCardButton() {
+    const b = document.getElementById('cvCallBtn');
+    if (!b) return;
+    b.classList.toggle('hidden', !S.ready);
+    const v = typeof activeContentView !== 'undefined' && activeContentView ? activeContentView : null;
+    const cardId = v && v.cardId ? String(v.cardId) : '';
+    const here = cardId && (S.api ? (S.topic && S.topic.cardId === cardId) : othersInCall().some((p) => p.card === cardId));
+    const txt = b.querySelector('[data-cv-call-text]');
+    if (txt) txt.textContent = here ? (S.api ? 'В созвоне' : 'Присоединиться') : 'Созвон';
+    b.classList.toggle('text-emerald-600', !!here);
+    b.title = here ? (S.api ? 'Вы обсуждаете эту задачу — развернуть окно' : 'По этой задаче идёт созвон — присоединиться')
+      : 'Созвон по этой задаче: команда увидит, о какой задаче речь';
   }
 
   // ---------- «Позвать команду» ----------
@@ -449,7 +529,7 @@
       send.disabled = true;
       send.textContent = 'Отправляем…';
       try {
-        const r = await global.BlockoAPI.call('callInvite', { boardId: boardId(), to });
+        const r = await global.BlockoAPI.call('callInvite', S.topic ? { boardId: boardId(), to, cardId: S.topic.cardId } : { boardId: boardId(), to });
         closeInvite();
         if (r && r.tooSoon) return toast('Уже позвали', `Позвать ещё раз можно через ${Math.max(1, Math.ceil((r.waitS || 60) / 60))} мин.`, 'clock');
         try { sessionStorage.setItem(INVITE_KEY, JSON.stringify({ b: boardId(), at: Date.now() })); } catch (e) { /* ignore */ }
@@ -696,13 +776,20 @@
     });
   }
 
-  async function start() {
-    if (S.api || S.wrap) return focusWindow();
+  async function start(opts) {
+    const card = opts && opts.card && opts.card.id ? opts.card : null;
+    if (S.api || S.wrap) {
+      // Уже в созвоне: из другой карточки — меняем тему, без карточки — тема остаётся
+      if (card) setTopic({ cardId: card.id, title: card.title });
+      return focusWindow();
+    }
     if (S.starting) return;
     if (isLocal()) return toast('Созвон в облачных проектах', 'В офлайн-проекте звонки недоступны.', 'wifi-off');
     if (!global.BlockoAPI) return;
     S.starting = true;
+    S.topic = card ? { cardId: String(card.id), title: String(card.title || 'Задача').slice(0, 120) } : null;
     S.wrap = buildWindow();
+    if (S.topic) S.wrap.querySelector('[data-call-topic]').classList.remove('hidden');
     const wrap = S.wrap;
     const fail = (e) => {
       console.warn('[call]', e);
@@ -733,7 +820,7 @@
         lang: 'ru',
         userInfo: { displayName: me.name || undefined },
         configOverwrite: {
-          subject: boardTitle(),
+          subject: S.topic ? S.topic.title : boardTitle(),
           prejoinConfig: { enabled: false }, // свою проверку уже прошли
           startWithAudioMuted: !choice.mic,
           startWithVideoMuted: !choice.cam,
@@ -781,6 +868,7 @@
     S.mini = false;
     if (S.joinedAt) stopBeat(true);
     S.joinedAt = 0;
+    S.topic = null;
     setInCall(false);
   }
 

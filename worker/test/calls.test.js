@@ -156,3 +156,17 @@ test('«Позвать»: только выбранных, не чаще раз�
   r = await t.call('callInvite', { boardId: 'b1' }, 'u2');
   assert.equal(r.body.error.status, 'failed-precondition');
 });
+
+test('«Позвать» по задаче: в тексте задача, ссылка открывает её и созвон; задача в архиве — просто созвон', async () => {
+  const { t, sent } = await inviteSetup();
+  t.g.put('boards/b1/cards/k1', { title: 'Смета  на\nкухню' });
+  t.g.put('boards/b1/cards/k2', { title: 'Старое', archived: true });
+  let r = await t.call('callInvite', { boardId: 'b1', to: ['u3'], cardId: 'k1' });
+  assert.equal(r.body.result.notified, 1);
+  assert.match(sent.tg[0].text, /По задаче «Смета на кухню» · Ремонт/);
+  assert.equal(sent.tg[0].reply_markup.inline_keyboard[0][0].url, 'https://blocko.cloud/board.html?b=b1&c=k1&call=1');
+  r = await t.call('callInvite', { boardId: 'b1', to: ['u3'], cardId: 'k2' }, 'u2');
+  assert.equal(r.body.result.notified, 1);
+  assert.match(sent.tg[1].text, /Ремонт · нажмите/);
+  assert.equal(sent.tg[1].reply_markup.inline_keyboard[0][0].url, 'https://blocko.cloud/board.html?b=b1&call=1');
+});
