@@ -1,8 +1,9 @@
 // Мир Blocko City: дороги, тротуары, фонари, бизнес-центр, бизнесы, участки, деревья, фоновый трафик.
 // Только картинка и геометрия (стены, двери, маршруты GPS). Логика игры — в city-app.js.
-import { THREE, hashStr, colorOf, labelSprite, mat as sharedMat, block, surfaceTex } from './city-kit.js';
+import { THREE, hashStr, colorOf, labelSprite, mat as sharedMat, surfaceTex } from './city-kit.js';
 import { buildTower } from './city-tower.js';
 import { makeHomes } from './city-homes.js';
+import { buildShop } from './city-shops.js';
 
 export { THREE, hashStr, colorOf, labelSprite };
 
@@ -176,55 +177,24 @@ export function buildWorld(scene) {
     }
   }
 
-  // Здание бизнеса: вход с юга (к дороге), рамы окон, козырёк над дверью, парапет, вывеска
-  function building(type, name, { w = 20, d = 16, h = 8, color = COLORS.wall, accent = COLORS.accent, sign } = {}) {
+  // Бизнесы с залами внутри (city-shops.js): зайти можно в каждый, покупки — у стойки
+  const makers = {
+    car: (color, rot) => { const c = makeCar(color); c.rotation.y = rot; c.position.y = 0.18; return c; },
+    bikes: (n) => {
+      const gg = new THREE.Group();
+      for (let i = 0; i < n; i++) { const b = makeBike(); b.rotation.y = Math.PI / 2; b.position.z = -((n - 1) * 0.95) / 2 + i * 0.95; b.position.y = -0.05; gg.add(b); }
+      return gg;
+    },
+  };
+  const shop = (type, name, o) => {
     const [j, k] = PLACES[type].block;
-    const x = blockCenter(j), z = blockCenter(k);
-    const g = new THREE.Group();
-    const body = box(w, h, d, color); body.position.y = h / 2; g.add(body);
-    g.add(block(w + 0.2, 0.5, d + 0.2, mat(0x52525b), 0, 0, 0));
-    const band = box(w + 0.3, 0.8, d + 0.3, accent); band.position.y = h - 0.4; g.add(band);
-    for (const [pw, pd, px, pz] of [[w + 0.3, 0.25, 0, d / 2], [w + 0.3, 0.25, 0, -d / 2], [0.25, d + 0.3, w / 2, 0], [0.25, d + 0.3, -w / 2, 0]]) g.add(block(pw, 0.6, pd, accent, px, h, pz));
-    g.add(block(2.4, 1.0, 1.8, mat(0xa1a1aa), w / 4, h, -d / 4));
-    // вход: рама, стеклянные двери, козырёк, ступень
-    const frameMat = mat(COLORS.wallDark);
-    g.add(block(3.6, 3.5, 0.25, frameMat, 0, 0, d / 2 + 0.05));
-    const doorGlass = mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0, roughness: 0.1, metalness: 0.2 });
-    for (const sx of [-1, 1]) g.add(block(1.45, 3.0, 0.1, doorGlass, sx * 0.76, 0.12, d / 2 + 0.2));
-    g.add(block(0.06, 0.6, 0.06, mat(0xd4d4d8, { metalness: 0.8, roughness: 0.3 }), -0.12, 1.3, d / 2 + 0.28));
-    g.add(block(0.06, 0.6, 0.06, mat(0xd4d4d8, { metalness: 0.8, roughness: 0.3 }), 0.12, 1.3, d / 2 + 0.28));
-    const awning = box(5, 0.18, 2.2, accent); awning.position.set(0, 3.9, d / 2 + 1.1); awning.rotation.x = -0.12; g.add(awning);
-    g.add(block(4.2, 0.15, 1.2, mat(0xa8a29e), 0, 0, d / 2 + 0.7));
-    // окна с рамами и подоконниками: два ряда, если здание высокое
-    const winMat = mat(COLORS.glass, { emissive: 0xfff3c4, emissiveIntensity: 0, roughness: 0.15 });
-    const rows = h >= 7 ? [h * 0.32, h * 0.66] : [h * 0.45];
-    for (const wy of rows) {
-      for (let i = -w / 2 + 3; i <= w / 2 - 3; i += 4) {
-        if (Math.abs(i) < 3 && wy < 4) continue;
-        const win = box(2, 1.6, 0.12, winMat); win.position.set(i, wy, d / 2 + 0.06); g.add(win);
-        g.add(block(2.3, 0.12, 0.3, frameMat, i, wy - 0.86, d / 2 + 0.12));
-        g.add(block(2.2, 0.08, 0.16, frameMat, i, wy + 0.8, d / 2 + 0.08));
-        for (const s2 of [-1, 1]) g.add(block(0.08, 1.6, 0.16, frameMat, i + s2 * 1.05, wy - 0.8, d / 2 + 0.08));
-      }
-      for (let i = -d / 2 + 3; i <= d / 2 - 3; i += 4) for (const sx of [-1, 1]) {
-        const win = box(0.12, 1.6, 2, winMat); win.position.set(sx * (w / 2 + 0.06), wy, i); g.add(win);
-      }
-    }
-    windows.push({ material: winMat }, { material: doorGlass });
-    const label = labelSprite(sign || name, { size: 30, color: '#ffffff', bg: 'rgba(37,99,235,0.95)' });
-    label.position.set(0, h + 2.4, 0); g.add(label);
-    g.position.set(x, 0, z);
-    scene.add(g);
-    wall(x, z, w, d);
-    places[type] = { type, name, x, z, door: { x, z: z + d / 2 + 2.5 }, group: g };
-    return g;
-  }
-
-  building('restaurant', 'Ресторан', { w: 22, color: 0xfafafa });
-  building('cafe', 'Кофейня', { w: 14, d: 12, h: 6, color: 0xf5efe6, accent: 0xb08968 });
-  building('carDealer', 'Автосалон', { w: 26, d: 16, h: 7, accent: COLORS.indigo });
-  building('builder', 'Стройфирма', { w: 18, d: 14, h: 7, color: 0xfef3c7, accent: 0xf59e0b });
-  building('bikes', 'Прокат велосипедов', { w: 14, d: 10, h: 5, accent: 0x22c55e });
+    places[type] = buildShop(scene, { type, name, x: blockCenter(j) + (o.dx || 0), z: blockCenter(k) + (o.dz || 0), color: COLORS.wall, accent: COLORS.accent, ...o, walls, windows, animated, makers });
+  };
+  shop('restaurant', 'Ресторан', { w: 22, d: 16, h: 8, color: 0xfafafa });
+  shop('cafe', 'Кофейня', { w: 14, d: 12, h: 6, color: 0xf5efe6, accent: 0xb08968 });
+  shop('carDealer', 'Автосалон', { w: 26, d: 16, h: 7, accent: COLORS.indigo });
+  shop('builder', 'Стройфирма', { w: 18, d: 14, h: 7, color: 0xfef3c7, accent: 0xf59e0b });
+  shop('bikes', 'Прокат велосипедов', { w: 14, d: 10, h: 5, accent: 0x22c55e });
 
   // Заправка: навес и колонки
   {
@@ -235,11 +205,12 @@ export function buildWorld(scene) {
     const band = box(18.2, 0.5, 10.2, 0xef4444); band.position.y = 4.6; g.add(band);
     for (const px of [-6, 6]) { const p = box(0.6, 5, 0.6, COLORS.roof); p.position.set(px, 2.5, 0); g.add(p); }
     for (const px of [-3, 3]) { const pump = box(1.2, 2, 0.8, 0xef4444); pump.position.set(px, 1, 0); g.add(pump); }
-    const shop = box(8, 4, 6, COLORS.wall); shop.position.set(0, 2, -9); g.add(shop);
     const label = labelSprite('Заправка', { size: 30, color: '#fff', bg: 'rgba(220,38,38,0.95)' }); label.position.set(0, 7.5, 0); g.add(label);
     g.position.set(x, 0, z); scene.add(g);
-    wall(x, z - 9, 8, 6); wall(x - 3, z, 1.2, 0.8); wall(x + 3, z, 1.2, 0.8);
-    places.fuel = { type: 'fuel', name: 'Заправка', x, z, door: { x, z: z + 4 }, group: g };
+    wall(x - 3, z, 1.2, 0.8); wall(x + 3, z, 1.2, 0.8);
+    // магазин заправки за колонками: в него тоже можно зайти, оплата топлива — на кассе
+    places.fuel = buildShop(scene, { type: 'fuel', name: 'Заправка', sign: 'Магазин', x, z: z - 9.5, w: 10, d: 7, h: 4.5, color: COLORS.wall, accent: 0xef4444, walls, windows, animated, makers });
+    places.fuel.forecourt = g;
   }
 
   // Парк аттракционов: карусель и подвесная дорога
@@ -362,14 +333,17 @@ const nearestRoad = (v) => Math.max(0, Math.min(N, Math.round((v + HALF) / CELL)
 
 /** Маршрут с учётом офиса: из офиса сначала к двери, к столу — через дверь */
 export function routeIn(world, from, to) {
-  const o = world.places.office;
-  const pre = o.inside(from) ? o.exit(from) : [];
-  const post = o.inside(to) ? o.exit(to).reverse() : [];
+  // офис и бизнесы: из помещения сначала к двери, по улице, потом внутрь
+  const bldgs = Object.values(world.places).filter((pl) => pl.inside && pl.exit);
+  const A = bldgs.find((pl) => pl.inside(from)) || null;
+  const B = bldgs.find((pl) => pl.inside(to)) || null;
+  const clean = (arr) => arr.filter((p, i) => i === 0 || Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) > 0.5);
+  if (A && A === B) return A.counter ? [{ x: from.x, z: from.z }, { x: to.x, z: to.z }] : [...A.exit(from), ...A.exit(to).reverse()];
+  const pre = A ? A.exit(from) : [];
+  const post = B ? B.exit(to).reverse() : [];
   const a = pre.length ? pre[pre.length - 1] : from;
   const b = post.length ? post[0] : to;
-  const mid = o.inside(from) && o.inside(to) ? [] : route(a, b);
-  if (o.inside(from) && o.inside(to)) return [...pre, ...post];
-  return [...pre, ...mid, ...post].filter((p, i, arr) => i === 0 || Math.hypot(p.x - arr[i - 1].x, p.z - arr[i - 1].z) > 0.5);
+  return clean([...pre, ...route(a, b), ...post]);
 }
 
 /** Маршрут по дорогам: от точки к ближайшему перекрёстку, по дорогам, к двери */
