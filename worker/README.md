@@ -34,3 +34,12 @@
 
 Ключ включает, выключает и меняет администратор CRM (`crmLeadsGet`, `crmLeadsSave`).
 Данные только на сервере: `crm_leads/{boardId}__{crmId}` и `lead_keys/{sha256(ключа)}`.
+
+## Вебхуки CRM (исходящие)
+
+Администратор CRM задаёт адрес (`crmHookSave { url }`, только публичный https) — и Blocko сам отправляет туда POST JSON:
+`client.created`, `client.stage_changed`, `client.won`, `client.lost` (и `test` из `crmHookTest`).
+Заголовки: `X-Blocko-Event`, `X-Blocko-Timestamp`, `X-Blocko-Signature: sha256=<HMAC-SHA256(секрет, "<timestamp>.<тело>")>`.
+Сайт после записи клиента зовёт `crmHookFire`; сервер сам сравнивает этап с последним отправленным
+(`crm_hook_marks/…`) и шлёт событие один раз. Заявка с сайта отправляет `client.created` сразу.
+Настройки только на сервере (`crm_hooks/{boardId}__{crmId}`), в документе CRM — `modules.hooks`. Не больше 1000 событий в час.

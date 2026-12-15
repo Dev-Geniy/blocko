@@ -16,6 +16,7 @@
 // =====================================================================
 import { ApiError } from './firestore.js';
 import { notifyUser } from './reminders.js';
+import { fireCrmHook } from './crm-hooks.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -439,6 +440,10 @@ export async function handleLead(request, env, getDb, key, opts = {}) {
   }).catch((e) => console.warn('[lead event]', e && e.message));
   for (const k of dups) await db.set(`crm_lead_index/${k}`, { boardId, crmId, clientId: id, at: now }).catch(() => {});
   await tellOwner({ db, env, opts, rules, board, crm, boardId, crmId, clientId: id, to: ownerId, lead, host, repeat: false });
+  // Вебхук CRM (если настроен): «новый клиент». Не держим ответ сайту.
+  const hook = fireCrmHook(db, env, opts.fetch || ((...a) => fetch(...a)), { boardId, crmId, board, crm, clientId: id, client, known: { created: true } })
+    .catch((e) => console.warn('[lead hook]', e && e.message));
+  if (opts.waitUntil) opts.waitUntil(hook); else await hook;
   return answer(request, 200, { ok: true, id }, redirect);
 }
 
