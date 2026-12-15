@@ -275,6 +275,17 @@ function camHit(ox, oz, tx, tz) {
     }
     if (t0 <= t1 && t0 < best) best = t0;
   }
+  // у входа в здание: камера остаётся по ту же сторону стекла, что и герой, а не смотрит сквозь рамы двери
+  if (lv === 0) {
+    const len = Math.hypot(dx, dz) || 1;
+    const heroIn = tower.inside({ x: ox, z: oz });
+    const at = (t) => tower.inside({ x: ox + dx * t, z: oz + dz * t });
+    if (at(best) !== heroIn) {
+      let lo = 0, hi = best;
+      for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (at(mid) === heroIn) lo = mid; else hi = mid; }
+      best = Math.max(0, lo - 0.6 / len);
+    }
+  }
   return Math.max(0.12, best - 0.03);
 }
 
