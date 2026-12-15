@@ -186,6 +186,11 @@
     s.stop = () => { s.unsub.forEach((f) => f()); s.unsub = []; if (clientsUnsub) clientsUnsub(); clientsUnsub = null; };
 
     // ----- изменения -----
+    // Вебхук CRM: сервер сам решает, о чём сообщить (новый клиент, смена этапа, успех, отказ)
+    const fireHook = (clientId) => {
+      if (!(s.crm && s.crm.modules && s.crm.modules.hooks) || typeof BlockoAPI === 'undefined') return;
+      BlockoAPI.call('crmHookFire', { boardId: s.boardId, crmId: s.crmId, clientId }).catch((er) => console.warn('[crm hook]', er));
+    };
     s.saveClient = async (id, patch, log) => {
       const now = Date.now();
       const r = ref.clients(s.boardId, s.crmId);
@@ -203,6 +208,7 @@
         const nid = rid('cl_');
         await r.doc(nid).set(doc);
         addEvent(nid, { type: 'created', text: patch.source ? `Источник: ${patch.source}` : '' });
+        fireHook(nid);
         return nid;
       }
       const cur = s.clients.find((c) => c.id === id) || {};
@@ -218,6 +224,7 @@
       Object.assign(cur, upd);
       s.emit();
       await r.doc(id).update(upd);
+      if (upd.stageAt) fireHook(id);
       return id;
     };
     s.moveClient = (id, stage, order) => s.saveClient(id, { stage, order });
@@ -786,6 +793,31 @@
 .blocko-lead input,.blocko-lead textarea{padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit}
 .blocko-lead button{padding:12px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 </style>`;
+    // Вебхук: CRM сама сообщает другим сервисам о новых клиентах и сменах этапа
+    let hook = api ? { loading: true } : { error: 'Вебхуки недоступны на этой странице.' };
+    const hookHtml = () => {
+      if (hook.loading) return `<div class="crm-leads"><span class="crm-muted">Загружаем…</span></div>`;
+      if (hook.error) return `<div class="crm-leads"><span class="crm-muted">${E(hook.error)}</span></div>`;
+      const dis = hook.busy ? 'disabled' : '';
+      const st = hook.lastAt
+        ? (hook.lastError || !(hook.lastStatus >= 200 && hook.lastStatus < 300)
+          ? `<span class="crm-hook__bad">${icon('alert-circle', 'w-4 h-4')}Последняя отправка ${E(when(hook.lastAt))}: ${E(hook.lastError || `ответ ${hook.lastStatus}`)}</span>`
+          : `<span class="crm-hook__ok">${icon('check-circle-2', 'w-4 h-4')}Последняя отправка ${E(when(hook.lastAt))}: доставлено</span>`)
+        : '';
+      return `<div class="crm-leads">
+        ${field('Адрес, куда отправлять события', `<div class="crm-leads__url"><input class="crm-in" data-hook-url value="${E(hook.url || '')}" maxlength="500" placeholder="https://hook.eu1.make.com/…" ${dis}><button type="button" class="crm-btn" data-hook-save ${dis}>${hook.enabled ? 'Сохранить' : 'Включить'}</button></div>`, 'Make, Zapier, n8n или ваш сервер. Сообщаем о новом клиенте, смене этапа, успехе и отказе.')}
+        ${hook.enabled ? `
+        <div class="crm-leads__meta"><span>Отправлено событий: ${Number(hook.sent) || 0}</span><button type="button" class="crm-link" data-hook-test ${dis}>${icon('send', 'w-4 h-4')}Отправить пробное</button></div>
+        ${st ? `<div class="crm-leads__meta">${st}</div>` : ''}
+        <details class="crm-leads__code">
+          <summary>${icon('key-round', 'w-4 h-4')}Подпись для проверки на вашем сервере</summary>
+          <p class="crm-leads__hint">Каждый запрос приходит с заголовком <code>X-Blocko-Signature</code>: <code>sha256=</code> и HMAC-SHA256 от строки «<code>X-Blocko-Timestamp</code>.тело запроса» с этим секретом. Make и Zapier могут его не проверять.</p>
+          <div class="crm-leads__url"><input class="crm-in" data-hook-secret value="${E(hook.secret || '')}" readonly><button type="button" class="crm-btn" data-hook-copy>${icon('copy', 'w-4 h-4')}Копировать</button></div>
+          <div class="crm-leads__meta"><span></span><button type="button" class="crm-link" data-hook-rotate ${dis}>${icon('refresh-cw', 'w-4 h-4')}Сменить секрет</button></div>
+        </details>
+        <div class="crm-leads__meta"><span></span><button type="button" class="crm-link is-danger" data-hook-off ${dis}>${icon('power', 'w-4 h-4')}Выключить вебхук</button></div>` : ''}
+      </div>`;
+    };
     const scriptCode = (url) => `<script src="https://blocko.cloud/blocko-lead.js" data-url="${url}" defer></script>`;
     // Правила новой заявки: этап, ответственный (один или по очереди), источник
     const rulesHtml = () => {
@@ -826,6 +858,7 @@
         <label class="crm-toggle"><span><b>Показывать CRM вкладкой в проекте</b><small>Клиенты видны прямо на доске. Только тем, у кого есть доступ к CRM.</small></span><input type="checkbox" class="crm-switch" name="boardTab" ${(crm.__tab == null ? crm.spaceId : crm.__tab) ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}></label>
 
         ${isAdmin ? `<div class="crm-set__h"><b>Заявки с сайта</b><span class="crm-muted">Сохраняется сразу</span></div><div data-leads>${leadsHtml()}</div>` : ''}
+        ${isAdmin ? `<div class="crm-set__h"><b>События в другие сервисы</b><span class="crm-muted">Вебхук</span></div><div data-hook>${hookHtml()}</div>` : ''}
 
         <div class="crm-set__h"><b>Доступ</b><span class="crm-muted">Участники проекта</span></div>
         <div class="crm-access">${memberIds.map((u) => {
@@ -855,6 +888,27 @@
             return false;
           } finally { drawLeads(); }
         };
+        const drawHook = () => { const box = root.querySelector('[data-hook]'); if (box) { box.innerHTML = hookHtml(); icons(box); } };
+        const hookCall = async (name, data) => {
+          hook.busy = true; drawHook();
+          try {
+            const r = await api.call(name, { boardId: s.boardId, crmId: s.crmId, ...data });
+            hook.busy = false;
+            return r;
+          } catch (er) {
+            console.error(er);
+            hook.busy = false;
+            toast('Не получилось', (api && api.errorMessage(er)) || 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+            return null;
+          } finally { drawHook(); }
+        };
+        const hookSet = (r) => { if (r) { hook = r; if (s.crm) s.crm.modules = { ...(s.crm.modules || {}), hooks: !!r.enabled }; } return r; };
+        if (isAdmin && api) {
+          api.call('crmHookGet', { boardId: s.boardId, crmId: s.crmId })
+            .then((r) => { hook = r; })
+            .catch((er) => { console.error(er); hook = { error: api.isBackendUnavailable(er) ? api.BACKEND_DOWN_MESSAGE : 'Не удалось загрузить вебхук. Обновите страницу.' }; })
+            .then(drawHook);
+        }
         if (isAdmin && api) {
           api.call('crmLeadsGet', { boardId: s.boardId, crmId: s.crmId })
             .then((r) => { leads = r; })
@@ -888,6 +942,40 @@
         const readStages = () => { root.querySelectorAll('[data-stages] .crm-srow').forEach((row) => { const i = Number(row.dataset.i); crm.stages[i].name = row.querySelector('[data-name]').value.trim().slice(0, 40) || crm.stages[i].name; crm.stages[i].kind = row.querySelector('[data-kind]').value || undefined; if (!crm.stages[i].kind) delete crm.stages[i].kind; }); crm.name = root.querySelector('[name=crmName]').value.trim().slice(0, 80) || crm.name; crm.currency = root.querySelector('[name=currency]').value; crm.rotDays = Number(root.querySelector('[name=rotDays]').value); crm.__tab = root.querySelector('[name=boardTab]').checked; };
         root.addEventListener('click', async (e) => {
           if (!isAdmin) return;
+          if (e.target.closest('[data-hook-save]')) {
+            const url = root.querySelector('[data-hook-url]').value.trim();
+            if (!url) return toast('Вставьте адрес', 'Например, адрес сценария в Make или Zapier.', 'alert-circle', 'text-amber-500', 'bg-amber-50');
+            const was = hook.enabled;
+            if (hookSet(await hookCall('crmHookSave', { url }))) toast(was ? 'Адрес сохранён' : 'Вебхук включён', 'Нажмите «Отправить пробное», чтобы проверить связь.', 'webhook', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
+          if (e.target.closest('[data-hook-test]')) {
+            const r = await hookCall('crmHookTest', {});
+            if (r) {
+              const g = await api.call('crmHookGet', { boardId: s.boardId, crmId: s.crmId }).catch(() => null);
+              if (g) { hook = g; drawHook(); }
+              if (r.ok) toast('Пробное событие доставлено', `Сервис ответил ${r.status}.`, 'check', 'text-emerald-500', 'bg-emerald-50');
+              else toast('Сервис не принял событие', r.error || `Ответ ${r.status}. Проверьте адрес и что сценарий включён.`, 'alert-circle', 'text-red-500', 'bg-red-50');
+            }
+            return;
+          }
+          if (e.target.closest('[data-hook-copy]')) {
+            const inp = root.querySelector('[data-hook-secret]');
+            try { await navigator.clipboard.writeText(inp.value); toast('Секрет скопирован', 'Храните его только на своём сервере.', 'copy', 'text-emerald-500', 'bg-emerald-50'); } catch (er) { inp.select(); }
+            return;
+          }
+          if (e.target.closest('[data-hook-rotate]')) {
+            confirmBox('Сменить секрет?', 'Старая подпись перестанет проходить проверку. Новый секрет нужно будет вставить на ваш сервер.', 'Сменить секрет', async () => {
+              if (hookSet(await hookCall('crmHookSave', { rotate: true }))) toast('Секрет сменён', 'Вставьте новый секрет на ваш сервер.', 'refresh-cw', 'text-emerald-500', 'bg-emerald-50');
+            });
+            return;
+          }
+          if (e.target.closest('[data-hook-off]')) {
+            confirmBox('Выключить вебхук?', 'События CRM перестанут уходить на этот адрес.', 'Выключить', async () => {
+              if (hookSet(await hookCall('crmHookSave', { url: '' }))) toast('Вебхук выключен', 'События больше не отправляются.', 'power', 'text-emerald-500', 'bg-emerald-50');
+            });
+            return;
+          }
           const copyBtn = e.target.closest('[data-leads-copy], [data-leads-copy-form], [data-leads-copy-script]');
           if (copyBtn) {
             const what = copyBtn.hasAttribute('data-leads-copy-form') ? 'form' : copyBtn.hasAttribute('data-leads-copy-script') ? 'script' : 'url';

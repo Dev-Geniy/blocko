@@ -313,3 +313,10 @@ select.crm-in option { background: var(--crm-card); color: var(--crm-text); }
 
 .crm-leads__steps{margin:6px 0 8px;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;color:inherit}
 .crm-leads__steps li::marker{color:#94a3b8}
+
+/* Вебхук CRM: состояние последней отправки */
+.crm-hook__ok, .crm-hook__bad { display: inline-flex; align-items: center; gap: 6px; }
+.crm-hook__ok { color: #059669; }
+.crm-hook__bad { color: #dc2626; }
+.dark .crm-hook__ok { color: #34d399; }
+.dark .crm-hook__bad { color: #f87171; }
