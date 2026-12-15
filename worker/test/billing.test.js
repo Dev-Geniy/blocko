@@ -479,3 +479,42 @@ test('счёт на тариф: цена (месяц, полгода −10%, г�
   r = await t.call('getBilling', { force: true }, 'c1');
   assert.equal(r.body.result.editorsLimit, 5);
 });
+
+test('пакеты к действующему тарифу: без мест, свой срок, не трогают оплаченный период', async () => {
+  const { priceInvoice } = await import('../src/billing.js');
+  const { videoAllowance } = await import('../src/calls.js');
+  const a = priceInvoice({ seats: 0, months: 1, video20: 1 });
+  assert.deepEqual([a.usd, a.seats, a.addon], [5, 0, true], 'только пакет видео — $5');
+  assert.equal(priceInvoice({ seats: 0, months: 12, plus10: 1 }).usd, 30, 'пакет на год — 10 месяцев');
+  assert.throws(() => priceInvoice({ seats: 0, months: 1 }), 'без мест и без пакетов счёт не нужен');
+
+  const now = Date.now();
+  const GB = 1024 * MB;
+  const rec = { plan: 'team', paidSeats: 10, paidUntil: now + 300 * DAY, addons: { packs: { plus10: 1, video20: 2 }, until: now + 10 * DAY } };
+  assert.equal(limitsFor(rec, now).storageLimit, 11 * GB, 'память из действующего пакета');
+  assert.equal(limitsFor({ ...rec, addons: { ...rec.addons, until: now - 1 } }, now).storageLimit, 1 * GB, 'пакет закончился');
+  assert.equal(videoAllowance(rec, now).limit, 1200 + 2 * 1200, 'видео из действующего пакета');
+
+  const t = setup();
+  t.g.put('system/admins', { emails: ['boss@test.dev'] });
+  let r = await t.call('createInvoice', { seats: 0, months: 1, video20: 1 }, 'free1');
+  assert.equal(r.body.error.status, 'failed-precondition', 'без действующей «Команды» пакеты отдельно не продаём');
+
+  const paidUntil = now + 200 * DAY;
+  t.g.put('billing/p1', { plan: 'team', paidSeats: 10, paidUntil, packs: {} });
+  r = await t.call('createInvoice', { seats: 0, months: 1, video20: 1 }, 'p1');
+  const inv = r.body.result;
+  assert.deepEqual([inv.usd, inv.seats, inv.addon], [5, 0, true]);
+  r = await t.call('adminInvoiceDecision', { id: inv.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.equal(r.body.result.status, 'paid');
+  const b = t.g.read('billing/p1');
+  assert.deepEqual([b.plan, b.paidSeats, b.paidUntil], ['team', 10, paidUntil], 'места и срок тарифа не меняются');
+  assert.equal(b.addons.packs.video20, 1);
+  assert.ok(b.addons.until > now + 27 * DAY && b.addons.until < now + 32 * DAY, 'пакет на месяц');
+  // Второй такой счёт продлевает пакет от конца первого
+  r = await t.call('createInvoice', { seats: 0, months: 1, video20: 1 }, 'p1');
+  await t.call('adminInvoiceDecision', { id: r.body.result.id, decision: 'confirm' }, 'adm', { email: 'boss@test.dev', email_verified: true });
+  assert.ok(t.g.read('billing/p1').addons.until > b.addons.until + 27 * DAY);
+  r = await t.call('getBilling', { force: true }, 'p1');
+  assert.equal(r.body.result.addons.packs.video20, 1, 'страница оплаты видит пакеты');
+});

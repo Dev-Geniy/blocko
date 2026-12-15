@@ -53,10 +53,22 @@ export function jsonBytes(value) {
   try { return new TextEncoder().encode(JSON.stringify(value)).length; } catch (e) { return 0; }
 }
 
-/** Лимиты по тарифу из записи billing (plan, trialEndsAt, paidSeats, packs) */
+/**
+ * Пакеты, которые действуют сейчас: из счёта на тариф (packs, живут вместе с оплаченным периодом)
+ * плюс докупленные отдельно к действующему тарифу (addons: { packs, until } — свой срок)
+ */
+export function activePacks(rec, now = Date.now()) {
+  const r = rec || {};
+  const base = r.packs || {};
+  const add = r.addons && Number(r.addons.until) > now ? r.addons.packs || {} : {};
+  const sum = (k) => Math.max(0, Number(base[k]) || 0) + Math.max(0, Number(add[k]) || 0);
+  return { plus10: sum('plus10'), plus100: sum('plus100'), video20: sum('video20') };
+}
+
+/** Лимиты по тарифу из записи billing (plan, trialEndsAt, paidSeats, packs, addons) */
 export function limitsFor(rec, now = Date.now()) {
   const r = rec || {};
-  const packs = r.packs || {};
+  const packs = activePacks(r, now);
   const packBytes = (Number(packs.plus10) || 0) * PLANS.packs.plus10.gb * GB + (Number(packs.plus100) || 0) * PLANS.packs.plus100.gb * GB;
   const trialActive = r.plan === 'trial' && Number(r.trialEndsAt) > now;
   if (trialActive) return { plan: 'trial', editorsLimit: PLANS.trialMaxEditors, storageLimit: PLANS.teamStorage + packBytes };
@@ -206,6 +218,7 @@ export function publicView(record, usage, now = Date.now()) {
     dataBytes: r.dataBytes || 0, fileBytes: r.fileBytes || 0,
     overReason: r.overReason || null, graceEndsAt: r.graceEndsAt || null,
     trialEndsAt: r.trialEndsAt || null, paidSeats: r.paidSeats || 0, paidUntil: r.paidUntil || null, packs: r.packs || {},
+    addons: r.addons && Number(r.addons.until) > now ? { packs: r.addons.packs || {}, until: r.addons.until } : null,
     computedAt: r.computedAt || now,
     people: usage ? (usage.people[0] && 'editor' in usage.people[0] ? usage.people : usage.people.map((p) => ({ ...p, editor: (usage.editors || []).includes(p.uid) }))) : undefined,
     perBoard: usage ? usage.perBoard : undefined,
@@ -481,16 +494,19 @@ export function periodUsd(monthlyUsd, months) {
 }
 
 /** Цена счёта: места и пакеты памяти за период при любом числе мест (см. periodUsd) */
+// seats = 0 — только пакеты к уже действующему тарифу «Команда» (addon)
 export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0, video20 = 0 }) {
   const s = Math.floor(Number(seats));
   const m = Math.floor(Number(months));
   const p10 = Math.floor(Number(plus10) || 0);
   const p100 = Math.floor(Number(plus100) || 0);
   const v20 = Math.floor(Number(video20) || 0);
-  if (!(s >= 1 && s <= 200)) throw err('invalid-argument', 'Мест: от 1 до 200.');
+  if (!(s >= 0 && s <= 200)) throw err('invalid-argument', 'Мест: от 1 до 200.');
   if (!PLANS.periods.includes(m)) throw err('invalid-argument', 'Период: 1, 6 или 12 месяцев.');
   if (!(p10 >= 0 && p10 <= 20 && p100 >= 0 && p100 <= 20)) throw err('invalid-argument', 'Пакетов хранилища: до 20.');
   if (!(v20 >= 0 && v20 <= PLANS.packs.video20.max)) throw err('invalid-argument', `Пакетов видео: до ${PLANS.packs.video20.max}.`);
+  const addon = s === 0;
+  if (addon && !(p10 || p100 || v20)) throw err('invalid-argument', 'Выберите места или пакеты.');
   const annual = m === 12;
   const freeMonths = annual ? 2 : 0;
   const discountPct = m === 6 ? PLANS.halfYearDiscountPct : 0;
@@ -499,12 +515,12 @@ export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0, video20 =
   const packsUsd = periodUsd(packsMonth, m);
   const usd = seatsUsd + packsUsd;
   const fullUsd = (s * PLANS.seatUsd + packsMonth) * m;
-  return { seats: s, months: m, packs: { plus10: p10, plus100: p100, video20: v20 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
+  return { seats: s, months: m, addon, packs: { plus10: p10, plus100: p100, video20: v20 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
 }
 
 function invoiceView(id, d) {
   return {
-    id, code: d.code, seats: d.seats, months: d.months, packs: d.packs || {}, annual: !!d.annual,
+    id, code: d.code, seats: d.seats, months: d.months, addon: !!d.addon, packs: d.packs || {}, annual: !!d.annual,
     freeMonths: d.freeMonths != null ? d.freeMonths : (d.annual ? 2 : 0), discountPct: d.discountPct || 0,
     usd: d.usd, uah: d.uah, fullUsd: d.fullUsd || d.usd, status: d.status, claim: d.claim || null,
     thanksAt: d.thanksAt || null, rejectReason: d.rejectReason || null, confirmedAt: d.confirmedAt || null,
@@ -519,12 +535,16 @@ async function quoteInvoice(ctx) {
 async function createInvoice(ctx) {
   const { uid, db, token, data } = ctx;
   const q = priceInvoice(data || {});
+  if (q.addon) {
+    const bill = await db.get(`billing/${uid}`).catch(() => null);
+    if (limitsFor(bill).plan !== 'team') throw err('failed-precondition', 'Пакеты отдельно докупаются к действующему тарифу «Команда». Выберите места вместе с пакетами.');
+  }
   const list = await db.queryEq('invoices', 'uid', uid, 50).catch(() => []);
   if (list.filter((d) => d.data.status === 'issued').length >= 3) throw err('resource-exhausted', 'У вас уже 3 неоплаченных счёта. Оплатите или дождитесь проверки.');
   const id = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const rec = {
     uid, email: token.email || null, name: token.name || null, code: promoCode(),
-    seats: q.seats, months: q.months, packs: q.packs, annual: q.annual, freeMonths: q.freeMonths, discountPct: q.discountPct, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
+    seats: q.seats, months: q.months, addon: q.addon, packs: q.packs, annual: q.annual, freeMonths: q.freeMonths, discountPct: q.discountPct, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
     rate: PLANS.uahRate, status: 'issued', createdAt: Date.now(),
   };
   await db.set(`invoices/${id}`, rec);
@@ -574,6 +594,15 @@ async function adminInvoiceDecision(ctx) {
   if (data.decision === 'confirm') {
     if (inv.status === 'paid') throw err('failed-precondition', 'Счёт уже подтверждён.');
     const bill = (await db.get(`billing/${inv.uid}`).catch(() => null)) || {};
+    if (inv.addon || Number(inv.seats) === 0) {
+      // Только пакеты к действующему тарифу: свой срок, места и оплаченный период не меняются
+      const cur = bill.addons && Number(bill.addons.until) > now ? Number(bill.addons.until) : now;
+      const until = addMonths(cur, inv.months);
+      await db.update(`invoices/${id}`, { status: 'paid', confirmedAt: now, confirmedBy: admin, paidUntil: until, rejectReason: null, updatedAt: now });
+      await db.set(`billing/${inv.uid}`, { addons: { packs: inv.packs || {}, until, via: id }, computedAt: 0 }, { merge: true });
+      await adminLog(db, admin, 'invoiceConfirm', `invoices/${id}`, `${inv.code} · ${inv.uah} грн · пакеты × ${inv.months} мес.`);
+      return { status: 'paid', paidUntil: until };
+    }
     // Срок продлевается от текущей оплаченной даты, если она ещё не прошла; места и пакеты — из счёта
     const from = bill.plan === 'team' && Number(bill.paidUntil) > now ? Number(bill.paidUntil) : now;
     const paidUntil = addMonths(from, inv.months);
