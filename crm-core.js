@@ -743,6 +743,7 @@
           <button type="button" class="crm-btn" data-leads-copy>${icon('copy', 'w-4 h-4')}Копировать</button>
         </div>
         <p class="crm-leads__hint">Отправьте на этот адрес POST-запрос с полями <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>. Подходит обычная форма сайта, Make, Zapier, n8n. Остальные поля попадут в заметку клиента.</p>
+        ${rulesHtml()}
         <details class="crm-leads__code">
           <summary>${icon('code', 'w-4 h-4')}Готовая форма для сайта</summary>
           <p class="crm-leads__hint">Вставьте этот код на страницу сайта (в Tilda — блок T123 «HTML-код», в WordPress — блок «Произвольный HTML»). После отправки человек увидит «Спасибо», а клиент появится в CRM.</p>
@@ -774,6 +775,20 @@
 .blocko-lead button{padding:12px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 </style>`;
     const scriptCode = (url) => `<script src="https://blocko.cloud/blocko-lead.js" data-url="${url}" defer></script>`;
+    // Правила новой заявки: этап, ответственный (один или по очереди), источник
+    const rulesHtml = () => {
+      const r = leads.rules || {};
+      const saved = s.crm || crm;
+      const access = saved.access || {};
+      const team = Object.keys(access).filter((u) => ['admin', 'edit', 'own'].includes(access[u]));
+      const owner = r.round ? '__round' : (r.ownerId || '');
+      const dis = leads.busy ? 'disabled' : '';
+      return `<div class="crm-leads__rules">
+        ${field('Этап для новой заявки', `<select class="crm-in" data-lead-rule="stage" ${dis}><option value="">Первый этап</option>${openStages(saved).map((st) => `<option value="${E(st.id)}" ${st.id === r.stage ? 'selected' : ''}>${E(st.name)}</option>`).join('')}</select>`)}
+        ${field('Ответственный', `<select class="crm-in" data-lead-rule="owner" ${dis}><option value="">Создатель CRM</option>${team.length > 1 ? `<option value="__round" ${owner === '__round' ? 'selected' : ''}>По очереди между менеджерами</option>` : ''}${team.map((u) => `<option value="${E(u)}" ${owner === u ? 'selected' : ''}>${E(s.user(u).name)}</option>`).join('')}</select>`)}
+        ${field('Источник, если форма его не передала', `<select class="crm-in" data-lead-rule="source" ${dis}><option value="">Сайт</option>${SOURCES.filter((x) => x !== 'Сайт').map((x) => `<option ${x === r.source ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>`)}
+      </div>`;
+    };
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
       <input class="crm-in" data-name value="${E(st.name)}" maxlength="40">
@@ -833,6 +848,14 @@
             .then(drawLeads);
         }
         root.addEventListener('change', async (e) => {
+          if (isAdmin && e.target.matches('[data-lead-rule]')) {
+            const box = root.querySelector('.crm-leads__rules');
+            const val = (k) => box.querySelector(`[data-lead-rule="${k}"]`).value;
+            const owner = val('owner');
+            const rules = { stage: val('stage'), ownerId: owner === '__round' ? '' : owner, round: owner === '__round', source: val('source') };
+            if (await leadsCall('crmLeadsSave', { rules })) toast('Правила заявок сохранены', 'Новые заявки пойдут по этим правилам.', 'check', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
           if (!isAdmin || !e.target.matches('[name=leadsOn]')) return;
           const on = e.target.checked;
           if (await leadsCall('crmLeadsSave', { enabled: on })) toast(on ? 'Приём заявок включён' : 'Приём заявок выключен', on ? 'Скопируйте адрес и вставьте его в форму или сервис.' : 'Заявки по старому адресу больше не принимаются.', on ? 'inbox' : 'pause', 'text-emerald-500', 'bg-emerald-50');
