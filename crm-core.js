@@ -728,6 +728,24 @@
     const board = s.board;
     const memberIds = (board.members || Object.keys(board.users || {}));
     const isAdmin = can.admin(s.role());
+    // Заявки с сайта: адрес приёма живёт на сервере (crmLeadsGet / crmLeadsSave)
+    const api = typeof BlockoAPI !== 'undefined' ? BlockoAPI : null;
+    let leads = api ? { loading: true } : { error: 'Приём заявок недоступен на этой странице.' };
+    const leadsHtml = () => {
+      if (leads.loading) return `<div class="crm-leads"><span class="crm-muted">Загружаем…</span></div>`;
+      if (leads.error) return `<div class="crm-leads"><span class="crm-muted">${E(leads.error)}</span></div>`;
+      const on = !!leads.enabled;
+      const last = leads.lastAt ? ` · последняя ${E(when(leads.lastAt))}` : '';
+      return `<div class="crm-leads">
+        <label class="crm-toggle"><span><b>Принимать заявки с сайта и сервисов</b><small>Заявки с формы на сайте, из Make, Zapier и других программ сразу становятся клиентами на первом этапе.</small></span><input type="checkbox" class="crm-switch" name="leadsOn" ${on ? 'checked' : ''} ${leads.busy ? 'disabled' : ''}></label>
+        ${on && leads.url ? `<div class="crm-leads__url">
+          <input class="crm-in" readonly value="${E(leads.url)}" data-leads-url aria-label="Адрес приёма заявок">
+          <button type="button" class="crm-btn" data-leads-copy>${icon('copy', 'w-4 h-4')}Копировать</button>
+        </div>
+        <p class="crm-leads__hint">Отправьте на этот адрес POST-запрос с полями <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>. Подходит обычная форма сайта, Make, Zapier, n8n. Остальные поля попадут в заметку клиента.</p>
+        <div class="crm-leads__meta"><span>Принято заявок: ${Number(leads.count) || 0}${last}</span><button type="button" class="crm-link" data-leads-rotate ${leads.busy ? 'disabled' : ''}>${icon('refresh-cw', 'w-4 h-4')}Сменить адрес</button></div>` : ''}
+      </div>`;
+    };
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
       <input class="crm-in" data-name value="${E(st.name)}" maxlength="40">
@@ -750,6 +768,8 @@
         <div class="crm-set__h"><b>Вкладка на доске</b></div>
         <label class="crm-toggle"><span><b>Показывать CRM вкладкой в проекте</b><small>Клиенты видны прямо на доске. Только тем, у кого есть доступ к CRM.</small></span><input type="checkbox" class="crm-switch" name="boardTab" ${(crm.__tab == null ? crm.spaceId : crm.__tab) ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}></label>
 
+        ${isAdmin ? `<div class="crm-set__h"><b>Заявки с сайта</b><span class="crm-muted">Сохраняется сразу</span></div><div data-leads>${leadsHtml()}</div>` : ''}
+
         <div class="crm-set__h"><b>Доступ</b><span class="crm-muted">Участники проекта</span></div>
         <div class="crm-access">${memberIds.map((u) => {
           const user = (board.users || {})[u] || { name: 'Участник' };
@@ -765,9 +785,45 @@
       foot: isAdmin ? '<button type="button" class="crm-btn" data-x>Отмена</button><button type="button" class="crm-btn is-primary" data-save>Сохранить</button>' : '<button type="button" class="crm-btn" data-x>Закрыть</button>',
       onMount: (root, close) => {
         const rerender = () => { root.querySelector('.crm-sheet__body').innerHTML = body(); icons(root); };
+        const drawLeads = () => { const box = root.querySelector('[data-leads]'); if (box) { box.innerHTML = leadsHtml(); icons(box); } };
+        const leadsCall = async (name, data) => {
+          leads.busy = true; drawLeads();
+          try {
+            leads = await api.call(name, { boardId: s.boardId, crmId: s.crmId, ...data });
+            return true;
+          } catch (er) {
+            console.error(er);
+            leads.busy = false;
+            toast('Не получилось', (api && api.errorMessage(er)) || 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+            return false;
+          } finally { drawLeads(); }
+        };
+        if (isAdmin && api) {
+          api.call('crmLeadsGet', { boardId: s.boardId, crmId: s.crmId })
+            .then((r) => { leads = r; })
+            .catch((er) => { console.error(er); leads = { error: api.isBackendUnavailable(er) ? api.BACKEND_DOWN_MESSAGE : 'Не удалось загрузить настройки заявок. Обновите страницу.' }; })
+            .then(drawLeads);
+        }
+        root.addEventListener('change', async (e) => {
+          if (!isAdmin || !e.target.matches('[name=leadsOn]')) return;
+          const on = e.target.checked;
+          if (await leadsCall('crmLeadsSave', { enabled: on })) toast(on ? 'Приём заявок включён' : 'Приём заявок выключен', on ? 'Скопируйте адрес и вставьте его в форму или сервис.' : 'Заявки по старому адресу больше не принимаются.', on ? 'inbox' : 'pause', 'text-emerald-500', 'bg-emerald-50');
+        });
         const readStages = () => { root.querySelectorAll('[data-stages] .crm-srow').forEach((row) => { const i = Number(row.dataset.i); crm.stages[i].name = row.querySelector('[data-name]').value.trim().slice(0, 40) || crm.stages[i].name; crm.stages[i].kind = row.querySelector('[data-kind]').value || undefined; if (!crm.stages[i].kind) delete crm.stages[i].kind; }); crm.name = root.querySelector('[name=crmName]').value.trim().slice(0, 80) || crm.name; crm.currency = root.querySelector('[name=currency]').value; crm.rotDays = Number(root.querySelector('[name=rotDays]').value); crm.__tab = root.querySelector('[name=boardTab]').checked; };
         root.addEventListener('click', async (e) => {
           if (!isAdmin) return;
+          if (e.target.closest('[data-leads-copy]')) {
+            const inp = root.querySelector('[data-leads-url]');
+            const done = () => toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50');
+            try { await navigator.clipboard.writeText(inp.value); done(); } catch (er) { inp.select(); try { document.execCommand('copy'); done(); } catch (x) { /* выделено — скопируют сами */ } }
+            return;
+          }
+          if (e.target.closest('[data-leads-rotate]')) {
+            confirmBox('Сменить адрес заявок?', 'Старый адрес сразу перестанет работать. Новый нужно будет вставить во все формы и сервисы.', 'Сменить адрес', async () => {
+              if (await leadsCall('crmLeadsSave', { rotate: true })) toast('Адрес заявок сменён', 'Вставьте новый адрес в формы и сервисы.', 'refresh-cw', 'text-emerald-500', 'bg-emerald-50');
+            });
+            return;
+          }
           const row = e.target.closest('.crm-srow');
           const i = row ? Number(row.dataset.i) : -1;
           if (e.target.closest('[data-color]')) { readStages(); const keys = Object.keys(COLORS); crm.stages[i].color = keys[(keys.indexOf(crm.stages[i].color) + 1) % keys.length]; rerender(); return; }
