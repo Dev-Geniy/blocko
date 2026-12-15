@@ -749,6 +749,13 @@
           <textarea class="crm-in" readonly rows="9" data-leads-form aria-label="Код формы">${E(formCode(leads.url))}</textarea>
           <button type="button" class="crm-btn" data-leads-copy-form>${icon('copy', 'w-4 h-4')}Копировать код формы</button>
         </details>
+        <details class="crm-leads__code">
+          <summary>${icon('plug', 'w-4 h-4')}Своя форма на сайте: Tilda, WordPress</summary>
+          <p class="crm-leads__hint"><b>Tilda:</b> Настройки сайта → Формы → Webhook, вставьте адрес выше и отметьте формы. <b>Elementor:</b> в форме добавьте действие Webhook с этим адресом.</p>
+          <p class="crm-leads__hint"><b>Любой другой сайт:</b> вставьте строку перед <code>&lt;/body&gt;</code>. Ваши формы будут работать как раньше, а копия каждой заявки с метками UTM придёт в CRM.</p>
+          <textarea class="crm-in" readonly rows="2" data-leads-script aria-label="Код скрипта">${E(scriptCode(leads.url))}</textarea>
+          <button type="button" class="crm-btn" data-leads-copy-script>${icon('copy', 'w-4 h-4')}Копировать строку</button>
+        </details>
         <div class="crm-leads__meta"><span>Принято заявок: ${Number(leads.count) || 0}${last}</span><button type="button" class="crm-link" data-leads-rotate ${leads.busy ? 'disabled' : ''}>${icon('refresh-cw', 'w-4 h-4')}Сменить адрес</button></div>` : ''}
       </div>`;
     };
@@ -766,6 +773,7 @@
 .blocko-lead input,.blocko-lead textarea{padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit}
 .blocko-lead button{padding:12px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer}
 </style>`;
+    const scriptCode = (url) => `<script src="https://blocko.cloud/blocko-lead.js" data-url="${url}" defer></script>`;
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
       <input class="crm-in" data-name value="${E(st.name)}" maxlength="40">
@@ -832,12 +840,15 @@
         const readStages = () => { root.querySelectorAll('[data-stages] .crm-srow').forEach((row) => { const i = Number(row.dataset.i); crm.stages[i].name = row.querySelector('[data-name]').value.trim().slice(0, 40) || crm.stages[i].name; crm.stages[i].kind = row.querySelector('[data-kind]').value || undefined; if (!crm.stages[i].kind) delete crm.stages[i].kind; }); crm.name = root.querySelector('[name=crmName]').value.trim().slice(0, 80) || crm.name; crm.currency = root.querySelector('[name=currency]').value; crm.rotDays = Number(root.querySelector('[name=rotDays]').value); crm.__tab = root.querySelector('[name=boardTab]').checked; };
         root.addEventListener('click', async (e) => {
           if (!isAdmin) return;
-          if (e.target.closest('[data-leads-copy], [data-leads-copy-form]')) {
-            const isForm = !!e.target.closest('[data-leads-copy-form]');
-            const inp = root.querySelector(isForm ? '[data-leads-form]' : '[data-leads-url]');
-            const done = () => (isForm
-              ? toast('Код формы скопирован', 'Вставьте его в HTML-блок на странице сайта.', 'copy', 'text-emerald-500', 'bg-emerald-50')
-              : toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50'));
+          const copyBtn = e.target.closest('[data-leads-copy], [data-leads-copy-form], [data-leads-copy-script]');
+          if (copyBtn) {
+            const what = copyBtn.hasAttribute('data-leads-copy-form') ? 'form' : copyBtn.hasAttribute('data-leads-copy-script') ? 'script' : 'url';
+            const inp = root.querySelector({ form: '[data-leads-form]', script: '[data-leads-script]', url: '[data-leads-url]' }[what]);
+            const done = () => ({
+              form: () => toast('Код формы скопирован', 'Вставьте его в HTML-блок на странице сайта.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+              script: () => toast('Строка скопирована', 'Вставьте её на сайт перед </body>.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+              url: () => toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+            })[what]();
             try { await navigator.clipboard.writeText(inp.value); done(); } catch (er) { inp.select(); try { document.execCommand('copy'); done(); } catch (x) { /* выделено — скопируют сами */ } }
             return;
           }
