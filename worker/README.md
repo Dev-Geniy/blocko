@@ -16,6 +16,7 @@
 Хранятся только SHA-256 хэши токенов.
 Офлайн-доски: `src/bridge.js` + `claude-bridge.js` на сайте (задания в `users/{uid}/bridge_jobs`, отметки открытых досок в `users/{uid}/bridge_boards`), проект: `docs/superpowers/specs/2026-12-08-offline-bridge-design.md`. Блокировка аккаунта отзывает все подключения.
 Проект: `docs/superpowers/specs/2026-12-08-claude-connector-design.md`.
+CRM для Claude: `src/crm-tools.js` — `list_crms`, `find_crm_clients`, `add_crm_client` (права как в `firestore.rules`, дубли по телефону и email, вебхук «новый клиент»).
 
 Тесты: `npm test` (Node 20+, без установки зависимостей).
 Деплой: GitHub → Actions → «Деплой API (Cloudflare)» → Run workflow. Подробно — `DEPLOY.md`.

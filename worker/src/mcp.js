@@ -17,7 +17,8 @@ const INSTRUCTIONS = 'Инструменты управляют облачным
   + 'Удалять навсегда нельзя: archive_card отправляет карточку в архив. Офлайн-доски (local_…) доступны, только пока пользователь держит их открытыми с включённым переключателем «Claude»; '
   + 'если доска не открыта, попросите пользователя открыть её в Blocko. '
   + 'Обучения (list_trainings, create_training, update_training): по просьбе пользователя создавайте красивые адаптивные обучающие HTML-страницы '
-  + 'для сотрудников на основе реальных задач, целей и обязанностей из проекта; ссылки на карточки — href="#card:ID".';
+  + 'для сотрудников на основе реальных задач, целей и обязанностей из проекта; ссылки на карточки — href="#card:ID". '
+  + 'CRM (list_crms, find_crm_clients, add_crm_client): перед добавлением клиента проверьте через find_crm_clients, нет ли его уже.';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id', 'Access-Control-Expose-Headers': 'WWW-Authenticate' };
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, ...extra } });
@@ -39,7 +40,7 @@ const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, readOnly }
   annotations: { title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
 }));
 
-export async function handleMcp(request, env, getDb) {
+export async function handleMcp(request, env, getDb, deps = {}) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST', ...CORS } });
   const origin = new URL(request.url).origin;
@@ -83,7 +84,7 @@ export async function handleMcp(request, env, getDb) {
     if (!tool) return rpcError(id, -32602, `Нет инструмента ${String(params.name)}.`);
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
     try {
-      const ctx = { db, env, uid: who.uid, bridge: env.__bridgeOpts };
+      const ctx = { db, env, uid: who.uid, bridge: env.__bridgeOpts, fetch: deps.fetch || ((...a) => fetch(...a)), waitUntil: deps.waitUntil };
       const data = await tool.run(ctx, args);
       // Изменения офлайн-досок уходят на устройство после того, как инструмент всё проверил
       for (const store of ctx.locals || []) await flushLocal(db, who.uid, store, ctx.bridge);

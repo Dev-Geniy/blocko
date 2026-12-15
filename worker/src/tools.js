@@ -9,6 +9,7 @@ import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
 import { liveLocalBoards, openLocal } from './bridge.js';
 import { TRAINING_TOOLS } from './trainings.js';
+import { CRM_TOOLS } from './crm-tools.js';
 import Repeat from './repeat.js';
 
 const err = (code, message) => new ApiError(code, message);
@@ -576,4 +577,5 @@ export const TOOLS = [
     },
   },
   ...TRAINING_TOOLS,
+  ...CRM_TOOLS,
 ];
