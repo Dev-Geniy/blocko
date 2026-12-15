@@ -1272,7 +1272,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace };
+  window.BlockoOfficeDemo = { S, tower, cam, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, sitAt, toggleDnd };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
