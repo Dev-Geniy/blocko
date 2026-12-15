@@ -274,6 +274,7 @@
           <button type="button" data-ctl="screen" class="hidden ${ctlCls}"></button>
           <button type="button" data-ctl="hand" class="${ctlCls}"></button>
           <span data-ctl-usage class="hidden text-[11px] text-white/55 ml-1 max-w-[9rem] leading-tight"></span>
+          <a data-ctl-more target="_blank" rel="noopener" class="hidden text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 underline underline-offset-2 whitespace-nowrap"></a>
         </div>
       </div>`;
     wrap.querySelector('[data-call-leave]').addEventListener('click', () => leave());
@@ -888,6 +889,17 @@
       u.textContent = txt;
       u.classList.toggle('hidden', !txt);
     }
+    // Минуты кончились: владельцу — ссылка на докупку (в новой вкладке, чтобы не уйти из звонка)
+    const more = q('[data-ctl-more]');
+    if (more) {
+      const show = !!over && isTeamOwner();
+      more.classList.toggle('hidden', !show);
+      if (show) {
+        const free = R.usage.plan === 'free';
+        more.href = free ? 'billing.html#grow' : 'billing.html#video';
+        more.textContent = free ? 'Больше видео' : '+20 ч видео';
+      }
+    }
     setMicState(!R.mic);
     icons(S.wrap);
   }
@@ -897,9 +909,21 @@
     if (u.left <= 15) return `Видео: осталось ${u.left} мин`;
     return '';
   }
+  // Минуты видео считаются на команду владельца проекта, поэтому докупает он
+  function isTeamOwner() {
+    const b = typeof boardData !== 'undefined' && boardData ? boardData : null;
+    const me = myUid();
+    return !!(b && me && b.owner === me);
+  }
   function planText(u) {
-    if (u && u.plan === 'free') return 'На бесплатном тарифе 60 минут видео в неделю, счётчик обнуляется в понедельник. Разговор продолжается голосом.';
-    return 'Минуты видео на этот месяц закончились (20 часов). Разговор продолжается голосом, а минуты можно докупить в оплате.';
+    const owner = isTeamOwner();
+    if (u && u.plan === 'free') {
+      return 'На бесплатном тарифе 60 минут видео в неделю, счётчик обнуляется в понедельник. Разговор продолжается голосом.'
+        + (owner ? ' На тарифе «Команда» — 20 часов видео в месяц.' : '');
+    }
+    const hours = u && u.limit ? Math.round(u.limit / 60) : 20;
+    return `Минуты видео на этот месяц закончились (${hours} ч). Разговор продолжается голосом.`
+      + (owner ? ' Ещё +20 часов за $5 в месяц можно добавить в оплате.' : ' Добавить +20 часов может владелец проекта в оплате.');
   }
   function isOverErr(e) { return global.BlockoAPI && global.BlockoAPI.errorCode(e) === 'resource-exhausted'; }
   function mediaPrefs() { return readPrefs(); }

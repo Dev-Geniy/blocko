@@ -400,7 +400,7 @@ function renderInvoiceList() {
   $('invoiceList').innerHTML = rows.map((x) => {
     const st = PROMO_STATUS[x.status === 'issued' ? 'reserved' : x.status] || PROMO_STATUS.reserved;
     const c = x.claim || {};
-    const packs = [x.packs && x.packs.plus10 ? `+${x.packs.plus10 * 10} ГБ` : '', x.packs && x.packs.plus100 ? `+${x.packs.plus100 * 100} ГБ` : ''].filter(Boolean).join(', ');
+    const packs = [x.packs && x.packs.plus10 ? `+${x.packs.plus10 * 10} ГБ` : '', x.packs && x.packs.plus100 ? `+${x.packs.plus100 * 100} ГБ` : '', x.packs && x.packs.video20 ? `+${x.packs.video20 * 20} ч видео` : ''].filter(Boolean).join(', ');
     const facts = [
       `<b class="text-white">${Number(x.uah).toLocaleString('ru-RU')} ₴</b> ($${esc(x.usd)}) · ${esc(x.seats)} мест × ${esc(x.months)} мес.${packs ? ' · ' + packs : ''}`,
       x.thanksAt ? `<span class="text-emerald-300">✓ ссылка благодарности ${fmtDate(x.thanksAt)}</span>` : '',

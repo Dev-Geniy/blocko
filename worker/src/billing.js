@@ -20,7 +20,8 @@ export const PLANS = {
   trialDays: 30,
   trialMaxEditors: 10,
   graceDays: 7,
-  packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 } },
+  // video20 — +20 часов видео в звонках на каждый месяц оплаченного периода (считает calls.js: videoAllowance)
+  packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 }, video20: { hours: 20, usd: 5, max: 10 } },
   // Предновогодняя акция: «Команда» на весь 2027 год одной оплатой в monobank.
   // От 10 мест (seats — минимум), каждое место $29 вместо $40; в гривнах — 1 310 ₴ за место (10 мест = 13 100 ₴).
   // limit — сколько команд (броней) может взять акцию
@@ -480,22 +481,25 @@ export function periodUsd(monthlyUsd, months) {
 }
 
 /** Цена счёта: места и пакеты памяти за период при любом числе мест (см. periodUsd) */
-export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0 }) {
+export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0, video20 = 0 }) {
   const s = Math.floor(Number(seats));
   const m = Math.floor(Number(months));
   const p10 = Math.floor(Number(plus10) || 0);
   const p100 = Math.floor(Number(plus100) || 0);
+  const v20 = Math.floor(Number(video20) || 0);
   if (!(s >= 1 && s <= 200)) throw err('invalid-argument', 'Мест: от 1 до 200.');
   if (!PLANS.periods.includes(m)) throw err('invalid-argument', 'Период: 1, 6 или 12 месяцев.');
   if (!(p10 >= 0 && p10 <= 20 && p100 >= 0 && p100 <= 20)) throw err('invalid-argument', 'Пакетов хранилища: до 20.');
+  if (!(v20 >= 0 && v20 <= PLANS.packs.video20.max)) throw err('invalid-argument', `Пакетов видео: до ${PLANS.packs.video20.max}.`);
   const annual = m === 12;
   const freeMonths = annual ? 2 : 0;
   const discountPct = m === 6 ? PLANS.halfYearDiscountPct : 0;
   const seatsUsd = periodUsd(s * PLANS.seatUsd, m);
-  const packsUsd = periodUsd(p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd, m);
+  const packsMonth = p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd + v20 * PLANS.packs.video20.usd;
+  const packsUsd = periodUsd(packsMonth, m);
   const usd = seatsUsd + packsUsd;
-  const fullUsd = (s * PLANS.seatUsd + p10 * PLANS.packs.plus10.usd + p100 * PLANS.packs.plus100.usd) * m;
-  return { seats: s, months: m, packs: { plus10: p10, plus100: p100 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
+  const fullUsd = (s * PLANS.seatUsd + packsMonth) * m;
+  return { seats: s, months: m, packs: { plus10: p10, plus100: p100, video20: v20 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
 }
 
 function invoiceView(id, d) {
