@@ -22,3 +22,12 @@
 .city-act.is-main { background: #2563eb; color: #fff; }
 .city-dot { width: 0.55rem; height: 0.55rem; border-radius: 9999px; flex-shrink: 0; }
 @media (pointer: coarse) { #cityStick { display: block; } }
+/* Полоска загрузки офиса */
+.city-gate-bar { animation: city-gate 1.4s ease-in-out infinite; }
+@keyframes city-gate { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+#cityGoal:not(.hidden) { display: flex; }
+.city-kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.35rem; border-radius: 0.4rem;
+  font-size: 0.72rem; font-weight: 700; background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.35); }
+.city-help-key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 0.4rem; border-radius: 0.45rem;
+  font-size: 0.75rem; font-weight: 700; background: #f4f4f5; border: 1px solid #e4e4e7; color: #3f3f46; }
+.dark .city-help-key { background: #27272a; border-color: #3f3f46; color: #e4e4e7; }

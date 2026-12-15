@@ -22,7 +22,14 @@ const icons = () => window.lucide && window.lucide.createIcons();
 // ---------- сцена ----------
 const canvas = $('cityCanvas');
 const coarse = matchMedia('(pointer: coarse)').matches;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+if (window.__officeNo3d) throw new Error('Браузер не запускает 3D');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+} catch (e) {
+  if (window.BlockoOfficeFail) window.BlockoOfficeFail('Не получилось запустить 3D.', 'Включите аппаратное ускорение в настройках браузера или откройте офис в свежем Chrome, Edge или Safari.');
+  throw e;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.5));
 renderer.shadowMap.enabled = !coarse;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -126,7 +133,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
-  if (e.code === 'Escape') { closeSheet(); closePc(); }
+  if (e.code === 'Escape') { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -519,7 +526,7 @@ function nearPlace() {
     for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}` }, d.seat, 1.9);
   } else {
     offer({ type: 'lift', key: 'lobby' }, tower.elevator, 3);
-    offer({ type: 'reception', key: 'r' }, tower.reception, 3);
+    offer({ type: 'reception', key: 'r' }, tower.reception, 4.5);
   }
   return best;
 }
@@ -593,7 +600,7 @@ function renderPlace(force) {
     b.type = 'button';
     b.className = 'city-act' + (a.main ? ' is-main' : '');
     b.disabled = a.disabled || !a.onClick;
-    b.innerHTML = `<span>${esc(a.label)}</span>`;
+    b.innerHTML = `<span>${esc(a.label)}</span>${a.main && !coarse && !b.disabled ? '<span class="city-kbd" aria-hidden="true">E</span>' : ''}`;
     if (a.onClick) b.addEventListener('click', a.onClick);
     wrap.appendChild(b);
   }
@@ -773,6 +780,7 @@ function goOffice(quiet) {
   S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
   watchScreen(true);
   if (quiet !== true) toast(`Этаж 2: офис «${r.name}»`);
+  stepDone('office');
   renderPlace(true);
 }
 
@@ -788,6 +796,7 @@ function goLobby() {
 
 function sitAt(d) {
   S.myDesk = { desk: d };
+  stepDone('desk');
   teleport(d.seat);
   const sp = sitSpot(d);
   S.me.position.set(sp.x, d.y, sp.z);
@@ -949,6 +958,8 @@ function gate(text, actions = []) {
     box.appendChild(a);
   }
   box.classList.toggle('hidden', !actions.length);
+  $('cityGateBar').classList.toggle('hidden', !!actions.length);
+  $('cityGateHint').classList.add('hidden');
   $('cityGate').classList.remove('hidden');
 }
 
@@ -1028,6 +1039,7 @@ async function startReal() {
     fillBoards();
     enterBoard(b.id, b.data);
     $('cityGate').classList.add('hidden');
+    maybeHelp();
   });
 }
 
@@ -1057,7 +1069,97 @@ function startDemo() {
   setTimeout(() => { const p = S.people.get('demo1'); if (p) p.pres = { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }; }, 6000);
   setTimeout(() => { const p = S.people.get('demo2'); if (p) p.pres = {}; }, 40000);
   $('cityGate').classList.add('hidden');
-  toast('Демо: Борис скоро придёт в офис. Подойдите к ресепшену.');
+  maybeHelp();
+  toast('Демо: Борис скоро придёт в офис.');
+}
+
+// ---------- первые шаги: как ходить и куда идти ----------
+const HELP_KEY = 'blocko_office_help_seen';
+const STEPS_KEY = 'blocko_office_steps';
+const steps = (() => { try { return JSON.parse(localStorage.getItem(STEPS_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+function stepDone(k) {
+  if (steps[k]) return;
+  steps[k] = true;
+  try { localStorage.setItem(STEPS_KEY, JSON.stringify(steps)); } catch (e) { /* ок */ }
+}
+
+function showHelp() {
+  const key = (k) => `<span class="city-help-key">${k}</span>`;
+  const rows = coarse
+    ? [['<i data-lucide="joystick" class="w-5 h-5 text-blue-600"></i>', 'Джойстик слева внизу — идти'],
+      ['<i data-lucide="hand" class="w-5 h-5 text-blue-600"></i>', 'Ведите пальцем по экрану — осмотреться, двумя пальцами — ближе или дальше'],
+      ['<i data-lucide="mouse-pointer-click" class="w-5 h-5 text-blue-600"></i>', 'Подойдите к ресепшену, лифту или столу — внизу появится кнопка действия']]
+    : [[`${key('W')}${key('A')}${key('S')}${key('D')}`, 'или стрелки — идти'],
+      [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
+      [key('E'), 'действие рядом: подняться на лифте, сесть за компьютер'],
+      [key('C'), 'камера от 3-го или от 1-го лица']];
+  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[7.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
+    + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';
+  $('cityHelp').classList.remove('hidden');
+  icons();
+  $('cityHelpOk').focus();
+}
+function closeHelp() {
+  $('cityHelp').classList.add('hidden');
+  try { localStorage.setItem(HELP_KEY, '1'); } catch (e) { /* ок */ }
+  canvas.focus();
+}
+$('cityHelpOk').addEventListener('click', closeHelp);
+$('cityHelp').addEventListener('click', (e) => { if (e.target === $('cityHelp')) closeHelp(); });
+$('cityHelpBtn').addEventListener('click', showHelp);
+function maybeHelp() {
+  let seen = false;
+  try { seen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* ок */ }
+  if (!seen) showHelp();
+}
+
+// Метка цели: кольцо на полу и стрелка над ним, пока человек не освоился
+const beacon = new THREE.Group();
+{
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.78, 40), new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.renderOrder = 3;
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.55, 20), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x2563eb, emissiveIntensity: 0.8, roughness: 0.4 }));
+  arrow.rotation.x = Math.PI; arrow.position.y = 2.9;
+  beacon.add(ring, arrow);
+  beacon.userData = { ring, arrow };
+  beacon.visible = false;
+  scene.add(beacon);
+}
+
+/** Следующий шаг новичка: ресепшен → офис → свободный стол. Освоился — подсказок больше нет */
+function goalNow() {
+  if (S.atPc || !S.me || (steps.office && steps.desk)) return null;
+  if (!S.room) {
+    if (!steps.office) return { pt: tower.reception, level: 0, text: 'Подойдите к ресепшену: оттуда лифт в офис команды' };
+    return { pt: tower.elevator, level: 0, text: 'Лифт в офис — в дальнем левом углу лобби' };
+  }
+  if (!steps.desk) {
+    const free = S.room.desks.filter((d) => !d.busy && !d.boss);
+    const list = free.length ? free : S.room.desks.filter((d) => !d.busy);
+    if (!list.length) return null;
+    const p = S.pos;
+    const d = list.reduce((a, b) => (Math.hypot(a.seat.x - p.x, a.seat.z - p.z) <= Math.hypot(b.seat.x - p.x, b.seat.z - p.z) ? a : b));
+    return { pt: d.seat, level: S.room.level, text: 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
+  }
+  return null;
+}
+
+function updateGoal(t) {
+  const g = goalNow();
+  const placeOpen = !$('cityPlace').classList.contains('hidden');
+  const netOpen = !$('cityNet').classList.contains('hidden');
+  const chip = $('cityGoal');
+  chip.classList.toggle('hidden', !g || placeOpen || netOpen);
+  if (g && $('cityGoalText').textContent !== g.text) $('cityGoalText').textContent = g.text;
+  beacon.visible = !!g && g.level === S.level && !placeOpen;
+  if (beacon.visible) {
+    beacon.position.set(g.pt.x, floorAt(g.level), g.pt.z);
+    const { ring, arrow } = beacon.userData;
+    arrow.position.y = 2.9 + Math.sin(t * 3) * 0.18;
+    arrow.rotation.y = t * 1.5;
+    const k = 1 + (Math.sin(t * 3) + 1) * 0.08;
+    ring.scale.set(k, k, k);
+  }
 }
 
 // ---------- цикл ----------
@@ -1072,6 +1174,7 @@ function frame(nowPerf) {
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
   updateCamera(dt);
+  updateGoal(t);
   skyDome.position.copy(camera.position);
   slowAcc += dt;
   if (slowAcc > 0.4) { slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now); }
@@ -1095,4 +1198,5 @@ setInterval(pollPresence, 60000);
 updateSky(Date.now());
 applyCam();
 requestAnimationFrame(frame);
+window.__officeStarted = true;
 if (DEMO) startDemo(); else startReal();
