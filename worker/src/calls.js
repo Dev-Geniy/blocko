@@ -22,7 +22,7 @@
 import { ApiError } from './firestore.js';
 import { vapidKey, deliverTo } from './reminders.js';
 import { tgReady } from './telegram.js';
-import { limitsFor } from './billing.js';
+import { limitsFor, activePacks } from './billing.js';
 
 const err = (code, message) => { const e = new ApiError(code, message); e.expose = true; return e; };
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -55,7 +55,7 @@ export function periodKey(kind, now = Date.now()) {
 export function videoAllowance(billing, now = Date.now()) {
   const lim = limitsFor(billing, now);
   if (lim.plan === 'free') return { plan: 'free', period: periodKey('week', now), limit: VIDEO_LIMITS.freeWeekMin };
-  const packs = Math.max(0, Number(((billing || {}).packs || {}).video20) || 0);
+  const packs = activePacks(billing, now).video20;
   return { plan: lim.plan, period: periodKey('month', now), limit: VIDEO_LIMITS.teamMonthMin + packs * VIDEO_LIMITS.packMin };
 }
 function usageView(a, rec) {

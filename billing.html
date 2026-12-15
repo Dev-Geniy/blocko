@@ -222,6 +222,26 @@
             </div>
           </div>
         </div>
+
+        <div id="optAddon" class="ck-opt hidden" data-opt="addon">
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="radio" name="ckOpt" value="addon" class="ck-radio">
+            <span class="flex-1 min-w-0">
+              <b class="text-base sm:text-lg">Только память или видео</b>
+              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">К вашей «Команде» · без новых мест</span>
+            </span>
+            <span class="text-right flex-none"><span class="flex items-baseline justify-end"><span class="ck-unit">от</span><b class="ml-1 text-3xl font-extrabold tracking-tight tabular-nums">$3</b><span class="ck-unit">/мес.</span></span></span>
+          </label>
+          <div id="addonBody" class="hidden mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <p class="text-sm font-semibold">Срок пакетов</p>
+              <div class="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Срок пакетов">
+                <button type="button" role="radio" data-m="1" aria-label="1 месяц" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">1</span><span class="ck-unit">мес.</span></span></button>
+                <button type="button" role="radio" data-m="6" aria-label="6 месяцев, скидка 10%" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">6</span><span class="ck-unit">мес.</span></span><span class="ck-gift">−10%</span></button>
+                <button type="button" role="radio" data-m="12" aria-label="12 месяцев, 2 месяца в подарок" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">12</span><span class="ck-unit">мес.</span></span><span class="ck-gift">+2 в подарок</span></button>
+              </div>
+            <p class="mt-2 text-xs text-gray-400">Места и срок тарифа не меняются</p>
+          </div>
+        </div>
       </div>
 
       <button type="button" id="toStep2" class="mt-6 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-base">Дальше</button>
@@ -401,6 +421,9 @@
     let d = desc;
     if (b.plan === 'trial' && b.trialEndsAt) d = `Бесплатно до ${B.fmtDate(b.trialEndsAt)} · потом $${Math.max(1, b.editorsUsed - b.freeEditors) * B.PRICES.seatUsd}/мес.`;
     if (b.plan === 'team') d = `${b.paidSeats} + ${b.freeEditors} ${B.plural(b.paidSeats + b.freeEditors, 'место', 'места', 'мест')} · ${B.fmtBytes(b.storageLimit)}${b.paidUntil ? ` · до ${new Date(b.paidUntil - 1).toLocaleDateString('ru-RU')}` : ''}`;
+    if (b.plan === 'team' && b.addons && b.addons.until) d += ` · пакеты ${packsText(b.addons.packs)} до ${new Date(b.addons.until - 1).toLocaleDateString('ru-RU')}`;
+    $('optAddon').classList.toggle('hidden', b.plan !== 'team');
+    if (b.plan !== 'team' && opt === 'addon') setOpt('custom');
     $('planDesc').textContent = d;
     $('meters').innerHTML = B.editorsMeter(b) + B.storageMeter(b);
 
@@ -481,6 +504,7 @@
       el.querySelector('input').checked = on;
     });
     $('customBody').classList.toggle('hidden', v !== 'custom');
+    $('addonBody').classList.toggle('hidden', v !== 'addon');
     renderNext();
   }
 
@@ -493,6 +517,7 @@
         : promoNeedsUpdate() ? `Обновить счёт · $${q.usd}`
           : mine && mine.code ? 'Открыть мой счёт' : `Дальше · $${q.usd}`;
     }
+    else if (opt === 'addon') label = 'Выбрать пакеты';
     else { const q = tQuote(); label = `Дальше · $${q.seatsUsd}`; }
     $('toStep2').textContent = label;
   }
@@ -643,6 +668,18 @@
   }
   function tariffSpec(inv) {
     const extra = packsText(inv.packs);
+    if (!inv.seats) {
+      return {
+        code: inv.code, uah: inv.uah, usd: inv.usd, status: inv.status, rejectReason: inv.rejectReason,
+        title: `Пакеты к тарифу «Команда» на ${monthsText(inv.months)}`,
+        subtitle: inv.freeMonths ? `${monthsText(inv.months)} по цене ${inv.months - inv.freeMonths}` : inv.discountPct ? `Скидка ${inv.discountPct}%` : 'Помесячно',
+        service: `Пакеты к тарифу «Команда»: ${extra}`,
+        tariffLine: `Пакеты · ${extra} · ${monthsText(inv.months)}${inv.freeMonths ? `, из них ${inv.freeMonths} в подарок` : inv.discountPct ? `, скидка ${inv.discountPct}%` : ''}`,
+        term: `${monthsText(inv.months)} с момента подтверждения оплаты (или с окончания уже оплаченных пакетов). Места и срок тарифа не меняются`,
+        purpose: `Blocko · Пакеты ${inv.months} мес · ${inv.code}`,
+        card: PAY.tariffCard, link: B.jarLink(PAY.tariffJar, inv.uah, `${inv.code} Blocko`),
+      };
+    }
     const seatsText = `${inv.seats} ${B.plural(inv.seats, 'платное место', 'платных места', 'платных мест')} + 2 бесплатных`;
     return {
       code: inv.code, uah: inv.uah, usd: inv.usd, status: inv.status, rejectReason: inv.rejectReason,
@@ -813,7 +850,7 @@
   const periodUsd = (monthly, m) => (m === 12 ? monthly * 10 : m === 6 ? Math.round((monthly * 6 * (100 - HALF_YEAR_PCT)) / 100) : monthly * m);
   const discountText = (m) => (m === 12 ? '2 мес. в подарок' : m === 6 ? `Скидка ${HALF_YEAR_PCT}%` : '');
   function tQuote() {
-    const seats = Math.max(1, Math.min(200, tVal('tSeats')));
+    const seats = opt === 'addon' ? 0 : Math.max(1, Math.min(200, tVal('tSeats')));
     const p10 = tVal('tP10'); const p100 = tVal('tP100'); const v20 = tVal('tV20');
     const seatsMonth = seats * B.PRICES.seatUsd;
     const packsMonth = p10 * B.PRICES.packs.plus10.usd + p100 * B.PRICES.packs.plus100.usd + v20 * B.PRICES.packs.video20.usd;
@@ -822,7 +859,7 @@
     return { seats, months: tMonths, plus10: p10, plus100: p100, video20: v20, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: (seatsMonth + packsMonth) * tMonths };
   }
   function quoteLines(q) {
-    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.months} мес.`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
+    let html = q.seats ? sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.months} мес.`, `$${q.seats * B.PRICES.seatUsd * q.months}`) : '';
     if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${q.months} мес.`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
     if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${q.months} мес.`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
     if (q.video20) html += sumRow(`+${q.video20 * 20} ч видео × ${q.months} мес.`, `$${q.video20 * B.PRICES.packs.video20.usd * q.months}`);
@@ -847,8 +884,10 @@
     document.querySelectorAll('.ck-pack').forEach((el) => el.classList.toggle('is-on', tVal(el.dataset.pack) > 0));
     const gb = q.plus10 * 10 + q.plus100 * 100;
     const extra = [gb ? `+${gb} ГБ` : '', q.video20 ? `+${q.video20 * 20} ч видео` : ''].filter(Boolean).join(', ');
-    $('skip2').classList.toggle('hidden', !extra);
-    $('toStep3').textContent = extra ? `К оплате · ${extra}` : 'К оплате';
+    const addon = opt === 'addon';
+    $('skip2').classList.toggle('hidden', !extra || addon);
+    $('toStep3').textContent = extra ? `К оплате · ${extra}` : addon ? 'Выберите пакет' : 'К оплате';
+    $('toStep3').disabled = addon && !extra;
   }
   // Что предложить первым: акция — если команде нужно от 8 мест или пока не нужно ни одного;
   // до 7 мест своё количество дешевле ($40 за место в год против минимум $290 за 10 мест по акции)
@@ -910,7 +949,7 @@
       const st = INV_STATUS[inv.status] || INV_STATUS.issued;
       const sub = inv.status === 'paid' && inv.paidUntil ? `оплачено до ${new Date(inv.paidUntil).toLocaleDateString('ru-RU')}` : inv.status === 'claimed' ? (inv.thanksAt ? 'ссылка после оплаты получена' : 'проверяем платёж') : inv.status === 'rejected' ? esc(inv.rejectReason || '') : 'оплатите в monobank';
       return `<li class="py-3 flex items-center gap-3"><span class="font-mono text-xs font-bold">${esc(inv.code)}</span>
-        <div class="min-w-0 flex-1"><p class="text-sm font-semibold truncate">${inv.seats} ${B.plural(inv.seats, 'место', 'места', 'мест')} · ${monthsText(inv.months)} · ${B.fmtUah(inv.uah)} <span class="text-gray-400 font-normal">$${inv.usd}</span></p><p class="text-xs text-gray-400 truncate">${sub}</p></div>
+        <div class="min-w-0 flex-1"><p class="text-sm font-semibold truncate">${inv.seats ? `${inv.seats} ${B.plural(inv.seats, 'место', 'места', 'мест')}` : esc(packsText(inv.packs))} · ${monthsText(inv.months)} · ${B.fmtUah(inv.uah)} <span class="text-gray-400 font-normal">$${inv.usd}</span></p><p class="text-xs text-gray-400 truncate">${sub}</p></div>
         <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md ${st[1]}">${st[0]}</span>
         ${inv.status === 'paid' ? '' : `<button type="button" data-inv="${esc(inv.id)}" class="h-9 px-3 rounded-lg bg-gray-100 dark:bg-gray-800 text-xs font-semibold">${inv.status === 'claimed' ? 'Данные' : 'Открыть'}</button>`}</li>`;
     }).join('');
@@ -944,7 +983,7 @@
     }
     if (h === '#video') {
       userPicked = true;
-      setOpt('custom');
+      setOpt(data && data.plan === 'team' ? 'addon' : 'custom');
       if (!tVal('tV20')) $('tV20').textContent = '1';
       renderQuote();
       goStep(2, { quiet: true });
@@ -981,7 +1020,7 @@
   // Варианты на шаге 1: клик по карточке выбирает её
   document.querySelectorAll('.ck-opt').forEach((el) => el.addEventListener('click', () => { userPicked = true; if (opt !== el.dataset.opt) setOpt(el.dataset.opt); }));
   $('toStep2').addEventListener('click', async () => {
-    if (opt !== 'promo') { goStep(2); return; }
+    if (opt !== 'promo') { goStep(2); return; } // своё количество мест и «только пакеты» — к шагу 2
     if (promoNeedsUpdate()) {
       // Счёт уже есть, а число мест поменяли: тот же код, новая сумма
       const btn = $('toStep2');
