@@ -360,7 +360,10 @@
 
     let body = '';
     let bubbleCls = 'chat-bubble';
-    if (d.sticker && LEGACY_STICKERS[d.sticker]) {
+    if (d.call && typeof d.call === 'object' && d.text) {
+      bubbleCls += ' is-call';
+      body = callHtml(d);
+    } else if (d.sticker && LEGACY_STICKERS[d.sticker]) {
       bubbleCls += ' bare';
       body = `<div class="p-2">${icon(d.sticker, `w-12 h-12 ${LEGACY_STICKERS[d.sticker]}`)}</div>`;
     } else if (d.attachment && d.attachment.type === 'image') {
@@ -376,7 +379,7 @@
     } else if (d.attachment) {
       body = fileHtml(m, d, isMe);
     }
-    if (d.text) body += big ? esc(String(d.text).trim()) : renderText(d.text);
+    if (d.text && !(d.call && typeof d.call === 'object')) body += big ? esc(String(d.text).trim()) : renderText(d.text);
     if (big) bubbleCls = 'chat-bubble big-emoji';
 
     const reacts = reactionsOf(d);
@@ -410,6 +413,23 @@
         <div class="${bubbleCls}">${quote}${body}${meta}</div>
         ${reactHtml}${fail}
       </div>
+    </div>`;
+  }
+
+  // Итог созвона (video-call.js): «Созвон · 24 мин», кто был, по какой задаче
+  function callHtml(d) {
+    const lines = String(d.text || '').split('\n');
+    const head = lines[0].split(' · ');
+    const title = head.slice(0, 2).join(' · ');
+    const who = head.slice(2).join(' · ');
+    const card = lines.slice(1).join(' ');
+    return `<div class="flex items-start gap-2.5 py-0.5">
+      <span class="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-300 inline-flex items-center justify-center shrink-0">${icon('video', 'w-4 h-4')}</span>
+      <span class="min-w-0 flex flex-col">
+        <b class="font-semibold">${esc(title)}</b>
+        ${who ? `<span class="text-xs opacity-80">${esc(who)}</span>` : ''}
+        ${card ? `<span class="text-xs opacity-80">${esc(card)}</span>` : ''}
+      </span>
     </div>`;
   }
 

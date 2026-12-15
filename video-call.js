@@ -18,6 +18,8 @@
 // Ссылка board.html?b=…&call=1 (из уведомления) сразу открывает проверку камеры перед входом.
 // Созвон по задаче: кнопка «Созвон» в карточке. Комната та же (одна на проект), но у всех видно,
 // по какой задаче говорят (presence.callCard/callCardTitle), а в окне — кнопка «Открыть задачу».
+// Итог: кто уходит из созвона последним, тот пишет в чат проекта «Созвон · 24 мин · кто был»
+// (id сообщения — от времени начала созвона, так что двое ушедших одновременно не напишут дважды).
 // =====================================================================
 (function (global) {
   'use strict';
@@ -29,7 +31,7 @@
   const HIDE_KEY = 'blocko_call_banner_hidden';
   const S = {
     api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
-    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null, topic: null,
+    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null, topic: null, met: new Map(), callStart: 0,
   };
 
   const boardId = () => (typeof BOARD_ID !== 'undefined' ? BOARD_ID : null);
@@ -122,6 +124,7 @@
     S.unsub = col.onSnapshot((snap) => {
       S.live = new Map();
       snap.docs.forEach((d) => { const v = d.data() || {}; if (typeof v.callAt === 'number' && v.callAt > 0) S.live.set(d.id, v); });
+      noteMet();
       renderLive();
     }, () => { S.liveOff = true; S.unsub = null; });
   }
@@ -837,6 +840,9 @@
       const loading = stage.querySelector('[data-call-loading]');
       S.api.addListener('videoConferenceJoined', () => {
         S.joinedAt = Date.now();
+        S.met = new Map();
+        S.callStart = S.joinedAt;
+        noteMet();
         if (loading) loading.remove();
         startBeat();
         setInCall(true);
@@ -859,6 +865,57 @@
     }
   }
 
+  // ---------- итог созвона в чат проекта ----------
+  const SUMMARY_MIN_MS = 60 * 1000;
+  /** Пока я в созвоне: запоминаем, кто был, и когда созвон начался (самый ранний callSince) */
+  function noteMet() {
+    if (!S.joinedAt) return;
+    const me = myUid();
+    if (me) S.met.set(me, (typeof currentUser !== 'undefined' && currentUser && currentUser.name) || 'Участник');
+    othersInCall().forEach((p) => {
+      S.met.set(p.uid, p.name);
+      if (p.since && p.since < S.callStart) S.callStart = p.since;
+    });
+  }
+  function minutesText(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 60) return `${min} мин`;
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `${h} ч ${m} мин` : `${h} ч`;
+  }
+  function joinNames(list) {
+    if (list.length <= 1) return list.join('');
+    if (list.length <= 4) return `${list.slice(0, -1).join(', ')} и ${list[list.length - 1]}`;
+    return `${list.slice(0, 3).join(', ')} и ещё ${list.length - 3}`;
+  }
+  /** Ухожу последним — пишу итог. Возвращает данные сообщения или null */
+  function buildSummary(now = Date.now()) {
+    if (!S.joinedAt || S.met.size < 2) return null;
+    if (othersInCall(now).length) return null; // кто-то ещё в созвоне — итог напишет последний
+    const dur = now - S.callStart;
+    if (dur < SUMMARY_MIN_MS) return null;
+    const names = [...S.met.values()].map((n) => String(n || 'Участник').trim().split(/\s+/)[0]);
+    const call = { start: S.callStart, end: now, minutes: Math.round(dur / 60000), people: [...S.met.keys()].slice(0, 30), names: names.slice(0, 30) };
+    if (S.topic) { call.cardId = S.topic.cardId; call.cardTitle = S.topic.title; }
+    const text = `Созвон · ${minutesText(dur)} · ${joinNames(names)}${S.topic ? `\nПо задаче «${S.topic.title}»` : ''}`;
+    return { id: `call_${S.callStart}`, text, call };
+  }
+  function postSummary() {
+    const sum = buildSummary();
+    const fs = typeof db !== 'undefined' && db ? db : null;
+    const me = typeof currentUser !== 'undefined' && currentUser ? currentUser : null;
+    if (!sum || !fs || !me || !me.id || !boardId()) return;
+    const FV = global.firebase && global.firebase.firestore && global.firebase.firestore.FieldValue;
+    fs.collection('boards').doc(boardId()).collection('chat').doc(sum.id).set({
+      text: sum.text,
+      call: sum.call,
+      user: { id: me.id, name: me.name || 'Участник', avatar: me.avatar || null, customAvatar: me.customAvatar || null, badgeStatus: me.badgeStatus || null, badgeConfig: me.badgeConfig || null },
+      likes: [],
+      clientTs: Date.now(),
+      timestamp: FV ? FV.serverTimestamp() : Date.now(),
+    }).catch((err) => console.warn('[call summary]', err && err.code)); // уже написал другой — ок
+  }
+
   function close() {
     if (S.pre) { stopPreview(); const r = S.pre.resolve; S.pre = null; if (r) r(null); }
     const api = S.api;
@@ -866,8 +923,9 @@
     if (api) { try { api.dispose(); } catch (e) { /* ignore */ } }
     if (S.wrap) { S.wrap.remove(); S.wrap = null; }
     S.mini = false;
-    if (S.joinedAt) stopBeat(true);
+    if (S.joinedAt) { try { postSummary(); } catch (e) { /* ignore */ } stopBeat(true); }
     S.joinedAt = 0;
+    S.met = new Map();
     S.topic = null;
     setInCall(false);
   }
