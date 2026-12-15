@@ -88,3 +88,71 @@ test('испорченный ключ — понятная ошибка', async 
   assert.equal(r.body.error.status, 'failed-precondition');
   assert.match(r.body.error.message, /JAAS_PRIVATE_KEY/);
 });
+
+// ---------- «Позвать команду» ----------
+import { webcrypto } from 'node:crypto';
+
+async function vapidEnv() {
+  const k = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const jwk = await webcrypto.subtle.exportKey('jwk', k.privateKey);
+  const pub = Buffer.from(await webcrypto.subtle.exportKey('raw', k.publicKey)).toString('base64url');
+  return { VAPID_PUBLIC_KEY: pub, VAPID_PRIVATE_KEY: jwk.d };
+}
+async function fakeSub(endpoint) {
+  const ua = await webcrypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const p256dh = Buffer.from(await webcrypto.subtle.exportKey('raw', ua.publicKey)).toString('base64url');
+  return { endpoint, p256dh, auth: Buffer.from(webcrypto.getRandomValues(new Uint8Array(16))).toString('base64url') };
+}
+
+async function inviteSetup() {
+  const sent = { push: [], tg: [] };
+  const t = setup({
+    extraFetch: async (url, init) => {
+      if (url.startsWith('https://push.example/')) { sent.push.push(url); return new Response(null, { status: 201 }); }
+      const m = /^https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/.exec(url);
+      if (m) { sent.tg.push(JSON.parse(init.body)); return new Response('{"ok":true,"result":{}}'); }
+      return null;
+    },
+  });
+  Object.assign(t.env, { JAAS_APP_ID: APP, JAAS_KID: 'k', JAAS_PRIVATE_KEY: keys.privateKey.export({ type: 'pkcs8', format: 'pem' }), TELEGRAM_BOT_TOKEN: '123:abc' }, await vapidEnv());
+  t.g.put('boards/b1', {
+    owner: 'u1', members: ['u2', 'u3', 'u4'], title: 'Ремонт',
+    users: { u1: { name: 'Евгений', role: 'owner' }, u2: { name: 'Анна', role: 'editor' }, u3: { name: 'Олег', role: 'viewer' }, u4: { name: 'Ира', role: 'editor' } },
+  });
+  t.g.put('reminders/u2', { push: true, subs: [await fakeSub('https://push.example/u2')], email: true, emailAddr: 'anna@example.com' });
+  t.g.put('reminders/u3', { tg: { chatId: 777 } });
+  t.g.put('reminders/u4', { push: true, subs: [await fakeSub('https://push.example/u4')] });
+  return { t, sent };
+}
+
+test('«Позвать»: пуш и Telegram всем, кроме себя и тех, кто уже в созвоне; письма нет', async () => {
+  const { t, sent } = await inviteSetup();
+  t.g.put('boards/b1/presence/u4', { callAt: Date.now() - 20000 }); // Ира уже в созвоне
+  const r = await t.call('callInvite', { boardId: 'b1' });
+  assert.deepEqual(r.body.result, { notified: 2, inCall: 1, total: 3 });
+  assert.deepEqual(sent.push, ['https://push.example/u2']);
+  assert.equal(sent.tg.length, 1);
+  assert.equal(sent.tg[0].chat_id, '777');
+  assert.match(sent.tg[0].text, /Евгений зовёт на созвон/);
+  assert.equal(sent.tg[0].reply_markup.inline_keyboard[0][0].text, 'Присоединиться');
+  assert.equal(sent.tg[0].reply_markup.inline_keyboard[0][0].url, 'https://blocko.cloud/board.html?b=b1&call=1');
+});
+
+test('«Позвать»: только выбранных, не чаще раза в 2 минуты, чужим нельзя', async () => {
+  const { t, sent } = await inviteSetup();
+  let r = await t.call('callInvite', { boardId: 'b1', to: ['u2', 'u9'] }, 'u3');
+  assert.deepEqual(r.body.result, { notified: 1, inCall: 0, total: 1 });
+  assert.equal(sent.push.length, 1);
+  assert.equal(sent.tg.length, 0);
+  r = await t.call('callInvite', { boardId: 'b1' }, 'u3');
+  assert.equal(r.body.result.tooSoon, true);
+  assert.ok(r.body.result.waitS > 60 && r.body.result.waitS <= 120);
+  assert.equal(sent.push.length, 1);
+  r = await t.call('callInvite', { boardId: 'b1' }, 'u7');
+  assert.equal(r.body.error.status, 'permission-denied');
+  r = await t.call('callInvite', { boardId: 'nope' });
+  assert.equal(r.body.error.status, 'not-found');
+  delete t.env.JAAS_APP_ID;
+  r = await t.call('callInvite', { boardId: 'b1' }, 'u2');
+  assert.equal(r.body.error.status, 'failed-precondition');
+});

@@ -41,7 +41,7 @@ const concat = (...parts) => {
 };
 
 // ---------- Web Push ----------
-async function vapidKey(env) {
+export async function vapidKey(env) {
   const pub = unb64u(env.VAPID_PUBLIC_KEY || '');
   const d = String(env.VAPID_PRIVATE_KEY || '').trim();
   if (pub.length !== 65 || !d) return null;
@@ -356,7 +356,7 @@ async function mentionNotify(ctx) {
 }
 
 /** Пуш на все устройства человека, письмо и Telegram, если он их включил. true — хоть что-то дошло */
-async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
+export async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
   const rec = await db.get(`reminders/${t}`).catch(() => null);
   if (!rec) return false;
   let got = false;
