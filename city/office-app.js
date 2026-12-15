@@ -753,13 +753,17 @@ function stopEditing() {
 
 /** Редактор внешности: цвета — кружками, фасоны — кнопками; group — какая вкладка */
 function lookEditorHtml(look, group) {
-  return Look.PARTS.map((part, i) => (part.group !== group ? '' : `
+  // порядок: pos у части (пол — первым), иначе как в списке; цвет аксессуара виден, только когда он надет
+  const rows = Look.PARTS.map((part, i) => [part, i])
+    .filter(([part]) => part.group === group && (part.colorOf === undefined || look[part.colorOf] > 0))
+    .sort((a, b) => (a[0].pos ?? a[1]) - (b[0].pos ?? b[1]));
+  return rows.map(([part, i]) => `
     <div class="mt-3 first:mt-0">
       <div class="text-xs text-gray-500 mb-1.5">${esc(part.name)}: <span class="font-medium text-gray-800 dark:text-gray-200">${esc(part.options[look[i]].name)}</span></div>
       <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (o.color
-    ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${look[i] === k}" class="w-8 h-8 rounded-full border-2 transition ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:${o.color}"></button>`
+    ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${look[i] === k}" class="${part.colorOf !== undefined ? 'w-7 h-7' : 'w-8 h-8'} rounded-full border-2 transition ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:${o.color}"></button>`
     : `<button type="button" data-part="${i}" data-opt="${k}" aria-pressed="${look[i] === k}" class="h-8 px-2.5 rounded-lg text-sm transition ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">${esc(o.name)}</button>`)).join('')}</div>
-    </div>`)).join('');
+    </div>`).join('');
 }
 const LOOK_TABS = [['face', 'Лицо', 'smile'], ['clothes', 'Одежда', 'shirt'], ['acc', 'Аксессуары', 'glasses'], ['profile', 'Профиль', 'settings-2']];
 $('citySheetClose').addEventListener('click', closeSheet);
@@ -832,7 +836,7 @@ $('cityMeBtn').addEventListener('click', () => {
     redraw();
   });
   $('cityLookRandom').addEventListener('click', () => {
-    Look.PARTS.forEach((part, i) => { draft[i] = Math.floor(Math.random() * part.options.length); });
+    Look.randomLook().forEach((v, i) => { draft[i] = v; });
     redraw();
   });
   $('cityLookUndo').addEventListener('click', () => { saved.forEach((v, i) => { draft[i] = v; }); redraw(); });

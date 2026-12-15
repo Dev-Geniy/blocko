@@ -1,7 +1,7 @@
 // Внешность героя Blocko City: из чего она складывается и как её прочитать.
 //
 // Один файл на сайте (window.BlockoCityLook) и в тестах Node (tests/city-look.test.js).
-// Внешность — 8 чисел (номера вариантов). Сервер города хранит их как есть и раздаёт всем,
+// Внешность — 24 числа (номера вариантов): кожа, волосы, одежда, пол и слоты аксессуаров со своими цветами. Сервер города хранит их как есть и раздаёт всем,
 // поэтому коллеги видят героя одинаково. Пока человек ничего не выбрал, внешность
 // получается из его id: у каждого своя, но всегда одна и та же.
 (function (root, factory) {
@@ -12,6 +12,12 @@
   'use strict';
 
   const c = (name, color) => ({ name, color });
+  // цвета аксессуаров: серебро и золото блестят как металл
+  const ACC = [c('Чёрный', '#1f2937'), { name: 'Серебро', color: '#c3cad4', metal: true }, { name: 'Золото', color: '#d4a23a', metal: true }, c('Белый', '#f4f4f5'),
+    c('Синий Blocko', '#2563eb'), c('Красный', '#dc2626'), c('Зелёный', '#16a34a'), c('Жёлтый', '#eab308'), c('Розовый', '#ec4899'),
+    c('Коричневый', '#7c4a2a'), c('Фиолетовый', '#7c3aed'), c('Бирюзовый', '#14b8a6')];
+  const slot = (key, name, opts) => ({ key, group: 'acc', name, slot: true, options: opts.map(([n, id]) => ({ name: n, id })) });
+  const tint = (key, name, of) => ({ key, group: 'acc', name, colorOf: of, options: ACC });
   // group — вкладка редактора: face (лицо и волосы), clothes (одежда), acc (аксессуары)
   const PARTS = [
     { key: 'skin', group: 'face', name: 'Кожа', options: [c('Светлая', '#f6d7bf'), c('Бежевая', '#ecc19c'), c('Персиковая', '#e0a983'), c('Оливковая', '#c68d62'), c('Смуглая', '#9a6643'), c('Тёмная', '#6b4430')] },
@@ -34,9 +40,31 @@
     },
     { key: 'bottomColor', group: 'clothes', name: 'Брюки', options: [c('Тёмные джинсы', '#1e3a8a'), c('Голубые джинсы', '#5b7db8'), c('Чёрные', '#18181b'), c('Серые', '#52525b'), c('Бежевые', '#c2a679'), c('Хаки', '#5f6b3a'), c('Белые', '#e4e4e7'), c('Бордовые', '#7f1d1d')] },
     { key: 'shoesColor', group: 'clothes', name: 'Обувь', options: [c('Белые кеды', '#f4f4f5'), c('Чёрные', '#18181b'), c('Коричневые', '#5c3a21'), c('Синие', '#1d4ed8'), c('Красные', '#b91c1c'), c('Серые', '#71717a')] },
-    { key: 'extra', group: 'acc', name: 'Дополнительно', options: [{ name: 'Ничего', id: 'none' }, { name: 'Очки', id: 'glasses' }, { name: 'Наушники', id: 'headphones' }, { name: 'Кепка', id: 'cap' }, { name: 'Борода', id: 'beard' },
+    // старое поле «Дополнительно»: одна вещь на выбор. Читается только из старых сохранений и раскладывается по слотам ниже
+    { key: 'extra', group: 'legacy', name: 'Дополнительно', options: [{ name: 'Ничего', id: 'none' }, { name: 'Очки', id: 'glasses' }, { name: 'Наушники', id: 'headphones' }, { name: 'Кепка', id: 'cap' }, { name: 'Борода', id: 'beard' },
         { name: 'Тёмные очки', id: 'shades' }, { name: 'Шляпа', id: 'hat' }, { name: 'Портфель', id: 'bag' }] },
+    { key: 'body', group: 'face', pos: -1, name: 'Пол', options: [{ name: 'Мужчина', id: 'm' }, { name: 'Женщина', id: 'f' }] },
+    // аксессуары: каждый слот сам по себе, можно надеть сразу несколько; у слота свой цвет (colorOf — какой слот он красит)
+    slot('glasses', 'Очки', [['Нет', 'none'], ['Очки', 'glasses'], ['Тёмные очки', 'shades'], ['Круглые', 'round']]),
+    tint('glassesColor', 'Цвет оправы', 9),
+    slot('headwear', 'Головной убор', [['Нет', 'none'], ['Кепка', 'cap'], ['Шляпа', 'hat'], ['Шапка', 'beanie'], ['Ободок', 'headband']]),
+    tint('headwearColor', 'Цвет головного убора', 11),
+    slot('headphones', 'Наушники', [['Нет', 'none'], ['Наушники', 'headphones']]),
+    tint('headphonesColor', 'Цвет наушников', 13),
+    slot('beard', 'Борода и усы', [['Нет', 'none'], ['Борода', 'beard'], ['Усы', 'stache'], ['Щетина', 'stubble']]),
+    slot('neck', 'На шее', [['Нет', 'none'], ['Шарф', 'scarf'], ['Бейдж', 'badge'], ['Цепочка', 'chain']]),
+    tint('neckColor', 'Цвет', 16),
+    slot('bag', 'Сумка', [['Нет', 'none'], ['Портфель', 'bag'], ['Рюкзак', 'backpack']]),
+    tint('bagColor', 'Цвет сумки', 18),
+    slot('watch', 'На руке', [['Нет', 'none'], ['Часы', 'watch'], ['Браслет', 'bracelet']]),
+    tint('watchColor', 'Цвет', 20),
+    slot('earrings', 'Серьги', [['Нет', 'none'], ['Гвоздики', 'studs'], ['Кольца', 'hoops']]),
+    tint('earringsColor', 'Цвет серёг', 22),
   ];
+  const SLOTS = PARTS.map((p, i) => (p.slot ? i : -1)).filter((i) => i >= 0);
+  const LEGACY = 7, BODY = 8;
+  // старое «Дополнительно» → [слот, вариант, цвет]
+  const FROM_EXTRA = { glasses: [9, 1, 1], shades: [9, 2, 0], round: [9, 3, 2], headphones: [13, 1, 0], cap: [11, 1, 4], hat: [11, 2, 0], beard: [15, 1, -1], bag: [18, 1, 9] };
 
   function hash(s) {
     let h = 2166136261;
@@ -45,23 +73,55 @@
     return h >>> 0;
   }
 
+  const FEM_HAIR = ['bob', 'long', 'bun', 'ponytail'];
+  const bodyFor = (hair) => (FEM_HAIR.includes(PARTS[1].options[hair] && PARTS[1].options[hair].id) ? 1 : 0);
+
+  /** Старое «Дополнительно» (одна вещь) переносится в свой слот; само поле дальше не используется */
+  function migrate(out, extra, uid) {
+    const id = PARTS[LEGACY].options[extra] && PARTS[LEGACY].options[extra].id;
+    const m = FROM_EXTRA[id];
+    if (m) {
+      out[m[0]] = m[1];
+      if (m[2] >= 0) out[m[0] + 1] = m[2];
+    }
+    out[LEGACY] = 0;
+    return out;
+  }
+
   function defaultLook(uid) {
-    return PARTS.map((p, i) => {
+    const out = PARTS.map((p, i) => {
       const h = hash(`${uid}:${p.key}`);
       // Дополнительное — у большинства ничего
       if (p.key === 'extra') return h % 3 === 0 ? 1 + (h >>> 4) % (p.options.length - 1) : 0;
       // Причёска по умолчанию всегда есть: без волос — только если человек выберет сам
       if (p.key === 'hair') { const ok = p.options.map((o, k) => k).filter((k) => p.options[k].id !== 'bald'); return ok[(h >>> 2) % ok.length]; }
+      if (p.slot) return 0;
       return (h >>> (i % 5)) % p.options.length;
     });
+    out[BODY] = bodyFor(out[1]);
+    return migrate(out, out[LEGACY], uid);
   }
 
   function normLook(v, uid) {
     const base = defaultLook(uid);
     if (!Array.isArray(v)) return base;
-    return PARTS.map((p, i) => {
+    // сохранение из старой версии: 8 чисел, пол и аксессуары берём из него самого
+    const legacy = v.length <= BODY;
+    const out = PARTS.map((p, i) => {
+      if (legacy && (p.slot || p.colorOf)) return p.slot ? 0 : base[i];
       const n = Number(v[i]);
       return Number.isInteger(n) && n >= 0 && n < p.options.length ? n : base[i];
+    });
+    if (legacy || !(Number.isInteger(Number(v[BODY])) && Number(v[BODY]) >= 0 && Number(v[BODY]) < 2)) out[BODY] = bodyFor(out[1]);
+    return legacy ? migrate(out, out[LEGACY], uid) : (out[LEGACY] = 0, out);
+  }
+
+  /** Случайная внешность: аксессуаров немного, чтобы герой не выглядел ёлкой */
+  function randomLook(rnd = Math.random) {
+    return PARTS.map((p, i) => {
+      if (i === LEGACY) return 0;
+      if (p.slot) return rnd() < 0.3 ? 1 + Math.floor(rnd() * (p.options.length - 1)) : 0;
+      return Math.floor(rnd() * p.options.length);
     });
   }
 
@@ -69,11 +129,14 @@
   function describe(look) {
     const l = normLook(look, '');
     const opt = (i) => PARTS[i].options[l[i]];
+    const acc = (i) => ({ id: opt(i).id, color: opt(i + 1).color, metal: !!opt(i + 1).metal });
     return {
       skin: opt(0).color, hair: opt(1).id, hairColor: opt(2).color, top: opt(3).id,
-      topColor: opt(4).color, bottomColor: opt(5).color, shoesColor: opt(6).color, extra: opt(7).id,
+      topColor: opt(4).color, bottomColor: opt(5).color, shoesColor: opt(6).color, body: opt(BODY).id,
+      glasses: acc(9), headwear: acc(11), headphones: acc(13), beard: opt(15).id,
+      neck: acc(16), bag: acc(18), watch: acc(20), earrings: acc(22),
     };
   }
 
-  return { PARTS, defaultLook, normLook, describe };
+  return { PARTS, SLOTS, defaultLook, normLook, randomLook, describe };
 });

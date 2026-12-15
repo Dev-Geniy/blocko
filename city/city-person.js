@@ -190,9 +190,10 @@ function template(look) {
   const tieColor = lum(d.topColor) > 0.55 ? '#1e3a8a' : (d.topColor === '#dc2626' ? '#111827' : '#b91c1c');
   const longSleeve = d.top !== 'tee' && d.top !== 'polo';
   const jacket = ['blazer', 'suit', 'vest', 'coat'].includes(d.top);
+  const fem = d.body === 'f'; // женская фигура: плечи уже, бёдра шире, ресницы и губы ярче
 
   // ----- таз и брюки -----
-  S.pelvis.add(once('hips', () => G.capsule(0.2, 0.08)), d.top === 'coat' ? top : bottom, [0, 0.02, 0], [], [1.25, 1, 0.95]);
+  S.pelvis.add(once('hips', () => G.capsule(0.2, 0.08)), d.top === 'coat' ? top : bottom, [0, 0.02, 0], [], fem ? [1.36, 1, 1.0] : [1.25, 1, 0.95]);
   if (d.top !== 'hoodie' && d.top !== 'coat') {
     S.pelvis.add(once('belt', () => G.ring(0.21, 0.03)), mat(shade(d.bottomColor, 0.4), { roughness: 0.4 }), [0, 0.16, 0], [Math.PI / 2, 0, 0], [1.2, 0.92, 1]);
     S.pelvis.add(G.cube, M.gold, [0, 0.16, 0.235], [], [0.06, 0.045, 0.02]);
@@ -205,8 +206,8 @@ function template(look) {
 
   // ----- корпус и одежда -----
   const sp = S.spine;
-  sp.add(once('chest', () => G.capsule(0.23, 0.2)), top, [0, 0.3, 0], [], [1.18, 1, 0.86]);
-  for (const sx of [-1, 1]) sp.add(G.ball, top, [sx * 0.28, 0.5, 0], [], [0.095, 0.085, 0.095]); // круглые плечи
+  sp.add(once('chest', () => G.capsule(0.23, 0.2)), top, [0, 0.3, 0], [], fem ? [1.06, 1, 0.86] : [1.18, 1, 0.86]);
+  for (const sx of [-1, 1]) sp.add(G.ball, top, [sx * (fem ? 0.245 : 0.28), 0.5, 0], [], fem ? [0.085, 0.078, 0.085] : [0.095, 0.085, 0.095]); // круглые плечи
   sp.add(G.cyl, skin, [0, 0.66, 0], [], [0.075, 0.14, 0.075]);
   const fz = (y) => chestZ(y) + 0.005;
   if (d.top === 'tee' || d.top === 'polo') {
@@ -268,10 +269,10 @@ function template(look) {
     const cx = sx * 0.25, cy = -0.15;
     hd.add(G.ballLo, blush, [cx, cy, faceZ(cx, cy) - 0.012], [0, sx * 0.55, 0], [0.065, 0.04, 0.02]);
     const bx = sx * EYE_X, by = 0.14;
-    hd.add(once('brow', () => G.capsule(0.017, 0.07)), hairM, [bx, by, faceZ(bx, by) + 0.003], [0, sx * 0.32, Math.PI / 2 + sx * 0.12], 1);
+    hd.add(once('brow', () => G.capsule(0.017, 0.07)), hairM, [bx, by + (fem ? 0.01 : 0), faceZ(bx, by) + 0.003], [0, sx * 0.32, Math.PI / 2 + sx * (fem ? 0.22 : 0.12)], fem ? [0.7, 1, 0.8] : 1);
   }
   hd.add(G.ballLo, skinDark, [0, -0.11, faceZ(0, -0.11) + 0.004], [], [0.034, 0.026, 0.025]);
-  hd.add(once('smile', () => G.ring(0.055, 0.013, Math.PI)), M.mouth, [0, -0.205, faceZ(0, -0.205) - 0.003], [0.15, 0, Math.PI], 1);
+  hd.add(once('smile', () => G.ring(0.055, 0.013, Math.PI)), fem ? mat(mix(d.skin, '#c2185b', 0.6), { roughness: 0.35 }, 'gloss') : M.mouth, [0, -0.205, faceZ(0, -0.205) - 0.003], [0.15, 0, Math.PI], fem ? [1.05, 1, 1.6] : 1);
 
   // глаза (отдельная часть: моргают)
   const iris = mat(IRIS[d.hairColor] || '#4a2c17', { roughness: 0.2 }, 'gloss');
@@ -286,11 +287,12 @@ function template(look) {
     S.eyes.add(G.ballHi, M.pupil, at(sx * 0.005, -0.01, 0.022), [0, ry, 0], [0.042, 0.052, 0.02]);
     S.eyes.add(G.ballLo, M.shine, at(sx * 0.0 + 0.028, 0.032, 0.04), [], [0.022, 0.024, 0.012]);
     S.eyes.add(G.ballLo, M.shine, at(-0.022, -0.035, 0.036), [], [0.011, 0.011, 0.008]);
-    S.eyes.add(once('lash', () => G.ring(0.1, 0.012, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], [1, 1.18, 1]);
+    S.eyes.add(once('lash', () => G.ring(0.1, 0.012, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], fem ? [1, 1.18, 1.5] : [1, 1.18, 1]);
+    if (fem) for (const k of [0, 1]) S.eyes.add(once('lashWing', () => G.capsule(0.009, 0.035)), M.pupil, at(sx * (0.09 + k * 0.012), 0.07 - k * 0.03, 0.01), [0, ry, -sx * (0.9 + k * 0.4)], 1); // реснички в уголке
   }
 
-  hairFor(hd, d.hair, hairM, hairHi, d.extra === 'cap' || d.extra === 'hat');
-  extraFor(S, d.extra, hairM, top);
+  hairFor(hd, d.hair, hairM, hairHi, ['cap', 'hat', 'beanie'].includes(d.headwear.id));
+  accFor(S, d, hairM, skin);
 
   // ----- руки: плечо, предплечье, кисть -----
   for (const [up, low, sx] of [[S.upperL, S.lowerL, -1], [S.upperR, S.lowerR, 1]]) {
@@ -322,6 +324,7 @@ function template(look) {
 
   const t = {};
   for (const [name, s] of Object.entries(S)) t[name] = merge(s.items);
+  t.fem = fem;
   templates.set(key, t);
   return t;
 }
@@ -378,39 +381,109 @@ function hairFor(hd, style, m, hi, underHat) {
   }
 }
 
-function extraFor(S, extra, hairM, top) {
-  const hd = S.head;
-  if (extra === 'glasses' || extra === 'shades') {
+/** Материал аксессуара: серебро и золото — металл, остальное — гладкий пластик или ткань */
+function accMat(a, k = 1) {
+  const color = k === 1 ? a.color : shade(a.color, k);
+  return a.metal ? mat(color, { metalness: 0.75, roughness: 0.28 }) : mat(color, { roughness: 0.42 });
+}
+
+/** Аксессуары: каждый слот рисуется сам, их можно носить сразу несколько */
+function accFor(S, d, hairM, skin) {
+  const hd = S.head, sp = S.spine;
+  const g = d.glasses;
+  if (g.id !== 'none') {
+    const frame = accMat(g);
     for (const sx of [-1, 1]) {
       const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y) + 0.03;
-      if (extra === 'glasses') hd.add(once('rim', () => G.ring(0.105, 0.014)), M.metal, [ex, EYE_Y, zs], [0, sx * 0.3, 0], [1, 1.05, 1]);
-      else { hd.add(G.ball, M.lens, [ex, EYE_Y + 0.01, zs - 0.005], [0, sx * 0.3, 0], [0.12, 0.095, 0.03]); }
-      hd.add(G.cube, M.metal, [sx * 0.32, EYE_Y + 0.02, zs - 0.18], [0, sx * 0.45, 0], [0.012, 0.012, 0.28]);
+      if (g.id === 'glasses') hd.add(once('rim', () => G.ring(0.105, 0.014)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], [1, 1.05, 1]);
+      else if (g.id === 'round') hd.add(once('rimRound', () => G.ring(0.115, 0.01)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], 1);
+      else {
+        hd.add(G.ball, M.lens, [ex, EYE_Y + 0.01, zs - 0.005], [0, sx * 0.3, 0], [0.12, 0.095, 0.03]);
+        hd.add(once('rimShade', () => G.ring(0.115, 0.012, Math.PI)), frame, [ex, EYE_Y + 0.01, zs], [0, sx * 0.3, 0], [1.05, 0.85, 1]);
+      }
+      hd.add(G.cube, frame, [sx * 0.32, EYE_Y + 0.02, zs - 0.18], [0, sx * 0.45, 0], [0.012, 0.012, 0.28]);
     }
-    hd.add(G.cube, M.metal, [0, EYE_Y + (extra === 'shades' ? 0.08 : 0.02), faceZ(0, 0) + 0.03], [], [extra === 'shades' ? 0.5 : 0.07, 0.016, 0.016]);
-  } else if (extra === 'headphones') {
-    hd.add(once('band', () => G.ring(0.47, 0.03, Math.PI)), M.metal, [0, 0.0, -0.02], [0, 0, 0], 1);
-    for (const sx of [-1, 1]) {
-      hd.add(G.cyl, M.metal, [sx * 0.44, -0.04, 0], [0, 0, Math.PI / 2], [0.11, 0.08, 0.11]);
-      hd.add(G.cyl, top, [sx * 0.485, -0.04, 0], [0, 0, Math.PI / 2], [0.08, 0.02, 0.08]);
-    }
-  } else if (extra === 'cap') {
-    hd.add(once('capDome', () => G.cap(0.46, 0.5)), top, [0, 0.06, 0], [-0.12, 0, 0], [1, 0.82, 1]);
-    hd.add(once('visor', () => new THREE.CylinderGeometry(0.3, 0.3, 0.025, 20, 1, false, -Math.PI / 2, Math.PI)), top, [0, 0.1, 0.24], [0.15, 0, 0], [1, 1, 1.05]);
-    hd.add(G.ballLo, mat('#f8fafc'), [0, 0.44, -0.04], [], 0.035);
-  } else if (extra === 'hat') {
-    const felt = mat('#1f2937', { roughness: 0.7 });
+    hd.add(G.cube, frame, [0, EYE_Y + (g.id === 'shades' ? 0.08 : 0.02), faceZ(0, 0) + 0.03], [], [g.id === 'shades' ? 0.5 : 0.07, 0.016, 0.016]);
+  }
+  const h = d.headwear;
+  if (h.id === 'cap') {
+    const m = accMat(h);
+    hd.add(once('capDome', () => G.cap(0.46, 0.5)), m, [0, 0.06, 0], [-0.12, 0, 0], [1, 0.82, 1]);
+    hd.add(once('visor', () => new THREE.CylinderGeometry(0.3, 0.3, 0.025, 20, 1, false, -Math.PI / 2, Math.PI)), m, [0, 0.1, 0.24], [0.15, 0, 0], [1, 1, 1.05]);
+    hd.add(G.ballLo, mat(lum(h.color) > 0.7 ? '#1f2937' : '#f8fafc'), [0, 0.44, -0.04], [], 0.035);
+  } else if (h.id === 'hat') {
+    const felt = h.metal ? accMat(h) : mat(h.color, { roughness: 0.7 });
     hd.add(G.cyl, felt, [0, 0.27, -0.02], [-0.12, 0, 0.05], [0.62, 0.03, 0.6]);
     hd.add(once('crown', () => new THREE.CylinderGeometry(0.33, 0.37, 0.3, 22)), felt, [0, 0.41, -0.03], [-0.12, 0, 0.05], 1);
-    hd.add(once('hatBand', () => new THREE.CylinderGeometry(0.372, 0.372, 0.06, 22, 1, true)), mat('#111827'), [0, 0.3, -0.02], [-0.12, 0, 0.05], 1);
-  } else if (extra === 'beard') {
-    // аккуратная бородка по линии челюсти, рот остаётся виден
-    hd.add(once('beard', () => new THREE.SphereGeometry(0.43, 22, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.7, Math.PI * 0.25)), hairM, [0, 0.0, 0.01], [], [1.0, 0.97, 1.0]);
-    hd.add(once('stache', () => G.capsule(0.025, 0.12)), hairM, [0, -0.155, faceZ(0, -0.155) + 0.012], [0, 0, Math.PI / 2], 1);
-  } else if (extra === 'bag') {
-    S.lowerR.add(G.cube, M.leather, [0, -0.45, 0.02], [], [0.08, 0.26, 0.36]);
+    hd.add(once('hatBand', () => new THREE.CylinderGeometry(0.372, 0.372, 0.06, 22, 1, true)), mat(shade(h.color, 0.45)), [0, 0.3, -0.02], [-0.12, 0, 0.05], 1);
+  } else if (h.id === 'beanie') {
+    const knit = mat(h.color, { roughness: 0.85 }, 'cloth');
+    hd.add(once('beanie', () => G.cap(0.47, 0.52)), knit, [0, 0.05, -0.02], [-0.15, 0, 0], [1, 0.95, 1]);
+    hd.add(once('beanieCuff', () => new THREE.CylinderGeometry(0.47, 0.47, 0.1, 24, 1, true)), mat(shade(h.color, 0.85), { roughness: 0.85, side: THREE.DoubleSide }, 'cloth'), [0, 0.1, -0.02], [-0.15, 0, 0], [1, 1, 1]);
+    hd.add(G.ballLo, mat(mix(h.color, '#ffffff', 0.55), { roughness: 0.9 }), [0, 0.53, -0.1], [], 0.075); // помпон
+  } else if (h.id === 'headband') {
+    hd.add(once('headband', () => G.ring(0.44, 0.025, Math.PI * 1.15)), accMat(h), [0, 0.13, 0.02], [-1.25, 0, Math.PI * -0.075 + Math.PI], [1, 1.02, 1]);
+  }
+  const ph = d.headphones;
+  if (ph.id === 'headphones') {
+    const body = accMat(ph), pad = mat('#111827', { roughness: 0.7 });
+    hd.add(once('band', () => G.ring(0.47, 0.03, Math.PI)), body, [0, 0.0, -0.02], [0, 0, 0], 1);
+    for (const sx of [-1, 1]) {
+      hd.add(G.cyl, body, [sx * 0.44, -0.04, 0], [0, 0, Math.PI / 2], [0.11, 0.08, 0.11]);
+      hd.add(G.cyl, pad, [sx * 0.485, -0.04, 0], [0, 0, Math.PI / 2], [0.08, 0.02, 0.08]);
+    }
+  }
+  if (d.beard === 'beard' || d.beard === 'stubble') {
+    // аккуратная бородка по линии челюсти, рот остаётся виден; щетина — тонкий полупрозрачный тон
+    const m = d.beard === 'beard' ? hairM : mat(mix(d.skin, d.hairColor, 0.45), { roughness: 0.9 });
+    hd.add(once('beard', () => new THREE.SphereGeometry(0.43, 22, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.7, Math.PI * 0.25)), m, [0, 0.0, 0.01], [], d.beard === 'beard' ? [1.0, 0.97, 1.0] : [0.985, 0.96, 0.985]);
+  }
+  if (d.beard === 'beard' || d.beard === 'stache') hd.add(once('stache', () => G.capsule(0.025, 0.12)), hairM, [0, -0.155, faceZ(0, -0.155) + 0.012], [0, 0, Math.PI / 2], 1);
+  const n = d.neck;
+  if (n.id === 'scarf') {
+    const wool = mat(n.color, { roughness: 0.85 }, 'cloth');
+    sp.add(once('scarf', () => G.ring(0.12, 0.05)), wool, [0, 0.6, 0.01], [Math.PI / 2 - 0.2, 0, 0], [1.05, 1, 1]);
+    sp.add(G.cube, wool, [0.08, 0.44, chestZ(0.44) + 0.04], [0.05, 0, -0.12], [0.1, 0.26, 0.035]);
+    sp.add(G.cube, mat(shade(n.color, 0.8), { roughness: 0.85 }, 'cloth'), [0.095, 0.31, chestZ(0.31) + 0.045], [0.05, 0, -0.12], [0.1, 0.02, 0.037]); // полоска на конце
+  } else if (n.id === 'badge') {
+    sp.add(once('lanyard', () => G.ring(0.13, 0.009, Math.PI)), accMat(n), [0, 0.5, 0.04], [Math.PI / 2 + 0.45, 0, Math.PI], [1, 1.5, 1]);
+    sp.add(G.cube, mat('#f8fafc', { roughness: 0.3 }), [0, 0.33, chestZ(0.33) + 0.03], [0.08, 0, 0], [0.11, 0.14, 0.01]);
+    sp.add(G.cube, accMat(n), [0, 0.375, chestZ(0.375) + 0.036], [0.08, 0, 0], [0.11, 0.035, 0.005]);
+    sp.add(G.cube, mat('#94a3b8'), [0, 0.32, chestZ(0.32) + 0.036], [0.08, 0, 0], [0.07, 0.012, 0.004]);
+  } else if (n.id === 'chain') {
+    sp.add(once('chain', () => G.ring(0.115, 0.009)), accMat(n.metal ? n : { color: '#d4a23a', metal: true }), [0, 0.57, 0.06], [Math.PI / 2 - 0.55, 0, 0], [1.05, 1.2, 1]);
+    sp.add(G.ballLo, accMat(n), [0, 0.47, chestZ(0.47) + 0.02], [], 0.025);
+  }
+  const b = d.bag;
+  if (b.id === 'bag') {
+    const m = b.metal ? accMat(b) : mat(b.color, { roughness: 0.45 });
+    S.lowerR.add(G.cube, m, [0, -0.45, 0.02], [], [0.08, 0.26, 0.36]);
     S.lowerR.add(G.cube, M.gold, [0.045, -0.39, 0.02], [], [0.01, 0.04, 0.06]);
-    S.lowerR.add(once('handle', () => G.ring(0.05, 0.012, Math.PI)), M.leather, [0, -0.32, 0.02], [0, Math.PI / 2, 0], 1);
+    S.lowerR.add(once('handle', () => G.ring(0.05, 0.012, Math.PI)), m, [0, -0.32, 0.02], [0, Math.PI / 2, 0], 1);
+  } else if (b.id === 'backpack') {
+    const m = mat(b.color, { roughness: 0.7 }, 'cloth'), dark = mat(shade(b.color, 0.7), { roughness: 0.7 }, 'cloth');
+    sp.add(G.cube, m, [0, 0.32, -0.26], [], [0.36, 0.42, 0.16]);
+    sp.add(G.ball, m, [0, 0.53, -0.26], [], [0.18, 0.05, 0.08]);
+    sp.add(G.cube, dark, [0, 0.22, -0.345], [], [0.26, 0.16, 0.03]); // передний карман
+    for (const sx of [-1, 1]) {
+      sp.add(G.cube, dark, [sx * 0.14, 0.55, 0.0], [0, 0, 0], [0.04, 0.03, 0.42]);
+      sp.add(G.cube, dark, [sx * 0.15, 0.36, chestZ(0.36) + 0.012], [0, 0, sx * 0.05], [0.04, 0.34, 0.015]);
+    }
+  }
+  const w = d.watch;
+  if (w.id === 'watch') {
+    S.lowerL.add(G.cyl, accMat(w), [0, -0.15, 0], [], [0.08, 0.04, 0.08]);
+    S.lowerL.add(G.cyl, mat('#0f172a', { roughness: 0.15 }, 'gloss'), [-0.08, -0.15, 0], [0, 0, Math.PI / 2], [0.03, 0.01, 0.03]);
+  } else if (w.id === 'bracelet') {
+    S.lowerL.add(once('bracelet', () => G.ring(0.078, 0.013)), accMat(w), [0, -0.165, 0], [Math.PI / 2, 0, 0], 1);
+  }
+  const e = d.earrings;
+  if (e.id !== 'none') {
+    const m = accMat(e);
+    for (const sx of [-1, 1]) {
+      if (e.id === 'studs') hd.add(G.ballLo, m, [sx * 0.43, -0.1, 0.0], [], 0.026);
+      else hd.add(once('hoop', () => G.ring(0.045, 0.009)), m, [sx * 0.435, -0.15, 0.0], [0, Math.PI / 2, 0], 1);
+    }
   }
 }
 
@@ -433,7 +506,7 @@ function buildRig(look) {
   // глаза собраны вокруг своей высоты: моргание сжимает их к центру
   const eyes = pivot(head, 0, EYE_Y, 0); fill(eyes, T.eyes, false);
   const arms = [[-1, T.upperL, T.lowerL], [1, T.upperR, T.lowerR]].map(([sx, up, low]) => {
-    const sh = pivot(spine, sx * 0.33, 0.5, 0); fill(sh, up);
+    const sh = pivot(spine, sx * (T.fem ? 0.3 : 0.33), 0.5, 0); fill(sh, up);
     const el = pivot(sh, 0, -0.22, 0); fill(el, low);
     sh.rotation.z = sx * 0.14;
     return { sh, el, sx };
@@ -449,7 +522,7 @@ function buildRig(look) {
 }
 
 // ---------- публичные функции ----------
-/** Человек: id задаёт внешность по умолчанию, look — выбранную (8 чисел) */
+/** Человек: id задаёт внешность по умолчанию, look — выбранную (24 числа, см. city-look.js) */
 export function makePerson(id, name, look) {
   const g = new THREE.Group();
   g.userData.id = id || 'x';

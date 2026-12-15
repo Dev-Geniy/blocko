@@ -20,7 +20,7 @@ const STATE_KEY = 'state';
 
 const round2 = (v) => Math.round(Number(v) * 100) / 100;
 const LEVEL_MAX = 64; // этаж героя: 0 — улица и лобби, дальше этажи бизнес-центра и дома
-const LOOK_LEN = 8, LOOK_MAX = 31; // внешность — до 8 чисел-выборов (кожа, причёска, цвета одежды…)
+const LOOK_LEN = 24, LOOK_MAX = 31; // внешность — до 24 чисел-выборов (кожа, причёска, одежда, пол, аксессуары и их цвета)
 const levelOf = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(LEVEL_MAX, Math.floor(Number(v)))) : 0);
 function normLook(v) {
   if (!Array.isArray(v) || !v.length) return null;

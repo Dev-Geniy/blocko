@@ -276,14 +276,14 @@ test('внешность героя сохраняется, видна всем 
   const a = await r.join('u1');
   const out = await r.send(a.s, { t: 'look', look: [2, 5, 1, 9, 3, 1, 77, -1, 4, 4] });
   const m = out.find((o) => o.to === 'all').msg;
-  assert.deepEqual(m, { t: 'look', id: 'u1', look: [2, 5, 1, 9, 3, 1, 31, 0] });
+  assert.deepEqual(m, { t: 'look', id: 'u1', look: [2, 5, 1, 9, 3, 1, 31, 0, 4, 4] });
   assert.deepEqual(self(await r.send(a.s, { t: 'look', look: 'x' }))[0].t, 'err');
   const b = await r.join('u2');
   const welcome = self(b.out).find((x) => x.t === 'welcome');
-  assert.deepEqual(welcome.players.find((p) => p.id === 'u1').look, [2, 5, 1, 9, 3, 1, 31, 0]);
+  assert.deepEqual(welcome.players.find((p) => p.id === 'u1').look, [2, 5, 1, 9, 3, 1, 31, 0, 4, 4]);
   assert.equal(welcome.look, null);
   const join = b.out.find((o) => o.to === 'others').msg;
   assert.equal(join.look, null);
   const again = await r.join('u1');
-  assert.deepEqual(self(again.out).find((x) => x.t === 'welcome').look, [2, 5, 1, 9, 3, 1, 31, 0]);
+  assert.deepEqual(self(again.out).find((x) => x.t === 'welcome').look, [2, 5, 1, 9, 3, 1, 31, 0, 4, 4]);
 });
