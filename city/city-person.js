@@ -14,34 +14,85 @@ const HEAD_R = 0.42; // радиус головы: голова почти в т
 const HEAD_S = [1, 0.94, 0.93];
 const EYE_Y = -0.03, EYE_X = 0.155;
 export const PERSON_HEIGHT = 2.15;
+const ANKLE = 0.22; // щиколотка: столько ниже колена
 
 // ---------- общие заготовки (единичные формы, размер задаёт масштаб) ----------
 const G = {
-  ball: new THREE.SphereGeometry(1, 18, 14),
-  ballLo: new THREE.SphereGeometry(1, 10, 8),
-  cap: (r, end) => new THREE.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI * end),
-  capsule: (r, len) => new THREE.CapsuleGeometry(r, len, 5, 14),
+  ballHi: new THREE.SphereGeometry(1, 36, 26), // голова и глаза: крупно в кадре, нужна гладкость
+  ball: new THREE.SphereGeometry(1, 22, 16),
+  ballLo: new THREE.SphereGeometry(1, 12, 9),
+  cap: (r, end) => new THREE.SphereGeometry(r, 32, 18, 0, Math.PI * 2, 0, Math.PI * end),
+  capsule: (r, len) => new THREE.CapsuleGeometry(r, len, 7, 18),
   cyl: new THREE.CylinderGeometry(1, 1, 1, 18),
   cone: new THREE.ConeGeometry(1, 1, 16),
   cube: new THREE.BoxGeometry(1, 1, 1),
   ring: (r, tube, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, 6, 22, arc),
-  shadow: new THREE.CircleGeometry(0.42, 20),
+  shadow: new THREE.PlaneGeometry(1.15, 1.15),
 };
 const geoCache = new Map();
 const once = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
 
+// На компьютере — «тканевые» материалы с мягким отливом, на телефоне — простые и быстрые
+const HQ = typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches;
+
+/** Мелкое плетение ткани: рельеф и неровный блеск, без картинок */
+function weave() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  if (!x) return null;
+  x.fillStyle = '#808080'; x.fillRect(0, 0, 64, 64);
+  for (let i = 0; i < 64; i += 4) {
+    x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(0, i, 64, 2);
+    x.fillStyle = 'rgba(0,0,0,0.14)'; x.fillRect(i, 0, 2, 64);
+  }
+  for (let k = 0; k < 220; k++) { x.fillStyle = `rgba(${k % 2 ? 255 : 0},${k % 2 ? 255 : 0},${k % 2 ? 255 : 0},0.07)`; x.fillRect((k * 37) % 64, (k * 53) % 64, 1, 1); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(5, 5);
+  return t;
+}
+const WEAVE = HQ ? weave() : null;
+
 const mats = new Map();
-function mat(color, extra) {
-  const key = `${color}|${extra ? JSON.stringify(extra) : ''}`;
-  if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.02, ...(extra || {}) }));
-  return mats.get(key);
+/**
+ * Материал героя. kind: cloth — ткань (плетение, мягкий отлив), skin — кожа (тёплый подсвет по краю),
+ * hair — волосы (блик), gloss — глаза (влажный блеск). Без kind — обычный пластик.
+ */
+function mat(color, extra, kind = '') {
+  const key = `${color}|${extra ? JSON.stringify(extra) : ''}|${kind}`;
+  if (mats.has(key)) return mats.get(key);
+  const base = { color, roughness: 0.62, metalness: 0.02, ...(extra || {}) };
+  let m;
+  if (HQ && kind) {
+    const c = new THREE.Color(color);
+    const phys = { ...base };
+    if (kind === 'cloth') Object.assign(phys, { sheen: 0.7, sheenRoughness: 0.75, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.35), roughness: Math.max(base.roughness, 0.7), bumpMap: WEAVE, bumpScale: 0.35 });
+    if (kind === 'skin') Object.assign(phys, { sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffb4a0), roughness: 0.5 });
+    if (kind === 'hair') Object.assign(phys, { sheen: 0.6, sheenRoughness: 0.35, sheenColor: c.clone().lerp(new THREE.Color(0xffffff), 0.5), clearcoat: 0.25, clearcoatRoughness: 0.35, roughness: 0.48 });
+    if (kind === 'gloss') Object.assign(phys, { clearcoat: 1, clearcoatRoughness: 0.04 });
+    m = new THREE.MeshPhysicalMaterial(phys);
+  } else m = new THREE.MeshStandardMaterial(base);
+  mats.set(key, m);
+  return m;
+}
+/** Мягкая круглая тень под ногами: густая в центре, тает к краю */
+function softShadow() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d');
+  if (!x) return null;
+  const g = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(0.55, 'rgba(0,0,0,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 const M = {
-  eye: mat('#ffffff', { roughness: 0.25 }), pupil: mat('#0b0b0f', { roughness: 0.15 }), shine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-  mouth: mat('#7f2d2d', { roughness: 0.5 }), sole: mat('#f5f5f4'), metal: mat('#1f2937', { metalness: 0.55, roughness: 0.3 }), shirt: mat('#f8fafc'),
+  eye: mat('#ffffff', { roughness: 0.25 }, 'gloss'), pupil: mat('#0b0b0f', { roughness: 0.15 }, 'gloss'), shine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  mouth: mat('#7f2d2d', { roughness: 0.5 }), sole: mat('#f5f5f4'), metal: mat('#1f2937', { metalness: 0.55, roughness: 0.3 }), shirt: mat('#f8fafc', null, 'cloth'),
   lens: mat('#0b1220', { metalness: 0.6, roughness: 0.08 }), lace: mat('#fafafa'), gold: mat('#d4a017', { metalness: 0.7, roughness: 0.3 }),
   leather: mat('#7c4a24', { roughness: 0.45 }),
-  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false }),
+  shadow: new THREE.MeshBasicMaterial({ color: 0x000000, map: softShadow(), transparent: true, opacity: 0.85, depthWrite: false }),
 };
 const col = (hex) => new THREE.Color(hex);
 const shade = (hex, k) => `#${col(hex).multiplyScalar(k).getHexString()}`;
@@ -126,16 +177,16 @@ function template(look) {
   const d = Look.describe(look);
   const S = {
     pelvis: seg(), spine: seg(), head: seg(), eyes: seg(),
-    upperL: seg(), upperR: seg(), lowerL: seg(), lowerR: seg(), thighL: seg(), thighR: seg(), shinL: seg(), shinR: seg(),
+    upperL: seg(), upperR: seg(), lowerL: seg(), lowerR: seg(), thighL: seg(), thighR: seg(), shinL: seg(), shinR: seg(), footL: seg(), footR: seg(),
   };
-  const skin = mat(d.skin, { roughness: 0.55 });
-  const skinDark = mat(shade(d.skin, 0.9), { roughness: 0.55 });
+  const skin = mat(d.skin, { roughness: 0.55 }, 'skin');
+  const skinDark = mat(shade(d.skin, 0.9), { roughness: 0.55 }, 'skin');
   const blush = mat(mix(d.skin, '#ff7a8a', 0.45), { roughness: 0.8 });
-  const hairM = mat(d.hairColor, { roughness: 0.5 });
-  const hairHi = mat(shade(d.hairColor, 1.25), { roughness: 0.45 });
-  const top = mat(d.topColor), topDark = mat(shade(d.topColor, 0.72)), topTrim = mat(shade(d.topColor, 0.85));
-  const bottom = mat(d.bottomColor), bottomDark = mat(shade(d.bottomColor, 0.8));
-  const shoes = mat(d.shoesColor, { roughness: 0.4 });
+  const hairM = mat(d.hairColor, { roughness: 0.5 }, 'hair');
+  const hairHi = mat(shade(d.hairColor, 1.25), { roughness: 0.45 }, 'hair');
+  const top = mat(d.topColor, null, 'cloth'), topDark = mat(shade(d.topColor, 0.72), null, 'cloth'), topTrim = mat(shade(d.topColor, 0.85), null, 'cloth');
+  const bottom = mat(d.bottomColor, null, 'cloth'), bottomDark = mat(shade(d.bottomColor, 0.8), null, 'cloth');
+  const shoes = mat(d.shoesColor, { roughness: 0.32 }, 'gloss');
   const tieColor = lum(d.topColor) > 0.55 ? '#1e3a8a' : (d.topColor === '#dc2626' ? '#111827' : '#b91c1c');
   const longSleeve = d.top !== 'tee' && d.top !== 'polo';
   const jacket = ['blazer', 'suit', 'vest', 'coat'].includes(d.top);
@@ -148,7 +199,7 @@ function template(look) {
   }
   if (d.top === 'coat') {
     // полы пальто до середины бедра
-    S.pelvis.add(once('coatSkirt', () => new THREE.CylinderGeometry(0.27, 0.32, 0.4, 20, 1, true)), mat(d.topColor, { side: THREE.DoubleSide }), [0, -0.12, 0], [], [1.12, 1, 0.92]);
+    S.pelvis.add(once('coatSkirt', () => new THREE.CylinderGeometry(0.27, 0.32, 0.4, 20, 1, true)), mat(d.topColor, { side: THREE.DoubleSide }, 'cloth'), [0, -0.12, 0], [], [1.12, 1, 0.92]);
     for (const by of [0.06, -0.12]) for (const sx of [-1, 1]) S.pelvis.add(G.ballLo, M.metal, [sx * 0.07, by, 0.29], [], 0.02);
   }
 
@@ -209,7 +260,7 @@ function template(look) {
 
   // ----- голова и лицо -----
   const hd = S.head;
-  hd.add(G.ball, skin, [0, 0, 0], [], [HEAD_R * HEAD_S[0], HEAD_R * HEAD_S[1], HEAD_R * HEAD_S[2]]);
+  hd.add(G.ballHi, skin, [0, 0, 0], [], [HEAD_R * HEAD_S[0], HEAD_R * HEAD_S[1], HEAD_R * HEAD_S[2]]);
   hd.add(G.ball, skin, [0, -0.2, 0.08], [], [0.25, 0.17, 0.24]); // щёчки и подбородок: мягкий низ лица
   for (const sx of [-1, 1]) {
     hd.add(G.ball, skin, [sx * 0.4, -0.04, -0.01], [], [0.05, 0.085, 0.07]);
@@ -223,13 +274,16 @@ function template(look) {
   hd.add(once('smile', () => G.ring(0.055, 0.013, Math.PI)), M.mouth, [0, -0.205, faceZ(0, -0.205) - 0.003], [0.15, 0, Math.PI], 1);
 
   // глаза (отдельная часть: моргают)
-  const iris = mat(IRIS[d.hairColor] || '#4a2c17', { roughness: 0.2 });
+  const iris = mat(IRIS[d.hairColor] || '#4a2c17', { roughness: 0.2 }, 'gloss');
+  // второй, светлый тон радужки снизу: глаза выглядят «живыми»
+  const irisLo = mat(shade(IRIS[d.hairColor] || '#4a2c17', 1.6), { roughness: 0.2 }, 'gloss');
+  for (const sx of [-1, 1]) S.eyes.add(G.ball, irisLo, [sx * EYE_X + sx * 0.004, -0.04, faceZ(sx * EYE_X, EYE_Y) + 0.012], [0, sx * 0.33, 0], [0.05, 0.035, 0.02]);
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y), ry = sx * 0.33;
     const at = (dx, dy, dz) => [ex + dx, dy, zs + dz];
-    S.eyes.add(G.ball, M.eye, at(0, 0, -0.022), [0, ry, 0], [0.1, 0.12, 0.05]);
-    S.eyes.add(G.ball, iris, at(sx * 0.004, -0.008, 0.008), [0, ry, 0], [0.074, 0.088, 0.03]);
-    S.eyes.add(G.ball, M.pupil, at(sx * 0.005, -0.01, 0.022), [0, ry, 0], [0.042, 0.052, 0.02]);
+    S.eyes.add(G.ballHi, M.eye, at(0, 0, -0.022), [0, ry, 0], [0.1, 0.12, 0.05]);
+    S.eyes.add(G.ballHi, iris, at(sx * 0.004, -0.008, 0.008), [0, ry, 0], [0.074, 0.088, 0.03]);
+    S.eyes.add(G.ballHi, M.pupil, at(sx * 0.005, -0.01, 0.022), [0, ry, 0], [0.042, 0.052, 0.02]);
     S.eyes.add(G.ballLo, M.shine, at(sx * 0.0 + 0.028, 0.032, 0.04), [], [0.022, 0.024, 0.012]);
     S.eyes.add(G.ballLo, M.shine, at(-0.022, -0.035, 0.036), [], [0.011, 0.011, 0.008]);
     S.eyes.add(once('lash', () => G.ring(0.1, 0.012, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], [1, 1.18, 1]);
@@ -255,13 +309,15 @@ function template(look) {
   }
 
   // ----- ноги: бедро, голень, ботинок -----
-  for (const [th, sh] of [[S.thighL, S.shinL], [S.thighR, S.shinR]]) {
+  // ботинок — своя часть на шарнире щиколотки (ANKLE ниже колена): стопа перекатывается при шаге
+  for (const [th, sh, ft] of [[S.thighL, S.shinL, S.footL], [S.thighR, S.shinR, S.footR]]) {
     th.add(once('thigh', () => G.capsule(0.1, 0.12)), bottom, [0, -0.13, 0]);
     sh.add(once('shin', () => G.capsule(0.088, 0.1)), bottom, [0, -0.1, 0]);
     sh.add(once('turnup', () => new THREE.CylinderGeometry(0.095, 0.098, 0.05, 16)), bottomDark, [0, -0.19, 0]);
-    sh.add(G.ball, shoes, [0, -0.255, 0.045], [], [0.105, 0.08, 0.16]);
-    sh.add(G.cube, M.sole, [0, -0.315, 0.045], [], [0.2, 0.035, 0.32]);
-    if (!jacket) for (const lz of [0.06, 0.11]) sh.add(G.cube, M.lace, [0, -0.178, lz], [0.5, 0, 0], [0.09, 0.012, 0.015]);
+    ft.add(G.ball, shoes, [0, -0.255 + ANKLE, 0.045], [], [0.105, 0.08, 0.16]);
+    ft.add(G.ball, shoes, [0, -0.25 + ANKLE, 0.13], [], [0.09, 0.07, 0.09]); // круглый мысок
+    ft.add(once('soleR', () => new THREE.CylinderGeometry(1, 1, 1, 20)), M.sole, [0, -0.315 + ANKLE, 0.05], [], [0.11, 0.035, 0.17]);
+    if (!jacket) for (const lz of [0.06, 0.11]) ft.add(G.cube, M.lace, [0, -0.178 + ANKLE, lz], [0.5, 0, 0], [0.09, 0.012, 0.015]);
   }
 
   const t = {};
@@ -382,12 +438,13 @@ function buildRig(look) {
     sh.rotation.z = sx * 0.14;
     return { sh, el, sx };
   });
-  const legs = [[-1, T.thighL, T.shinL], [1, T.thighR, T.shinR]].map(([sx, th, shn]) => {
+  const legs = [[-1, T.thighL, T.shinL, T.footL], [1, T.thighR, T.shinR, T.footR]].map(([sx, th, shn, ft]) => {
     const hip = pivot(rig, sx * 0.12, PELVIS_Y, 0); fill(hip, th);
     const knee = pivot(hip, 0, -0.28, 0); fill(knee, shn);
-    return { hip, knee };
+    const foot = pivot(knee, 0, -ANKLE, 0); fill(foot, ft);
+    return { hip, knee, foot };
   });
-  const blob = new THREE.Mesh(G.shadow, M.shadow); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; rig.add(blob);
+  const blob = new THREE.Mesh(G.shadow, M.shadow); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.02; blob.renderOrder = -1; rig.add(blob);
   return { rig, pelvis, spine, head, eyes, arms, legs, blob };
 }
 
@@ -425,56 +482,144 @@ export function setPersonName(g, name) {
 
 /**
  * Анимация: state — 'idle' (стоит), 'walk' (идёт), 'sit' (сидит за столом), 'bike' (едет на велосипеде).
- * Вызывать каждый кадр; t — секунды.
+ * Вызывать каждый кадр; t — секунды. opts.speed — скорость в м/с: шаг подстраивается под неё,
+ * ноги не скользят, на бегу шаг шире, корпус наклоняется вперёд.
+ * Позы не переключаются рывком: каждый сустав плавно догоняет свою цель.
  */
-export function animatePerson(g, t, state = 'idle') {
-  const P = g.userData.parts;
-  if (!P) return;
-  const phase = g.userData.phase || 0;
-  const ph = t * 9 + phase;
-  const s = Math.sin(ph), c = Math.cos(ph);
-  const [L, R] = P.legs, [AL, AR] = P.arms;
-  let pelvisY = PELVIS_Y, lean = 0, sway = 0, nod = 0, tilt = 0;
+const POSE_KEYS = ['hipL', 'hipR', 'hipZL', 'hipZR', 'kneeL', 'kneeR', 'footL', 'footR', 'shL', 'shR', 'shZL', 'shZR', 'elL', 'elR',
+  'pelvisY', 'pelvisX', 'pelvisRY', 'pelvisRZ', 'lean', 'spineY', 'spineZ', 'headX', 'headY', 'headZ', 'breath'];
+const LEG = 0.6; // длина ноги от бедра до пятки
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function targetPose(ud, t, state, speed) {
+  const phase = ud.phase || 0;
+  const q = {};
+  for (const k of POSE_KEYS) q[k] = 0;
+  q.pelvisY = PELVIS_Y; q.shZL = -0.14; q.shZR = 0.14; q.elL = -0.15; q.elR = -0.15;
   if (state === 'walk') {
-    L.hip.rotation.x = s * 0.55; R.hip.rotation.x = -s * 0.55;
-    L.knee.rotation.x = Math.max(0, -c) * 0.75; R.knee.rotation.x = Math.max(0, c) * 0.75;
-    AL.sh.rotation.x = -s * 0.55; AR.sh.rotation.x = s * 0.55;
-    AL.el.rotation.x = -0.3 - Math.max(0, s) * 0.3; AR.el.rotation.x = -0.3 - Math.max(0, -s) * 0.3;
-    AL.sh.rotation.z = -0.14; AR.sh.rotation.z = 0.14;
-    pelvisY += Math.abs(c) * 0.04; lean = 0.05; sway = s * 0.08; tilt = s * 0.05; nod = Math.abs(c) * 0.04;
+    const v = Math.max(0.6, speed || 2.2);
+    const run = Math.min(1, Math.max(0, (v - 2.6) / 2)); // 0 — шаг, 1 — лёгкий бег
+    const A = Math.min(0.78, 0.36 + v * 0.085); // размах бедра
+    const ph = ud.gait;
+    const s = Math.sin(ph), c = Math.cos(ph);
+    // бёдра: вперёд-назад; колено сгибается в переносе ноги и чуть-чуть при опоре
+    q.hipL = s * A; q.hipR = -s * A;
+    q.kneeL = Math.max(0, -c) * (0.7 + run * 0.6) + Math.max(0, c) * 0.08;
+    q.kneeR = Math.max(0, c) * (0.7 + run * 0.6) + Math.max(0, -c) * 0.08;
+    // стопа: пятка — в начале шага носок вверх, в толчке — носок вниз
+    q.footL = -(q.hipL + q.kneeL) + (s > 0 ? s * 0.45 : s * 0.2);
+    q.footR = -(q.hipR + q.kneeR) + (-s > 0 ? -s * 0.45 : -s * 0.2);
+    // руки — навстречу ногам; локоть догоняет плечо с запаздыванием
+    const arm = 0.42 + A * 0.35 + run * 0.15;
+    q.shL = -s * arm; q.shR = s * arm;
+    q.elL = -0.25 - run * 0.75 - Math.max(0, Math.sin(ph - 0.5)) * 0.3;
+    q.elR = -0.25 - run * 0.75 - Math.max(0, -Math.sin(ph - 0.5)) * 0.3;
+    q.shZL = -0.12 - run * 0.05; q.shZR = 0.12 + run * 0.05;
+    // таз: подпрыгивает дважды за шаг, поворачивается за ногой и проседает над опорой
+    const bob = Math.abs(c);
+    q.pelvisY = PELVIS_Y - 0.015 + bob * (0.035 + run * 0.05);
+    q.pelvisRY = s * 0.12; q.pelvisRZ = -c * 0.035 * (s > 0 ? 1 : -1) * 0.6;
+    q.pelvisX = s * 0.012;
+    // корпус: встречный поворот плеч, наклон вперёд на бегу; голова держит взгляд ровно
+    q.spineY = -s * (0.2 + run * 0.08);
+    q.lean = 0.04 + run * 0.16;
+    q.headX = -q.lean * 0.7 - (bob - 0.5) * 0.03;
+    q.headY = s * 0.08;
+    q.headZ = s * 0.025;
   } else if (state === 'sit' || state === 'bike') {
     const bike = state === 'bike';
-    const pedal = bike ? s * 0.45 : 0;
-    L.hip.rotation.x = -1.4 + pedal; R.hip.rotation.x = -1.4 - pedal;
-    L.knee.rotation.x = 1.4 - pedal * 0.8; R.knee.rotation.x = 1.4 + pedal * 0.8;
-    // руки на клавиатуре или на руле
+    const pedal = bike ? Math.sin(t * 9 + phase) * 0.45 : 0;
+    q.hipL = -1.4 + pedal; q.hipR = -1.4 - pedal;
+    q.kneeL = 1.4 - pedal * 0.8; q.kneeR = 1.4 + pedal * 0.8;
+    q.footL = -(q.hipL + q.kneeL) + (bike ? pedal * 0.3 : 0.05);
+    q.footR = -(q.hipR + q.kneeR) - (bike ? pedal * 0.3 : -0.05);
+    // руки на клавиатуре (лёгкая работа пальцами) или на руле
     const type = bike ? 0 : 1;
-    AL.sh.rotation.x = -0.9 + type * Math.sin(t * 9) * 0.04; AR.sh.rotation.x = -0.9 + type * Math.cos(t * 11) * 0.04;
-    AL.el.rotation.x = -0.7; AR.el.rotation.x = -0.7;
-    AL.sh.rotation.z = -0.25; AR.sh.rotation.z = 0.25;
-    pelvisY = bike ? 1.0 : 0.68; lean = bike ? 0.22 : 0.06;
-    nod = bike ? 0 : Math.sin(t * 1.3 + phase) * 0.04;
+    q.shL = -0.9 + type * Math.sin(t * 9) * 0.04; q.shR = -0.9 + type * Math.cos(t * 11) * 0.04;
+    q.elL = -0.7; q.elR = -0.7;
+    q.shZL = -0.25; q.shZR = 0.25;
+    q.pelvisY = bike ? 1.0 : 0.68; q.lean = bike ? 0.22 : 0.06;
+    q.headX = bike ? -0.12 : Math.sin(t * 1.3 + phase) * 0.04;
+    q.headY = bike ? 0 : Math.sin(t * 0.37 + phase) * 0.18 * Math.max(0, Math.sin(t * 0.13 + phase * 2));
+    q.breath = Math.sin(t * 2 + phase);
   } else {
-    // стоит, дышит, иногда оглядывается
-    const br = Math.sin(t * 2.2 + phase);
-    L.hip.rotation.x = 0; R.hip.rotation.x = 0; L.knee.rotation.x = 0; R.knee.rotation.x = 0;
-    AL.sh.rotation.x = br * 0.02; AR.sh.rotation.x = br * 0.02; AL.el.rotation.x = -0.15; AR.el.rotation.x = -0.15;
-    AL.sh.rotation.z = -0.14 - br * 0.02; AR.sh.rotation.z = 0.14 + br * 0.02;
-    pelvisY += br * 0.006;
-    sway = Math.sin(t * 0.5 + phase * 2) * 0.25 * Math.max(0, Math.sin(t * 0.21 + phase));
-    tilt = Math.sin(t * 0.7 + phase) * 0.05;
+    // стоит: дышит, переносит вес с ноги на ногу, оглядывается
+    const br = Math.sin(t * 2.1 + phase);
+    const ws = Math.sin(t * 0.42 + phase * 1.7); // перенос веса
+    q.breath = br;
+    q.pelvisX = ws * 0.03;
+    q.pelvisRZ = -ws * 0.045;
+    q.pelvisY = PELVIS_Y - Math.abs(ws) * 0.008 + br * 0.004;
+    q.hipZL = ws * 0.045; q.hipZR = ws * 0.045;
+    // ненагруженная нога расслаблена: колено чуть согнуто
+    q.kneeL = Math.max(0, -ws) * 0.16; q.kneeR = Math.max(0, ws) * 0.16;
+    q.hipL = -q.kneeL * 0.45; q.hipR = -q.kneeR * 0.45;
+    q.footL = -(q.hipL + q.kneeL); q.footR = -(q.hipR + q.kneeR);
+    q.spineZ = ws * 0.03;
+    q.shL = br * 0.025 + ws * 0.03; q.shR = br * 0.025 - ws * 0.03;
+    q.shZL = -0.13 - br * 0.02; q.shZR = 0.13 + br * 0.02;
+    q.elL = -0.18 - Math.max(0, ws) * 0.08; q.elR = -0.18 - Math.max(0, -ws) * 0.08;
+    // взгляд: иногда в сторону, с наклоном головы
+    const look = Math.sin(t * 0.5 + phase * 2) * Math.max(0, Math.sin(t * 0.21 + phase));
+    q.headY = look * 0.35;
+    q.headZ = Math.sin(t * 0.7 + phase) * 0.05 - ws * 0.03;
+    q.headX = Math.sin(t * 0.33 + phase) * 0.04;
   }
-  P.pelvis.position.y = pelvisY;
-  for (const leg of P.legs) leg.hip.position.y = pelvisY;
-  P.spine.rotation.x = lean;
-  P.spine.rotation.y = state === 'walk' ? sway : 0;
-  P.head.rotation.y = state === 'walk' ? -sway * 0.6 : sway;
-  P.head.rotation.x = nod;
-  P.head.rotation.z = tilt;
-  // моргание: раз в несколько секунд на долю секунды
-  const blink = ((t + phase * 3) % 4.3) < 0.13;
-  P.eyes.scale.y = blink ? 0.12 : 1;
+  return q;
+}
+
+export function animatePerson(g, t, state = 'idle', opts = {}) {
+  const P = g.userData.parts;
+  if (!P) return;
+  const ud = g.userData;
+  const dt = ud.lastT === undefined ? 0 : Math.min(0.1, Math.max(0, t - ud.lastT));
+  ud.lastT = t;
+  if (ud.gait === undefined) ud.gait = ud.phase || 0;
+  // шаг по пройденному пути: за цикл (два шага) — четыре проекции ноги
+  if (state === 'walk') {
+    const v = Math.max(0.6, opts.speed || 2.2);
+    const A = Math.min(0.78, 0.36 + v * 0.085);
+    ud.gait += dt * (v / (4 * LEG * Math.sin(A))) * Math.PI * 2;
+  }
+  const q = targetPose(ud, t, state, opts.speed);
+  // поворот корпуса в повороте: лёгкий крен внутрь
+  const yaw = g.rotation.y;
+  const turn = dt > 0 && ud.lastYaw !== undefined ? wrap(yaw - ud.lastYaw) / dt : 0;
+  ud.lastYaw = yaw;
+  q.spineZ += Math.max(-0.14, Math.min(0.14, -turn * (state === 'walk' ? 0.035 : 0.01)));
+  // плавность: смена позы — за ~0,15 с, цикл шага — почти без задержки
+  const cur = ud.pose || (ud.pose = { ...q });
+  const fast = 1 - Math.exp(-dt * (state === 'walk' ? 45 : 9));
+  const slow = 1 - Math.exp(-dt * 7);
+  if (ud.poseState !== state) { ud.poseState = state; ud.blendUntil = t + 0.35; }
+  const k = t < (ud.blendUntil || 0) ? slow : fast;
+  for (const key of POSE_KEYS) cur[key] += (q[key] - cur[key]) * (dt === 0 ? 1 : (key === 'spineZ' ? slow : k));
+
+  const [L, R] = P.legs, [AL, AR] = P.arms;
+  L.hip.rotation.x = cur.hipL; R.hip.rotation.x = cur.hipR;
+  L.hip.rotation.z = cur.hipZL; R.hip.rotation.z = cur.hipZR;
+  L.knee.rotation.x = cur.kneeL; R.knee.rotation.x = cur.kneeR;
+  L.foot.rotation.x = cur.footL; R.foot.rotation.x = cur.footR;
+  AL.sh.rotation.x = cur.shL; AR.sh.rotation.x = cur.shR;
+  AL.sh.rotation.z = cur.shZL; AR.sh.rotation.z = cur.shZR;
+  AL.el.rotation.x = cur.elL; AR.el.rotation.x = cur.elR;
+  P.pelvis.position.set(cur.pelvisX, cur.pelvisY, 0);
+  P.pelvis.rotation.set(0, cur.pelvisRY, cur.pelvisRZ);
+  L.hip.position.set(-0.12 + cur.pelvisX, cur.pelvisY, 0);
+  R.hip.position.set(0.12 + cur.pelvisX, cur.pelvisY, 0);
+  P.spine.rotation.set(cur.lean, cur.spineY, cur.spineZ);
+  const b = cur.breath * 0.012;
+  P.spine.scale.set(1 + b, 1 + b * 0.4, 1 + b);
+  P.head.rotation.set(cur.headX, cur.headY, cur.headZ);
+  // моргание: веки плавно смыкаются и открываются; иногда — двойное
+  const bt = (t + (ud.phase || 0) * 3) % 4.3;
+  const blink = (x) => (x >= 0 && x < 0.16 ? Math.sin((x / 0.16) * Math.PI) : 0);
+  const close = Math.max(blink(bt), (ud.phase || 0) > 3 ? blink(bt - 0.28) : 0);
+  P.eyes.scale.y = 1 - close * 0.88;
   P.blob.visible = state !== 'bike';
+  // тень сжимается, когда ноги в воздухе, и вытягивается по шагу
+  const air = Math.max(0, cur.pelvisY - PELVIS_Y) * 4;
+  P.blob.scale.set(1 - air * 0.3, 1 + Math.abs(cur.hipL) * 0.25 - air * 0.3, 1);
 }
 
 /** Совместимость: шаг походки */

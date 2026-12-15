@@ -281,15 +281,24 @@ export function buildWorld(scene) {
 }
 
 // ---------- машины, велосипеды, люди ----------
+const CAR = {
+  wheel: new THREE.CylinderGeometry(0.42, 0.42, 0.3, 20), cap: new THREE.CylinderGeometry(0.26, 0.26, 0.02, 18), bar: new THREE.BoxGeometry(0.02, 0.4, 0.06),
+  tyre: mat(0x18181b, { roughness: 0.85 }), rim: mat(0xd4d4d8, { metalness: 0.7, roughness: 0.3 }), hub: mat(0x52525b, { metalness: 0.5, roughness: 0.4 }),
+};
 export function makeCar(color = 0x3b82f6) {
   const g = new THREE.Group();
   const body = box(2, 0.9, 4, color); body.position.y = 0.75; g.add(body);
   const cab = box(1.7, 0.8, 2, mat(0xdbeafe, { roughness: 0.2 })); cab.position.set(0, 1.55, -0.2); g.add(cab);
-  const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
-  const wheelMat = mat(0x18181b);
+  // колёса крутятся по пройденному пути (userData.roll), на дисках видно спицы
+  const wheels = [];
   for (const [wx, wz] of [[-1, -1.3], [1, -1.3], [-1, 1.3], [1, 1.3]]) {
-    const w = new THREE.Mesh(wheelGeo, wheelMat); w.rotation.z = Math.PI / 2; w.position.set(wx, 0.42, wz); g.add(w);
+    const w = new THREE.Group(); w.position.set(wx, 0.42, wz); g.add(w);
+    const tyre = new THREE.Mesh(CAR.wheel, CAR.tyre); tyre.rotation.z = Math.PI / 2; tyre.castShadow = true; w.add(tyre);
+    const cap = new THREE.Mesh(CAR.cap, CAR.rim); cap.rotation.z = Math.PI / 2; cap.position.x = Math.sign(wx) * 0.15; w.add(cap);
+    for (const r of [0, Math.PI / 2]) { const bar = new THREE.Mesh(CAR.bar, CAR.hub); bar.position.x = Math.sign(wx) * 0.17; bar.rotation.x = r; w.add(bar); }
+    wheels.push(w);
   }
+  g.userData.roll = (dist) => { for (const w of wheels) w.rotation.x += dist / 0.42; };
   const lights = [];
   for (const sx of [-0.7, 0.7]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.25, 0.1), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
@@ -310,11 +319,15 @@ export function makeBike() {
   const g = new THREE.Group();
   const dark = mat(0x18181b, { roughness: 0.6 }), frame = mat(0x22c55e, { metalness: 0.3, roughness: 0.35 }), chrome = mat(0xd4d4d8, { metalness: 0.8, roughness: 0.25 });
   const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, sy = 1) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.y = sy; o.castShadow = true; g.add(o); return o; };
+  const wheels = [];
   for (const z of [-0.62, 0.62]) {
-    add(BIKE.tyre, dark, 0, 0.45, z, 0, Math.PI / 2);
-    add(BIKE.hub, chrome, 0, 0.45, z, 0, 0, Math.PI / 2);
-    for (let i = 0; i < 4; i++) add(BIKE.spokes, chrome, 0, 0.45, z, (i * Math.PI) / 4);
+    const w = new THREE.Group(); w.position.set(0, 0.45, z); g.add(w); wheels.push(w);
+    const part = (geo, m, rx, ry, rz) => { const o = new THREE.Mesh(geo, m); o.rotation.set(rx, ry, rz); o.castShadow = true; w.add(o); };
+    part(BIKE.tyre, dark, 0, Math.PI / 2, 0);
+    part(BIKE.hub, chrome, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 4; i++) part(BIKE.spokes, chrome, (i * Math.PI) / 4, 0, 0);
   }
+  g.userData.roll = (dist) => { for (const w of wheels) w.rotation.x += dist / 0.45; };
   // труба между двумя точками рамы (y, z)
   const tube = (y1, z1, y2, z2, m = frame) => add(BIKE.tube, m, 0, (y1 + y2) / 2, (z1 + z2) / 2, Math.atan2(z2 - z1, y2 - y1), 0, 0, Math.hypot(y2 - y1, z2 - z1));
   tube(0.45, -0.1, 0.92, 0.42); tube(0.45, -0.1, 0.86, -0.28); tube(0.86, -0.28, 0.9, 0.38);
@@ -387,8 +400,15 @@ export function makeTraffic(scene, count = 8) {
       const dx = s.b.x - s.a.x, dz = s.b.z - s.a.z;
       const ang = Math.atan2(dx, dz);
       const nx = Math.cos(ang) * L.lane, nz = -Math.sin(ang) * L.lane;
+      const dt = L.lastT === undefined ? 0 : Math.max(0, Math.min(0.1, t - L.lastT));
+      L.lastT = t;
       L.car.position.set(s.a.x + dx * k + nx, 0, s.a.z + dz * k + nz);
-      L.car.rotation.y = ang + Math.PI;
+      // плавный поворот на перекрёстке вместо рывка
+      const want = ang + Math.PI;
+      const turn = Math.atan2(Math.sin(want - L.car.rotation.y), Math.cos(want - L.car.rotation.y));
+      L.car.rotation.y += dt ? turn * Math.min(1, dt * 6) : turn;
+      // машина едет задом наперёд относительно модели: колёса крутим в обратную сторону
+      if (L.car.userData.roll) L.car.userData.roll(-L.speed * dt);
     }
   };
 }
