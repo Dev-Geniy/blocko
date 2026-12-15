@@ -5,7 +5,10 @@ import { THREE, mat, clipMat, box, block, labelSprite, hashStr, disposeGroup } f
 import * as F from './city-furniture.js';
 
 const T = 0.2; // толщина стен
-const STOREY = 3.2; // второй этаж коттеджа
+// Стены в полтора раза выше прежних: просторные комнаты с высокими окнами
+const TALL = 1.5;
+const STOREY = 3.0 * TALL + 0.2; // второй этаж коттеджа
+const WIN_UP = 0.7, DOOR_UP = 0.35; // насколько выше стали окна и двери
 const NEAR = 28, FAR = 40; // мебель строится ближе NEAR, убирается дальше FAR
 
 const WALLS = [0xfafaf9, 0xf5efe6, 0xe2e8f0, 0xdcebd9, 0xf3d9c6, 0xe7e5e4];
@@ -18,7 +21,7 @@ const TRIMS = [0xffffff, 0x27272a, 0x1e3a8a, 0x78350f];
  */
 const PLANS = {
   hut: {
-    W: 7, D: 6.5, H: 2.8, roofH: 1.8, chimney: false,
+    W: 7, D: 6.5, H: 2.8 * TALL, roofH: 1.8, chimney: false,
     walls: [
       { axis: 'x', at: 3.25, from: -3.5, to: 3.5, holes: [{ c: 1.8, w: 1.2, b: 0, t: 2.15, door: true }, { c: -1.5, w: 1.4, b: 0.9, t: 2.0 }] },
       { axis: 'x', at: -3.25, from: -3.5, to: 3.5, holes: [{ c: -1.6, w: 1.2, b: 1.0, t: 2.0 }, { c: 1.6, w: 1.2, b: 1.1, t: 2.0 }] },
@@ -33,7 +36,7 @@ const PLANS = {
     ],
   },
   house: {
-    W: 10, D: 9, H: 2.9, roofH: 2.0, chimney: true,
+    W: 10, D: 9, H: 2.9 * TALL, roofH: 2.0, chimney: true,
     walls: [
       { axis: 'x', at: 4.5, from: -5, to: 5, holes: [{ c: -2.5, w: 1.2, b: 0, t: 2.2, door: true }, { c: -0.6, w: 1.4, b: 0.9, t: 2.1 }, { c: 3, w: 1.6, b: 0.9, t: 2.1 }] },
       { axis: 'x', at: -4.5, from: -5, to: 5, holes: [{ c: -2.6, w: 1.6, b: 1.15, t: 2.1 }, { c: 3, w: 1.6, b: 0.9, t: 2.1 }] },
@@ -51,7 +54,7 @@ const PLANS = {
     ],
   },
   cottage: {
-    W: 12, D: 11, H: 3.0, roofH: 2.4, chimney: true, upper: true,
+    W: 12, D: 11, H: 3.0 * TALL, roofH: 2.4, chimney: true, upper: true,
     walls: [
       { axis: 'x', at: 5.5, from: -6, to: 6, holes: [{ c: -1.5, w: 1.2, b: 0, t: 2.3, door: true }, { c: -4, w: 1.8, b: 0.9, t: 2.2 }, { c: 2.5, w: 1.8, b: 0.9, t: 2.2 }] },
       { axis: 'x', at: -5.5, from: -6, to: 6, holes: [{ c: -3.5, w: 1.6, b: 0.9, t: 2.2 }, { c: 1.5, w: 1.6, b: 1.15, t: 2.2 }] },
@@ -110,7 +113,7 @@ export function makeHomes(scene, { walls, windows }) {
 
     // стена с проёмами вдоль оси; y0 — уровень пола
     function wallRun(spec, H, y0, lv) {
-      const holes = [...spec.holes].sort((a, b) => a.c - b.c);
+      const holes = spec.holes.map((o) => ({ ...o, t: o.t + (o.door ? DOOR_UP : WIN_UP) })).sort((a, b) => a.c - b.c);
       const len = spec.to - spec.from;
       const put = (c, w, b, hgt, m = M.wall) => {
         if (w <= 0.001 || hgt <= 0.001) return;
@@ -188,7 +191,7 @@ export function makeHomes(scene, { walls, windows }) {
       for (const [w, d, px, pz] of [[P.W + 0.3, 0.3, 0, P.D / 2], [P.W + 0.3, 0.3, 0, -P.D / 2], [0.3, P.D + 0.3, P.W / 2, 0], [0.3, P.D + 0.3, -P.W / 2, 0]]) g.add(block(w, 0.22, d, M.trim, px, H, pz));
       for (const w of P.upperWalls) wallRun(w, H - 0.2, STOREY, 1);
       // лестница и перила второго этажа
-      const st = F.stairs(s.w, s.run, STOREY, 16);
+      const st = F.stairs(s.w, s.run, STOREY, 24);
       st.traverse((o) => { if (o.material) o.material = M.wood; });
       st.position.set(s.x, 0, s.z); g.add(st);
       g.add(block(0.05, 0.9, s.run, M.trim, hx1 - 0.03, STOREY, s.z));
@@ -293,7 +296,7 @@ export function makeHomes(scene, { walls, windows }) {
   function setCut(home, level) {
     if (home.cut === level) return;
     home.cut = level;
-    home.plane.constant = level === null ? 1e6 : home.floorY(level) + 2.2;
+    home.plane.constant = level === null ? 1e6 : home.floorY(level) + 3.2;
     if (home.label) home.label.visible = level === null;
     if (home.upperFurn) home.upperFurn.visible = level === 1;
   }

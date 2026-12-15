@@ -30,13 +30,39 @@ renderer.toneMappingExposure = 1.1;
 renderer.localClippingEnabled = true; // разрез крыш и этажей там, где герой
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.5, 900);
-const hemi = new THREE.HemisphereLight(0xffffff, 0xa1a1aa, 0.9);
-const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x9fae94, 0.8); // снизу чуть зелёный отсвет травы
+const sun = new THREE.DirectionalLight(0xfff3df, 1.6); // тёплое солнце
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
 Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 220 });
 scene.add(hemi, sun, sun.target);
 scene.fog = new THREE.Fog(0xdbeafe, 160, 420);
+
+// Небо: купол с плавным переходом от горизонта к зениту, всегда вокруг камеры
+const skyUni = { top: { value: new THREE.Color(0x60a5fa) }, bottom: { value: new THREE.Color(0xe0f2fe) } };
+const skyDome = new THREE.Mesh(
+  new THREE.SphereGeometry(700, 32, 16),
+  new THREE.ShaderMaterial({
+    uniforms: skyUni, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying float vH; void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying float vH; void main(){ gl_FragColor = vec4(mix(bottom, top, smoothstep(0.0, 0.55, vH)), 1.0);' + '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  }),
+);
+skyDome.renderOrder = -1;
+skyDome.frustumCulled = false;
+scene.add(skyDome);
+// Мягкие отражения на стекле, металле и машинах: из того же неба, считаются один раз
+{
+  const envScene = new THREE.Scene();
+  const envSky = skyDome.clone(); envSky.material = skyDome.material.clone();
+  envSky.material.uniforms = { top: { value: new THREE.Color(0x93c5fd) }, bottom: { value: new THREE.Color(0xd4d4d8) } };
+  envScene.add(envSky);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+  pmrem.dispose();
+}
 
 const world = buildWorld(scene);
 const traffic = makeTraffic(scene, coarse ? 5 : 8);
@@ -96,7 +122,7 @@ function setVehicle(mode) {
   setPersonVisible(S.me, mode !== 'car');
   if (mode === 'car') { S.vehicle = makeCar(colorOf(S.uid || 'me').getHex()); S.me.add(S.vehicle); }
   if (mode === 'bike') { S.vehicle = makeBike(); S.me.add(S.vehicle); }
-  if (S.me.userData.label) S.me.userData.label.position.y = mode === 'car' ? 3.4 : mode === 'bike' ? 2.95 : 2.75;
+  if (S.me.userData.label) S.me.userData.label.position.y = mode === 'car' ? 3.4 : mode === 'bike' ? 3.0 : 2.6;
   const icon = { walk: 'footprints', bike: 'bike', car: 'car' }[mode];
   $('cityMode').innerHTML = `<i data-lucide="${icon}" class="w-5 h-5"></i>`;
   icons();
@@ -485,8 +511,11 @@ function updateSky(now) {
   const sky = new THREE.Color(0x0f172a).lerp(new THREE.Color(0xdbeafe), day);
   scene.background = sky;
   scene.fog.color.copy(sky);
+  skyUni.bottom.value.copy(sky);
+  skyUni.top.value.copy(new THREE.Color(0x0b1120).lerp(new THREE.Color(0x60a5fa), day));
+  scene.environmentIntensity = 0.12 + day * 0.33;
   sun.intensity = 0.25 + day * 1.4;
-  hemi.intensity = 0.35 + day * 0.6;
+  hemi.intensity = 0.3 + day * 0.5;
   const night = day < 0.35;
   for (const w of world.windows) w.material.emissiveIntensity = night ? 0.85 : 0;
   const p = S.me ? S.me.position : { x: 0, z: 0 };
@@ -1256,6 +1285,7 @@ function frame(nowPerf) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (nowPerf - last) / 1000);
   last = nowPerf;
+  skyDome.position.copy(camera.position);
   if (!S.me) { renderer.render(scene, camera); return; }
   const now = Date.now();
   const t = nowPerf / 1000;

@@ -87,3 +87,37 @@ export function disposeGroup(g) {
     if (m && m.clippingPlanes && m.clippingPlanes.length) m.dispose();
   });
 }
+
+/**
+ * Рисованная текстура поверхности: трава, асфальт или плитка тротуара.
+ * Рисуется один раз на холсте (без картинок с сервера) и повторяется по поверхности.
+ */
+const surfaces = new Map();
+export function surfaceTex(kind, repeat = 1) {
+  const key = `${kind}|${repeat}`;
+  if (surfaces.has(key)) return surfaces.get(key);
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const base = { grass: '#8fcf8f', asphalt: '#46464d', tiles: '#d9d9de' }[kind] || '#cccccc';
+  ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 128);
+  if (kind === 'grass') {
+    for (let i = 0; i < 900; i++) {
+      const l = rnd();
+      ctx.fillStyle = l < 0.5 ? 'rgba(52,120,60,0.35)' : 'rgba(190,235,160,0.35)';
+      ctx.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 2 + rnd() * 3);
+    }
+  } else if (kind === 'asphalt') {
+    for (let i = 0; i < 1400; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.08)'; ctx.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+  } else if (kind === 'tiles') {
+    for (let i = 0; i < 500; i++) { ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
+    ctx.fillStyle = 'rgba(113,113,122,0.45)';
+    for (let i = 0; i < 4; i++) { ctx.fillRect(0, i * 32, 128, 2); ctx.fillRect(i * 32 + (i % 2) * 0, 0, 2, 128); }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  t.repeat.set(repeat, repeat);
+  surfaces.set(key, t);
+  return t;
+}
