@@ -406,8 +406,9 @@ function setDeskTag(d, text) {
   if (d.tag) { scene.remove(d.tag); d.tag.material.map.dispose(); d.tag = null; }
   d.tagText = text;
   if (!text) return;
-  d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 20, scale: 0.5, bg: 'rgba(239,246,255,0.95)' });
-  d.tag.position.set(d.x, d.y + 2.5, d.z - 0.4);
+  d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 36, scale: 0.28, color: '#1e3a8a', bg: 'rgba(239,246,255,0.95)' });
+  // сразу над монитором: читается как подпись экрана и не налезает на имя сидящего
+  d.tag.position.set(d.x, d.y + 1.78, d.z - 0.3);
   scene.add(d.tag);
 }
 
@@ -565,8 +566,14 @@ const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-
 function nearPlace() {
   const p = S.pos;
   let best = null, bestK = 1;
+  // то, к чему герой повёрнут, важнее того, что просто рядом; люди уступают месту (ресепшену, лифту, столу)
+  const fx = Math.sin(S.rot), fz = Math.cos(S.rot);
   const offer = (cand, pt, radius) => {
-    const k = Math.hypot(p.x - pt.x, p.z - pt.z) / radius;
+    const dx = pt.x - p.x, dz = pt.z - p.z, dist = Math.hypot(dx, dz);
+    let k = dist / radius;
+    if (k >= 1) return;
+    if (dist > 0.4) k *= (dx * fx + dz * fz) / dist > 0.3 ? 0.85 : 1.15;
+    if (cand.type === 'person') k *= 1.2;
     if (k < bestK) { bestK = k; best = cand; }
   };
   const gy = S.me ? S.me.position.y : 0;

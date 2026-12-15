@@ -1,7 +1,7 @@
 // Офис проекта на этаже стеклянного бизнес-центра (второй этаж, над ресепшеном).
 // Детали строятся сразу, но показываются, только когда герой на этом этаже: так дешевле.
 // Только картинка и геометрия; кто где сидит, решает office-app.js.
-import { THREE, mat, texMat, box, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
+import { THREE, mat, texMat, box, softBlock, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
 import * as F from './city-furniture.js';
 
 const Office = window.BlockoCityOffice;
@@ -37,7 +37,7 @@ const mesh = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m
 function deskSet(w, topMat, screenMat, boss) {
   const t = new THREE.Group();
   const dark = mat(0x3f3f46), metal = mat(0x71717a, { metalness: 0.5, roughness: 0.4 });
-  t.add(box(w, 0.05, 1.0, topMat, 0, 0.745, 0));
+  t.add(softBlock(w, 0.05, 1.0, topMat, 0, 0.72, 0, { r: 0.02 }));
   for (const sx of [-1, 1]) t.add(mesh(G.leg, metal, sx * (w / 2 - 0.08), 0.36, 0));
   t.add(box(w - 0.2, 0.4, 0.03, dark, 0, 0.5, -0.46, { cast: false }));
   // монитор
@@ -108,7 +108,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const set = deskSet(w, sp.boss ? bossMat : topMat, screenMat, sp.boss);
     set.group.position.set(sp.dx, 0, sp.dz);
     g.add(set.group);
-    if (sp.boss) { const l = labelSprite('Стол руководителя', { size: 20, scale: 0.55 }); l.position.set(sp.dx, 2.3, sp.dz - 0.4); g.add(l); }
+    if (sp.boss) {
+      // табличка на столе вместо надписи в воздухе: не налезает на имена и задачи
+      const plate = textPlane('Руководитель', 0.62, 0.13, { bg: '#1e3a8a', color: '#ffffff', px: 600, weight: 600 });
+      plate.rotation.x = -0.35; plate.position.set(sp.dx - w / 2 + 0.5, 0.89, sp.dz + 0.42); g.add(plate);
+      g.add(block(0.64, 0.04, 0.06, mat(0x172554), sp.dx - w / 2 + 0.5, 0.77, sp.dz + 0.44));
+    }
     wall(sp.dx, sp.dz - 0.05, w, Office.DESK.d);
     return { i, boss: sp.boss, x: x + sp.dx, z: z + sp.dz, y, seat: { x: x + sp.dx, z: z + sp.dz + Office.DESK.seat }, screen: screenMat, busy: false, tag: null, group: set.group };
   });
