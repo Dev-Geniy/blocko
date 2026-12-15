@@ -145,7 +145,8 @@ export function buildTower(scene, { x, z, walls, windows }) {
       if (f.cur) { ctx.fillStyle = '#1d4ed8'; ctx.fillRect(x0 - 10, y - 20, w, 40); }
       ctx.fillStyle = f.cur ? '#ffffff' : '#e2e8f0'; ctx.font = `${f.cur ? 700 : 600} 24px Inter, system-ui, sans-serif`;
       const max = two ? 17 : 36;
-      ctx.fillText(`${i + 2}  ${f.name.length > max ? `${f.name.slice(0, max - 1)}…` : f.name}`, x0, y);
+      const nm = String(f.name || 'Офис');
+      ctx.fillText(`${i + 2}  ${nm.length > max ? `${nm.slice(0, max - 1)}…` : nm}`, x0, y);
     });
     if (list.length > rows.length) { ctx.fillStyle = '#94a3b8'; ctx.font = '500 20px Inter, system-ui, sans-serif'; ctx.fillText(`и ещё этажей: ${list.length - rows.length}`, 28, 344); }
     dirTex.needsUpdate = true;
