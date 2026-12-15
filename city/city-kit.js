@@ -34,6 +34,32 @@ export function box(w, h, d, material, x = 0, y = 0, z = 0, { cast = true, recei
   return m;
 }
 
+/**
+ * Коробка со скруглёнными рёбрами, стоящая на полу (y — низ): мебель выглядит мягче.
+ * Геометрия общая для одинаковых размеров и не освобождается при перестройке комнат.
+ */
+const softGeo = new Map();
+export function softBlock(w, h, d, material, x = 0, y = 0, z = 0, { r = 0.05, cast = true, receive = true } = {}) {
+  const b = Math.max(0.005, Math.min(r, w / 2 - 0.005, h / 2 - 0.005, d / 2 - 0.005));
+  const key = [w, h, d, b].map((v) => v.toFixed(3)).join('|');
+  let geo = softGeo.get(key);
+  if (!geo) {
+    const sw = w / 2 - b, sd = d / 2 - b;
+    const shape = new THREE.Shape();
+    shape.moveTo(-sw, -sd); shape.lineTo(sw, -sd); shape.lineTo(sw, sd); shape.lineTo(-sw, sd); shape.lineTo(-sw, -sd);
+    geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, h - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 1 });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, b, 0);
+    geo.computeVertexNormals();
+    geo.userData.shared = true;
+    softGeo.set(key, geo);
+  }
+  const m = new THREE.Mesh(geo, typeof material === 'object' ? material : mat(material));
+  m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = receive;
+  return m;
+}
+
 /** Коробка, стоящая на полу: y — низ, а не центр */
 export function block(w, h, d, material, x = 0, y = 0, z = 0, opts) {
   return box(w, h, d, material, x, y + h / 2, z, opts);
