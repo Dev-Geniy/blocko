@@ -16,6 +16,7 @@ const HIDE_CARD_KEY = 'blocko_city_hide_card';
 const BOARDS_KEY = 'blocko_city_boards';
 const CAM_KEY = 'blocko_office_cam';
 const WALK_SPEED = 4; // м/с, герой
+const RUN_SPEED = 7; // м/с, с зажатым Shift
 const PEOPLE_SPEED = 3; // м/с, коллеги по пути в офис и обратно
 const icons = () => window.lucide && window.lucide.createIcons();
 
@@ -229,7 +230,7 @@ function updateCamera(dt) {
     camReady = false;
     return;
   }
-  if (performance.now() > cam.manualUntil && S.moving) {
+  if (performance.now() > cam.manualUntil && S.follow) {
     const target = S.rot + Math.PI;
     let d = target - cam.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -241,11 +242,40 @@ function updateCamera(dt) {
   const h = Math.sin(cam.pitch) * cam.dist, r = Math.cos(cam.pitch) * cam.dist;
   const ox = p.x, oy = p.y + 1.5, oz = p.z;
   const want = new THREE.Vector3(ox + Math.sin(cam.yaw) * r, Math.max(p.y + 0.35, oy + h + 0.3), oz + Math.cos(cam.yaw) * r);
+  // стена между героем и камерой: камера подходит ближе, а не смотрит сквозь стену
+  const hit = camHit(ox, oz, want.x, want.z);
+  if (hit < 1) want.set(ox + (want.x - ox) * hit, oy + (want.y - oy) * Math.max(hit, 0.35), oz + (want.z - oz) * hit);
+  const toHero = (v) => Math.hypot(v.x - ox, v.z - oz);
   if (!camReady || camPos.distanceTo(want) > 20) camPos.copy(want);
+  else if (hit < 1 && toHero(want) < toHero(camPos)) camPos.lerp(want, Math.min(1, dt * 30)); // от стены — сразу
   else camPos.lerp(want, Math.min(1, dt * 12));
   camReady = true;
   camera.position.copy(camPos);
   camera.lookAt(ox, oy, oz);
+}
+
+/**
+ * Доля пути от героя до камеры, которую можно пройти, не задев высокую стену (1 — стен нет).
+ * Учитываются только стены (tall), а не мебель: над диваном камера пролетает.
+ */
+function camHit(ox, oz, tx, tz) {
+  const lv = S.level, m = 0.3, dx = tx - ox, dz = tz - oz;
+  let best = 1;
+  for (const w of world.walls) {
+    if (!w.tall || (w.lv || 0) !== lv) continue;
+    const x1 = w.x1 - m, x2 = w.x2 + m, z1 = w.z1 - m, z2 = w.z2 + m;
+    if (ox > x1 && ox < x2 && oz > z1 && oz < z2) continue; // герой сам у стены: не прижимать камеру
+    let t0 = 0, t1 = 1;
+    for (const [o, d, lo, hi] of [[ox, dx, x1, x2], [oz, dz, z1, z2]]) {
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+      let a = (lo - o) / d, b = (hi - o) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t0 < best) best = t0;
+  }
+  return Math.max(0.12, best - 0.03);
 }
 
 // ---------- движение ----------
@@ -279,11 +309,15 @@ function updateMe(dt, now) {
   }
   const moving = Math.hypot(vx, vz) > 0.05;
   S.moving = moving;
+  // Камера догоняет героя только когда он идёт вперёд: шаг вбок или назад не крутит её по кругу
+  S.follow = moving && iz > 0.1 && Math.abs(ix) <= iz * 0.6;
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const speed = running ? RUN_SPEED : WALK_SPEED;
   const was = { x: S.pos.x, z: S.pos.z };
   if (moving) {
     // в здании герой «тоньше»: проходит в двери и между мебелью
     const r = indoors() ? 0.3 : 0.5;
-    const nx = S.pos.x + vx * WALK_SPEED * dt, nz = S.pos.z + vz * WALK_SPEED * dt;
+    const nx = S.pos.x + vx * speed * dt, nz = S.pos.z + vz * speed * dt;
     if (!blocked(nx, S.pos.z, r)) S.pos.x = nx;
     if (!blocked(S.pos.x, nz, r)) S.pos.z = nz;
     if (S.cam === 'third') S.rot = Math.atan2(vx, vz);
@@ -716,7 +750,7 @@ $('cityMeBtn').addEventListener('click', () => {
       <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
     <label class="mt-2 flex items-start gap-3"><input id="cityUrgent" type="checkbox" class="mt-1 w-4 h-4" ${S.prefs.noUrgent ? '' : 'checked'} ${S.live ? '' : 'disabled'} />
       <span>Принимать срочные сообщения из офиса в Telegram</span></label>
-    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>`);
+    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>`);
   $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); closeSheet(); });
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
@@ -1090,6 +1124,7 @@ function showHelp() {
       ['<i data-lucide="hand" class="w-5 h-5 text-blue-600"></i>', 'Ведите пальцем по экрану — осмотреться, двумя пальцами — ближе или дальше'],
       ['<i data-lucide="mouse-pointer-click" class="w-5 h-5 text-blue-600"></i>', 'Подойдите к ресепшену, лифту или столу — внизу появится кнопка действия']]
     : [[`${key('W')}${key('A')}${key('S')}${key('D')}`, 'или стрелки — идти'],
+      [key('Shift'), 'зажмите вместе со стрелкой — бегом'],
       [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
       [key('E'), 'действие рядом: подняться на лифте, сесть за компьютер'],
       [key('C'), 'камера от 3-го или от 1-го лица']];
