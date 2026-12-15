@@ -5,14 +5,25 @@
 // подключены на сервере (callsStatus). Пропуск в комнату (JWT) выдаёт сервер
 // (callToken) только участникам проекта; комната одна на проект.
 //
-// API: BlockoCall.start(), BlockoCall.leave(), BlockoCall.active()
+// «Идёт созвон»: кто в звонке, пишет отметку в boards/{id}/presence/{uid}
+// (callAt — раз в 45 секунд, пока в звонке; callSince — когда вошёл; 0 — вышел).
+// Свежая отметка (до 2 минут) у кого-то другого → зелёная точка на кнопке и плашка
+// «Идёт созвон · Присоединиться» (её можно скрыть до следующего созвона).
+//
+// API: BlockoCall.start(), BlockoCall.leave(), BlockoCall.active(), BlockoCall.inCall()
 // =====================================================================
 (function (global) {
   'use strict';
 
   const STATUS_KEY = 'blocko_calls_ready';
   const STATUS_TTL_MS = 10 * 60 * 1000;
-  const S = { api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0 };
+  const LIVE_MS = 2 * 60 * 1000;
+  const BEAT_MS = 45 * 1000;
+  const HIDE_KEY = 'blocko_call_banner_hidden';
+  const S = {
+    api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
+    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false,
+  };
 
   const boardId = () => (typeof BOARD_ID !== 'undefined' ? BOARD_ID : null);
   const isLocal = () => (typeof isLocalBoard !== 'undefined' && isLocalBoard) || String(boardId() || '').startsWith('local_');
@@ -42,19 +53,113 @@
   }
 
   function showButton(on) {
+    S.ready = !!on;
     const b = injectButton();
     if (!b) return;
     b.classList.toggle('hidden', !on);
     b.classList.toggle('flex', !!on);
+    if (on) subscribeLive();
+    renderLive();
   }
 
-  function setInCall(on) {
+  function setInCall() { renderLive(); }
+
+  // ---------- «идёт созвон» ----------
+  const myUid = () => {
+    try { const u = global.firebase && global.firebase.auth().currentUser; if (u) return u.uid; } catch (e) { /* ignore */ }
+    return typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+  };
+  function presenceCol() {
+    const fs = typeof db !== 'undefined' && db ? db : (global.firebase && global.firebase.firestore ? global.firebase.firestore() : null);
+    return fs && boardId() ? fs.collection('boards').doc(boardId()).collection('presence') : null;
+  }
+  function markInCall(on) {
+    const col = presenceCol(), me = myUid();
+    if (!col || !me || S.liveOff) return;
+    const now = Date.now();
+    col.doc(me).set({ callAt: on ? now : 0, callSince: on ? (S.joinedAt || now) : 0, lastActive: now }, { merge: true })
+      .catch((err) => { if (err && err.code === 'permission-denied') S.liveOff = true; });
+  }
+  function startBeat() {
+    stopBeat(false);
+    markInCall(true);
+    S.beat = setInterval(() => markInCall(true), BEAT_MS);
+  }
+  function stopBeat(write = true) {
+    if (S.beat) { clearInterval(S.beat); S.beat = null; }
+    if (write) markInCall(false);
+  }
+  function subscribeLive() {
+    if (S.unsub || S.liveOff) return;
+    const col = presenceCol();
+    if (!col) return;
+    S.unsub = col.onSnapshot((snap) => {
+      S.live = new Map();
+      snap.docs.forEach((d) => { const v = d.data() || {}; if (typeof v.callAt === 'number' && v.callAt > 0) S.live.set(d.id, v); });
+      renderLive();
+    }, () => { S.liveOff = true; S.unsub = null; });
+  }
+  /** Кто сейчас в созвоне, кроме меня: [{ uid, name, avatar, since }] (раньше вошедшие — первыми) */
+  function othersInCall(now = Date.now()) {
+    const me = myUid();
+    const users = (typeof boardData !== 'undefined' && boardData && boardData.users) || {};
+    const out = [];
+    S.live.forEach((v, uid) => {
+      if (uid === me || now - v.callAt > LIVE_MS) return;
+      const u = users[uid] || {};
+      out.push({ uid, name: u.name || 'Участник', avatar: typeof u.avatar === 'string' && /^https:\/\//.test(u.avatar) ? u.avatar : '', since: v.callSince || v.callAt });
+    });
+    return out.sort((a, b) => a.since - b.since);
+  }
+  function namesText(list) {
+    const first = list[0].name.split(' ')[0];
+    if (list.length === 1) return first;
+    if (list.length === 2) return `${first} и ${list[1].name.split(' ')[0]}`;
+    return `${first} и ещё ${list.length - 1}`;
+  }
+  function hiddenFor() { try { return sessionStorage.getItem(HIDE_KEY) || ''; } catch (e) { return ''; } }
+  function renderLive() {
     const b = document.getElementById('btnCall');
-    if (!b) return;
-    const dot = b.querySelector('[data-call-dot]');
-    if (dot) dot.classList.toggle('hidden', !on);
-    b.classList.toggle('text-emerald-600', !!on);
-    b.title = on ? 'Вы в созвоне — открыть окно' : 'Созвон с командой проекта';
+    const mine = !!S.api;
+    const others = S.ready ? othersInCall() : [];
+    if (b) {
+      const dot = b.querySelector('[data-call-dot]');
+      if (dot) dot.classList.toggle('hidden', !mine && !others.length);
+      if (dot) dot.classList.toggle('animate-pulse', !mine && !!others.length);
+      b.classList.toggle('text-emerald-600', mine || !!others.length);
+      b.title = mine ? 'Вы в созвоне — открыть окно'
+        : others.length ? `Идёт созвон: ${namesText(others)}. Присоединиться` : 'Созвон с командой проекта';
+    }
+    renderBanner(mine ? [] : others);
+  }
+  function renderBanner(others) {
+    const callId = others.length ? `${boardId()}:${others[0].since}` : '';
+    if (!others.length || hiddenFor() === callId) {
+      if (S.banner) { S.banner.remove(); S.banner = null; }
+      return;
+    }
+    if (!S.banner) {
+      S.banner = document.createElement('div');
+      S.banner.id = 'callLiveBanner';
+      S.banner.setAttribute('role', 'status');
+      S.banner.className = 'fixed left-1/2 -translate-x-1/2 top-[64px] z-[70] max-w-[calc(100vw-24px)] flex items-center gap-2 pl-2 pr-1.5 py-1.5 rounded-full bg-white dark:bg-gray-900 border border-emerald-200 dark:border-emerald-800/60 shadow-lg shadow-emerald-500/10';
+      document.body.appendChild(S.banner);
+    }
+    const faces = others.slice(0, 3).map((p, i) => p.avatar
+      ? `<img src="${esc(p.avatar)}" alt="" referrerpolicy="no-referrer" class="w-6 h-6 rounded-full object-cover ring-2 ring-white dark:ring-gray-900 ${i ? '-ml-2' : ''}">`
+      : `<span class="w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold inline-flex items-center justify-center ring-2 ring-white dark:ring-gray-900 ${i ? '-ml-2' : ''}">${esc((p.name || '?').trim().charAt(0).toUpperCase())}</span>`).join('');
+    S.banner.innerHTML = `
+      <span class="flex items-center shrink-0">${faces}</span>
+      <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
+      <span class="text-xs sm:text-sm font-medium text-gray-800 dark:text-gray-100 truncate">Идёт созвон · ${esc(namesText(others))}</span>
+      <button type="button" data-call-join class="h-8 px-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors"><i data-lucide="video" class="w-3.5 h-3.5"></i>Присоединиться</button>
+      <button type="button" data-call-hide class="w-7 h-7 rounded-full text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 inline-flex items-center justify-center shrink-0" title="Скрыть до следующего созвона" aria-label="Скрыть"><i data-lucide="x" class="w-4 h-4"></i></button>`;
+    S.banner.querySelector('[data-call-join]').addEventListener('click', () => start());
+    S.banner.querySelector('[data-call-hide]').addEventListener('click', () => {
+      try { sessionStorage.setItem(HIDE_KEY, callId); } catch (e) { /* ignore */ }
+      renderBanner(others);
+    });
+    icons(S.banner);
   }
 
   /** Показываем кнопку, только если на сервере есть ключи JaaS (ответ помним 10 минут) */
@@ -193,6 +298,7 @@
       S.api.addListener('videoConferenceJoined', () => {
         S.joinedAt = Date.now();
         if (loading) loading.remove();
+        startBeat();
         setInCall(true);
         setSub(participantsText());
       });
@@ -219,6 +325,7 @@
     S.api = null;
     if (api) { try { api.dispose(); } catch (e) { /* ignore */ } }
     if (S.wrap) { S.wrap.remove(); S.wrap = null; }
+    if (S.joinedAt) stopBeat(true);
     S.joinedAt = 0;
     setInCall(false);
   }
@@ -237,6 +344,10 @@
   global.addEventListener('beforeunload', (e) => {
     if (S.api && S.joinedAt) { e.preventDefault(); e.returnValue = ''; }
   });
+  // Ушли со страницы — снимаем отметку (если не успеет, она сама устареет через 2 минуты)
+  global.addEventListener('pagehide', () => { if (S.joinedAt) stopBeat(true); });
+  // Устаревшие отметки (вкладку закрыли без выхода) убираем сами
+  setInterval(() => { if (S.live.size) renderLive(); }, 30000);
 
   function init() {
     if (isLocal() || !boardId()) return;
@@ -246,7 +357,7 @@
     if (auth) auth.onAuthStateChanged((u) => { if (u) checkReady(); else showButton(false); });
   }
 
-  global.BlockoCall = { start, leave, active: () => !!S.api, refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
+  global.BlockoCall = { start, leave, active: () => !!S.api, inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
