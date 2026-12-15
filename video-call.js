@@ -10,7 +10,8 @@
 // Свежая отметка (до 2 минут) у кого-то другого → зелёная точка на кнопке и плашка
 // «Идёт созвон · Присоединиться» (её можно скрыть до следующего созвона).
 //
-// API: BlockoCall.start(), BlockoCall.leave(), BlockoCall.active(), BlockoCall.inCall()
+// API: BlockoCall.start(), leave(), minimize(), expand(), active(), inCall()
+// Окно сворачивается в маленькое (перетаскивается, место запоминается), звонок при этом не прерывается.
 // =====================================================================
 (function (global) {
   'use strict';
@@ -22,7 +23,7 @@
   const HIDE_KEY = 'blocko_call_banner_hidden';
   const S = {
     api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
-    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false,
+    live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false,
   };
 
   const boardId = () => (typeof BOARD_ID !== 'undefined' ? BOARD_ID : null);
@@ -127,7 +128,7 @@
       if (dot) dot.classList.toggle('hidden', !mine && !others.length);
       if (dot) dot.classList.toggle('animate-pulse', !mine && !!others.length);
       b.classList.toggle('text-emerald-600', mine || !!others.length);
-      b.title = mine ? 'Вы в созвоне — открыть окно'
+      b.title = mine ? (S.mini ? 'Вы в созвоне — развернуть окно' : 'Вы в созвоне')
         : others.length ? `Идёт созвон: ${namesText(others)}. Присоединиться` : 'Созвон с командой проекта';
     }
     renderBanner(mine ? [] : others);
@@ -196,23 +197,34 @@
   }
 
   // ---------- окно звонка ----------
+  // ---------- окно звонка: большое или маленькое (звонок идёт, доской можно пользоваться) ----------
+  const POS_KEY = 'blocko_call_mini_pos';
+  const WRAP_FULL = 'fixed inset-0 z-[1200] flex items-stretch justify-center sm:p-6 bg-gray-950/60 backdrop-blur-sm';
+  const WRAP_MINI = 'fixed inset-0 z-[1200] pointer-events-none';
+  const PANEL_FULL = 'relative flex flex-col w-full max-w-6xl bg-gray-950 text-white sm:rounded-2xl overflow-hidden shadow-2xl';
+  const PANEL_MINI = 'fixed flex flex-col bg-gray-950 text-white rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 pointer-events-auto';
+  const btnCls = 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors shrink-0';
+
   function buildWindow() {
     const wrap = document.createElement('div');
     wrap.id = 'callWindow';
-    wrap.className = 'fixed inset-0 z-[1200] flex items-stretch justify-center sm:p-6 bg-gray-950/60 backdrop-blur-sm';
+    wrap.className = WRAP_FULL;
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-modal', 'true');
     wrap.setAttribute('aria-label', 'Созвон');
     wrap.innerHTML = `
-      <div class="relative flex flex-col w-full max-w-6xl bg-gray-950 text-white sm:rounded-2xl overflow-hidden shadow-2xl">
-        <div class="flex items-center gap-2 px-3 h-12 border-b border-white/10 shrink-0" style="padding-top:env(safe-area-inset-top)">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-          <div class="min-w-0 flex-1">
-            <div class="text-sm font-semibold truncate">Созвон · ${esc(boardTitle())}</div>
+      <div data-call-panel class="${PANEL_FULL}">
+        <div data-call-bar class="flex items-center gap-1.5 px-2 sm:px-3 h-12 border-b border-white/10 shrink-0 select-none" style="padding-top:env(safe-area-inset-top)">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0 ml-1"></span>
+          <div class="min-w-0 flex-1 ml-1">
+            <div data-call-title class="text-sm font-semibold truncate">Созвон · ${esc(boardTitle())}</div>
             <div data-call-sub class="text-[11px] text-white/60 truncate">Подключаем…</div>
           </div>
-          <button type="button" data-call-leave class="h-8 px-3 inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold transition-colors" title="Выйти из созвона">
-            <i data-lucide="phone-off" class="w-4 h-4"></i><span class="hidden sm:inline">Выйти</span>
+          <button type="button" data-call-mic class="hidden ${btnCls}" title="Выключить микрофон" aria-label="Выключить микрофон"><i data-lucide="mic" class="w-4 h-4"></i></button>
+          <button type="button" data-call-mini class="${btnCls}" title="Свернуть — звонок продолжится, а доской можно пользоваться" aria-label="Свернуть окно звонка"><i data-lucide="minimize-2" class="w-4 h-4"></i></button>
+          <button type="button" data-call-full class="hidden ${btnCls}" title="Развернуть" aria-label="Развернуть окно звонка"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
+          <button type="button" data-call-leave class="h-8 px-2.5 sm:px-3 inline-flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold transition-colors shrink-0" title="Выйти из созвона" aria-label="Выйти из созвона">
+            <i data-lucide="phone-off" class="w-4 h-4"></i><span data-call-leave-text class="hidden sm:inline">Выйти</span>
           </button>
         </div>
         <div data-call-stage class="relative flex-1 min-h-0 bg-black">
@@ -223,9 +235,97 @@
         </div>
       </div>`;
     wrap.querySelector('[data-call-leave]').addEventListener('click', () => leave());
+    wrap.querySelector('[data-call-mini]').addEventListener('click', () => setMini(true));
+    wrap.querySelector('[data-call-full]').addEventListener('click', () => setMini(false));
+    wrap.querySelector('[data-call-mic]').addEventListener('click', () => { if (S.api) { try { S.api.executeCommand('toggleAudio'); } catch (e) { /* ignore */ } } });
+    // Двойной клик по полосе маленького окна разворачивает его
+    wrap.querySelector('[data-call-bar]').addEventListener('dblclick', (e) => { if (S.mini && !e.target.closest('button')) setMini(false); });
+    enableDrag(wrap);
     document.body.appendChild(wrap);
     icons(wrap);
     return wrap;
+  }
+
+  const isNarrow = () => (global.innerWidth || 1024) < 640;
+  function miniSize() { return isNarrow() ? { w: 168, h: 260 } : { w: 340, h: 236 }; }
+  function readPos() {
+    try { const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); if (p && typeof p.x === 'number' && typeof p.y === 'number') return p; } catch (e) { /* ignore */ }
+    return null;
+  }
+  /** Держим окошко в пределах экрана; по умолчанию — справа внизу */
+  function placeMini(panel, pos) {
+    const { w, h } = miniSize();
+    const vw = global.innerWidth || 1024, vh = global.innerHeight || 768;
+    const p = pos || readPos() || { x: vw - w - 16, y: vh - h - (isNarrow() ? 88 : 20) };
+    const x = Math.min(Math.max(8, p.x), Math.max(8, vw - w - 8));
+    const y = Math.min(Math.max(8, p.y), Math.max(8, vh - h - 8));
+    Object.assign(panel.style, { width: `${w}px`, height: `${h}px`, left: `${x}px`, top: `${y}px` });
+    return { x, y };
+  }
+
+  function setMini(on) {
+    if (!S.wrap) return;
+    S.mini = !!on;
+    const panel = S.wrap.querySelector('[data-call-panel]');
+    S.wrap.className = on ? WRAP_MINI : WRAP_FULL;
+    panel.className = on ? PANEL_MINI : PANEL_FULL;
+    S.wrap.setAttribute('aria-modal', on ? 'false' : 'true');
+    if (on) placeMini(panel);
+    else Object.assign(panel.style, { width: '', height: '', left: '', top: '' });
+    const q = (sel) => S.wrap.querySelector(sel);
+    q('[data-call-mini]').classList.toggle('hidden', on);
+    q('[data-call-full]').classList.toggle('hidden', !on);
+    q('[data-call-sub]').classList.toggle('hidden', on);
+    q('[data-call-title]').classList.toggle('text-xs', on);
+    q('[data-call-title]').textContent = on ? 'Созвон' : `Созвон · ${boardTitle()}`;
+    q('[data-call-bar]').classList.toggle('cursor-move', on);
+    q('[data-call-leave-text]').classList.toggle('sm:inline', !on);
+    renderLive();
+  }
+
+  function enableDrag(wrap) {
+    const bar = wrap.querySelector('[data-call-bar]');
+    let drag = null;
+    bar.addEventListener('pointerdown', (e) => {
+      if (!S.mini || e.button > 0 || e.target.closest('button')) return;
+      const panel = wrap.querySelector('[data-call-panel]');
+      const r = panel.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, panel, id: e.pointerId };
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      // Пока тянем, iframe не должен перехватывать мышь
+      const f = panel.querySelector('iframe');
+      if (f) f.style.pointerEvents = 'none';
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      placeMini(drag.panel, { x: e.clientX - drag.dx, y: e.clientY - drag.dy });
+    });
+    const end = () => {
+      if (!drag) return;
+      const p = { x: parseFloat(drag.panel.style.left) || 0, y: parseFloat(drag.panel.style.top) || 0 };
+      try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch (err) { /* ignore */ }
+      const f = drag.panel.querySelector('iframe');
+      if (f) f.style.pointerEvents = '';
+      drag = null;
+    };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+  }
+
+  // Поворот телефона или смена размера окна — окошко остаётся на экране
+  global.addEventListener('resize', () => {
+    if (S.wrap && S.mini) placeMini(S.wrap.querySelector('[data-call-panel]'), readPos());
+  });
+
+  function setMicState(muted) {
+    const b = S.wrap && S.wrap.querySelector('[data-call-mic]');
+    if (!b) return;
+    b.classList.remove('hidden');
+    b.innerHTML = `<i data-lucide="${muted ? 'mic-off' : 'mic'}" class="w-4 h-4 ${muted ? 'text-red-400' : ''}"></i>`;
+    b.title = muted ? 'Включить микрофон' : 'Выключить микрофон';
+    b.setAttribute('aria-label', b.title);
+    icons(b);
   }
 
   function setSub(text) {
@@ -234,7 +334,7 @@
   }
 
   function focusWindow() {
-    if (S.wrap) S.wrap.classList.remove('hidden');
+    if (S.wrap) { S.wrap.classList.remove('hidden'); setMini(false); }
   }
 
   function participantsText() {
@@ -300,11 +400,13 @@
         if (loading) loading.remove();
         startBeat();
         setInCall(true);
+        try { S.api.isAudioMuted().then((m) => setMicState(!!m)).catch(() => setMicState(false)); } catch (e) { setMicState(false); }
         setSub(participantsText());
       });
       const refresh = () => setSub(participantsText());
       S.api.addListener('participantJoined', refresh);
       S.api.addListener('participantLeft', refresh);
+      S.api.addListener('audioMuteStatusChanged', (ev) => setMicState(!!(ev && ev.muted)));
       S.api.addListener('readyToClose', () => close());
       S.api.addListener('videoConferenceLeft', () => close());
       // Окно Jitsi загрузилось — убираем «Подключаем» (дальше идёт экран проверки камеры Jitsi)
@@ -325,6 +427,7 @@
     S.api = null;
     if (api) { try { api.dispose(); } catch (e) { /* ignore */ } }
     if (S.wrap) { S.wrap.remove(); S.wrap = null; }
+    S.mini = false;
     if (S.joinedAt) stopBeat(true);
     S.joinedAt = 0;
     setInCall(false);
@@ -357,7 +460,7 @@
     if (auth) auth.onAuthStateChanged((u) => { if (u) checkReady(); else showButton(false); });
   }
 
-  global.BlockoCall = { start, leave, active: () => !!S.api, inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
+  global.BlockoCall = { start, leave, minimize: () => setMini(true), expand: () => setMini(false), active: () => !!S.api, inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
