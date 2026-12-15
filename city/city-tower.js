@@ -141,9 +141,10 @@ export function buildTower(scene, { x, z, walls, windows }) {
     const rows = list.slice(0, 12);
     rows.forEach((f, i) => {
       const col = i < 6 ? 0 : 1, row = i % 6;
-      const y = 92 + row * 44, x0 = 28 + col * 306, w = two ? 290 : 584;
-      if (f.cur) { ctx.fillStyle = '#1d4ed8'; ctx.fillRect(x0 - 10, y - 20, w, 40); }
-      ctx.fillStyle = f.cur ? '#ffffff' : '#e2e8f0'; ctx.font = `${f.cur ? 700 : 600} 24px Inter, system-ui, sans-serif`;
+      const rh = two ? 44 : Math.min(64, 264 / Math.max(1, rows.length)); // мало этажей — строки крупнее
+      const y = 92 + row * rh, x0 = 28 + col * 306, w = two ? 290 : 584;
+      if (f.cur) { ctx.fillStyle = '#1d4ed8'; ctx.fillRect(x0 - 10, y - rh / 2 + 2, w, rh - 4); }
+      ctx.fillStyle = f.cur ? '#ffffff' : '#e2e8f0'; ctx.font = `${f.cur ? 700 : 600} ${two ? 24 : 30}px Inter, system-ui, sans-serif`;
       const max = two ? 17 : 36;
       const nm = String(f.name || 'Офис');
       ctx.fillText(`${i + 2}  ${nm.length > max ? `${nm.slice(0, max - 1)}…` : nm}`, x0, y);

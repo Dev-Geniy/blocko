@@ -627,11 +627,12 @@ function rideTo(id) {
 function openFloors() {
   const rows = S.boards.slice(0, Office.MAX_TOWER).map((b, i) => {
     const cur = b.id === S.boardId;
+    const here = cur && S.room;
     return `<button type="button" data-floor="${esc(b.id)}" class="w-full flex items-center gap-3 rounded-xl px-3 h-12 text-left ${cur ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">
-      <span class="w-9 shrink-0 font-bold tabular-nums">${i + 2}</span><span class="flex-1 truncate font-semibold">${esc(boardTitle(b))}</span>${cur ? '<span class="text-xs opacity-80">вы здесь</span>' : ''}</button>`;
+      <span class="w-9 shrink-0 font-bold tabular-nums">${i + 2}</span><span class="flex-1 truncate font-semibold">${esc(boardTitle(b))}</span>${cur ? `<span class="text-xs opacity-80">${here ? 'вы здесь' : 'ваш проект сейчас'}</span>` : ''}</button>`;
   }).join('');
   openSheet('Этажи', `<div class="grid gap-2">
-    <button type="button" data-floor="" class="w-full flex items-center gap-3 rounded-xl px-3 h-12 text-left bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700"><span class="w-9 shrink-0 font-bold">1</span><span class="flex-1 font-semibold">Лобби и ресепшен</span></button>
+    <button type="button" data-floor="" class="w-full flex items-center gap-3 rounded-xl px-3 h-12 text-left bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700"><span class="w-9 shrink-0 font-bold">1</span><span class="flex-1 font-semibold">Лобби и ресепшен</span>${S.room ? '' : '<span class="text-xs opacity-70">вы здесь</span>'}</button>
     ${rows}</div>
     <p class="mt-3 text-xs text-gray-500">Каждый ваш проект — свой этаж. Коллеги встречают вас на этаже проекта, где вы работаете вместе.</p>`);
   for (const el of $('citySheetBody').querySelectorAll('[data-floor]')) {
@@ -1152,7 +1153,7 @@ function enterBoard(boardId, board, { up } = {}) {
   });
   if (DEMO) setNet('on');
   room.api.open();
-  pollPresence();
+  if (DEMO) applyDemoPres(); else pollPresence();
 }
 
 async function apiBase() {
@@ -1199,6 +1200,13 @@ async function startReal() {
   });
 }
 
+/** Демо: кто чем занят на этаже текущего проекта */
+function applyDemoPres() {
+  const pres = (S.demoPres || {})[S.boardId] || {};
+  for (const [id, v] of Object.entries(pres)) { const p = S.people.get(id); if (p) p.pres = v; }
+  S.presLoaded = true;
+}
+
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
   window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace };
@@ -1226,12 +1234,15 @@ function startDemo() {
   enterBoard('demo', board);
   // Двое в работе, одна в кабинете у ресепшена, остальные не в работе — как будет с настоящими коллегами
   const far = Date.now() + 3600 * 1000;
-  const pres = { demo0: { lastActive: far, space: 'default', cardTitle: 'Сверстать лендинг' }, demo2: { lastActive: far, space: 'mk', cardTitle: 'Пост в Telegram' }, demo4: { lkAt: far } };
-  for (const [id, v] of Object.entries(pres)) { const p = S.people.get(id); if (p) p.pres = v; }
-  S.presLoaded = true;
+  S.demoPres = {
+    demo: { demo0: { lastActive: far, space: 'default', cardTitle: 'Сверстать лендинг' }, demo2: { lastActive: far, space: 'mk', cardTitle: 'Пост в Telegram' }, demo4: { lkAt: far } },
+    'demo-agency': { demo3: { lastActive: far, space: 'default', cardTitle: 'Бриф для клиента' } },
+  };
+  applyDemoPres();
   // Чтобы было видно приход и уход: Борис приходит через 6 секунд, Вика уходит через 40
-  setTimeout(() => { const p = S.people.get('demo1'); if (p) p.pres = { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }; }, 6000);
-  setTimeout(() => { const p = S.people.get('demo2'); if (p) p.pres = {}; }, 40000);
+  const later = (uid, v) => { S.demoPres.demo[uid] = v; if (S.boardId === 'demo') { const p = S.people.get(uid); if (p) p.pres = v; } };
+  setTimeout(() => later('demo1', { lastActive: Date.now() + 3600 * 1000, space: 'default', cardTitle: 'Созвон с клиентом' }), 6000);
+  setTimeout(() => later('demo2', {}), 40000);
   $('cityGate').classList.add('hidden');
   maybeHelp();
   toast('Демо: Борис скоро придёт в офис.');
