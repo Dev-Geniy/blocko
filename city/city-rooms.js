@@ -77,7 +77,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.position.set(x, y, z);
   g.visible = false;
   const mine = [];
-  const wall = (cx, cz, w, d) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; walls.push(r); mine.push(r); };
+  const wall = (cx, cz, w, d, tall) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; if (tall) r.tall = true; walls.push(r); mine.push(r); };
 
   // пол: ковролин рабочей зоны и светлая полоса у окон
   g.add(box(W - 0.6, 0.02, D - 0.6, mat(0xe7e5e4, { roughness: 0.6 }), 0, 0.01, 0, { cast: false }));
@@ -88,7 +88,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const wallW = wx2 - wx1, wallCx = (wx1 + wx2) / 2;
   g.add(block(wallW, 4.5, 0.25, mat(T.wall), wallCx, 0, wz)); // стены в полтора раза выше
   g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
-  wall(wallCx, wz, wallW, 0.4);
+  wall(wallCx, wz, wallW, 0.4, true);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
   plate.position.set(wx1 + 4.3, 3.6, wz + 0.14); g.add(plate);
   const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 512;

@@ -65,6 +65,8 @@ export function buildTower(scene, { x, z, walls, windows }) {
   });
   const upperGlass = glassMat(upperTex), lobbyGlass = glassMat(lobbyTex);
   const wallRect = (cx, cz, w, d, lv, list) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv }; walls.push(r); if (list) list.push(r); return r; };
+  // высокая стена: камера к ней подходит, а не смотрит сквозь неё
+  const tallRect = (...a) => { const r = wallRect(...a); r.tall = true; return r; };
 
   // ---------- лобби (уровень 0) ----------
   const lobby = new THREE.Group(); g.add(lobby);
@@ -106,7 +108,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
   const recSign = textPlane('Ресепшен', 2.8, 0.55, { bg: '#ffffff', color: '#1e3a8a' }); recSign.position.set(recX, 1.35, recZ - 2.44); lobby.add(recSign);
   const clerk = makePerson('reception-blocko', null, [1, 2, 1, 4, 1, 2, 1, 0]);
   clerk.position.set(recX - 0.6, 0, recZ - 1.2); lobby.add(clerk);
-  wallRect(recX, recZ, 6.2, 1.2, 0); wallRect(recX + 3.5, recZ - 0.7, 1.2, 2.6, 0); wallRect(recX, recZ - 2.6, 7.5, 0.4, 0);
+  wallRect(recX, recZ, 6.2, 1.2, 0); wallRect(recX + 3.5, recZ - 0.7, 1.2, 2.6, 0); tallRect(recX, recZ - 2.6, 7.5, 0.4, 0);
 
   // зона ожидания: диваны, кресла, столик, растения, торшеры
   const rug = F.rug(8, 6, 0xcbd5e1); rug.position.set(-9, 0.04, 4); lobby.add(rug);
@@ -146,8 +148,8 @@ export function buildTower(scene, { x, z, walls, windows }) {
   }
 
   // стены лобби: стекло с проёмом входа
-  wallRect(0, -D / 2, W, 0.4, 0); wallRect(-W / 2, 0, 0.4, D, 0); wallRect(W / 2, 0, 0.4, D, 0);
-  wallRect(-(DOOR_W / 2 + sw / 2), D / 2, sw, 0.4, 0); wallRect(DOOR_W / 2 + sw / 2, D / 2, sw, 0.4, 0);
+  tallRect(0, -D / 2, W, 0.4, 0); tallRect(-W / 2, 0, 0.4, D, 0); tallRect(W / 2, 0, 0.4, D, 0);
+  tallRect(-(DOOR_W / 2 + sw / 2), D / 2, sw, 0.4, 0); tallRect(DOOR_W / 2 + sw / 2, D / 2, sw, 0.4, 0);
 
   // ---------- этажи, фасад, лифт: перестраиваются под число вкладок ----------
   let upper = null, upperRects = [], lights = [], levels = 0, logoSprite = null;
@@ -183,8 +185,8 @@ export function buildTower(scene, { x, z, walls, windows }) {
       // наружный торец перекрытия
       upper.add(box(W + 0.4, 0.16, 0.05, M.frame, 0, y - SLAB / 2, D / 2 + 0.17, { cast: false }));
       // стены этажа для столкновений
-      wallRect(0, -D / 2, W, 0.4, l, upperRects); wallRect(0, D / 2, W, 0.4, l, upperRects);
-      wallRect(-W / 2, 0, 0.4, D, l, upperRects); wallRect(W / 2, 0, 0.4, D, l, upperRects);
+      tallRect(0, -D / 2, W, 0.4, l, upperRects); tallRect(0, D / 2, W, 0.4, l, upperRects);
+      tallRect(-W / 2, 0, 0.4, D, l, upperRects); tallRect(W / 2, 0, 0.4, D, l, upperRects);
     }
     // крыша, парапет, техника, корона
     upper.add(box(W + 0.3, SLAB, D + 0.3, M.roof, 0, roofY + SLAB / 2, 0));
@@ -209,7 +211,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
       const num = textPlane(String(l + 1), 0.5, 0.35, { bg: '#0f172a', color: '#93c5fd' });
       num.material.clippingPlanes = [plane];
       num.position.set(core.x2 + 0.07, y + 2.85, core.cz); num.rotation.y = Math.PI / 2; upper.add(num);
-      wallRect(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, l, upperRects);
+      tallRect(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, l, upperRects);
     }
 
     // таблички этажей на южном фасаде и свет под потолком у занятых этажей
