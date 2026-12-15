@@ -1200,6 +1200,8 @@ async function startReal() {
 }
 
 function startDemo() {
+  // Для проверки демо из консоли: только в демо, без доступа к данным
+  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
