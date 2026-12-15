@@ -352,6 +352,7 @@ function updateMe(dt, now) {
   }
   const moving = Math.hypot(vx, vz) > 0.05;
   S.moving = moving;
+  const was = { x: S.pos.x, z: S.pos.z };
   if (moving) {
     const sp = Econ.speed(S.needs, S.mode, now);
     // в зданиях герой «тоньше»: проходит в двери и между мебелью
@@ -366,7 +367,10 @@ function updateMe(dt, now) {
   let d = S.rot - S.me.rotation.y;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   S.me.rotation.y += d * Math.min(1, dt * 10);
-  animatePerson(S.me, now / 1000, S.mode === 'bike' ? 'bike' : (moving && S.mode === 'walk' ? 'walk' : 'idle'));
+  // шаг героя — по тому, сколько он реально прошёл (у стены не «бежит на месте»)
+  const went = dt > 0 ? Math.hypot(S.pos.x - was.x, S.pos.z - was.z) / dt : 0;
+  if (S.vehicle && S.vehicle.userData.roll) S.vehicle.userData.roll(went * dt);
+  animatePerson(S.me, now / 1000, S.mode === 'bike' ? 'bike' : (moving && S.mode === 'walk' && went > 0.3 ? 'walk' : 'idle'), { speed: went });
   if (S.vehicle && S.vehicle.userData.hazard) {
     const on = Econ.hazard(S.needs, S.mode) && Math.floor(now / 450) % 2 === 0;
     S.vehicle.userData.hazard.forEach((l) => { l.visible = on; });
@@ -478,6 +482,12 @@ function setDeskTag(d, text) {
 /** Где сидит человек за столом: стул чуть ближе к столу, чем точка, куда к нему подходят */
 const sitSpot = (d) => ({ x: d.x, z: d.z + 0.9 });
 
+/** Плавный поворот фигуры к углу a (без рывков на углах улиц и при новых данных из сети) */
+function turnTo(mesh, a, dt) {
+  const d = Math.atan2(Math.sin(a - mesh.rotation.y), Math.cos(a - mesh.rotation.y));
+  mesh.rotation.y += Math.abs(d) > 2.5 && dt === 0 ? d : d * Math.min(1, dt * 9);
+}
+
 function updatePeople(dt, now) {
   const t = now / 1000;
   const desks = allDesks();
@@ -495,10 +505,10 @@ function updatePeople(dt, now) {
       const dx = p.target.x - m.x, dz = p.target.z - m.z;
       const l = p.target.l || 0;
       if (Math.hypot(dx, dz) > 30 || (p.lv || 0) !== l) { m.x = p.target.x; m.z = p.target.z; } // лифт или лестница: сразу на этаж
-      else { if (Math.hypot(dx, dz) > 0.05) state = 'walk'; m.x += dx * k; m.z += dz * k; }
+      else { if (Math.hypot(dx, dz) > 0.05) state = 'walk'; m.x += dx * k; m.z += dz * k; p.speed = dt > 0 ? Math.hypot(dx * k, dz * k) / dt : 0; }
       p.lv = l;
       m.y = floorAt(m, l);
-      p.mesh.rotation.y = p.target.r || 0;
+      turnTo(p.mesh, p.target.r || 0, dt);
       if (p.target.m === 'bike') state = 'bike';
       // На этаже башни коллегу видно, только когда вы на том же этаже
       if (l > 0 && world.tower.inside(m)) vis = vis && !!myRoom && myRoom.level === l;
@@ -525,12 +535,13 @@ function updatePeople(dt, now) {
       const side = ROADSIDE; // по тротуару
       const ang = Math.atan2(s2.b.x - s2.a.x, s2.b.z - s2.a.z);
       m.set(s2.a.x + (s2.b.x - s2.a.x) * k + Math.cos(ang) * side, 0, s2.a.z + (s2.b.z - s2.a.z) * k - Math.sin(ang) * side);
-      p.mesh.rotation.y = ang;
+      turnTo(p.mesh, ang, dt);
       p.lv = 0;
       state = 'walk';
+      p.speed = 3;
     }
     p.mesh.visible = vis;
-    if (vis) animatePerson(p.mesh, t, state);
+    if (vis) animatePerson(p.mesh, t, state, { speed: p.speed });
   }
   const mine = S.myDesk && S.myDesk.desk;
   if (mine && S.atPc) mine.busy = true;
@@ -579,8 +590,14 @@ function updateSky(now) {
   scene.environmentIntensity = 0.12 + day * 0.33;
   sun.intensity = 0.25 + day * 1.4;
   hemi.intensity = 0.3 + day * 0.5;
-  const night = day < 0.35;
-  for (const w of world.windows) w.material.emissiveIntensity = night ? 0.85 : 0;
+  // окна и лампы зажигаются постепенно, в сумерках
+  const glow = Math.max(0, Math.min(1, (0.45 - day) / 0.2)) * 0.85;
+  for (const w of world.windows) w.material.emissiveIntensity = glow;
+  // солнце: утром с востока, вечером с запада; низкое — тёплое, ночью — холодная луна
+  const az = ((h - 12) / 12) * Math.PI * 0.85;
+  const lift = 0.35 + day * 0.65;
+  const lx = Math.sin(az) * 60, lz = 30 + Math.cos(az) * 20, ly = 30 + lift * 60;
+  sun.color.set(day < 0.15 ? 0xbfd3ff : 0xfff3df).lerp(new THREE.Color(0xffb070), day < 0.15 ? 0 : Math.max(0, 0.6 - day) * 1.2);
   const p = S.me ? S.me.position : { x: 0, z: 0 };
   // в помещении тени ближе и чётче; точка солнца шагает по сетке, чтобы тени не дрожали
   const span = indoors() ? 28 : 60;
@@ -590,7 +607,7 @@ function updateSky(now) {
   }
   const step = (span * 2) / sun.shadow.mapSize.x * 4;
   const sx = Math.round(p.x / step) * step, sz = Math.round(p.z / step) * step;
-  sun.position.set(sx + 40, 80, sz + 30);
+  sun.position.set(sx + lx, ly, sz + lz);
   sun.target.position.set(sx, 0, sz);
 }
 
