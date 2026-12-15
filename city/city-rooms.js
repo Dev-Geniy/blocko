@@ -1,7 +1,7 @@
 // Офис проекта на этаже стеклянного бизнес-центра (второй этаж, над ресепшеном).
 // Детали строятся сразу, но показываются, только когда герой на этом этаже: так дешевле.
 // Только картинка и геометрия; кто где сидит, решает office-app.js.
-import { THREE, mat, box, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
+import { THREE, mat, texMat, box, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
 import * as F from './city-furniture.js';
 
 const Office = window.BlockoCityOffice;
@@ -81,7 +81,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   // пол: ковролин рабочей зоны и светлая полоса у окон
   g.add(box(W - 0.6, 0.02, D - 0.6, mat(0xe7e5e4, { roughness: 0.6 }), 0, 0.01, 0, { cast: false }));
-  g.add(box(W - 3, 0.012, D - 9, mat(T.carpet, { roughness: 1 }), 0.8, 0.026, -2.4, { cast: false }));
+  g.add(box(W - 3, 0.012, D - 9, texMat('carpet', 10, T.carpet, { roughness: 1 }), 0.8, 0.026, -2.4, { cast: false }));
 
   // стена с экраном доски и названием этажа (от лифта до восточного окна)
   const wx1 = core.x2 + 0.3, wx2 = W / 2 - 0.4, wz = -D / 2 + 0.5;
@@ -101,7 +101,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.add(F.plant(1.6).translateX(wx2 - 0.6).translateZ(wz + 0.6));
 
   // столы: первый — руководителя
-  const topMat = mat(T.desk, { roughness: 0.4 }), bossMat = mat(0x5b3a24, { roughness: 0.45 });
+  const topMat = texMat('wood', 1, T.desk, { roughness: 0.45 }), bossMat = texMat('wood', 1, 0x8a5a36, { roughness: 0.4 });
   const desks = grid.spots.map((sp, i) => {
     const w = sp.boss ? Office.DESK.bossW : Office.DESK.w;
     const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x3b82f6, emissiveIntensity: 0.08, roughness: 0.3 });
