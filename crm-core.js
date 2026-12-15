@@ -757,6 +757,18 @@
           <textarea class="crm-in" readonly rows="2" data-leads-script aria-label="Код скрипта">${E(scriptCode(leads.url))}</textarea>
           <button type="button" class="crm-btn" data-leads-copy-script>${icon('copy', 'w-4 h-4')}Копировать строку</button>
         </details>
+        <details class="crm-leads__code">
+          <summary>${icon('workflow', 'w-4 h-4')}Make, Zapier, n8n, реклама Facebook и Instagram</summary>
+          <p class="crm-leads__hint">Везде один шаг: сервис отправляет POST-запрос в формате JSON на адрес выше. Поля: <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>, <code>source</code>. Любые другие поля попадут в заметку клиента.</p>
+          <ol class="crm-leads__steps">
+            <li><b>Make:</b> после нужного триггера добавьте модуль HTTP → «Make a request». Method POST, Body type Raw, Content type JSON, в Request content сопоставьте поля.</li>
+            <li><b>Zapier:</b> действие «Webhooks by Zapier» → POST. Вставьте адрес в URL, Payload Type json, в Data добавьте name, phone, email.</li>
+            <li><b>n8n:</b> узел HTTP Request, Method POST, Send Body → JSON с теми же полями.</li>
+            <li><b>Реклама Facebook и Instagram (Lead Ads):</b> в Make или Zapier выберите триггер «Facebook Lead Ads — новый лид», дальше как выше. В поле <code>source</code> напишите <code>Facebook</code> или <code>Instagram</code>, тогда источник у клиента будет правильный.</li>
+            <li><b>Google Формы и другие сервисы:</b> через тот же Make или Zapier: триггер «новый ответ», действие POST на этот адрес.</li>
+          </ol>
+          <p class="crm-leads__hint">Отправьте одну тестовую заявку: клиент появится в воронке, а счётчик ниже вырастет.</p>
+        </details>
         <div class="crm-leads__meta"><span>Принято заявок: ${Number(leads.count) || 0}${last}</span><button type="button" class="crm-link" data-leads-rotate ${leads.busy ? 'disabled' : ''}>${icon('refresh-cw', 'w-4 h-4')}Сменить адрес</button></div>` : ''}
       </div>`;
     };
