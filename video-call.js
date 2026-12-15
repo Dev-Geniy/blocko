@@ -1,9 +1,12 @@
 // =====================================================================
-// Созвон проекта — окно видеозвонка внутри Blocko (JaaS / Jitsi от 8x8).
+// Созвон проекта — окно видеозвонка внутри Blocko (Cloudflare Realtime, движок в call-engine.js).
 //
 // Кнопка «Созвон» в шапке проекта (#btnCall) появляется, только когда звонки
-// подключены на сервере (callsStatus). Пропуск в комнату (JWT) выдаёт сервер
-// (callToken) только участникам проекта; комната одна на проект.
+// подключены на сервере (callsStatus). Звук и видео идут через Cloudflare Realtime: сервер (callSfu)
+// пускает только участников проекта; звонок один на проект (scope «b:<boardId>»).
+// Кто что отправляет — в presence.callMedia { s: сессия, t: «mic,cam,screen», mic, cam, scr, hand }.
+// Минуты видео считает сервер (callBeat раз в минуту): за 10 минут до конца — предупреждение,
+// кончились — камеры и экран выключаются, разговор продолжается голосом.
 //
 // «Идёт созвон»: кто в звонке, пишет отметку в boards/{id}/presence/{uid}
 // (callAt — раз в 45 секунд, пока в звонке; callSince — когда вошёл; 0 — вышел).
@@ -30,7 +33,7 @@
   const BEAT_MS = 45 * 1000;
   const HIDE_KEY = 'blocko_call_banner_hidden';
   const S = {
-    api: null, wrap: null, starting: false, scriptFor: null, scriptPromise: null, joinedAt: 0,
+    rtc: null, wrap: null, starting: false, usageTimer: null, joinedAt: 0,
     live: new Map(), beat: null, liveOff: false, unsub: null, banner: null, ready: false, mini: false, pre: null, topic: null, met: new Map(), callStart: 0,
   };
 
@@ -66,7 +69,7 @@
     b.title = 'Созвон с командой проекта';
     b.setAttribute('aria-label', 'Созвон с командой проекта');
     b.innerHTML = '<i data-lucide="video" class="w-4 h-4 pointer-events-none"></i><span data-call-dot class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-gray-950"></span>';
-    b.addEventListener('click', () => (S.api ? focusWindow() : start()));
+    b.addEventListener('click', () => (S.rtc ? focusWindow() : start()));
     chat.parentElement.insertBefore(b, chat);
     icons(b);
     return b;
@@ -105,7 +108,7 @@
     if (!col || !me || S.liveOff) return;
     const now = Date.now();
     const topic = on && S.topic ? S.topic : null;
-    col.doc(me).set({ callAt: on ? now : 0, callSince: on ? (S.joinedAt || now) : 0, callCard: topic ? String(topic.cardId).slice(0, 128) : '', callCardTitle: topic ? topic.title : '', lastActive: now }, { merge: true })
+    col.doc(me).set({ callAt: on ? now : 0, callSince: on ? (S.joinedAt || now) : 0, callCard: topic ? String(topic.cardId).slice(0, 128) : '', callCardTitle: topic ? topic.title : '', callMedia: on ? mediaInfo() : null, lastActive: now }, { merge: true })
       .catch((err) => { if (err && err.code === 'permission-denied') S.liveOff = true; });
   }
   function startBeat() {
@@ -126,6 +129,7 @@
       snap.docs.forEach((d) => { const v = d.data() || {}; if (typeof v.callAt === 'number' && v.callAt > 0) S.live.set(d.id, v); });
       noteMet();
       renderLive();
+      if (S.rtc) syncRemote();
     }, () => { S.liveOff = true; S.unsub = null; });
   }
   /** Кто сейчас в созвоне, кроме меня: [{ uid, name, avatar, since }] (раньше вошедшие — первыми) */
@@ -149,7 +153,7 @@
   function hiddenFor() { try { return sessionStorage.getItem(HIDE_KEY) || ''; } catch (e) { return ''; } }
   function renderLive() {
     const b = document.getElementById('btnCall');
-    const mine = !!S.api;
+    const mine = !!S.rtc;
     const others = S.ready ? othersInCall() : [];
     if (b) {
       const dot = b.querySelector('[data-call-dot]');
@@ -192,7 +196,7 @@
     icons(S.banner);
   }
 
-  /** Показываем кнопку, только если на сервере есть ключи JaaS (ответ помним 10 минут) */
+  /** Показываем кнопку, только если на сервере подключён Cloudflare Realtime (ответ помним 10 минут) */
   async function checkReady() {
     if (isLocal() || !boardId() || !global.BlockoAPI) return;
     try {
@@ -222,22 +226,6 @@
     start(f ? { card: { id: f.card.id, title: cardTitleOf(f.card) } } : undefined);
   }
 
-  // ---------- скрипт Jitsi ----------
-  function loadScript(appId) {
-    if (S.scriptPromise && S.scriptFor === appId) return S.scriptPromise;
-    S.scriptFor = appId;
-    S.scriptPromise = new Promise((resolve, reject) => {
-      if (global.JitsiMeetExternalAPI) return resolve();
-      const s = document.createElement('script');
-      s.src = `https://8x8.vc/${encodeURIComponent(appId)}/external_api.js`;
-      s.async = true;
-      s.onload = () => (global.JitsiMeetExternalAPI ? resolve() : reject(new Error('no api')));
-      s.onerror = () => { S.scriptPromise = null; reject(new Error('script')); };
-      document.head.appendChild(s);
-    });
-    return S.scriptPromise;
-  }
-
   // ---------- окно звонка ----------
   // ---------- окно звонка: большое или маленькое (звонок идёт, доской можно пользоваться) ----------
   const POS_KEY = 'blocko_call_mini_pos';
@@ -246,6 +234,7 @@
   const PANEL_FULL = 'relative flex flex-col w-full max-w-6xl bg-gray-950 text-white sm:rounded-2xl overflow-hidden shadow-2xl';
   const PANEL_MINI = 'fixed flex flex-col bg-gray-950 text-white rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10 pointer-events-auto';
   const btnCls = 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors shrink-0';
+  const ctlCls = 'w-11 h-11 sm:w-12 sm:h-12 inline-flex items-center justify-center rounded-full transition-colors shrink-0 disabled:opacity-40';
 
   function buildWindow() {
     const wrap = document.createElement('div');
@@ -279,13 +268,28 @@
             Подключаем звонок…
           </div>
         </div>
+        <div data-call-controls class="hidden items-center justify-center gap-2 sm:gap-3 px-3 py-2.5 border-t border-white/10 shrink-0" style="padding-bottom:max(10px,env(safe-area-inset-bottom))">
+          <button type="button" data-ctl="mic" class="${ctlCls}"></button>
+          <button type="button" data-ctl="cam" class="${ctlCls}"></button>
+          <button type="button" data-ctl="screen" class="hidden ${ctlCls}"></button>
+          <button type="button" data-ctl="hand" class="${ctlCls}"></button>
+          <span data-ctl-usage class="hidden text-[11px] text-white/55 ml-1 max-w-[9rem] leading-tight"></span>
+        </div>
       </div>`;
     wrap.querySelector('[data-call-leave]').addEventListener('click', () => leave());
     wrap.querySelector('[data-call-mini]').addEventListener('click', () => setMini(true));
     wrap.querySelector('[data-call-full]').addEventListener('click', () => setMini(false));
     wrap.querySelector('[data-call-topic]').addEventListener('click', () => openTopic());
     wrap.querySelector('[data-call-invite]').addEventListener('click', (e) => { e.stopPropagation(); toggleInvite(); });
-    wrap.querySelector('[data-call-mic]').addEventListener('click', () => { if (S.api) { try { S.api.executeCommand('toggleAudio'); } catch (e) { /* ignore */ } } });
+    wrap.querySelector('[data-call-mic]').addEventListener('click', () => { if (S.rtc) setMic(!S.rtc.mic); });
+    wrap.querySelectorAll('[data-ctl]').forEach((b) => b.addEventListener('click', () => {
+      const k = b.getAttribute('data-ctl');
+      if (!S.rtc) return;
+      if (k === 'mic') setMic(!S.rtc.mic);
+      else if (k === 'cam') setCam(!S.rtc.cam);
+      else if (k === 'screen') (S.rtc.scr ? stopScreen() : startScreen());
+      else if (k === 'hand') setHand(!S.rtc.hand);
+    }));
     // Двойной клик по полосе маленького окна разворачивает его
     wrap.querySelector('[data-call-bar]').addEventListener('dblclick', (e) => { if (S.mini && !e.target.closest('button')) setMini(false); });
     enableDrag(wrap);
@@ -330,8 +334,12 @@
     q('[data-call-bar]').classList.toggle('cursor-move', on);
     q('[data-call-leave-text]').classList.toggle('sm:inline', !on);
     q('[data-call-invite]').classList.toggle('hidden', on);
+    q('[data-call-mic]').classList.toggle('hidden', !on || !S.rtc);
+    q('[data-call-controls]').classList.toggle('hidden', on || !S.rtc);
+    q('[data-call-controls]').classList.toggle('flex', !on && !!S.rtc);
     if (on) closeInvite();
     renderLive();
+    renderPeers();
   }
 
   function enableDrag(wrap) {
@@ -372,7 +380,6 @@
   function setMicState(muted) {
     const b = S.wrap && S.wrap.querySelector('[data-call-mic]');
     if (!b) return;
-    b.classList.remove('hidden');
     b.innerHTML = `<i data-lucide="${muted ? 'mic-off' : 'mic'}" class="w-4 h-4 ${muted ? 'text-red-400' : ''}"></i>`;
     b.title = muted ? 'Включить микрофон' : 'Выключить микрофон';
     b.setAttribute('aria-label', b.title);
@@ -389,9 +396,8 @@
   }
 
   function participantsText() {
-    if (!S.api) return '';
-    let n = 1;
-    try { n = S.api.getNumberOfParticipants(); } catch (e) { /* ignore */ }
+    if (!S.rtc) return '';
+    const n = 1 + othersInCall().length;
     if (n <= 1) return 'Вы пока одни. Нажмите «Позвать» — команде придёт уведомление.';
     return `В созвоне ${n} ${plural(n, 'человек', 'человека', 'человек')}`;
   }
@@ -410,7 +416,6 @@
     if (t && !S.mini) t.textContent = windowTitle();
     const b = S.wrap.querySelector('[data-call-topic]');
     if (b) b.classList.toggle('hidden', S.mini || !S.topic);
-    if (S.api) { try { S.api.executeCommand('subject', S.topic ? S.topic.title : boardTitle()); } catch (e) { /* ignore */ } }
     if (S.joinedAt) markInCall(true);
   }
   function openTopic() {
@@ -447,11 +452,11 @@
     b.classList.toggle('hidden', !S.ready);
     const v = typeof activeContentView !== 'undefined' && activeContentView ? activeContentView : null;
     const cardId = v && v.cardId ? String(v.cardId) : '';
-    const here = cardId && (S.api ? (S.topic && S.topic.cardId === cardId) : othersInCall().some((p) => p.card === cardId));
+    const here = cardId && (S.rtc ? (S.topic && S.topic.cardId === cardId) : othersInCall().some((p) => p.card === cardId));
     const txt = b.querySelector('[data-cv-call-text]');
-    if (txt) txt.textContent = here ? (S.api ? 'В созвоне' : 'Присоединиться') : 'Созвон';
+    if (txt) txt.textContent = here ? (S.rtc ? 'В созвоне' : 'Присоединиться') : 'Созвон';
     b.classList.toggle('text-emerald-600', !!here);
-    b.title = here ? (S.api ? 'Вы обсуждаете эту задачу — развернуть окно' : 'По этой задаче идёт созвон — присоединиться')
+    b.title = here ? (S.rtc ? 'Вы обсуждаете эту задачу — развернуть окно' : 'По этой задаче идёт созвон — присоединиться')
       : 'Созвон по этой задаче: команда увидит, о какой задаче речь';
   }
 
@@ -557,6 +562,7 @@
     const msg = global.BlockoAPI ? global.BlockoAPI.errorMessage(e) : '';
     if (code === 'permission-denied') return ['Нет доступа к созвону', 'Созвон доступен только участникам проекта.'];
     if (code === 'failed-precondition') return ['Созвон пока недоступен', msg || 'Звонки ещё не подключены.'];
+    if (code === 'unavailable') return ['Сервис звонков не ответил', 'Попробуйте ещё раз через минуту.'];
     if (navigator.onLine === false) return ['Нет интернета', 'Подключитесь к сети и попробуйте ещё раз.'];
     return ['Не получилось начать созвон', msg || 'Попробуйте ещё раз через минуту.'];
   }
@@ -588,7 +594,7 @@
   /**
    * Экран перед входом: своё видео, уровень микрофона, выбор устройств.
    * Разрешение браузер спрашивает здесь — один раз для blocko.cloud, окно звонка его наследует.
-   * Возвращает { cam, mic, camLabel, micLabel } или null, если окно закрыли.
+   * Возвращает { cam, mic, camLabel, micLabel, stream } или null, если окно закрыли.
    */
   function prejoin(stage) {
     return new Promise((resolve) => {
@@ -768,6 +774,9 @@
         const tr = (k) => { const t = P.stream && (k === 'cam' ? P.stream.getVideoTracks()[0] : P.stream.getAudioTracks()[0]); return t ? t.label : ''; };
         const choice = { cam: prefs.cam && hasVideo, mic: prefs.mic && hasAudio, camLabel: tr('cam') || prefs.camLabel, micLabel: tr('mic') || prefs.micLabel };
         savePrefs({ cam: prefs.cam, mic: prefs.mic, camLabel: choice.camLabel, micLabel: choice.micLabel });
+        // Камеру и микрофон с проверки отдаём в звонок, не выключая (второй раз браузер не спросит)
+        choice.stream = P.stream;
+        P.stream = null;
         stopPreview();
         box.remove();
         if (loading) loading.classList.remove('hidden');
@@ -779,85 +788,327 @@
     });
   }
 
+  // ---------- звук и видео (Cloudflare Realtime) ----------
+  const KINDS = ['mic', 'cam', 'screen'];
+  /** Что я отправляю — для presence.callMedia (по нему другие забирают мои дорожки) */
+  function mediaInfo() {
+    const R = S.rtc;
+    if (!R || !R.sfu || !R.sfu.sid) return null;
+    const t = KINDS.filter((k) => R.sfu.has(k)).join(',');
+    return { s: R.sfu.sid, t, mic: !!R.mic, cam: !!R.cam, scr: !!R.scr, hand: R.hand || 0 };
+  }
+  function pushMedia() { if (S.joinedAt) markInCall(true); }
+  function mediaOf(uid) {
+    const v = S.live.get(uid);
+    const m = v && v.callMedia;
+    if (!m || typeof m.s !== 'string' || !m.s) return null;
+    return { s: m.s, t: String(m.t || '').split(',').filter((k) => KINDS.includes(k)), mic: m.mic !== false, cam: !!m.cam, scr: !!m.scr, hand: Number(m.hand) || 0 };
+  }
+  /** Забираем дорожки тех, кто в созвоне, и отпускаем ушедших */
+  function syncRemote() {
+    const R = S.rtc;
+    if (!R || !R.sfu || !R.sfu.sid) return;
+    const want = [];
+    const alive = new Set();
+    othersInCall().forEach((p) => {
+      const m = mediaOf(p.uid);
+      if (!m) return;
+      alive.add(m.s);
+      R.sessions.set(m.s, p.uid);
+      m.t.forEach((k) => want.push({ sessionId: m.s, trackName: `${p.uid}-${k}` }));
+    });
+    [...R.sessions.keys()].forEach((sid) => {
+      if (alive.has(sid)) return;
+      const uid = R.sessions.get(sid);
+      R.sessions.delete(sid);
+      if (uid) R.tracks.delete(uid);
+      R.sfu.drop(sid);
+    });
+    if (want.length) R.sfu.pull(want).then(renderPeers).catch((e) => console.warn('[call pull]', e));
+    renderPeers();
+    setSub(participantsText());
+  }
+  function onRemoteTrack(r) {
+    const R = S.rtc;
+    if (!R) return;
+    const m = /^(.+)-(mic|cam|screen)$/.exec(r.trackName || '');
+    if (!m) return;
+    const uid = R.sessions.get(r.sessionId) || m[1];
+    const cur = R.tracks.get(uid) || {};
+    cur[m[2]] = r.track;
+    R.tracks.set(uid, cur);
+    renderPeers();
+  }
+  /** Плитки: я и те, кто в созвоне. В маленьком окне — одна плитка */
+  function renderPeers() {
+    const R = S.rtc;
+    if (!R || !R.stage) return;
+    const me = typeof currentUser !== 'undefined' && currentUser ? currentUser : {};
+    const myAvatar = typeof me.avatar === 'string' && /^https:\/\//.test(me.avatar) ? me.avatar : '';
+    const camTrack = R.cam && R.camTrack ? R.camTrack : null;
+    const peers = [{ uid: myUid(), name: me.name || 'Вы', avatar: myAvatar, me: true, video: R.scr && R.screenTrack ? R.screenTrack : camTrack, audio: null, mic: R.mic, cam: !!camTrack, scr: !!R.scr, hand: R.hand }];
+    othersInCall().forEach((p) => {
+      const m = mediaOf(p.uid) || { mic: true, cam: false, scr: false, hand: 0 };
+      const t = R.tracks.get(p.uid) || {};
+      const video = m.scr && t.screen ? t.screen : (m.cam && t.cam ? t.cam : null);
+      peers.push({ uid: p.uid, name: p.name, avatar: p.avatar, me: false, video, audio: t.mic || null, mic: m.mic, cam: !!(m.cam && t.cam), scr: !!(m.scr && t.screen), hand: m.hand });
+    });
+    if (S.mini && peers.length > 1) {
+      const pick = peers.find((p) => !p.me && p.scr) || peers.find((p) => !p.me && p.cam) || peers.find((p) => !p.me) || peers[0];
+      peers.forEach((p) => { p.hide = p !== pick; });
+    }
+    R.stage.render(peers);
+    paintControls();
+  }
+  function paintControls() {
+    const R = S.rtc;
+    if (!S.wrap || !R) return;
+    const q = (s) => S.wrap.querySelector(s);
+    const paint = (k, on, icon, offIcon, title, danger) => {
+      const b = q(`[data-ctl="${k}"]`);
+      if (!b) return;
+      const bad = danger && !on;
+      b.className = b.className.replace(/\b(bg|text|hover:bg)-[^\s]+/g, '').trim() + (on && !danger ? ' bg-emerald-500 text-white hover:bg-emerald-600' : bad ? ' bg-red-500/90 text-white hover:bg-red-500' : ' bg-white/10 text-white hover:bg-white/20');
+      b.innerHTML = `<i data-lucide="${on ? icon : offIcon}" class="w-5 h-5 pointer-events-none"></i>`;
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    paint('mic', R.mic, 'mic', 'mic-off', R.mic ? 'Выключить микрофон' : 'Включить микрофон', true);
+    paint('cam', R.cam, 'video', 'video-off', R.cam ? 'Выключить камеру' : 'Включить камеру', true);
+    paint('screen', R.scr, 'monitor-up', 'monitor-up', R.scr ? 'Перестать показывать экран' : 'Показать экран');
+    paint('hand', !!R.hand, 'hand', 'hand', R.hand ? 'Опустить руку' : 'Поднять руку');
+    const over = R.usage && R.usage.over;
+    const cam = q('[data-ctl="cam"]'), scr = q('[data-ctl="screen"]');
+    if (cam) cam.disabled = !!over && !R.cam;
+    if (scr) { scr.disabled = !!over && !R.scr; scr.classList.toggle('hidden', !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)); }
+    const u = q('[data-ctl-usage]');
+    if (u) {
+      const txt = usageText(R.usage);
+      u.textContent = txt;
+      u.classList.toggle('hidden', !txt);
+    }
+    setMicState(!R.mic);
+    icons(S.wrap);
+  }
+  function usageText(u) {
+    if (!u || !u.limit) return '';
+    if (u.over) return 'Видео на сегодня закончилось, говорим голосом';
+    if (u.left <= 15) return `Видео: осталось ${u.left} мин`;
+    return '';
+  }
+  function planText(u) {
+    if (u && u.plan === 'free') return 'На бесплатном тарифе 60 минут видео в неделю, счётчик обнуляется в понедельник. Разговор продолжается голосом.';
+    return 'Минуты видео на этот месяц закончились (20 часов). Разговор продолжается голосом, а минуты можно докупить в оплате.';
+  }
+  function isOverErr(e) { return global.BlockoAPI && global.BlockoAPI.errorCode(e) === 'resource-exhausted'; }
+  function mediaPrefs() { return readPrefs(); }
+  async function grab(kind) {
+    const md = navigator.mediaDevices;
+    if (!md || !md.getUserMedia) throw new Error('no-media');
+    const prefs = mediaPrefs();
+    let constraints = kind === 'mic' ? { audio: true } : { video: { width: { ideal: 1280 }, height: { ideal: 720 } } };
+    try {
+      const devs = md.enumerateDevices ? await md.enumerateDevices() : [];
+      const want = kind === 'mic' ? prefs.micLabel : prefs.camLabel;
+      const d = want && devs.find((x) => x.kind === (kind === 'mic' ? 'audioinput' : 'videoinput') && x.label === want);
+      if (d) constraints = kind === 'mic' ? { audio: { deviceId: { exact: d.deviceId } } } : { video: { deviceId: { exact: d.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } } };
+    } catch (e) { /* ignore */ }
+    const st = await md.getUserMedia(constraints);
+    return kind === 'mic' ? st.getAudioTracks()[0] : st.getVideoTracks()[0];
+  }
+  async function setMic(on) {
+    const R = S.rtc;
+    if (!R) return;
+    try {
+      if (on && !R.micTrack) { R.micTrack = await grab('mic'); await R.sfu.publish('mic', R.micTrack); }
+      if (R.micTrack) R.micTrack.enabled = !!on;
+      R.mic = !!on && !!R.micTrack;
+    } catch (e) {
+      console.warn('[call mic]', e);
+      toast('Микрофон не включился', 'Разрешите доступ к микрофону в браузере и попробуйте ещё раз.', 'mic-off');
+    }
+    pushMedia();
+    renderPeers();
+  }
+  async function setCam(on) {
+    const R = S.rtc;
+    if (!R) return;
+    if (on && R.usage && R.usage.over) return toast('Видео недоступно', planText(R.usage), 'video-off');
+    try {
+      if (on) {
+        if (!R.camTrack || R.camTrack.readyState === 'ended') R.camTrack = await grab('cam');
+        await R.sfu.publish('cam', R.camTrack);
+        R.cam = true;
+      } else {
+        if (R.camTrack) { try { R.camTrack.stop(); } catch (e) { /* ignore */ } }
+        R.camTrack = null;
+        if (R.sfu.has('cam')) await R.sfu.publish('cam', null);
+        R.cam = false;
+      }
+    } catch (e) {
+      if (R.camTrack && !R.sfu.has('cam')) { try { R.camTrack.stop(); } catch (e2) { /* ignore */ } R.camTrack = null; }
+      R.cam = false;
+      if (isOverErr(e)) { R.usage = { ...(R.usage || {}), over: true }; toast('Минуты видео закончились', planText(R.usage), 'video-off'); } else { console.warn('[call cam]', e); toast('Камера не включилась', 'Разрешите доступ к камере в браузере или закройте другие программы, которые её используют.', 'video-off'); }
+    }
+    pushMedia();
+    renderPeers();
+  }
+  async function startScreen() {
+    const R = S.rtc;
+    if (!R || R.scr) return;
+    if (R.usage && R.usage.over) return toast('Показ экрана недоступен', planText(R.usage), 'monitor-x');
+    let st;
+    try { st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); } catch (e) { return; } // передумали
+    const track = st.getVideoTracks()[0];
+    if (!track || !S.rtc) { st.getTracks().forEach((t) => t.stop()); return; }
+    try {
+      await R.sfu.publish('screen', track);
+      R.screenTrack = track;
+      R.scr = true;
+      track.addEventListener('ended', () => { if (S.rtc === R && R.screenTrack === track) stopScreen(); });
+    } catch (e) {
+      track.stop();
+      if (isOverErr(e)) { R.usage = { ...(R.usage || {}), over: true }; toast('Минуты видео закончились', planText(R.usage), 'monitor-x'); } else toast('Экран не показался', 'Попробуйте ещё раз.', 'monitor-x');
+    }
+    pushMedia();
+    renderPeers();
+  }
+  async function stopScreen() {
+    const R = S.rtc;
+    if (!R) return;
+    if (R.screenTrack) { try { R.screenTrack.stop(); } catch (e) { /* ignore */ } }
+    R.screenTrack = null;
+    R.scr = false;
+    try { if (R.sfu.has('screen')) await R.sfu.publish('screen', null); } catch (e) { /* ignore */ }
+    pushMedia();
+    renderPeers();
+  }
+  function setHand(on) {
+    const R = S.rtc;
+    if (!R) return;
+    R.hand = on ? Date.now() : 0;
+    pushMedia();
+    renderPeers();
+  }
+
+  // ---------- минуты видео ----------
+  const USAGE_MS = 60 * 1000;
+  function beatUsage(tick) {
+    const R = S.rtc;
+    if (!R) return Promise.resolve(null);
+    const video = !!(R.cam || R.scr || othersInCall().some((p) => { const m = mediaOf(p.uid); return m && (m.cam || m.scr); }));
+    return global.BlockoAPI.call('callBeat', { scope: R.scope, video, people: 1 + othersInCall().length, tick: !!tick })
+      .then((u) => { if (S.rtc === R) applyUsage(u); return u; })
+      .catch((e) => { console.warn('[call usage]', e); return null; });
+  }
+  function applyUsage(u) {
+    const R = S.rtc;
+    if (!R || !u) return;
+    const was = R.usage || {};
+    R.usage = u;
+    if (u.warn && !u.over && !R.warned) {
+      R.warned = true;
+      toast(`Осталось ${u.left} мин видео`, 'Когда минуты закончатся, камеры и экран выключатся, а разговор продолжится голосом.', 'timer', 'text-amber-500');
+    }
+    if (u.over && !was.over) {
+      if (R.cam) setCam(false);
+      if (R.scr) stopScreen();
+      toast('Минуты видео закончились', planText(u), 'video-off');
+    }
+    paintControls();
+  }
+  function startUsage() {
+    stopUsage();
+    S.usageTimer = setInterval(() => beatUsage(true), USAGE_MS);
+  }
+  function stopUsage() { if (S.usageTimer) { clearInterval(S.usageTimer); S.usageTimer = null; } }
+
   async function start(opts) {
     const card = opts && opts.card && opts.card.id ? opts.card : null;
-    if (S.api || S.wrap) {
+    if (S.rtc || S.wrap) {
       // Уже в созвоне: из другой карточки — меняем тему, без карточки — тема остаётся
       if (card) setTopic({ cardId: card.id, title: card.title });
       return focusWindow();
     }
     if (S.starting) return;
     if (isLocal()) return toast('Созвон в облачных проектах', 'В офлайн-проекте звонки недоступны.', 'wifi-off');
-    if (!global.BlockoAPI) return;
+    if (!global.BlockoAPI || !global.BlockoCallEngine) return;
     S.starting = true;
     S.topic = card ? { cardId: String(card.id), title: String(card.title || 'Задача').slice(0, 120) } : null;
     S.wrap = buildWindow();
     if (S.topic) S.wrap.querySelector('[data-call-topic]').classList.remove('hidden');
     const wrap = S.wrap;
+    const scope = 'b:' + boardId();
+    let choice = null;
     const fail = (e) => {
       console.warn('[call]', e);
+      if (choice && choice.stream) choice.stream.getTracks().forEach((t) => t.stop());
       if (S.wrap !== wrap) return;
       close();
-      if (e && e.message === 'script') return toast('Не загрузилось окно звонка', 'Проверьте интернет или блокировщик рекламы и попробуйте ещё раз.');
+      if (e && e.code === 'no-webrtc') return toast('Браузер не поддерживает звонки', 'Откройте Blocko в свежем Chrome, Safari, Edge или Firefox.');
       const [title, desc] = errorText(e);
       toast(title, desc);
     };
-    // Пропуск и окно Jitsi грузим, пока человек смотрит на себя в камеру
-    const ready = global.BlockoAPI.call('callToken', { boardId: boardId() }).then(async (t) => { await loadScript(t.appId); return t; });
-    ready.catch(fail);
+    // Сколько минут видео осталось — узнаём, пока человек смотрит на себя в камеру
+    const usage = global.BlockoAPI.call('callBeat', { scope, tick: false }).catch(() => null);
     try {
       const stage = wrap.querySelector('[data-call-stage]');
       setSub('Проверьте камеру и микрофон');
-      const choice = await prejoin(stage);
-      if (!choice || S.wrap !== wrap) return;
+      choice = await prejoin(stage);
+      if (!choice) return;
+      if (S.wrap !== wrap) { if (choice.stream) choice.stream.getTracks().forEach((t) => t.stop()); return; }
       setSub('Подключаем…');
-      const t = await ready;
-      if (S.wrap !== wrap) return; // успели закрыть, пока грузилось
-      const me = typeof currentUser !== 'undefined' && currentUser ? currentUser : {};
-      S.api = new global.JitsiMeetExternalAPI(t.domain, {
-        roomName: t.roomName,
-        jwt: t.jwt,
-        parentNode: stage,
-        width: '100%',
-        height: '100%',
-        lang: 'ru',
-        userInfo: { displayName: me.name || undefined },
-        configOverwrite: {
-          subject: S.topic ? S.topic.title : boardTitle(),
-          prejoinConfig: { enabled: false }, // свою проверку уже прошли
-          startWithAudioMuted: !choice.mic,
-          startWithVideoMuted: !choice.cam,
-          disableDeepLinking: true,
-          disableInviteFunctions: true,
-          enableWelcomePage: false,
-          enableClosePage: false,
-          p2p: { enabled: true },
-        },
-        interfaceConfigOverwrite: { MOBILE_APP_PROMO: false, SHOW_CHROME_EXTENSION_BANNER: false },
+      const E = global.BlockoCallEngine;
+      const R = {
+        scope, sfu: null, stage: null, mic: false, cam: false, scr: false, hand: 0,
+        micTrack: null, camTrack: null, screenTrack: null, tracks: new Map(), sessions: new Map(), usage: await usage, warned: false,
+      };
+      R.sfu = new E.SfuSession(scope, myUid(), {
+        onRemoteTrack,
+        onState: (st) => { if (st === 'failed' && S.rtc === R) setSub('Связь прервалась, переподключаемся…'); else if (st === 'connected' && S.rtc === R) setSub(participantsText()); },
       });
-      const iframe = S.api.getIFrame && S.api.getIFrame();
-      if (iframe) iframe.style.border = '0';
+      await R.sfu.open();
+      if (S.wrap !== wrap) { R.sfu.close(); if (choice.stream) choice.stream.getTracks().forEach((t) => t.stop()); return; }
+      S.rtc = R;
+      const st = choice.stream;
+      R.micTrack = st ? st.getAudioTracks()[0] || null : null;
+      R.camTrack = st ? st.getVideoTracks()[0] || null : null;
       const loading = stage.querySelector('[data-call-loading]');
-      S.api.addListener('videoConferenceJoined', () => {
-        S.joinedAt = Date.now();
-        S.met = new Map();
-        S.callStart = S.joinedAt;
-        noteMet();
-        if (loading) loading.remove();
-        startBeat();
-        setInCall(true);
-        // Те же камера и микрофон, что выбраны на проверке (у 8x8 свои id устройств — ищем по названию)
-        try { if (choice.micLabel) S.api.setAudioInputDevice(choice.micLabel); } catch (e) { /* ignore */ }
-        try { if (choice.camLabel && choice.cam) S.api.setVideoInputDevice(choice.camLabel); } catch (e) { /* ignore */ }
-        try { S.api.isAudioMuted().then((m) => setMicState(!!m)).catch(() => setMicState(!choice.mic)); } catch (e) { setMicState(!choice.mic); }
-        setSub(participantsText());
-      });
-      const refresh = () => setSub(participantsText());
-      S.api.addListener('participantJoined', refresh);
-      S.api.addListener('participantLeft', refresh);
-      S.api.addListener('audioMuteStatusChanged', (ev) => setMicState(!!(ev && ev.muted)));
-      S.api.addListener('readyToClose', () => close());
-      S.api.addListener('videoConferenceLeft', () => close());
+      if (loading) loading.remove();
+      R.stage = new E.Stage(stage);
+      // Микрофон отправляем всегда (выключенный — без звука), чтобы включение было мгновенным
+      if (R.micTrack) {
+        R.micTrack.enabled = !!choice.mic;
+        await R.sfu.publish('mic', R.micTrack);
+        R.mic = !!choice.mic;
+      }
+      if (R.camTrack) {
+        if (choice.cam && !(R.usage && R.usage.over)) {
+          try { await R.sfu.publish('cam', R.camTrack); R.cam = true; } catch (e) {
+            try { R.camTrack.stop(); } catch (e2) { /* ignore */ }
+            R.camTrack = null;
+            if (isOverErr(e)) { R.usage = { ...(R.usage || {}), over: true }; toast('Минуты видео закончились', planText(R.usage), 'video-off'); } else throw e;
+          }
+        } else {
+          try { R.camTrack.stop(); } catch (e) { /* ignore */ }
+          R.camTrack = null;
+          if (choice.cam && R.usage && R.usage.over) toast('Видео недоступно', planText(R.usage), 'video-off');
+        }
+      }
+      if (S.rtc !== R) return;
+      S.joinedAt = Date.now();
+      S.met = new Map();
+      S.callStart = S.joinedAt;
+      noteMet();
+      wrap.querySelector('[data-call-controls]').classList.remove('hidden');
+      wrap.querySelector('[data-call-controls]').classList.add('flex');
+      startBeat();
+      setInCall(true);
+      syncRemote();
+      startUsage();
+      setSub(participantsText());
+      if (R.usage && R.usage.warn && !R.usage.over) applyUsage(R.usage); else paintControls();
     } catch (e) {
       fail(e);
     } finally {
@@ -918,9 +1169,14 @@
 
   function close() {
     if (S.pre) { stopPreview(); const r = S.pre.resolve; S.pre = null; if (r) r(null); }
-    const api = S.api;
-    S.api = null;
-    if (api) { try { api.dispose(); } catch (e) { /* ignore */ } }
+    const R = S.rtc;
+    S.rtc = null;
+    stopUsage();
+    if (R) {
+      [R.micTrack, R.camTrack, R.screenTrack].forEach((t) => { if (t) { try { t.stop(); } catch (e) { /* ignore */ } } });
+      try { R.sfu.close(); } catch (e) { /* ignore */ }
+      try { if (R.stage) R.stage.destroy(); } catch (e) { /* ignore */ }
+    }
     if (S.wrap) { S.wrap.remove(); S.wrap = null; }
     S.mini = false;
     if (S.joinedAt) { try { postSummary(); } catch (e) { /* ignore */ } stopBeat(true); }
@@ -930,19 +1186,11 @@
     setInCall(false);
   }
 
-  function leave() {
-    if (S.api) {
-      try { S.api.executeCommand('hangup'); } catch (e) { /* ignore */ }
-      // Если Jitsi не ответил событием — закрываем сами
-      setTimeout(() => { if (S.api) close(); }, 1500);
-    } else {
-      close();
-    }
-  }
+  function leave() { close(); }
 
   // Esc закрывать не будем (легко нажать случайно), а уход со страницы — с вопросом
   global.addEventListener('beforeunload', (e) => {
-    if (S.api && S.joinedAt) { e.preventDefault(); e.returnValue = ''; }
+    if (S.rtc && S.joinedAt) { e.preventDefault(); e.returnValue = ''; }
   });
   // Ушли со страницы — снимаем отметку (если не успеет, она сама устареет через 2 минуты)
   global.addEventListener('pagehide', () => { if (S.joinedAt) stopBeat(true); });
@@ -963,7 +1211,7 @@
     }
   }
 
-  global.BlockoCall = { start, leave, minimize: () => setMini(true), expand: () => setMini(false), active: () => !!S.api, inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
+  global.BlockoCall = { start, leave, minimize: () => setMini(true), expand: () => setMini(false), active: () => !!S.rtc, __beat: () => beatUsage(true), inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
