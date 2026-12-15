@@ -12,6 +12,9 @@
 #   TELEGRAM_BOT_TOKEN — токен бота @blocko_pro_bot от @BotFather (уведомления в Telegram)
 #   CF_REALTIME_APP_ID, CF_REALTIME_APP_SECRET — групповые видеозвонки (панель Cloudflare → Realtime → Serverless SFU: App ID и App token)
 #   CF_TURN_KEY_ID, CF_TURN_KEY_TOKEN — TURN для звонков 1 на 1 в строгих сетях (Realtime → TURN Server: ID ключа и API token)
+#   Эти четыре ключа задавать не обязательно: если у сервера их нет, шаг «Ключи звонков» сам создаст
+#   приложение Realtime и ключ TURN токеном CLOUDFLARE_API_TOKEN и запишет их на сервер.
+#   Для этого токену нужно право «Account → Realtime → Edit» (в старых аккаунтах «Calls»).
 # После деплоя адрес сервера автоматически записывается в api-endpoint.json — сайт начинает им пользоваться.
 name: Деплой API (Cloudflare)
 
@@ -95,6 +98,35 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
+
+      - name: Ключи звонков
+        # Создаёт приложение Realtime и ключ TURN, только если у сервера их ещё нет и они не заданы в секретах GitHub.
+        if: steps.keys.outputs.ready == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GH_SFU: ${{ secrets.CF_REALTIME_APP_ID }}
+          GH_TURN: ${{ secrets.CF_TURN_KEY_ID }}
+        run: |
+          if [ -n "$GH_SFU" ] && [ -n "$GH_TURN" ]; then
+            echo "Ключи звонков заданы в секретах GitHub, ничего не создаю."
+            exit 0
+          fi
+          LIST="$RUNNER_TEMP/secret-list.json"
+          OUT="$RUNNER_TEMP/call-keys.json"
+          if ! npx --yes wrangler@4 secret list --format json > "$LIST" 2>/dev/null; then
+            echo "::warning::Не удалось прочитать список ключей сервера, ключи звонков не создаю."
+            exit 0
+          fi
+          node ../scripts/cf-call-keys.mjs "$LIST" "$OUT"
+          if [ -s "$OUT" ] && [ "$(cat "$OUT")" != "{}" ]; then
+            npx --yes wrangler@4 secret bulk "$OUT" > /dev/null
+            echo "Ключи звонков записаны на сервер."
+          fi
+          rm -f "$LIST" "$OUT"
 
       - name: Ключи сервера
         if: steps.keys.outputs.ready == 'true'
