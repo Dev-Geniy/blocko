@@ -107,7 +107,7 @@ function applyMyLook(look) {
 function spawnMe() {
   if (S.me) scene.remove(S.me);
   loadLook();
-  S.me = makePerson(S.uid || 'me', S.name, S.look);
+  S.me = makePerson(S.uid || 'me', '', S.look);
   S.pos = { x: tower.door.x, z: tower.door.z + 4 };
   S.level = 0;
   S.rot = Math.PI; // лицом ко входу
@@ -610,7 +610,7 @@ function send(msg) {
 function onRoom(m) {
   if (m.t === 'welcome') {
     S.prefs = m.prefs || { noUrgent: false };
-    if (m.name) { S.name = m.name; setPersonName(S.me, S.name); }
+    if (m.name) { S.name = m.name; }
     // Внешность: на сервере — главная; если там ещё пусто, а в браузере выбрана — отправим
     if (Array.isArray(m.look)) applyMyLook(m.look);
     else if (S.look && room.api) room.api.send({ t: 'look', look: S.look });
@@ -639,7 +639,7 @@ function onRoom(m) {
     if (m.id === S.uid || m.id === 'me') { applyMyLook(m.look); toast('Внешность сохранена, коллеги видят её так же.'); } else setPersonLook(personFor(m.id).mesh, m.look);
   }
   if (m.t === 'name') {
-    if (m.id === S.uid || m.id === 'me') { S.name = m.name; setPersonName(S.me, m.name); toast('Имя в офисе сохранено.'); } else personFor(m.id, m.name);
+    if (m.id === S.uid || m.id === 'me') { S.name = m.name; toast('Имя в офисе сохранено.'); } else personFor(m.id, m.name);
   }
 }
 
