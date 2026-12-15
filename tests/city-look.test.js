@@ -37,3 +37,18 @@ test('описание внешности: цвета готовы для сце
   assert.equal(typeof d.top, 'string');
   assert.equal(typeof d.extra, 'string');
 });
+
+test('по умолчанию у всех есть причёска: без волос только по выбору', () => {
+  const bald = L.PARTS[1].options.findIndex((o) => o.id === 'bald');
+  assert.ok(bald >= 0);
+  for (let i = 0; i < 300; i++) assert.notEqual(L.defaultLook(`u${i}`)[1], bald);
+  assert.equal(L.normLook([0, bald, 0, 0, 0, 0, 0, 0], 'x')[1], bald);
+});
+
+test('новые варианты добавлены в конец: старые сохранённые внешности не меняются', () => {
+  const ids = (k) => L.PARTS[k].options.map((o) => o.id);
+  assert.deepStrictEqual(ids(1).slice(0, 8), ['short', 'buzz', 'bob', 'long', 'bun', 'ponytail', 'curly', 'bald']);
+  assert.deepStrictEqual(ids(3).slice(0, 4), ['tee', 'shirt', 'hoodie', 'blazer']);
+  assert.deepStrictEqual(ids(7).slice(0, 5), ['none', 'glasses', 'headphones', 'cap', 'beard']);
+  for (const p of L.PARTS) assert.ok(p.options.length <= 32, 'сервер хранит номер до 31');
+});

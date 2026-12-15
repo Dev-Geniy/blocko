@@ -1,6 +1,6 @@
 // Мир Blocko City: дороги, тротуары, фонари, бизнес-центр, бизнесы, участки, деревья, фоновый трафик.
 // Только картинка и геометрия (стены, двери, маршруты GPS). Логика игры — в city-app.js.
-import { THREE, hashStr, colorOf, labelSprite, mat as sharedMat, block } from './city-kit.js';
+import { THREE, hashStr, colorOf, labelSprite, mat as sharedMat, block, surfaceTex } from './city-kit.js';
 import { buildTower } from './city-tower.js';
 import { makeHomes } from './city-homes.js';
 
@@ -60,7 +60,11 @@ export function buildWorld(scene) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(N * CELL + 200, N * CELL + 200), mat(COLORS.ground));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
   scene.add(ground);
-  const flat = (w, d, m, x, y, z) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; scene.add(p); return p; };
+  // uv — шаг повторения рисунка в метрах: длинная дорога не растягивает асфальт
+  const flat = (w, d, m, x, y, z, uv = 0) => {
+    const geo = new THREE.PlaneGeometry(w, d);
+    if (uv) { const a = geo.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, (a.getX(i) * w) / uv, (a.getY(i) * d) / uv); }
+    const p = new THREE.Mesh(geo, m); p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); p.receiveShadow = true; scene.add(p); return p; };
   // Много одинаковых плоских деталей (разметка, переходы, бордюры) — одной моделью на материал: так быстрее
   const many = (m, list, h = 0) => {
     const geo = h ? new THREE.BoxGeometry(1, h, 1) : new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -70,7 +74,9 @@ export function buildWorld(scene) {
     im.receiveShadow = true;
     scene.add(im);
   };
-  const walkMat = mat(COLORS.walk, { roughness: 0.95 }), curbMat = mat(0xa1a1aa), grassMat = mat(COLORS.grass);
+  // Плитка, трава и асфальт с лёгким рисунком: рисуются на холсте один раз
+  const textured = (kind, rep, roughness) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness, metalness: 0, map: surfaceTex(kind, rep) });
+  const walkMat = textured('tiles', BLOCK / 4, 0.95), curbMat = mat(0xa1a1aa), grassMat = textured('grass', (BLOCK - 5) / 6, 1);
   const walks = [], curbs = [], grass = [];
   for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
     const cx = blockCenter(j), cz = blockCenter(k);
@@ -79,13 +85,13 @@ export function buildWorld(scene) {
     if (!(j === PLACES.office.block[0] && k === PLACES.office.block[1])) grass.push([BLOCK - 5, BLOCK - 5, cx, 0.045, cz]);
   }
   many(walkMat, walks); many(curbMat, curbs, 0.14); many(grassMat, grass);
-  const roadMat = mat(COLORS.road, { roughness: 0.9 });
+  const roadMat = textured('asphalt', 1, 0.92);
   const lineMat = new THREE.MeshBasicMaterial({ color: COLORS.line });
   const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf4f4f5 });
   const lines = [], zebras = [];
   for (let i = 0; i <= N; i++) {
     for (const vertical of [true, false]) {
-      flat(vertical ? ROAD : N * CELL + ROAD, vertical ? N * CELL + ROAD : ROAD, roadMat, vertical ? roadX(i) : 0, 0.03, vertical ? 0 : roadX(i));
+      flat(vertical ? ROAD : N * CELL + ROAD, vertical ? N * CELL + ROAD : ROAD, roadMat, vertical ? roadX(i) : 0, 0.03, vertical ? 0 : roadX(i), 5);
       for (let s = -HALF; s < HALF; s += 6) {
         const m = (((s + 3 + HALF) % CELL) + CELL) % CELL;
         if (m < 10 || m > CELL - 10) continue; // не на перекрёстке и не на переходе
@@ -323,12 +329,31 @@ export function makeCar(color = 0x3b82f6) {
   return g;
 }
 
+const BIKE = {
+  tyre: new THREE.TorusGeometry(0.4, 0.055, 8, 24), hub: new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10),
+  spokes: new THREE.CylinderGeometry(0.008, 0.008, 0.78, 4), tube: new THREE.CylinderGeometry(0.035, 0.035, 1, 8),
+  saddle: new THREE.CapsuleGeometry(0.07, 0.16, 4, 8), grip: new THREE.CapsuleGeometry(0.03, 0.12, 4, 8),
+};
+/** Городской велосипед: колёса со спицами, рама, седло, руль с ручками, корзинка */
 export function makeBike() {
   const g = new THREE.Group();
-  const wheelGeo = new THREE.TorusGeometry(0.42, 0.06, 6, 16);
-  const m = mat(0x18181b);
-  for (const z of [-0.65, 0.65]) { const w = new THREE.Mesh(wheelGeo, m); w.rotation.y = Math.PI / 2; w.position.set(0, 0.45, z); g.add(w); }
-  const frame = box(0.08, 0.08, 1.3, 0x22c55e); frame.position.y = 0.8; g.add(frame);
+  const dark = mat(0x18181b, { roughness: 0.6 }), frame = mat(0x22c55e, { metalness: 0.3, roughness: 0.35 }), chrome = mat(0xd4d4d8, { metalness: 0.8, roughness: 0.25 });
+  const add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0, sy = 1) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.scale.y = sy; o.castShadow = true; g.add(o); return o; };
+  for (const z of [-0.62, 0.62]) {
+    add(BIKE.tyre, dark, 0, 0.45, z, 0, Math.PI / 2);
+    add(BIKE.hub, chrome, 0, 0.45, z, 0, 0, Math.PI / 2);
+    for (let i = 0; i < 4; i++) add(BIKE.spokes, chrome, 0, 0.45, z, (i * Math.PI) / 4);
+  }
+  // труба между двумя точками рамы (y, z)
+  const tube = (y1, z1, y2, z2, m = frame) => add(BIKE.tube, m, 0, (y1 + y2) / 2, (z1 + z2) / 2, Math.atan2(z2 - z1, y2 - y1), 0, 0, Math.hypot(y2 - y1, z2 - z1));
+  tube(0.45, -0.1, 0.92, 0.42); tube(0.45, -0.1, 0.86, -0.28); tube(0.86, -0.28, 0.9, 0.38);
+  tube(0.45, -0.1, 0.45, -0.62); tube(0.86, -0.28, 0.45, -0.62);
+  tube(0.45, 0.62, 1.12, 0.46, chrome);
+  add(BIKE.saddle, dark, 0, 0.92, -0.3, Math.PI / 2);
+  add(BIKE.tube, chrome, 0, 1.13, 0.46, 0, 0, Math.PI / 2, 0.56);
+  for (const sx of [-1, 1]) add(BIKE.grip, dark, sx * 0.3, 1.13, 0.46, 0, 0, Math.PI / 2);
+  const basket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.26), mat(0xb45309, { roughness: 0.9 })); basket.position.set(0, 0.98, 0.72); g.add(basket);
+  for (const sx of [-1, 1]) add(BIKE.tube, chrome, sx * 0.08, 0.32, -0.1, 0, 0, Math.PI / 2, 0.14); // педали
   return g;
 }
 

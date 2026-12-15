@@ -81,15 +81,15 @@ export function buildTower(scene, { x, z, walls, windows }) {
   side(sw, -(DOOR_W / 2 + sw / 2), D / 2, 0); side(sw, DOOR_W / 2 + sw / 2, D / 2, 0);
   // вход: рама, раздвинутые стеклянные двери, козырёк с вывеской, коврик
   for (const sx of [-1, 1]) {
-    lobby.add(block(0.25, 3.4, 0.3, M.frame, sx * (DOOR_W / 2), 0, D / 2));
-    const leaf = glassPlane(1.5, 3.2, lobbyGlass, 0.6, 1); leaf.position.set(sx * (DOOR_W / 2 - 0.2), 1.7, D / 2 - 0.25); lobby.add(leaf);
+    lobby.add(block(0.25, 4.3, 0.3, M.frame, sx * (DOOR_W / 2), 0, D / 2));
+    const leaf = glassPlane(1.5, 4.1, lobbyGlass, 0.6, 1); leaf.position.set(sx * (DOOR_W / 2 - 0.2), 2.1, D / 2 - 0.25); lobby.add(leaf);
   }
-  lobby.add(block(DOOR_W + 0.25, 0.3, 0.3, M.frame, 0, 3.4, D / 2));
-  const canopy = block(DOOR_W + 4, 0.35, 3.4, mat(0xf8fafc), 0, 4.0, D / 2 + 1.7); lobby.add(canopy);
-  lobby.add(block(DOOR_W + 4.1, 0.12, 3.5, mat(C.accent), 0, 3.95, D / 2 + 1.7));
-  for (const sx of [-1, 1]) lobby.add(block(0.18, 4.0, 0.18, mat(C.frame, { metalness: 0.5, roughness: 0.35 }), sx * (DOOR_W / 2 + 1.8), 0, D / 2 + 3.2));
+  lobby.add(block(DOOR_W + 0.25, 0.3, 0.3, M.frame, 0, 4.3, D / 2));
+  const canopy = block(DOOR_W + 4, 0.35, 3.4, mat(0xf8fafc), 0, 5.0, D / 2 + 1.7); lobby.add(canopy);
+  lobby.add(block(DOOR_W + 4.1, 0.12, 3.5, mat(C.accent), 0, 4.95, D / 2 + 1.7));
+  for (const sx of [-1, 1]) lobby.add(block(0.18, 5.0, 0.18, mat(C.frame, { metalness: 0.5, roughness: 0.35 }), sx * (DOOR_W / 2 + 1.8), 0, D / 2 + 3.2));
   const sign = textPlane('Blocko City', 6, 0.9, { bg: '#2563eb', color: '#ffffff' });
-  sign.position.set(0, 4.85, D / 2 + 3.43); lobby.add(sign);
+  sign.position.set(0, 5.85, D / 2 + 3.43); lobby.add(sign);
   lobby.add(box(DOOR_W - 0.5, 0.02, 2.4, mat(0x3f3f46, { roughness: 1 }), 0, 0.01, D / 2 + 1.4, { cast: false }));
 
   // ресепшен: стойка буквой Г, стена с логотипом, сотрудник
@@ -101,10 +101,10 @@ export function buildTower(scene, { x, z, walls, windows }) {
   lobby.add(block(1.2, 0.06, 2.6, deskTop, recX + 3.5, 1.05, recZ - 0.7));
   lobby.add(block(5.8, 0.02, 0.6, mat(0x1d4ed8), recX, 0.75, recZ + 0.51));
   const monitor = block(0.7, 0.45, 0.05, mat(0x0f172a, { emissive: 0x3b82f6, emissiveIntensity: 0.4 }), recX - 1.2, 1.25, recZ - 0.2); lobby.add(monitor);
-  const backWall = block(7.5, 3.2, 0.3, mat(0xf8fafc), recX, 0, recZ - 2.6); lobby.add(backWall);
-  const logo = textPlane('Blocko City', 5.2, 1.0, { bg: '#2563eb', color: '#ffffff' }); logo.position.set(recX, 2.25, recZ - 2.44); lobby.add(logo);
+  const backWall = block(7.5, 4.4, 0.3, mat(0xf8fafc), recX, 0, recZ - 2.6); lobby.add(backWall);
+  const logo = textPlane('Blocko City', 5.2, 1.0, { bg: '#2563eb', color: '#ffffff' }); logo.position.set(recX, 2.9, recZ - 2.44); lobby.add(logo);
   const recSign = textPlane('Ресепшен', 2.8, 0.55, { bg: '#ffffff', color: '#1e3a8a' }); recSign.position.set(recX, 1.35, recZ - 2.44); lobby.add(recSign);
-  const clerk = makePerson('reception-blocko', null, [2, 2, 1, 3, 0, 2, 1, 0]);
+  const clerk = makePerson('reception-blocko', null, [1, 2, 1, 4, 1, 2, 1, 0]);
   clerk.position.set(recX - 0.6, 0, recZ - 1.2); lobby.add(clerk);
   wallRect(recX, recZ, 6.2, 1.2, 0); wallRect(recX + 3.5, recZ - 0.7, 1.2, 2.6, 0); wallRect(recX, recZ - 2.6, 7.5, 0.4, 0);
 
@@ -220,7 +220,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
         ? textPlane(`${Office.floorLabel(i)} · ${f.name}`, 8.5, 0.9, { bg: '#ffffff', color: '#1e3a8a', align: 'left' })
         : textPlane('Сдаётся в аренду', 6.5, 0.9, { bg: '#fef3c7', color: '#92400e' });
       plate.material.clippingPlanes = [plane];
-      plate.position.set(f.taken ? -W / 2 + 5.2 : -W / 2 + 4.3, y + 2.3, D / 2 + 0.12);
+      plate.position.set(f.taken ? -W / 2 + 5.2 : -W / 2 + 4.3, y + 3.2, D / 2 + 0.12);
       upper.add(plate);
       if (f.taken) {
         const lm = clipMat(plane, 0xfefce8, { emissive: 0xfff3c4, emissiveIntensity: 0 });
@@ -252,6 +252,6 @@ export function buildTower(scene, { x, z, walls, windows }) {
     // из любой точки лобби к выходу: на ось входа и наружу
     exit: (p) => [{ x: p.x, z: p.z }, { x: x + (p.x - x > 0 ? 2 : -2), z: Math.max(p.z, z - 4) }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
     setFloors, setCut, levels: () => levels,
-    cutFor: (level) => (level === 0 ? H1 - 1.0 : Office.levelY(level) + 2.6),
+    cutFor: (level) => (level === 0 ? H1 - 1.2 : Office.levelY(level) + 3.6),
   };
 }

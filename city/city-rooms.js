@@ -87,17 +87,17 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // стена с экраном доски и названием этажа (от лифта до восточного окна)
   const wx1 = core.x2 + 0.3, wx2 = W / 2 - 0.4, wz = -D / 2 + 0.5;
   const wallW = wx2 - wx1, wallCx = (wx1 + wx2) / 2;
-  g.add(block(wallW, 3.0, 0.25, mat(T.wall), wallCx, 0, wz));
+  g.add(block(wallW, 4.5, 0.25, mat(T.wall), wallCx, 0, wz)); // стены в полтора раза выше
   g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
   wall(wallCx, wz, wallW, 0.4);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
-  plate.position.set(wx1 + 4.3, 2.3, wz + 0.14); g.add(plate);
+  plate.position.set(wx1 + 4.3, 3.6, wz + 0.14); g.add(plate);
   const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 512;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const scrW = 6.25, scrH = 2.5, scrX = wx1 + 13;
-  g.add(box(scrW + 0.24, scrH + 0.24, 0.1, mat(0x18181b), scrX, 1.7, wz + 0.17));
+  g.add(box(scrW + 0.24, scrH + 0.24, 0.1, mat(0x18181b), scrX, 2.0, wz + 0.17));
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(scrW, scrH), new THREE.MeshBasicMaterial({ map: tex }));
-  screen.position.set(scrX, 1.7, wz + 0.225); g.add(screen);
+  screen.position.set(scrX, 2.0, wz + 0.225); g.add(screen);
   g.add(F.plant(1.6).translateX(wx1 + 8.6).translateZ(wz + 0.6));
   g.add(F.plant(1.6).translateX(wx2 - 0.6).translateZ(wz + 0.6));
 
