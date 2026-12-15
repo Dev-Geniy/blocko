@@ -220,12 +220,35 @@ export async function readLeadBody(request) {
 
 const cut = (s, n) => String(s || '').trim().slice(0, n);
 
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+const CLICK_IDS = { gclid: 'Реклама', fbclid: 'Facebook', yclid: 'Реклама', ttclid: 'Реклама' };
+
+/** Метки рекламы → источник из списка CRM, теги и одна строка для заметки */
+export function readUtm(fields) {
+  const utm = {};
+  UTM_KEYS.forEach((k) => { const v = fields[k] || fields[k.toUpperCase()]; if (v) utm[k.slice(4)] = cut(v, 100); });
+  const click = Object.keys(CLICK_IDS).find((k) => fields[k]);
+  const src = `${utm.source || ''} ${utm.medium || ''}`.toLowerCase();
+  let source = '';
+  if (/insta|\big\b/.test(src)) source = 'Instagram';
+  else if (/facebook|\bfb\b|\bmeta\b/.test(src)) source = 'Facebook';
+  else if (/telegram|\btg\b/.test(src)) source = 'Telegram';
+  else if (/cpc|ppc|paid|ads|cpm|banner|google|tiktok/.test(src)) source = 'Реклама';
+  else if (click) source = CLICK_IDS[click];
+  const tags = [utm.source, utm.campaign].filter(Boolean).map((t) => cut(t, 40));
+  const line = Object.keys(utm).length ? `UTM: ${Object.entries(utm).map(([k, v]) => `${k}=${v}`).join(', ')}` : '';
+  return { source, tags: [...new Set(tags)], line };
+}
+const SKIP_IN_NOTE = new Set([...UTM_KEYS, ...UTM_KEYS.map((k) => k.toUpperCase()), ...Object.keys(CLICK_IDS)]);
+
 /** Поля формы → черновик клиента CRM. Неизвестные поля уходят в заметку строками «поле: значение». */
 export function mapLead(fields) {
   const got = {};
   const extra = [];
+  const utm = readUtm(fields);
   for (const [k, v] of Object.entries(fields)) {
     if (k.startsWith('_')) continue; // служебные поля формы (_redirect, _source…)
+    if (SKIP_IN_NOTE.has(k)) continue;
     const f = ALIAS.get(normKey(k));
     if (f && !got[f]) got[f] = v;
     else extra.push(`${k}: ${v}`);
@@ -239,8 +262,9 @@ export function mapLead(fields) {
     company: cut(got.company, 200),
     messenger: cut(got.messenger, 300),
     amount: Number.isFinite(amount) && amount > 0 && amount < 1e12 ? amount : 0,
-    source: cut(got.source || fields._source, 40) || 'Сайт',
-    note: cut([got.note, ...extra].filter(Boolean).join('\n'), 10000),
+    source: cut(got.source || fields._source || utm.source, 40) || 'Сайт',
+    tags: utm.tags,
+    note: cut([got.note, ...extra, utm.line, fields._page ? `Страница: ${cut(fields._page, 500)}` : ''].filter(Boolean).join('\n'), 10000),
   };
   if (!lead.name) lead.name = lead.phone || lead.email || lead.messenger || lead.company || '';
   return lead;
@@ -302,7 +326,7 @@ export async function handleLead(request, env, getDb, key) {
   const id = rid('cl_');
   const client = {
     ...lead,
-    tags: [], ownerId, nextStep: null,
+    tags: lead.tags || [], ownerId, nextStep: null,
     stage, order: -Math.floor(now / 1000),
     createdAt: now, createdBy: ownerId, updatedAt: now, stageAt: now, lastActivityAt: now,
   };
