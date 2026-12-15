@@ -12,6 +12,8 @@
 // Нет ключей — callToken отвечает «Звонки ещё не подключены», сайт показывает это человеку.
 // =====================================================================
 import { ApiError } from './firestore.js';
+import { vapidKey, deliverTo } from './reminders.js';
+import { tgReady } from './telegram.js';
 
 const err = (code, message) => { const e = new ApiError(code, message); e.expose = true; return e; };
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -131,4 +133,67 @@ async function callsStatus(ctx) {
   return { ready: callsReady(ctx.env) };
 }
 
-export const CALL_HANDLERS = { callToken, callsStatus };
+// ---------- «Позвать команду» (пуш и Telegram) ----------
+// Только по кнопке в окне созвона, не автоматически. Письма не шлём: созвон идёт сейчас,
+// письмо прочитают через час. Кто уже в созвоне (presence.callAt свежий) — тому не шлём.
+export const INVITE_REPEAT_MS = 2 * 60 * 1000; // один человек в одном проекте — не чаще раза в 2 минуты
+const IN_CALL_MS = 2 * 60 * 1000;
+const MAX_INVITE = 50;
+
+export function buildCallInvite({ caller, boardTitle, boardId }) {
+  const title = `${caller} зовёт на созвон`;
+  const body = `${boardTitle} · нажмите, чтобы присоединиться`;
+  const url = `board.html?b=${encodeURIComponent(boardId)}&call=1`;
+  return { title, body, url, button: 'Присоединиться', text: `${title}\n${boardTitle}` };
+}
+
+/**
+ * callInvite { boardId, to?: [uid] } → { notified, inCall, total } | { tooSoon, waitS }
+ * to — кого позвать (по умолчанию всех участников, кроме себя).
+ */
+async function callInvite(ctx) {
+  const { uid, db, data, env } = ctx;
+  const fetchImpl = ctx.fetch || ((...a) => fetch(...a));
+  const boardId = typeof data.boardId === 'string' && ID_RE.test(data.boardId) ? data.boardId : null;
+  if (!boardId) throw err('invalid-argument', 'Некорректный boardId.');
+  const board = await db.get(`boards/${boardId}`);
+  if (!board) throw err('not-found', 'Проект не найден.');
+  const isOwner = board.owner === uid;
+  if (!isOwner && !(board.members || []).includes(uid)) throw err('permission-denied', 'Созвон доступен только участникам проекта.');
+  if (!callsReady(env)) throw err('failed-precondition', 'Звонки ещё не подключены.');
+
+  const team = [...new Set([board.owner, ...(board.members || [])].filter((x) => typeof x === 'string' && x && x !== uid))];
+  const wanted = Array.isArray(data.to) ? new Set(data.to.filter((x) => typeof x === 'string')) : null;
+  const targets = (wanted ? team.filter((x) => wanted.has(x)) : team).slice(0, MAX_INVITE);
+  if (!targets.length) return { notified: 0, inCall: 0, total: 0 };
+
+  const markPath = `call_invites/${boardId}_${uid}`;
+  const now = Date.now();
+  const wait = await db.runTransaction(async (tx) => {
+    const prev = await tx.get(markPath);
+    const left = prev ? INVITE_REPEAT_MS - (now - Number(prev.at)) : 0;
+    if (left > 0) return left;
+    tx.set(markPath, { by: uid, board: boardId, at: now });
+    return 0;
+  });
+  if (wait > 0) return { notified: 0, tooSoon: true, waitS: Math.ceil(wait / 1000) };
+
+  const key = await vapidKey(env).catch(() => null);
+  if (!key && !tgReady(env)) return { notified: 0, inCall: 0, total: targets.length, noChannels: true };
+  const users = board.users || {};
+  const m = buildCallInvite({
+    caller: clean((users[uid] && users[uid].name) || (ctx.token && ctx.token.name) || 'Участник').slice(0, 80),
+    boardTitle: clean(board.title || 'Проект').slice(0, 80),
+    boardId,
+  });
+  let notified = 0;
+  let inCall = 0;
+  for (const t of targets) {
+    const pres = await db.get(`boards/${boardId}/presence/${t}`).catch(() => null);
+    if (pres && now - Number(pres.callAt || 0) < IN_CALL_MS) { inCall++; continue; }
+    if (await deliverTo(db, env, fetchImpl, key, false, t, m, `blocko-call-${boardId}`, 'call').catch(() => false)) notified++;
+  }
+  return { notified, inCall, total: targets.length };
+}
+
+export const CALL_HANDLERS = { callToken, callsStatus, callInvite };

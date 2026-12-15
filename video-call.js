@@ -14,6 +14,8 @@
 // Перед входом — своя проверка камеры и микрофона (видео, уровень звука, выбор устройств,
 // войти без камеры/микрофона; выбор запоминается).
 // Окно сворачивается в маленькое (перетаскивается, место запоминается), звонок при этом не прерывается.
+// «Позвать» — выбрать, кого из команды позвать: им придёт пуш и сообщение в Telegram (callInvite).
+// Ссылка board.html?b=…&call=1 (из уведомления) сразу открывает проверку камеры перед входом.
 // =====================================================================
 (function (global) {
   'use strict';
@@ -170,16 +172,27 @@
     if (isLocal() || !boardId() || !global.BlockoAPI) return;
     try {
       const saved = JSON.parse(sessionStorage.getItem(STATUS_KEY) || 'null');
-      if (saved && Date.now() - saved.at < STATUS_TTL_MS) return showButton(!!saved.ready);
+      if (saved && Date.now() - saved.at < STATUS_TTL_MS) { showButton(!!saved.ready); if (saved.ready) openFromLink(); return; }
     } catch (e) { /* нет sessionStorage */ }
     try {
       const r = await global.BlockoAPI.call('callsStatus', {});
       const ready = !!(r && r.ready);
       try { sessionStorage.setItem(STATUS_KEY, JSON.stringify({ ready, at: Date.now() })); } catch (e) { /* ignore */ }
       showButton(ready);
+      if (ready) openFromLink();
     } catch (e) {
       showButton(false);
     }
+  }
+
+  /** board.html?b=…&call=1 (ссылка из уведомления «зовёт на созвон») — сразу проверка камеры */
+  function openFromLink() {
+    let url;
+    try { url = new URL(global.location.href); } catch (e) { return; }
+    if (url.searchParams.get('call') !== '1') return;
+    url.searchParams.delete('call');
+    try { global.history.replaceState(global.history.state, '', url.pathname + url.search + url.hash); } catch (e) { /* ignore */ }
+    start();
   }
 
   // ---------- скрипт Jitsi ----------
@@ -222,6 +235,9 @@
             <div data-call-title class="text-sm font-semibold truncate">Созвон · ${esc(boardTitle())}</div>
             <div data-call-sub class="text-[11px] text-white/60 truncate">Подключаем…</div>
           </div>
+          <button type="button" data-call-invite class="h-8 px-2 sm:px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition-colors shrink-0" title="Позвать команду: придёт уведомление на телефон и в Telegram" aria-label="Позвать команду в созвон" aria-haspopup="dialog" aria-expanded="false">
+            <i data-lucide="user-plus" class="w-4 h-4"></i><span class="hidden sm:inline">Позвать</span>
+          </button>
           <button type="button" data-call-mic class="hidden ${btnCls}" title="Выключить микрофон" aria-label="Выключить микрофон"><i data-lucide="mic" class="w-4 h-4"></i></button>
           <button type="button" data-call-mini class="${btnCls}" title="Свернуть — звонок продолжится, а доской можно пользоваться" aria-label="Свернуть окно звонка"><i data-lucide="minimize-2" class="w-4 h-4"></i></button>
           <button type="button" data-call-full class="hidden ${btnCls}" title="Развернуть" aria-label="Развернуть окно звонка"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
@@ -239,6 +255,7 @@
     wrap.querySelector('[data-call-leave]').addEventListener('click', () => leave());
     wrap.querySelector('[data-call-mini]').addEventListener('click', () => setMini(true));
     wrap.querySelector('[data-call-full]').addEventListener('click', () => setMini(false));
+    wrap.querySelector('[data-call-invite]').addEventListener('click', (e) => { e.stopPropagation(); toggleInvite(); });
     wrap.querySelector('[data-call-mic]').addEventListener('click', () => { if (S.api) { try { S.api.executeCommand('toggleAudio'); } catch (e) { /* ignore */ } } });
     // Двойной клик по полосе маленького окна разворачивает его
     wrap.querySelector('[data-call-bar]').addEventListener('dblclick', (e) => { if (S.mini && !e.target.closest('button')) setMini(false); });
@@ -282,6 +299,8 @@
     q('[data-call-title]').textContent = on ? 'Созвон' : `Созвон · ${boardTitle()}`;
     q('[data-call-bar]').classList.toggle('cursor-move', on);
     q('[data-call-leave-text]').classList.toggle('sm:inline', !on);
+    q('[data-call-invite]').classList.toggle('hidden', on);
+    if (on) closeInvite();
     renderLive();
   }
 
@@ -343,7 +362,7 @@
     if (!S.api) return '';
     let n = 1;
     try { n = S.api.getNumberOfParticipants(); } catch (e) { /* ignore */ }
-    if (n <= 1) return 'Вы пока одни. Позовите команду: у всех в проекте видна кнопка «Созвон».';
+    if (n <= 1) return 'Вы пока одни. Нажмите «Позвать» — команде придёт уведомление.';
     return `В созвоне ${n} ${plural(n, 'человек', 'человека', 'человек')}`;
   }
   function plural(n, one, few, many) {
@@ -352,6 +371,103 @@
     if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
     return many;
   }
+
+  // ---------- «Позвать команду» ----------
+  const INVITE_KEY = 'blocko_call_invited';
+  function team() {
+    const b = typeof boardData !== 'undefined' && boardData ? boardData : {};
+    const me = typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null;
+    const users = b.users || {};
+    const ids = [...new Set([b.owner, ...(Array.isArray(b.members) ? b.members : [])].filter((x) => typeof x === 'string' && x && x !== me))];
+    const live = new Set(othersInCall().map((x) => x.uid));
+    return ids.map((uid) => {
+      const u = users[uid] || {};
+      return { uid, name: String(u.name || 'Участник'), avatar: typeof u.avatar === 'string' && /^https:\/\//.test(u.avatar) ? u.avatar : '', inCall: live.has(uid) };
+    }).sort((a, b2) => a.name.localeCompare(b2.name, 'ru'));
+  }
+  function lastInvite() {
+    try { const v = JSON.parse(sessionStorage.getItem(INVITE_KEY) || 'null'); return v && v.b === boardId() ? v.at : 0; } catch (e) { return 0; }
+  }
+  function closeInvite() {
+    const pop = S.wrap && S.wrap.querySelector('[data-invite-pop]');
+    if (pop) pop.remove();
+    const btn = S.wrap && S.wrap.querySelector('[data-call-invite]');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+  }
+  function toggleInvite() {
+    if (!S.wrap) return;
+    if (S.wrap.querySelector('[data-invite-pop]')) return closeInvite();
+    const people = team();
+    const pop = document.createElement('div');
+    pop.setAttribute('data-invite-pop', '');
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Позвать команду в созвон');
+    pop.className = 'absolute right-2 sm:right-3 top-14 z-20 w-[min(20rem,calc(100%-1rem))] rounded-xl bg-gray-900 text-white ring-1 ring-white/15 shadow-2xl p-3';
+    const rows = people.map((p) => `
+      <label class="flex items-center gap-2.5 px-1.5 py-1.5 rounded-lg ${p.inCall ? 'opacity-60' : 'hover:bg-white/5 cursor-pointer'}">
+        <input type="checkbox" data-invite-uid="${esc(p.uid)}" class="w-4 h-4 accent-emerald-500" ${p.inCall ? 'disabled' : 'checked'}>
+        ${p.avatar ? `<img src="${esc(p.avatar)}" alt="" class="w-6 h-6 rounded-full object-cover">` : `<span class="w-6 h-6 rounded-full bg-white/15 flex items-center justify-center text-[11px] font-semibold">${esc(p.name.slice(0, 1).toUpperCase())}</span>`}
+        <span class="text-sm truncate flex-1">${esc(p.name)}</span>
+        ${p.inCall ? '<span class="text-[11px] text-emerald-400 shrink-0">в созвоне</span>' : ''}
+      </label>`).join('');
+    pop.innerHTML = people.length ? `
+      <div class="text-sm font-semibold mb-1">Позвать в созвон</div>
+      <div class="text-[11px] text-white/60 mb-2">Придёт уведомление на телефон и компьютер, а у кого подключён — в Telegram.</div>
+      <div class="max-h-56 overflow-y-auto -mx-1">${rows}</div>
+      <div data-invite-note class="hidden text-[11px] text-amber-300 mt-2"></div>
+      <div class="flex gap-2 mt-3">
+        <button type="button" data-invite-send class="flex-1 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-sm font-semibold transition-colors">Позвать</button>
+        <button type="button" data-invite-cancel class="h-9 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-sm transition-colors">Отмена</button>
+      </div>` : `
+      <div class="text-sm font-semibold mb-1">В проекте пока только вы</div>
+      <div class="text-[11px] text-white/60">Пригласите людей в проект (кнопка «Поделиться»), и их можно будет звать в созвон.</div>
+      <button type="button" data-invite-cancel class="mt-3 w-full h-9 rounded-lg bg-white/10 hover:bg-white/20 text-sm transition-colors">Понятно</button>`;
+    S.wrap.querySelector('[data-call-panel]').appendChild(pop);
+    const btn = S.wrap.querySelector('[data-call-invite]');
+    btn.setAttribute('aria-expanded', 'true');
+    pop.addEventListener('click', (e) => e.stopPropagation());
+    pop.querySelector('[data-invite-cancel]').addEventListener('click', closeInvite);
+    const send = pop.querySelector('[data-invite-send]');
+    if (!send) return;
+    const boxes = [...pop.querySelectorAll('[data-invite-uid]')];
+    const paint = () => {
+      const n = boxes.filter((x) => x.checked && !x.disabled).length;
+      send.disabled = n === 0;
+      send.textContent = n === boxes.filter((x) => !x.disabled).length && n > 1 ? 'Позвать всех' : 'Позвать';
+    };
+    boxes.forEach((x) => x.addEventListener('change', paint));
+    paint();
+    const ago = Date.now() - lastInvite();
+    if (ago < 2 * 60 * 1000) {
+      const note = pop.querySelector('[data-invite-note]');
+      note.textContent = 'Вы уже звали команду пару минут назад.';
+      note.classList.remove('hidden');
+    }
+    send.addEventListener('click', async () => {
+      const to = boxes.filter((x) => x.checked && !x.disabled).map((x) => x.getAttribute('data-invite-uid'));
+      if (!to.length) return;
+      send.disabled = true;
+      send.textContent = 'Отправляем…';
+      try {
+        const r = await global.BlockoAPI.call('callInvite', { boardId: boardId(), to });
+        closeInvite();
+        if (r && r.tooSoon) return toast('Уже позвали', `Позвать ещё раз можно через ${Math.max(1, Math.ceil((r.waitS || 60) / 60))} мин.`, 'clock');
+        try { sessionStorage.setItem(INVITE_KEY, JSON.stringify({ b: boardId(), at: Date.now() })); } catch (e) { /* ignore */ }
+        const n = (r && r.notified) || 0;
+        if (n > 0) toast('Команду позвали', `Уведомление получили ${n} ${plural(n, 'человек', 'человека', 'человек')}.`, 'bell-ring', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
+        else if (r && r.inCall && r.inCall === r.total) toast('Все уже в созвоне', 'Звать некого.', 'users', 'text-emerald-500', 'bg-emerald-50 dark:bg-emerald-900/20');
+        else toast('Уведомление не дошло', 'У выбранных людей не включены уведомления. Напишите им в чат проекта.', 'bell-off');
+      } catch (e) {
+        console.warn('[call invite]', e);
+        send.disabled = false;
+        paint();
+        const [title, desc] = errorText(e);
+        toast(title === 'Не получилось начать созвон' ? 'Не получилось позвать' : title, desc);
+      }
+    });
+  }
+  // Клик мимо окошка «Позвать» закрывает его
+  document.addEventListener('click', () => closeInvite());
 
   function errorText(e) {
     const code = global.BlockoAPI ? global.BlockoAPI.errorCode(e) : '';
@@ -693,6 +809,12 @@
     // BlockoAPI ждёт вход: проверяем, когда Firebase узнает пользователя
     const auth = global.firebase && global.firebase.auth && global.firebase.auth();
     if (auth) auth.onAuthStateChanged((u) => { if (u) checkReady(); else showButton(false); });
+    // Нажали уведомление, а вкладка проекта уже открыта — открываем созвон в ней
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'blocko-open-call' && (!e.data.boardId || e.data.boardId === boardId()) && S.ready) start();
+      });
+    }
   }
 
   global.BlockoCall = { start, leave, minimize: () => setMini(true), expand: () => setMini(false), active: () => !!S.api, inCall: () => othersInCall(), refreshStatus: () => { try { sessionStorage.removeItem(STATUS_KEY); } catch (e) { /* ignore */ } return checkReady(); } };
