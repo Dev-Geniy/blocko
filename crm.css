@@ -268,6 +268,9 @@ select.crm-in option { background: var(--crm-card); color: var(--crm-text); }
 .crm-leads__hint { font-size: 12.5px; color: var(--crm-mute); line-height: 1.5; margin: 0; }
 .crm-leads__hint code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--crm-line); }
 .crm-leads__meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--crm-mute); }
+.crm-leads__rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+.crm-leads__rules .crm-field { margin-bottom: 4px; }
+@media (max-width: 640px) { .crm-leads__rules { grid-template-columns: 1fr; } }
 .crm-leads__code { border: 1px solid var(--crm-line); border-radius: 14px; padding: 10px 14px; }
 .crm-leads__code > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; list-style: none; }
 .crm-leads__code > summary::-webkit-details-marker { display: none; }
