@@ -199,3 +199,33 @@ test('повторная заявка с тем же телефоном идёт
   assert.notEqual(d.body.id, a.body.id);
   assert.equal(clients(t).length, 2);
 });
+
+test('правила: этап, ответственный по очереди, источник по умолчанию', async () => {
+  const t = setup(); seed(t);
+  t.g.put(`boards/${B}/crms/${C}`, {
+    name: 'Продажи', createdBy: 'u1', access: { u1: 'admin', u2: 'edit', u3: 'view' }, members: ['u1', 'u2', 'u3'],
+    stages: [{ id: 'st_new', name: 'Новая' }, { id: 'st_call', name: 'Звонок' }, { id: 'st_won', name: 'Успех', kind: 'won' }],
+  });
+  const { url } = await enable(t);
+  const bad = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { stage: 'st_won' } }, 'u1');
+  assert.equal(bad.status, 400);
+  const badOwner = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { ownerId: 'u3' } }, 'u1');
+  assert.equal(badOwner.status, 400, 'наблюдатель не ведёт клиентов');
+  const ok = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { stage: 'st_call', round: true, source: 'Реклама' } }, 'u1');
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.deepEqual(ok.body.result.rules, { stage: 'st_call', ownerId: '', round: true, source: 'Реклама' });
+  const owners = [];
+  for (const p of ['1111111', '2222222', '3333333']) {
+    const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: p }) });
+    const c = t.g.read(`boards/${B}/crms/${C}/clients/${r.body.id}`);
+    assert.equal(c.stage, 'st_call');
+    assert.equal(c.source, 'Реклама');
+    owners.push(c.ownerId);
+  }
+  assert.deepEqual(owners, ['u1', 'u2', 'u1']);
+  await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { round: false, ownerId: 'u2' } }, 'u1');
+  const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '4444444', source: 'Telegram' }) });
+  const c = t.g.read(`boards/${B}/crms/${C}/clients/${r.body.id}`);
+  assert.equal(c.ownerId, 'u2');
+  assert.equal(c.source, 'Telegram', 'источник из формы важнее правила');
+});
