@@ -140,16 +140,16 @@ export const INVITE_REPEAT_MS = 2 * 60 * 1000; // один человек в о�
 const IN_CALL_MS = 2 * 60 * 1000;
 const MAX_INVITE = 50;
 
-export function buildCallInvite({ caller, boardTitle, boardId }) {
+export function buildCallInvite({ caller, boardTitle, boardId, cardId, cardTitle }) {
   const title = `${caller} зовёт на созвон`;
-  const body = `${boardTitle} · нажмите, чтобы присоединиться`;
-  const url = `board.html?b=${encodeURIComponent(boardId)}&call=1`;
+  const body = cardId ? `По задаче «${cardTitle}» · ${boardTitle}` : `${boardTitle} · нажмите, чтобы присоединиться`;
+  const url = `board.html?b=${encodeURIComponent(boardId)}${cardId ? `&c=${encodeURIComponent(cardId)}` : ''}&call=1`;
   return { title, body, url, button: 'Присоединиться', text: `${title}\n${boardTitle}` };
 }
 
 /**
- * callInvite { boardId, to?: [uid] } → { notified, inCall, total } | { tooSoon, waitS }
- * to — кого позвать (по умолчанию всех участников, кроме себя).
+ * callInvite { boardId, to?: [uid], cardId? } → { notified, inCall, total } | { tooSoon, waitS }
+ * to — кого позвать (по умолчанию всех участников, кроме себя); cardId — созвон по этой задаче.
  */
 async function callInvite(ctx) {
   const { uid, db, data, env } = ctx;
@@ -180,8 +180,16 @@ async function callInvite(ctx) {
 
   const key = await vapidKey(env).catch(() => null);
   if (!key && !tgReady(env)) return { notified: 0, inCall: 0, total: targets.length, noChannels: true };
+  // Созвон по задаче: название берём из самой карточки (в архиве или чужая — зовём просто в созвон)
+  let card = null;
+  if (typeof data.cardId === 'string' && ID_RE.test(data.cardId)) {
+    const c = await db.get(`boards/${boardId}/cards/${data.cardId}`).catch(() => null);
+    if (c && !c.archived) card = { id: data.cardId, title: clean(c.title || 'Без названия').replace(/\s+/g, ' ').slice(0, 120) };
+  }
   const users = board.users || {};
   const m = buildCallInvite({
+    cardId: card ? card.id : null,
+    cardTitle: card ? card.title : '',
     caller: clean((users[uid] && users[uid].name) || (ctx.token && ctx.token.name) || 'Участник').slice(0, 80),
     boardTitle: clean(board.title || 'Проект').slice(0, 80),
     boardId,
