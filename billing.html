@@ -99,6 +99,14 @@
     .inv-copy { flex: none; width: 2rem; height: 2rem; border-radius: .6rem; display: inline-flex; align-items: center; justify-content: center; color: rgb(107 114 128); }
     .inv-copy:hover { background: rgb(243 244 246); color: rgb(17 24 39); }
     .dark .inv-copy:hover { background: rgb(31 41 55); color: #fff; }
+    /* Крупная цифра + мелкая сокращённая подпись рядом: «$4 /мес.» */
+    .ck-unit { margin-left: .2rem; font-size: 12px; font-weight: 600; opacity: .55; letter-spacing: 0; }
+    .ck-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .6rem; border-radius: 999px; background: rgba(255,255,255,.08); font-size: 12px; font-weight: 600; color: rgba(255,255,255,.8); white-space: nowrap; }
+    .ck-chip b { color: #fff; font-variant-numeric: tabular-nums; }
+    .ck-period { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .ck-period .ck-pnum { font-size: 1.25rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+    .ck-terms li { position: relative; padding-left: 1rem; }
+    .ck-terms li::before { content: ""; position: absolute; left: 0; top: .6em; width: .35rem; height: .35rem; border-radius: 999px; background: currentColor; opacity: .35; }
     details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
     details[open] .ck-chev { transform: rotate(180deg); }
   </style>
@@ -132,7 +140,7 @@
   <section class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6" aria-labelledby="planTitle">
     <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Ваш тариф</p>
     <h2 id="planTitle" class="mt-0.5 text-xl sm:text-2xl font-extrabold tracking-tight">Личный</h2>
-    <p id="planDesc" class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.</p>
+    <p id="planDesc" class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы + 2 редактора бесплатно · 10 МБ</p>
     <div id="meters" class="mt-5 grid sm:grid-cols-2 gap-5"></div>
   </section>
 
@@ -146,8 +154,8 @@
 
     <!-- Шаг 1. Места -->
     <div id="step1" class="mt-6">
-      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Сколько мест нужно команде?</h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Вы и 2 редактора — бесплатно. Зрители всегда бесплатно.</p>
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Сколько мест?</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">+2 редактора и зрители — бесплатно</p>
 
       <div class="mt-5 grid gap-3" role="radiogroup" aria-label="Как оплатить места">
         <div id="optPromo" class="ck-opt ck-opt--promo ck-xmas" data-opt="promo">
@@ -156,32 +164,30 @@
           <label class="flex items-start gap-3 cursor-pointer">
             <input type="radio" name="ckOpt" value="promo" class="ck-radio">
             <span class="flex-1 min-w-0">
-              <span class="flex flex-wrap items-center gap-2"><b class="text-base sm:text-lg">Команда на весь 2027 год</b><span class="ck-hot inline-flex items-center gap-1"><i data-lucide="snowflake" class="w-3 h-3"></i>Новогодняя цена</span></span>
-              <span class="block mt-1 text-sm text-white/70">От 10 мест + 2 бесплатных, 1 ГБ, все функции и Claude</span>
+              <span class="flex flex-wrap items-center gap-2"><b class="text-base sm:text-lg">Команда · 2027</b><span class="ck-hot inline-flex items-center gap-1"><i data-lucide="snowflake" class="w-3 h-3"></i><span id="promoPct">−27%</span></span></span>
+              <span class="block mt-1 text-sm text-white/60">Весь год · все функции</span>
             </span>
             <span class="text-right flex-none" aria-live="polite">
-              <s id="promoOld" class="block text-sm font-semibold text-white/45 leading-none">$400</s>
-              <b id="promoTotal" class="ck-new block text-4xl font-black tracking-tight leading-tight tabular-nums">$290</b>
-              <span class="block text-[11px] text-white/55" data-promo-uah></span>
+              <s id="promoOld" class="block text-sm font-semibold text-white/40 leading-none">$400</s>
+              <span class="flex items-baseline justify-end"><b id="promoTotal" class="ck-new text-4xl font-black tracking-tight leading-tight tabular-nums">$290</b><span class="ck-unit text-white">/год</span></span>
             </span>
           </label>
           <div class="ck-seatbox">
             <div class="flex items-center justify-between gap-4">
               <div class="min-w-0">
-                <label for="promoSeats" class="block text-[11px] font-semibold uppercase tracking-wider text-white/55">Мест по акции</label>
-                <span class="mt-1 flex items-baseline gap-2"><input id="promoSeats" type="number" inputmode="numeric" min="10" max="200" value="10" class="ck-seatnum" aria-describedby="promoSeatNote"><span id="promoSeatsWord" class="text-sm text-white/60">мест</span></span>
+                <label for="promoSeats" class="sr-only">Мест по акции, от 10</label>
+                <span class="flex items-baseline gap-2"><input id="promoSeats" type="number" inputmode="numeric" min="10" max="200" value="10" class="ck-seatnum"><span class="text-sm font-semibold text-white/60"><span id="promoSeatsWord">мест</span> × <b class="text-amber-300" id="promoSeatPrice">$29</b></span></span>
               </div>
               <div id="promoStepper" class="flex items-center gap-2.5">
                 <button type="button" id="promoMinus" class="ck-minus" aria-label="Убрать место" title="Минимум 10 мест"><i data-lucide="minus" class="w-4 h-4"></i></button>
                 <button type="button" id="promoPlus" class="ck-plus" aria-label="Добавить место" title="Добавить место"><i data-lucide="plus" class="w-7 h-7" stroke-width="2.75"></i></button>
               </div>
             </div>
-            <p id="promoSeatNote" class="mt-3 flex items-start gap-2 text-[13px] leading-snug text-white/80"><i data-lucide="gift" class="w-4 h-4 mt-px flex-none text-amber-300"></i><span>Каждое место — <b class="text-amber-300">$29</b> <s class="text-white/45">$40</s> на весь год. Все добавленные места тоже по акционной цене.</span></p>
           </div>
-          <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-white/70">
-            <span class="inline-flex items-center gap-1.5"><i data-lucide="timer" class="w-3.5 h-3.5 text-amber-300"></i>До конца акции
-              <b id="promoTimer" class="tabular-nums text-white" role="timer"><span data-t="d">0</span> дн. <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></b></span>
-            <span class="inline-flex items-center gap-1.5"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i>Акцию могут взять ещё <b id="promoLeft" class="text-amber-300">78</b> из <span id="promoLimit">100</span> команд</span>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
+            <span class="ck-chip" title="До конца акции"><i data-lucide="timer" class="w-3.5 h-3.5 text-amber-300"></i><span class="sr-only">До конца акции</span>
+              <b id="promoTimer" role="timer"><span data-t="d">0</span>д <span data-t="h">00</span>:<span data-t="m">00</span>:<span data-t="s">00</span></b></span>
+            <span class="ck-chip" title="Сколько команд ещё могут взять акцию"><i data-lucide="flame" class="w-3.5 h-3.5 text-rose-400"></i><b id="promoLeft" class="!text-amber-300">78</b>/<span id="promoLimit">100</span> команд</span>
           </div>
           <p id="promoFit" class="hidden mt-3 text-xs text-white/80"></p>
           <p id="promoState" class="hidden mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold"></p>
@@ -192,13 +198,13 @@
             <input type="radio" name="ckOpt" value="custom" class="ck-radio">
             <span class="flex-1 min-w-0">
               <b class="text-base sm:text-lg">Своё количество мест</b>
-              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">$4 за место в месяц · за год 2 месяца в подарок</span>
+              <span class="block mt-1 text-sm text-gray-500 dark:text-gray-400">Помесячно · от 1 места</span>
             </span>
-            <span class="text-right flex-none"><b id="cTop" class="block text-2xl font-extrabold tracking-tight">$4</b><span id="cTopSub" class="block text-[11px] text-gray-400">за 1 месяц</span></span>
+            <span class="text-right flex-none"><span class="flex items-baseline justify-end"><b id="cTop" class="text-3xl font-extrabold tracking-tight tabular-nums">$4</b><span id="cTopUnit" class="ck-unit">/мес.</span></span><span id="cTopSub" class="block text-[11px] text-gray-400">1 место</span></span>
           </label>
           <div id="customBody" class="hidden mt-4 pt-4 border-t border-gray-100 dark:border-gray-800 space-y-4">
             <div>
-              <div class="flex items-center justify-between gap-3"><label class="text-sm font-semibold" for="tSeats">Платных мест</label><span id="tSeatsHint" class="text-xs text-gray-400 text-right"></span></div>
+              <div class="flex items-center justify-between gap-3"><label class="text-sm font-semibold" for="tSeats">Места</label><span id="tSeatsHint" class="text-xs text-gray-400 text-right"></span></div>
               <div class="mt-2 flex items-center gap-2">
                 <button type="button" class="t-step w-11 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-bold text-lg" data-t="tSeats" data-d="-1" aria-label="Меньше мест">−</button>
                 <input id="tSeats" type="number" min="1" max="200" value="1" class="h-11 w-20 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-center font-bold text-lg outline-none focus:border-blue-500">
@@ -206,11 +212,11 @@
               </div>
             </div>
             <div>
-              <p class="text-sm font-semibold">На сколько</p>
+              <p class="text-sm font-semibold">Срок</p>
               <div class="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Период оплаты">
-                <button type="button" role="radio" data-m="1" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold">1 месяц</button>
-                <button type="button" role="radio" data-m="6" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">6 месяцев<span class="ck-gift">−10%</span></button>
-                <button type="button" role="radio" data-m="12" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold leading-tight">Год<span class="ck-gift">2 мес. в подарок</span></button>
+                <button type="button" role="radio" data-m="1" aria-label="1 месяц" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">1</span><span class="ck-unit">мес.</span></span></button>
+                <button type="button" role="radio" data-m="6" aria-label="6 месяцев, скидка 10%" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">6</span><span class="ck-unit">мес.</span></span><span class="ck-gift">−10%</span></button>
+                <button type="button" role="radio" data-m="12" aria-label="12 месяцев, 2 месяца в подарок" class="ck-period h-14 rounded-xl border border-gray-200 dark:border-gray-700"><span><span class="ck-pnum">12</span><span class="ck-unit">мес.</span></span><span class="ck-gift">+2 в подарок</span></button>
               </div>
               <p id="tSave" class="mt-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400 empty:hidden"></p>
             </div>
@@ -223,26 +229,26 @@
 
     <!-- Шаг 2. Память: предложить и дать пропустить -->
     <div id="step2" class="mt-6" hidden>
-      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Нужно больше памяти?</h2>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">1 ГБ уже входит: хватает на задачи, чат и обычные файлы. Добавьте, если храните видео или большие архивы.</p>
+      <h2 class="ck-title text-2xl font-extrabold tracking-tight" tabindex="-1">Больше памяти?</h2>
+      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">1 ГБ уже входит</p>
       <div class="mt-5 grid sm:grid-cols-2 gap-3">
         <div class="ck-pack" data-pack="tP10">
           <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center flex-none"><i data-lucide="hard-drive" class="w-5 h-5"></i></span>
-            <div class="flex-1 min-w-0"><b>+10 ГБ</b><span class="block text-xs text-gray-500 dark:text-gray-400">Фото, документы, голосовые</span></div>
-            <b class="text-right">$3<span class="block text-[11px] font-normal text-gray-400">в месяц</span></b></div>
+            <div class="flex-1 min-w-0 self-center"><b class="text-xl font-extrabold tracking-tight">+10<span class="ck-unit">ГБ</span></b></div>
+            <span class="self-center flex items-baseline"><b class="text-xl font-extrabold tracking-tight">$3</b><span class="ck-unit">/мес.</span></span></div>
           <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tP10" data-d="-1" aria-label="Убрать 10 ГБ">−</button><output id="tP10" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tP10" data-d="1" aria-label="Добавить 10 ГБ">+</button></div>
         </div>
         <div class="ck-pack" data-pack="tP100">
           <div class="flex items-start gap-3"><span class="w-10 h-10 rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center flex-none"><i data-lucide="database" class="w-5 h-5"></i></span>
-            <div class="flex-1 min-w-0"><b>+100 ГБ</b><span class="block text-xs text-gray-500 dark:text-gray-400">Видео и большие архивы</span></div>
-            <b class="text-right">$7<span class="block text-[11px] font-normal text-gray-400">в месяц</span></b></div>
+            <div class="flex-1 min-w-0 self-center"><b class="text-xl font-extrabold tracking-tight">+100<span class="ck-unit">ГБ</span></b></div>
+            <span class="self-center flex items-baseline"><b class="text-xl font-extrabold tracking-tight">$7</b><span class="ck-unit">/мес.</span></span></div>
           <div class="mt-3 flex items-center justify-end gap-2"><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="-1" aria-label="Убрать 100 ГБ">−</button><output id="tP100" class="w-6 text-center font-bold">0</output><button type="button" class="t-step ck-step-btn" data-t="tP100" data-d="1" aria-label="Добавить 100 ГБ">+</button></div>
         </div>
       </div>
       <div class="mt-6 grid gap-2 sm:grid-cols-[auto_1fr_1.4fr]">
         <button type="button" data-go="1" class="h-12 px-4 rounded-xl text-sm font-semibold text-gray-500 hover:text-gray-900 dark:hover:text-white inline-flex items-center justify-center gap-1.5 order-3 sm:order-none"><i data-lucide="arrow-left" class="w-4 h-4"></i>Назад</button>
         <button type="button" id="skip2" class="h-12 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold order-2 sm:order-none">Пропустить</button>
-        <button type="button" id="toStep3" class="h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold sm:col-start-3 order-1 sm:order-none">Пропустить и перейти к оплате</button>
+        <button type="button" id="toStep3" class="h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold sm:col-start-3 order-1 sm:order-none">К оплате</button>
       </div>
     </div>
 
@@ -277,7 +283,21 @@
     </div>
   </details>
 
-  <p class="text-center text-xs text-gray-400">Без подписок и автосписаний. Условия — в <a href="terms.html" class="underline hover:text-gray-600 dark:hover:text-gray-200">договоре оферты</a>.</p>
+  <!-- Условия: всё, что не нужно на баннерах -->
+  <section id="terms" class="rounded-3xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-5 sm:p-6" aria-labelledby="termsTitle">
+    <h2 id="termsTitle" class="text-base font-bold">Условия</h2>
+    <ul class="ck-terms mt-3 space-y-2 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+      <li>Вы и 2 редактора работают бесплатно. Зрители всегда бесплатно и без ограничений.</li>
+      <li><b>Команда · 2027 (новогодняя акция).</b> От 10 мест, каждое — $29 вместо $40 за весь год. Все добавленные места тоже по $29. Плюс 2 бесплатных места, 1 ГБ, все функции и подключение Claude. Тариф действует до 31 декабря 2027 года. Купить по этой цене можно до 31 декабря, число команд ограничено.</li>
+      <li><b>Своё количество мест.</b> $4 за место в месяц. За 6 месяцев — скидка 10%, за год — 2 месяца в подарок (12 месяцев по цене 10). Новый период начинается после подтверждения оплаты или после конца уже оплаченного.</li>
+      <li><b>Память.</b> 1 ГБ входит и хватает на задачи, чат и обычные файлы. +10 ГБ за $3 в месяц — для фото, документов и голосовых. +100 ГБ за $7 в месяц — для видео и больших архивов.</li>
+      <li><b>Оплата.</b> Один платёж картой любого банка, Apple Pay или Google Pay на странице monobank. Без подписок и автосписаний.</li>
+      <li>В комментарии к платежу укажите код счёта. После оплаты monobank покажет ссылку «Подяка»: откройте её, войдя в аккаунт Blocko, и мы сразу увидим платёж.</li>
+      <li>Тариф включается после проверки оплаты, обычно до 12 часов.</li>
+      <li>Если оплата не подтверждена или вы передумали до подтверждения — вернём деньги на карту отправителя.</li>
+    </ul>
+    <p class="mt-4 text-xs text-gray-400">Полные условия — в <a href="terms.html" class="underline hover:text-gray-600 dark:hover:text-gray-200">договоре оферты</a>.</p>
+  </section>
 </main>
 
 <!-- Счёт на тариф (из списка «Ваши счета») -->
@@ -337,7 +357,7 @@
   }
 
   const PLAN_COPY = {
-    free: ['Личный', 'Вы и 2 редактора бесплатно, зрители без ограничений, 10 МБ.'],
+    free: ['Личный', 'Вы + 2 редактора бесплатно · 10 МБ'],
     trial: ['Команда · пробный месяц', ''],
     team: ['Команда', ''],
   };
@@ -372,8 +392,8 @@
     const [title, desc] = PLAN_COPY[b.plan] || PLAN_COPY.free;
     $('planTitle').textContent = title;
     let d = desc;
-    if (b.plan === 'trial' && b.trialEndsAt) d = `Бесплатно до ${B.fmtDate(b.trialEndsAt)}. Со второго месяца пользования начнётся списание: $${Math.max(1, b.editorsUsed - b.freeEditors) * B.PRICES.seatUsd}/мес.`;
-    if (b.plan === 'team') d = `${b.paidSeats} ${B.plural(b.paidSeats, 'оплаченное место', 'оплаченных места', 'оплаченных мест')} + ${b.freeEditors} бесплатных, ${B.fmtBytes(b.storageLimit)}${b.paidUntil ? ` · оплачено до ${new Date(b.paidUntil - 1).toLocaleDateString('ru-RU')}` : ''}.`;
+    if (b.plan === 'trial' && b.trialEndsAt) d = `Бесплатно до ${B.fmtDate(b.trialEndsAt)} · потом $${Math.max(1, b.editorsUsed - b.freeEditors) * B.PRICES.seatUsd}/мес.`;
+    if (b.plan === 'team') d = `${b.paidSeats} + ${b.freeEditors} ${B.plural(b.paidSeats + b.freeEditors, 'место', 'места', 'мест')} · ${B.fmtBytes(b.storageLimit)}${b.paidUntil ? ` · до ${new Date(b.paidUntil - 1).toLocaleDateString('ru-RU')}` : ''}`;
     $('planDesc').textContent = d;
     $('meters').innerHTML = B.editorsMeter(b) + B.storageMeter(b);
 
@@ -438,7 +458,8 @@
     $('promoSeatsWord').textContent = B.plural(q.seats, 'место', 'места', 'мест');
     $('promoOld').textContent = `$${q.full}`;
     $('promoTotal').textContent = `$${q.usd}`;
-    document.querySelectorAll('[data-promo-uah]').forEach((el) => { el.textContent = B.fmtUah(q.uah); });
+    $('promoSeatPrice').textContent = `$${P.seatYearUsd}`;
+    $('promoPct').textContent = `−${Math.floor((1 - P.seatYearUsd / B.PRICES.annualSeatUsd) * 100)}%`;
     $('promoStepper').classList.toggle('hidden', locked);
     $('promoMinus').disabled = locked || q.seats <= PROMO_MIN;
     $('promoPlus').disabled = locked || q.seats >= PROMO_MAX;
@@ -462,10 +483,10 @@
     if (opt === 'promo') {
       const q = promoQuote();
       label = promoLocked() ? 'Посмотреть оплату'
-        : promoNeedsUpdate() ? `Обновить счёт — ${seatsWord(q.seats)} за $${q.usd}`
-          : mine && mine.code ? 'Открыть мой счёт' : `Дальше — ${seatsWord(q.seats)} за $${q.usd} на весь 2027 год`;
+        : promoNeedsUpdate() ? `Обновить счёт · $${q.usd}`
+          : mine && mine.code ? 'Открыть мой счёт' : `Дальше · $${q.usd}`;
     }
-    else { const q = tQuote(); label = `Дальше — ${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} за $${q.seatsUsd}`; }
+    else { const q = tQuote(); label = `Дальше · $${q.seatsUsd}`; }
     $('toStep2').textContent = label;
   }
 
@@ -513,9 +534,9 @@
     renderPromoSeats();
     const st = $('promoState');
     let s = '';
-    if (mine && mine.status === 'paid') s = 'Оплачено. Тариф «Команда» активен до 31 декабря 2027 года.';
-    else if (mine && mine.status === 'claimed') s = `Платёж на проверке · счёт № ${mine.code}`;
-    else if (mine && mine.code) s = `Ваш счёт № ${mine.code} ждёт оплаты${promoNeedsUpdate() ? ` · в нём ${seatsWord(Number(mine.seats))}, нажмите «Обновить счёт»` : ''}`;
+    if (mine && mine.status === 'paid') s = '✓ Оплачено · до 31.12.2027';
+    else if (mine && mine.status === 'claimed') s = `На проверке · № ${mine.code}`;
+    else if (mine && mine.code) s = `Счёт № ${mine.code} ждёт оплаты${promoNeedsUpdate() ? ` · в нём ${seatsWord(Number(mine.seats))}` : ''}`;
     st.textContent = s;
     st.classList.toggle('hidden', !s);
     renderFit();
@@ -524,7 +545,7 @@
   }
 
   function trustLine() {
-    return '<p class="mt-3 text-[11px] text-gray-400 text-center flex items-center justify-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>Карта любого банка, Apple Pay, Google Pay · без автосписаний</p>';
+    return '<p class="mt-3 text-[11px] text-gray-400 text-center flex items-center justify-center gap-1.5"><i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-500"></i>Один платёж · без автосписаний</p>';
   }
   const sumRow = (k, v, u) => `<div class="flex justify-between gap-3 py-2"><dt class="text-gray-500 dark:text-gray-400">${k}</dt><dd class="text-right font-semibold">${v}${u ? `<span class="block text-[11px] font-normal text-gray-400">${u}</span>` : ''}</dd></div>`;
 
@@ -555,16 +576,14 @@
     const full = p && p.reserved >= p.limit;
     const q = promoQuote();
     return `<dl class="text-sm divide-y divide-gray-100 dark:divide-gray-800">
-        ${sumRow('Тариф', `«Команда» · ${seatsWord(q.seats)} + 2 бесплатных`)}
-        ${sumRow(`${seatsWord(q.seats)} × $${P.seatYearUsd}`, `$${q.usd}`, `$${P.seatYearUsd} вместо $${B.PRICES.annualSeatUsd} за место на год`)}
-        ${sumRow('Хранилище', '1 ГБ')}
-        ${sumRow('Срок', 'до 31 декабря 2027')}
+        ${sumRow('Места', `${q.seats} + 2`)}
+        ${sumRow('Память', '1 ГБ')}
+        ${sumRow('Срок', 'до 31.12.2027')}
       </dl>
       <div class="mt-3 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
-        <span class="text-sm text-gray-500">К оплате</span>
-        <span class="text-right"><s class="text-sm font-semibold text-gray-400 mr-1.5">$${q.full}</s><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.fmtUah(q.uah)} · один платёж</span></span>
+        <span class="text-sm text-gray-500">К оплате<span class="block mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400">−$${q.full - q.usd}</span></span>
+        <span class="text-right"><s class="text-sm font-semibold text-gray-400 mr-1.5">$${q.full}</s><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.fmtUah(q.uah)}</span></span>
       </div>
-      <p class="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400 text-right">Экономия $${q.full - q.usd} · цена только до 31 декабря</p>
       <button type="button" id="getInvoice" ${full ? 'disabled' : ''} class="mt-5 w-full h-14 rounded-xl bg-gradient-to-r from-blue-600 to-violet-600 hover:brightness-110 disabled:opacity-60 text-white font-bold shadow-lg shadow-blue-600/30">${full ? 'Все брони по акции заняты' : `Получить счёт на $${q.usd}`}</button>
       ${trustLine()}`;
   }
@@ -575,10 +594,9 @@
     return `<dl class="text-sm divide-y divide-gray-100 dark:divide-gray-800">${quoteLines(q)}</dl>
       <div class="mt-3 pt-4 border-t border-gray-200 dark:border-gray-700 flex items-end justify-between gap-3">
         <span class="text-sm text-gray-500">К оплате</span>
-        <span class="text-right"><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.uah(q.usd)} · один платёж</span></span>
+        <span class="text-right"><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.uah(q.usd)}</span></span>
       </div>
       <button type="button" id="tCreate" class="mt-5 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт на $${q.usd}</button>
-      <p class="mt-2 text-[11px] text-gray-400 text-center">Тариф включится после проверки оплаты, обычно до 12 часов</p>
       ${trustLine()}`;
   }
 
@@ -645,7 +663,7 @@
         ${sp.card ? `<div class="inv-row"><dt>Карта банки</dt><dd class="font-mono tracking-wide">${esc(sp.card)}</dd>${copyBtn(sp.card.replace(/\s+/g, ''), 'номер карты')}</div>` : ''}
         <div class="inv-row"><dt>К оплате</dt><dd><span class="text-2xl font-extrabold">${B.fmtUah(sp.uah)}</span> <span class="text-xs font-medium text-gray-400">$${sp.usd}</span></dd>${copyBtn(String(sp.uah), 'сумму')}</div>
       </dl>
-      <div class="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100 p-3 text-xs leading-relaxed flex gap-2"><i data-lucide="message-square-text" class="w-4 h-4 flex-none"></i><span>В комментарии к платежу оставьте код <b>${esc(sp.code)}</b> — по нему мы найдём оплату. После оплаты monobank покажет ссылку «Подяка» — откройте её, и мы сразу увидим ваш платёж.</span></div>
+      <div class="mt-3 rounded-2xl bg-amber-50 dark:bg-amber-500/10 text-amber-900 dark:text-amber-100 p-3 text-xs leading-relaxed flex gap-2"><i data-lucide="message-square-text" class="w-4 h-4 flex-none"></i><span>Код <b>${esc(sp.code)}</b> — в комментарий к платежу</span></div>
       <div class="mt-4 grid gap-2">
         ${sp.link ? `<a href="${esc(sp.link)}" target="_blank" rel="noopener" class="h-12 rounded-xl bg-[#141414] hover:bg-black text-white font-bold inline-flex items-center justify-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Оплатить ${B.fmtUah(sp.uah)} в monobank</a>` : ''}
         <div class="grid grid-cols-2 gap-2">
@@ -653,7 +671,7 @@
           <button type="button" data-act="print" class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm font-semibold inline-flex items-center justify-center gap-1.5"><i data-lucide="printer" class="w-4 h-4"></i> Счёт PDF</button>
         </div>
       </div>
-      <p class="mt-3 text-[11px] text-gray-400 leading-relaxed">Картой любого банка, Apple Pay или Google Pay на странице monobank. Если оплата не пришла или вы передумали до подтверждения — вернём деньги на карту отправителя.</p>
+      <p class="mt-3 text-[11px] text-gray-400">Карта, Apple Pay, Google Pay · <a href="#terms" class="underline">условия</a></p>
     </div>`;
   }
   function bindInvoice(root, spec, target, claim) {
@@ -785,7 +803,7 @@
   // Цена за период — как periodUsd на сервере: год — 10 месяцев (2 в подарок), полгода — скидка 10%
   const HALF_YEAR_PCT = 10;
   const periodUsd = (monthly, m) => (m === 12 ? monthly * 10 : m === 6 ? Math.round((monthly * 6 * (100 - HALF_YEAR_PCT)) / 100) : monthly * m);
-  const discountText = (m) => (m === 12 ? '2 месяца в подарок' : m === 6 ? `Скидка ${HALF_YEAR_PCT}%` : '');
+  const discountText = (m) => (m === 12 ? '2 мес. в подарок' : m === 6 ? `Скидка ${HALF_YEAR_PCT}%` : '');
   function tQuote() {
     const seats = Math.max(1, Math.min(200, tVal('tSeats')));
     const p10 = tVal('tP10'); const p100 = tVal('tP100');
@@ -796,10 +814,9 @@
     return { seats, months: tMonths, plus10: p10, plus100: p100, seatsUsd, packsUsd, usd: seatsUsd + packsUsd, full: (seatsMonth + packsMonth) * tMonths };
   }
   function quoteLines(q) {
-    const per = monthsText(q.months);
-    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × $4 × ${per}`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
-    if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${per}`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
-    if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${per}`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
+    let html = sumRow(`${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} × ${q.months} мес.`, `$${q.seats * B.PRICES.seatUsd * q.months}`);
+    if (q.plus10) html += sumRow(`+${q.plus10 * 10} ГБ × ${q.months} мес.`, `$${q.plus10 * B.PRICES.packs.plus10.usd * q.months}`);
+    if (q.plus100) html += sumRow(`+${q.plus100 * 100} ГБ × ${q.months} мес.`, `$${q.plus100 * B.PRICES.packs.plus100.usd * q.months}`);
     if (q.full > q.usd) html += `<div class="flex justify-between gap-3 py-2 text-emerald-600 dark:text-emerald-400 font-semibold"><dt>${discountText(q.months)}</dt><dd>−$${q.full - q.usd}</dd></div>`;
     return html;
   }
@@ -807,14 +824,12 @@
     const q = tQuote();
     document.querySelectorAll('.ck-period').forEach((b) => b.setAttribute('aria-checked', String(Number(b.dataset.m) === tMonths)));
     $('cTop').textContent = `$${q.seatsUsd}`;
-    $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')} · ${q.months === 12 ? 'на год' : `на ${monthsText(q.months)}`}`;
+    $('cTopUnit').textContent = q.months === 12 ? '/год' : q.months === 1 ? '/мес.' : `/${q.months} мес.`;
+    $('cTopSub').textContent = `${q.seats} ${B.plural(q.seats, 'место', 'места', 'мест')}`;
     const seatMonth = q.seats * B.PRICES.seatUsd;
-    const yearNote = `за год — $${periodUsd(seatMonth, 12)} вместо $${seatMonth * 12}, 2 месяца в подарок`;
-    $('tSave').textContent = q.months === 12
-      ? `2 месяца в подарок: экономия $${seatMonth * 12 - q.seatsUsd}`
-      : q.months === 6
-        ? `Скидка ${HALF_YEAR_PCT}%: экономия $${seatMonth * 6 - q.seatsUsd}. Выгоднее всего ${yearNote}`
-        : `Выгоднее всего ${yearNote}`;
+    $('tSave').textContent = q.months === 1
+      ? `За год — $${periodUsd(seatMonth, 12)} вместо $${seatMonth * 12}`
+      : `Экономия $${seatMonth * q.months - q.seatsUsd}`;
     renderNext();
     renderPacks();
   }
@@ -823,7 +838,7 @@
     document.querySelectorAll('.ck-pack').forEach((el) => el.classList.toggle('is-on', tVal(el.dataset.pack) > 0));
     const gb = q.plus10 * 10 + q.plus100 * 100;
     $('skip2').classList.toggle('hidden', !gb);
-    $('toStep3').textContent = gb ? `Добавить +${gb} ГБ и перейти к оплате` : 'Пропустить и перейти к оплате';
+    $('toStep3').textContent = gb ? `К оплате · +${gb} ГБ` : 'К оплате';
   }
   // Что предложить первым: акция — если команде нужно от 8 мест или пока не нужно ни одного;
   // до 7 мест своё количество дешевле ($40 за место в год против минимум $290 за 10 мест по акции)
@@ -836,9 +851,9 @@
     const el = $('promoFit');
     let t = '';
     if (needSeats && !(promoMine() && promoMine().code)) {
-      if (needSeats > PROMO_MIN) t = `Вашей команде сейчас нужно ${seatsWord(needSeats)} — все они по $${P.seatYearUsd} вместо $${B.PRICES.annualSeatUsd}.`;
-      else if (needSeats >= 8) t = `Подходит вашей команде: сейчас нужно ${seatsWord(needSeats)}, по акции — от ${PROMO_MIN}.`;
-      else t = `Сейчас вам нужно ${seatsWord(needSeats)}. Акция даёт от ${PROMO_MIN} — с запасом, если команда будет расти.`;
+      if (needSeats > PROMO_MIN) t = `Вам нужно ${seatsWord(needSeats)} — все по $${P.seatYearUsd}`;
+      else if (needSeats >= 8) t = `Вам нужно ${seatsWord(needSeats)} · по акции от ${PROMO_MIN}`;
+      else t = `Вам нужно ${seatsWord(needSeats)} · по акции от ${PROMO_MIN}, с запасом`;
     }
     el.textContent = t;
     el.classList.toggle('hidden', !t);
@@ -847,7 +862,7 @@
     if (!b) return;
     const need = Math.max(0, b.editorsUsed - b.freeEditors);
     needSeats = need;
-    $('tSeatsHint').textContent = need ? `Сейчас редакторов: ${b.editorsUsed}, нужно ${need} ${B.plural(need, 'платное место', 'платных места', 'платных мест')}` : `Сейчас редакторов: ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
+    $('tSeatsHint').textContent = need ? `нужно ${need}` : `редакторов ${b.editorsUsed} из ${b.freeEditors} бесплатных`;
     if (!setSeatsHint.done) {
       setSeatsHint.done = true;
       $('tSeats').value = Math.max(1, need);
