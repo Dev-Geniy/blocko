@@ -109,7 +109,7 @@ export function makeHomes(scene, { walls, windows }) {
     };
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const rects = [];
-    const rect = (x1, z1, x2, z2, lv) => { const r = { x1: x + x1, z1: z + z1, x2: x + x2, z2: z + z2, lv, house: key }; walls.push(r); rects.push(r); };
+    const rect = (x1, z1, x2, z2, lv, cam) => { const r = { x1: x + x1, z1: z + z1, x2: x + x2, z2: z + z2, lv, house: key, cam: !!cam }; walls.push(r); rects.push(r); };
 
     // стена с проёмами вдоль оси; y0 — уровень пола
     function wallRun(spec, H, y0, lv) {
@@ -122,7 +122,7 @@ export function makeHomes(scene, { walls, windows }) {
       };
       const solid = (a, b) => {
         if (b - a < 0.01) return;
-        if (spec.axis === 'x') rect(a, spec.at - T, b, spec.at + T, lv); else rect(spec.at - T, a, spec.at + T, b, lv);
+        if (spec.axis === 'x') rect(a, spec.at - T, b, spec.at + T, lv, true); else rect(spec.at - T, a, spec.at + T, b, lv, true);
       };
       let cur = spec.from;
       let solidFrom = spec.from;

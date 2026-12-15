@@ -113,8 +113,11 @@ function spawnMe() {
   setVehicle(S.mode);
 }
 
-/** Внутри здания (лобби, этаж, дом) — только пешком */
-const indoors = () => S.level > 0 || world.tower.inside(S.pos) || !!world.homes.at(S.pos);
+/** Бизнесы с залами (ресторан, кофейня, автосалон, стройфирма, прокат, магазин заправки) */
+const SHOPS = Object.values(world.places).filter((pl) => pl.counter);
+const shopAt = (p) => SHOPS.find((sh) => sh.inside(p)) || null;
+/** Внутри здания (лобби, этаж, дом, бизнес) — только пешком */
+const indoors = () => S.level > 0 || world.tower.inside(S.pos) || !!world.homes.at(S.pos) || !!shopAt(S.pos);
 
 function setVehicle(mode) {
   if (S.vehicle) { S.me.remove(S.vehicle); S.vehicle = null; }
@@ -206,27 +209,73 @@ function cycleCam() {
   if (S.cam === 'free') { cam.pitch = 0.75; cam.dist = 40; }
   toast(CAM_NAMES[S.cam]);
 }
+/** Наклон: в помещении можно почти до горизонта и чуть снизу, на улице — от горизонта до зенита */
+const pitchLimits = () => (indoors() ? [-0.3, 1.55] : [0.03, 1.55]);
+const distLimits = () => (indoors() ? [2.2, 60] : [5, 140]);
 {
-  let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY }; canvas.focus(); });
-  addEventListener('pointerup', () => { drag = null; });
+  const ptrs = new Map();
+  let pinch = 0;
+  canvas.addEventListener('pointerdown', (e) => { ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); pinch = 0; canvas.focus(); });
+  const up = (e) => { ptrs.delete(e.pointerId); pinch = 0; };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
   addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    cam.yaw -= (e.clientX - drag.x) * 0.006;
-    cam.pitch = Math.max(0.15, Math.min(1.45, cam.pitch + (e.clientY - drag.y) * 0.004));
-    drag = { x: e.clientX, y: e.clientY };
+    const prev = ptrs.get(e.pointerId);
+    if (!prev) return;
+    const cur = { x: e.clientX, y: e.clientY };
+    ptrs.set(e.pointerId, cur);
     cam.manualUntil = performance.now() + 2500;
+    if (ptrs.size >= 2) {
+      // два пальца — приблизить или отдалить
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) { const [lo, hi] = distLimits(); cam.dist = Math.max(lo, Math.min(hi, cam.dist * (pinch / d))); }
+      pinch = d;
+      return;
+    }
+    const [lo, hi] = pitchLimits();
+    cam.yaw -= (cur.x - prev.x) * 0.006;
+    cam.pitch = Math.max(lo, Math.min(hi, cam.pitch + (cur.y - prev.y) * 0.004));
   });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(6, Math.min(140, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9))); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const [lo, hi] = distLimits();
+    cam.dist = Math.max(lo, Math.min(hi, cam.dist * (e.deltaY > 0 ? 1.1 : 0.9)));
+  }, { passive: false });
 }
 
+/** Где луч от героя к камере упрётся в стену помещения (ниже среза крыши). Возвращает долю пути 0..1 */
+function camHit(ox, oy, oz, dx, dy, dz) {
+  let cutY = null;
+  if (S.shop) cutY = S.shop.cutTop;
+  else if (S.house) cutY = S.house.floorY(S.level) + 3.2;
+  if (cutY === null) return 1;
+  let best = 1;
+  for (const w of world.walls) {
+    if (!w.cam || (w.lv || 0) !== S.level) continue;
+    // пересечение отрезка с прямоугольником стены (метод плит)
+    let t0 = 0, t1 = best;
+    for (const [o, d, lo, hi] of [[ox, dx, w.x1, w.x2], [oz, dz, w.z1, w.z2]]) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+      let a = (lo - o) / d, b = (hi - o) / d;
+      if (a > b) [a, b] = [b, a];
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      if (t0 > t1) break;
+    }
+    if (t0 <= t1 && t0 < best && oy + dy * t0 < cutY) best = t0;
+  }
+  return best;
+}
+
+const camPos = new THREE.Vector3();
+let camReady = false;
 function updateCamera(dt, t) {
   if (S.show) {
     const s = S.show;
     const a = t * 0.15;
     camera.position.set(s.x + Math.sin(a) * s.r, s.y, s.z + Math.cos(a) * s.r);
     camera.lookAt(s.lx, s.ly, s.lz);
-    if (performance.now() > s.until) S.show = null;
+    if (performance.now() > s.until) { S.show = null; camReady = false; }
     return;
   }
   const p = S.me.position;
@@ -237,11 +286,21 @@ function updateCamera(dt, t) {
     d = Math.atan2(Math.sin(d), Math.cos(d));
     cam.yaw += d * Math.min(1, dt * 2.5);
   }
-  // В здании камера смотрит сверху, через срез крыши
-  const pitch = indoors() && S.cam === 'follow' ? Math.max(cam.pitch, 0.85) : cam.pitch;
-  const h = Math.sin(pitch) * cam.dist, r = Math.cos(pitch) * cam.dist;
-  camera.position.set(p.x + Math.sin(cam.yaw) * r, gy + h + 2, p.z + Math.cos(cam.yaw) * r);
-  camera.lookAt(p.x, gy + 1.5, p.z);
+  // крутить можно как угодно; внутри зданий отдаление поменьше, чтобы было видно комнату
+  const [plo, phi] = pitchLimits(), [dlo, dhi] = distLimits();
+  cam.pitch = Math.max(plo, Math.min(phi, cam.pitch));
+  cam.dist = Math.max(dlo, Math.min(dhi, cam.dist));
+  const h = Math.sin(cam.pitch) * cam.dist, r = Math.cos(cam.pitch) * cam.dist;
+  const ox = p.x, oy = gy + 1.5, oz = p.z;
+  const dx = Math.sin(cam.yaw) * r, dy = h + 0.5, dz = Math.cos(cam.yaw) * r;
+  // в помещении камера не проходит сквозь стены: встаёт перед ними
+  const k = indoors() ? Math.max(0.12, camHit(ox, oy, oz, dx, dy, dz) - 0.35 / Math.max(1, Math.hypot(dx, dz))) : 1;
+  const want = new THREE.Vector3(ox + dx * k, Math.max(gy + 0.35, oy + dy * k), oz + dz * k);
+  if (!camReady || camPos.distanceTo(want) > 40) camPos.copy(want);
+  else camPos.lerp(want, Math.min(1, dt * 12));
+  camReady = true;
+  camera.position.copy(camPos);
+  camera.lookAt(ox, oy, oz);
 }
 
 // ---------- движение ----------
@@ -264,6 +323,10 @@ function updateCut() {
   world.tower.setCut(world.tower.inside(S.pos) ? world.tower.cutFor(S.level) : Infinity);
   S.house = world.homes.update(S.pos, S.level);
   if (!S.house && !S.room && S.level) S.level = 0; // вышли из дома — снова улица
+  const was = S.shop;
+  S.shop = S.level ? null : shopAt(S.pos);
+  for (const sh of SHOPS) sh.setCut(sh === S.shop);
+  if (S.shop && S.shop !== was && !S.autopilot) toast(`${S.shop.name}: стойка с покупками впереди.`);
 }
 
 let lastSent = 0, wasMoving = false;
@@ -519,12 +582,20 @@ function updateSky(now) {
   const night = day < 0.35;
   for (const w of world.windows) w.material.emissiveIntensity = night ? 0.85 : 0;
   const p = S.me ? S.me.position : { x: 0, z: 0 };
-  sun.position.set(p.x + 40, 80, p.z + 30);
-  sun.target.position.set(p.x, 0, p.z);
+  // в помещении тени ближе и чётче; точка солнца шагает по сетке, чтобы тени не дрожали
+  const span = indoors() ? 28 : 60;
+  if (sun.shadow.camera.right !== span) {
+    Object.assign(sun.shadow.camera, { left: -span, right: span, top: span, bottom: -span });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+  const step = (span * 2) / sun.shadow.mapSize.x * 4;
+  const sx = Math.round(p.x / step) * step, sz = Math.round(p.z / step) * step;
+  sun.position.set(sx + 40, 80, sz + 30);
+  sun.target.position.set(sx, 0, sz);
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { restaurant: 'utensils', cafe: 'coffee', fuel: 'fuel', bikes: 'bike', park: 'ferris-wheel', tower: 'tower-control', carDealer: 'car', builder: 'hammer', office: 'building-2', desk: 'monitor', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', lot: 'house', stairsUp: 'arrow-up', stairsDown: 'arrow-down', screen: 'presentation' };
+const PLACE_ICON = { restaurant: 'utensils', cafe: 'coffee', fuel: 'fuel', bikes: 'bike', park: 'ferris-wheel', tower: 'tower-control', carDealer: 'car', builder: 'hammer', office: 'building-2', enter: 'door-open', desk: 'monitor', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', lot: 'house', stairsUp: 'arrow-up', stairsDown: 'arrow-down', screen: 'presentation' };
 
 function nearPlace() {
   const p = S.pos;
@@ -558,11 +629,13 @@ function nearPlace() {
   if (S.level) return null;
   const lot = lotOf(S.uid || 'me');
   if (S.econ && S.econ.owned && S.econ.owned.lot && Math.hypot(p.x - lot.x, p.z - lot.z) < 9) return { type: 'lot' };
+  // в бизнесе — у стойки; снаружи у двери бизнеса ничего не продают, надо зайти
+  if (S.shop) return Math.hypot(p.x - S.shop.counter.x, p.z - S.shop.counter.z) < 3.4 ? { type: S.shop.type, key: 'counter' } : null;
   let best = null, bd = 7.5;
   for (const [type, pl] of Object.entries(world.places)) {
     if (type === 'office') continue;
     const d = Math.hypot(p.x - pl.door.x, p.z - pl.door.z);
-    if (d < bd) { bd = d; best = { type }; }
+    if (d < bd) { bd = d; best = pl.counter ? { type: 'enter', place: pl, key: type } : { type }; }
   }
   return best;
 }
@@ -588,6 +661,10 @@ function placeActions(type, near = {}) {
     const s = Econ.BUSINESSES[biz].services[key];
     acts.push(act(s.name, s.price, () => send({ t: 'service', biz, service: key }), { main: !acts.length, disabled: !canPay(s.price) }));
   };
+  if (type === 'enter') {
+    const pl = near.place;
+    return { name: pl.name, note: 'Двери открыты: заходите, всё покупается у стойки внутри.', acts: [act('Зайти внутрь', 0, () => walkInto(pl), { main: true })] };
+  }
   if (Econ.BUSINESSES[type]) {
     const b = Econ.BUSINESSES[type];
     name = b.name;
@@ -715,7 +792,10 @@ function applyService(b) {
   if (b.service === 'meal' || b.service === 'lunch') { S.needs = Econ.eat(n, b.service); toast(b.service === 'lunch' ? 'Сыты и здоровы.' : 'Вкусно. Сытость вернулась.'); }
   if (b.service === 'coffee') { S.needs = { ...n, coffeeUntil: Econ.coffeeUntil(now, TZ) }; toast('Кофе бодрит до полуночи: +30% к скорости.'); }
   if (b.service === 'fill') { S.needs = Econ.refuel(n); toast('Полный бак.'); }
-  if (b.service === 'bike') { S.needs = { ...n, bikeUntil: Econ.coffeeUntil(now, TZ) }; setVehicle('bike'); toast('Велосипед ваш до полуночи.'); }
+  if (b.service === 'bike') {
+    S.needs = { ...n, bikeUntil: Econ.coffeeUntil(now, TZ) };
+    if (indoors()) { S.waitingVehicle = 'bike'; toast('Велосипед ваш до полуночи, он ждёт у входа.'); } else { setVehicle('bike'); toast('Велосипед ваш до полуночи.'); }
+  }
   if (b.service === 'ride') {
     const p = world.places.park;
     S.show = { x: p.x, y: 9, z: p.z, r: 14, lx: p.x, ly: 2, lz: p.z, until: performance.now() + 9000 };
@@ -908,7 +988,7 @@ function openGps() {
   else items.push(['lift', 'Лифт в бизнес-центре', world.places.office.elevator]);
   const o = S.econ && S.econ.owned;
   if (o && o.lot) { const l = lotOf(S.uid || 'me'); items.push(['home', o.house ? 'Мой дом' : 'Мой участок', { x: l.x, z: l.z + 7.5 }]); }
-  for (const t of POIS) items.push([t, world.places[t].name, world.places[t].door]);
+  for (const t of POIS) items.push([t, world.places[t].name, world.places[t].counter || world.places[t].door]);
   openSheet('Куда едем?', items.map(([k, n]) => `
     <div class="city-row"><span class="flex-1 font-medium">${esc(n)}</span>
       <button type="button" class="city-act !w-auto" data-gps="${k}" data-auto="0">Маршрут</button>
@@ -945,6 +1025,11 @@ function startGps(to, name, auto = false, toRoom = null) {
   gpsLine = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x3b82f6 }));
   scene.add(gpsLine);
   toast(auto ? `Едем: ${name}` : `Маршрут: ${name}`);
+}
+/** Зайти в бизнес: сам довести героя от двери до стойки */
+function walkInto(pl) {
+  if (S.mode !== 'walk') { S.waitingVehicle = S.mode; setVehicle('walk'); }
+  startGps(pl.counter, pl.name, true);
 }
 function arrive() {
   if (gpsLine) { scene.remove(gpsLine); gpsLine = null; }
@@ -1290,6 +1375,7 @@ function frame(nowPerf) {
   const now = Date.now();
   const t = nowPerf / 1000;
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
+  for (const sh of SHOPS) if (sh === S.shop || sh.group.visible) sh.greet(sh === S.shop ? S.pos : null, dt);
   updatePeople(dt, now);
   traffic(t);
   for (const a of world.animated) a(t);
@@ -1299,7 +1385,14 @@ function frame(nowPerf) {
   slowAcc += dt;
   if (slowAcc > 0.4) {
     slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now);
-    if (S.mode !== 'walk' && indoors()) { setVehicle('walk'); toast('Транспорт оставили у входа.'); }
+    const inNow = indoors();
+    if (S.mode !== 'walk' && inNow) { S.waitingVehicle = S.mode; setVehicle('walk'); toast('Транспорт оставили у входа.'); }
+    else if (S.waitingVehicle && !inNow && S.wasIndoors) {
+      // вышли на улицу — транспорт снова под рукой (если он ещё ваш)
+      if (modesAvailable().includes(S.waitingVehicle)) setVehicle(S.waitingVehicle);
+      S.waitingVehicle = null;
+    }
+    S.wasIndoors = inNow;
   }
   renderer.render(scene, camera);
 }
