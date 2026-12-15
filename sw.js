@@ -4,7 +4,7 @@
 // а кэш нужен только для работы без интернета. Раньше ядро отдавалось из кэша
 // (stale-while-revalidate), и после обновления сайта люди неделями видели старые файлы
 // вперемешку с новыми.
-const VERSION = 'v57';
+const VERSION = 'v58';
 const CORE_CACHE_NAME = `blocko-pro-core-${VERSION}`;
 const MEDIA_CACHE_NAME = 'blocko-media-cache-v2';
 // Библиотеки и шрифты с CDN: без них сайт и программа для ПК не открылись бы без интернета
@@ -44,6 +44,7 @@ const CORE_ASSETS = [
   './board-objects.js',
   './call-engine.js',
   './video-call.js',
+  './direct-call.js',
   './board-objects.css',
   './image-markup.js',
   './welcome.css',
@@ -186,6 +187,13 @@ self.addEventListener('notificationclick', (event) => {
       // Личное сообщение: открываем диалог на главной (или в любой открытой вкладке сайта)
       const home = windows.find((w) => { try { return /(^|\/)(index\.html)?$/.test(new URL(w.url).pathname); } catch (e) { return false; } });
       if (home) { await home.focus(); home.postMessage({ type: 'blocko-open-dm', threadId: data.threadId }); return; }
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+      return;
+    }
+    if (data.type === 'call' && /[?&]dcall=/.test(target)) {
+      // Звонок 1 на 1: карточка «Принять» уже есть на любой открытой странице Blocko
+      const page = windows.find((w) => { try { return /(^|\/)(index\.html|board\.html|city\.html)?$/.test(new URL(w.url).pathname); } catch (e) { return false; } });
+      if (page) { await page.focus(); return; }
       if (self.clients.openWindow) await self.clients.openWindow(target);
       return;
     }

@@ -685,6 +685,7 @@ function placeActions(type, near = {}) {
       name = q ? q.name : 'Коллега';
       note = q ? statusLine(q) : '';
       acts.push(act('Написать', () => openMessage(near.uid), { main: true }));
+      if (canCall()) acts.push(act('Позвонить', () => callPerson(near.uid)));
       break;
     }
     default: break;
@@ -817,11 +818,21 @@ $('cityPeopleBtn').addEventListener('click', () => {
     <div class="city-row">
       <span class="city-dot" style="background:${STATUS_DOT[p.status] || STATUS_DOT.away}"></span>
       <span class="flex-1 min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span><span class="block text-xs text-gray-500">${esc(statusLine(p))}</span></span>
+      ${canCall() ? `<button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-call="${esc(p.uid)}" title="Позвонить" aria-label="Позвонить ${esc(p.name)}"><i data-lucide="phone" class="w-4 h-4 text-emerald-500"></i></button>` : ''}
       <button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-msg="${esc(p.uid)}" title="Написать"><i data-lucide="message-circle" class="w-4 h-4 text-blue-500"></i></button>
     </div>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>';
   openSheet('Коллеги', html);
   $('citySheetBody').querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
+  $('citySheetBody').querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => { closeSheet(); callPerson(b.dataset.call); }));
 });
+
+// Звонок 1 на 1 коллеге по проекту (direct-call.js): напрямую, бесплатно
+function canCall() { return !DEMO && !!(window.BlockoDirectCall && window.BlockoDirectCall.supported()); }
+function callPerson(uid) {
+  const p = S.people.get(uid);
+  if (!p || !canCall()) return;
+  window.BlockoDirectCall.call(uid, { name: p.name, boardId: S.boardId });
+}
 
 const hideCard = () => { try { return localStorage.getItem(HIDE_CARD_KEY) === '1'; } catch (e) { return false; } };
 $('cityMeBtn').addEventListener('click', () => {

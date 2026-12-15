@@ -6,7 +6,7 @@
 // Cloudflare через callSfu, а сервер проверяет, что человек — участник проекта, и что
 // чужую сессию он не трогает.
 // 1 на 1: браузеры соединяются напрямую (WebRTC), сервер выдаёт только адреса STUN/TURN
-// (callIce). Если прямое соединение не вышло, разговор идёт через Cloudflare и считается в лимит.
+// (callIce). Если напрямую не выходит, звук и видео идут через TURN Cloudflare. Минуты видео не считаются.
 // Лимит видео (камеры и показ экрана): минуты идут, пока в звонке двое и больше и у кого-то
 // включена камера или экран. Бесплатно — 60 минут в неделю на команду (сброс в понедельник
 // 00:00 по Киеву), платный тариф — 20 часов в месяц (+ пакеты по 20 часов). Голос без лимита.
@@ -342,4 +342,79 @@ async function callInvite(ctx) {
   return { notified, inCall, total: targets.length };
 }
 
-export const CALL_HANDLERS = { callsStatus, callIce, callSfu, callBeat, callInvite };
+// ---------- Звонок 1 на 1 (напрямую, WebRTC) ----------
+// Сервер только заводит звонок: проверяет, что звонить можно (коллега по проекту или тот, с кем
+// переписывались, и он не заблокировал), пишет calls/{id} и шлёт «звонит вам» пушем и в Telegram.
+// Дальше браузеры сами обмениваются описаниями соединения через calls/{id} (правила базы пускают
+// только двоих) и соединяются напрямую. Минуты видео не считаются: звонок идёт мимо Cloudflare.
+export const DIRECT_REPEAT_MS = 10 * 1000; // одному человеку — не чаще раза в 10 секунд
+
+function dmPair(a, b) { return [a, b].sort().join('_'); }
+function personOf(map, uid) {
+  const u = (map && map[uid]) || {};
+  const out = { name: clean(u.name || '').replace(/\s+/g, ' ').slice(0, 80) };
+  if (u.avatar) out.avatar = String(u.avatar).slice(0, 1000);
+  if (u.customAvatar) out.customAvatar = String(u.customAvatar).slice(0, 1000);
+  return out;
+}
+
+export function buildDirectRing({ caller, callId }) {
+  const title = `${caller} звонит вам`;
+  return { title, body: 'Нажмите, чтобы ответить', url: `index.html?dcall=${encodeURIComponent(callId)}`, button: 'Ответить', text: `${title} в Blocko` };
+}
+
+/** directCall { op: 'start', to, boardId? } → { callId, notified } */
+async function directCall(ctx) {
+  const { uid, db, data, env } = ctx;
+  if (!data || data.op !== 'start') throw err('invalid-argument', 'Некорректный запрос.');
+  const to = typeof data.to === 'string' && ID_RE.test(data.to) ? data.to : null;
+  if (!to || to === uid) throw err('invalid-argument', 'Некому звонить.');
+
+  // Кто кому может звонить: коллеги по проекту или те, у кого есть переписка
+  let names = null;
+  let boardId = null;
+  let team = uid;
+  if (typeof data.boardId === 'string' && ID_RE.test(data.boardId)) {
+    const board = await db.get(`boards/${data.boardId}`).catch(() => null);
+    const people = board ? [board.owner, ...(board.members || [])] : [];
+    if (people.includes(uid) && people.includes(to)) { names = board.users || {}; boardId = data.boardId; team = board.owner; }
+  }
+  if (!names) {
+    const dm = await db.get(`dms/${dmPair(uid, to)}`).catch(() => null);
+    if (dm && (dm.members || []).includes(uid) && (dm.members || []).includes(to)) {
+      if (dm.blocked && Object.keys(dm.blocked).length) throw err('permission-denied', 'В этом диалоге звонки выключены.');
+      names = dm.users || {};
+    }
+  }
+  if (!names) throw err('permission-denied', 'Позвонить можно коллеге по проекту или тому, с кем вы переписывались.');
+
+  const now = Date.now();
+  const markPath = `call_marks/${uid}_${to}`;
+  const wait = await db.runTransaction(async (tx) => {
+    const prev = await tx.get(markPath);
+    const left = prev ? DIRECT_REPEAT_MS - (now - Number(prev.at)) : 0;
+    if (left > 0) return left;
+    tx.set(markPath, { at: now });
+    return 0;
+  });
+  if (wait > 0) throw err('resource-exhausted', 'Вы только что звонили этому человеку. Подождите несколько секунд.');
+
+  const me = personOf(names, uid);
+  if (!me.name) me.name = clean((ctx.token && ctx.token.name) || 'Коллега').slice(0, 80);
+  const them = personOf(names, to);
+  if (!them.name) them.name = 'Коллега';
+  const bytes = crypto.getRandomValues(new Uint8Array(15));
+  const callId = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  await db.set(`calls/${callId}`, {
+    from: uid, to, members: [uid, to], status: 'ringing', at: now,
+    users: { [uid]: me, [to]: them }, board: boardId, team,
+  });
+
+  const fetchImpl = ctx.fetch || ((...a) => fetch(...a));
+  const key = await vapidKey(env).catch(() => null);
+  const m = buildDirectRing({ caller: me.name, callId });
+  const notified = await deliverTo(db, env, fetchImpl, key, false, to, m, `blocko-dcall-${callId}`, 'call').catch(() => false);
+  return { callId, notified: !!notified };
+}
+
+export const CALL_HANDLERS = { callsStatus, callIce, callSfu, callBeat, callInvite, directCall };
