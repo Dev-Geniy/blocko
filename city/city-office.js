@@ -1,11 +1,12 @@
-// Офисы в бизнес-центре Blocko City: этажи, места и статусы коллег.
+// Blocko Office: виртуальный офис проекта в бизнес-центре. Места, статусы коллег, приход и уход.
 //
 // Один файл на сайте (window.BlockoCityOffice) и в тестах Node (tests/city-office.test.js).
 // Здесь только расчёты, без сцены, сети и базы.
 //
-// - каждая вкладка доски (кроме CRM) — свой этаж; фасад не ниже 8 этажей, свободные «сдаются в аренду»;
+// - один офис на проект: этаж над ресепшеном с названием проекта; вкладки доски — не этажи;
+//   фасад не ниже 8 этажей, свободные «сдаются в аренду»;
 // - мест в офисе: стол руководителя + места тарифа (бесплатно 2), не больше 40;
-// - сесть можно за любой свободный стол, стол руководителя — тоже.
+// - кто «в работе», тот приходит через ресепшен и лифт и садится за стол; закончил — уходит тем же путём.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -29,6 +30,13 @@
     return spaces
       .filter((sp) => sp && sp.type !== 'crm')
       .map((sp) => ({ id: String(sp.id || 'default'), name: String(sp.name || '').trim().slice(0, 60) || 'Без названия' }));
+  }
+
+  /** Офис проекта: один этаж, подписан названием проекта */
+  function officeOf(board) {
+    const b = board || {};
+    const name = String(b.title || b.name || '').trim().slice(0, 60);
+    return { id: 'office', name: name || 'Офис' };
   }
 
   function facade(floors) {
@@ -80,14 +88,65 @@
     return { cols, rows, W: TOWER.W, D: TOWER.D, spots };
   }
 
-  function personStatus({ live, presence, now, hour }) {
+  function personStatus({ live, presence, now }) {
     const p = presence || {};
     const last = Number(p.lastActive) || 0;
     const lk = Number(p.lkAt) || 0;
     if (live) return { st: 'city' };
     if (now - lk < LK_WINDOW && lk >= last) return { st: 'lk' };
     if (now - last < ONLINE_WINDOW) return { st: 'desk', space: String(p.space || 'default'), card: String(p.cardTitle || '').slice(0, 120) };
-    return { st: hour >= 7 && hour < 22 ? 'walk' : 'home' };
+    return { st: 'away' }; // не в работе: в офисе его нет
+  }
+
+  /** Приход или уход по смене статуса: «за доской» — в офисе, остальное (кроме «в офисе сейчас») — нет */
+  function commuteOf(prev, cur) {
+    if (!prev || prev === cur || prev === 'city' || cur === 'city') return null;
+    if (cur === 'desk') return 'arrive';
+    if (prev === 'desk') return 'leave';
+    return null;
+  }
+
+  /**
+   * Путь коллеги в офис: вход → ресепшен → (холл) → лифт в лобби → лифт на этаже → проход у окна → стол.
+   * g — точки в координатах сцены: door, front (необязательно: перед стойкой), reception,
+   * hall (необязательно: точка или список точек лобби до лифта), lobbyLift, officeLift, aisleX, seat.
+   * Уход — тот же путь обратно.
+   */
+  function commutePath(g, kind) {
+    const p = (pt, l) => ({ x: pt.x, z: pt.z, l });
+    const pts = [p(g.door, 0)];
+    if (g.front) pts.push(p(g.front, 0));
+    pts.push(p(g.reception, 0));
+    for (const h of [].concat(g.hall || [])) pts.push(p(h, 0));
+    pts.push(p(g.lobbyLift, 0), p(g.officeLift, 1), { x: g.aisleX, z: g.officeLift.z, l: 1 }, { x: g.aisleX, z: g.seat.z, l: 1 }, p(g.seat, 1));
+    return kind === 'leave' ? pts.reverse() : pts;
+  }
+
+  const LIFT_M = 6; // поездка в лифте — как 6 метров пешком, человека в это время не видно
+  const segLen = (a, b) => (a.l !== b.l ? LIFT_M : Math.hypot(b.x - a.x, b.z - a.z));
+  function pathLength(pts) {
+    let len = 0;
+    for (let i = 0; i < pts.length - 1; i++) len += segLen(pts[i], pts[i + 1]);
+    return len;
+  }
+
+  /** Где человек, прошедший dist метров по пути pts: координаты, этаж, куда смотрит, в лифте ли, дошёл ли */
+  function pathAt(pts, dist) {
+    let d = Math.max(0, dist);
+    let ang = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const l = segLen(a, b);
+      if (a.l === b.l && l > 1e-9) ang = Math.atan2(b.x - a.x, b.z - a.z);
+      if (d < l) {
+        if (a.l !== b.l) return { x: b.x, z: b.z, l: b.l, ang, lift: true, done: false };
+        const k = d / l;
+        return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, l: a.l, ang, lift: false, done: false };
+      }
+      d -= l;
+    }
+    const e = pts[pts.length - 1] || { x: 0, z: 0, l: 0 };
+    return { x: e.x, z: e.z, l: e.l, ang, lift: false, done: true };
   }
 
   /** uid → номер стола (по алфавиту uid, мимо занятых); мест не хватило — −1, человек стоит */
@@ -101,5 +160,9 @@
     return out;
   }
 
-  return { MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, THEMES, TOWER, DESK, floorsOf, facade, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks };
+  return {
+    MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
+    floorsOf, officeOf, facade, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks,
+    commuteOf, commutePath, pathLength, pathAt,
+  };
 });
