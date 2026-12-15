@@ -1,8 +1,8 @@
-// Бизнес-центр «Blocko City»: полностью стеклянная офисная башня.
-// Первый этаж — лобби с ресепшеном, лифт в дальнем углу; выше — этажи-офисы по вкладкам доски
-// (первая вкладка — второй этаж, над ресепшеном). Свободные этажи «сдаются в аренду».
+// Бизнес-центр «Blocko Office»: полностью стеклянная офисная башня.
+// Первый этаж — лобби с ресепшеном, лифт в дальнем углу; второй этаж, над ресепшеном, — офис проекта.
+// Остальные этажи «сдаются в аренду».
 // Когда герой внутри, всё выше его этажа срезается плоскостью — видно этаж, где он стоит.
-// Офисы на этажах строит city-rooms.js; здесь корпус, лобби, лифт и столкновения.
+// Офис на этаже строит city-rooms.js; здесь корпус, лобби, лифт и столкновения.
 import { THREE, mat, clipMat, box, block, labelSprite, textPlane } from './city-kit.js';
 import * as F from './city-furniture.js';
 import { makePerson } from './city-person.js';
@@ -88,7 +88,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
   const canopy = block(DOOR_W + 4, 0.35, 3.4, mat(0xf8fafc), 0, 5.0, D / 2 + 1.7); lobby.add(canopy);
   lobby.add(block(DOOR_W + 4.1, 0.12, 3.5, mat(C.accent), 0, 4.95, D / 2 + 1.7));
   for (const sx of [-1, 1]) lobby.add(block(0.18, 5.0, 0.18, mat(C.frame, { metalness: 0.5, roughness: 0.35 }), sx * (DOOR_W / 2 + 1.8), 0, D / 2 + 3.2));
-  const sign = textPlane('Blocko City', 6, 0.9, { bg: '#2563eb', color: '#ffffff' });
+  const sign = textPlane('Blocko Office', 6, 0.9, { bg: '#2563eb', color: '#ffffff' });
   sign.position.set(0, 5.85, D / 2 + 3.43); lobby.add(sign);
   lobby.add(box(DOOR_W - 0.5, 0.02, 2.4, mat(0x3f3f46, { roughness: 1 }), 0, 0.01, D / 2 + 1.4, { cast: false }));
 
@@ -102,7 +102,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
   lobby.add(block(5.8, 0.02, 0.6, mat(0x1d4ed8), recX, 0.75, recZ + 0.51));
   const monitor = block(0.7, 0.45, 0.05, mat(0x0f172a, { emissive: 0x3b82f6, emissiveIntensity: 0.4 }), recX - 1.2, 1.25, recZ - 0.2); lobby.add(monitor);
   const backWall = block(7.5, 4.4, 0.3, mat(0xf8fafc), recX, 0, recZ - 2.6); lobby.add(backWall);
-  const logo = textPlane('Blocko City', 5.2, 1.0, { bg: '#2563eb', color: '#ffffff' }); logo.position.set(recX, 2.9, recZ - 2.44); lobby.add(logo);
+  const logo = textPlane('Blocko Office', 5.2, 1.0, { bg: '#2563eb', color: '#ffffff' }); logo.position.set(recX, 2.9, recZ - 2.44); lobby.add(logo);
   const recSign = textPlane('Ресепшен', 2.8, 0.55, { bg: '#ffffff', color: '#1e3a8a' }); recSign.position.set(recX, 1.35, recZ - 2.44); lobby.add(recSign);
   const clerk = makePerson('reception-blocko', null, [1, 2, 1, 4, 1, 2, 1, 0]);
   clerk.position.set(recX - 0.6, 0, recZ - 1.2); lobby.add(clerk);
@@ -194,7 +194,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
     upper.add(block(5, 1.6, 4, M.core, 6, roofY + SLAB, -6));
     upper.add(block(3, 1.2, 3, M.roof, -4, roofY + SLAB, 6));
     for (let i = 0; i < 3; i++) upper.add(block(1.2, 0.8, 1.2, mat(0xa1a1aa), 10 + i * 1.6, roofY + SLAB, 8));
-    logoSprite = labelSprite('Blocko City', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
+    logoSprite = labelSprite('Blocko Office', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
     logoSprite.position.set(0, roofY + 5, 0); upper.add(logoSprite);
 
     // шахта лифта на всю высоту, двери на каждом этаже
