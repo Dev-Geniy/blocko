@@ -12,28 +12,29 @@
   'use strict';
 
   const c = (name, color) => ({ name, color });
+  // group — вкладка редактора: face (лицо и волосы), clothes (одежда), acc (аксессуары)
   const PARTS = [
-    { key: 'skin', name: 'Кожа', options: [c('Светлая', '#f6d7bf'), c('Бежевая', '#ecc19c'), c('Персиковая', '#e0a983'), c('Оливковая', '#c68d62'), c('Смуглая', '#9a6643'), c('Тёмная', '#6b4430')] },
+    { key: 'skin', group: 'face', name: 'Кожа', options: [c('Светлая', '#f6d7bf'), c('Бежевая', '#ecc19c'), c('Персиковая', '#e0a983'), c('Оливковая', '#c68d62'), c('Смуглая', '#9a6643'), c('Тёмная', '#6b4430')] },
     {
-      key: 'hair', name: 'Причёска',
+      key: 'hair', group: 'face', name: 'Причёска',
       options: [{ name: 'Короткая', id: 'short' }, { name: 'Ёжик', id: 'buzz' }, { name: 'Каре', id: 'bob' }, { name: 'Длинные', id: 'long' },
         { name: 'Пучок', id: 'bun' }, { name: 'Хвост', id: 'ponytail' }, { name: 'Кудри', id: 'curly' }, { name: 'Без волос', id: 'bald' },
         { name: 'Укладка', id: 'quiff' }, { name: 'Пробор', id: 'side' }, { name: 'Взъерошенные', id: 'messy' }],
     },
-    { key: 'hairColor', name: 'Цвет волос', options: [c('Чёрные', '#1f1a17'), c('Тёмно-каштановые', '#3b2619'), c('Каштановые', '#6b3f22'), c('Русые', '#9a7650'), c('Блонд', '#e1c27a'), c('Рыжие', '#b5532a'), c('Седые', '#c9c9c9'), c('Синие', '#3b82f6')] },
+    { key: 'hairColor', group: 'face', name: 'Цвет волос', options: [c('Чёрные', '#1f1a17'), c('Тёмно-каштановые', '#3b2619'), c('Каштановые', '#6b3f22'), c('Русые', '#9a7650'), c('Блонд', '#e1c27a'), c('Рыжие', '#b5532a'), c('Седые', '#c9c9c9'), c('Синие', '#3b82f6')] },
     {
-      key: 'top', name: 'Верх',
+      key: 'top', group: 'clothes', name: 'Верх',
       options: [{ name: 'Футболка', id: 'tee' }, { name: 'Рубашка', id: 'shirt' }, { name: 'Худи', id: 'hoodie' }, { name: 'Пиджак', id: 'blazer' },
         { name: 'Костюм с галстуком', id: 'suit' }, { name: 'Пиджак с жилетом', id: 'vest' }, { name: 'Пальто', id: 'coat' }, { name: 'Поло', id: 'polo' }],
     },
     {
-      key: 'topColor', name: 'Цвет верха',
+      key: 'topColor', group: 'clothes', name: 'Цвет верха',
       options: [c('Синий Blocko', '#2563eb'), c('Индиго', '#4f46e5'), c('Голубой', '#0ea5e9'), c('Бирюзовый', '#14b8a6'), c('Зелёный', '#16a34a'), c('Оливковый', '#65a30d'),
         c('Жёлтый', '#eab308'), c('Оранжевый', '#ea580c'), c('Красный', '#dc2626'), c('Розовый', '#db2777'), c('Белый', '#f4f4f5'), c('Графит', '#27272a')],
     },
-    { key: 'bottomColor', name: 'Брюки', options: [c('Тёмные джинсы', '#1e3a8a'), c('Голубые джинсы', '#5b7db8'), c('Чёрные', '#18181b'), c('Серые', '#52525b'), c('Бежевые', '#c2a679'), c('Хаки', '#5f6b3a'), c('Белые', '#e4e4e7'), c('Бордовые', '#7f1d1d')] },
-    { key: 'shoesColor', name: 'Обувь', options: [c('Белые кеды', '#f4f4f5'), c('Чёрные', '#18181b'), c('Коричневые', '#5c3a21'), c('Синие', '#1d4ed8'), c('Красные', '#b91c1c'), c('Серые', '#71717a')] },
-    { key: 'extra', name: 'Дополнительно', options: [{ name: 'Ничего', id: 'none' }, { name: 'Очки', id: 'glasses' }, { name: 'Наушники', id: 'headphones' }, { name: 'Кепка', id: 'cap' }, { name: 'Борода', id: 'beard' },
+    { key: 'bottomColor', group: 'clothes', name: 'Брюки', options: [c('Тёмные джинсы', '#1e3a8a'), c('Голубые джинсы', '#5b7db8'), c('Чёрные', '#18181b'), c('Серые', '#52525b'), c('Бежевые', '#c2a679'), c('Хаки', '#5f6b3a'), c('Белые', '#e4e4e7'), c('Бордовые', '#7f1d1d')] },
+    { key: 'shoesColor', group: 'clothes', name: 'Обувь', options: [c('Белые кеды', '#f4f4f5'), c('Чёрные', '#18181b'), c('Коричневые', '#5c3a21'), c('Синие', '#1d4ed8'), c('Красные', '#b91c1c'), c('Серые', '#71717a')] },
+    { key: 'extra', group: 'acc', name: 'Дополнительно', options: [{ name: 'Ничего', id: 'none' }, { name: 'Очки', id: 'glasses' }, { name: 'Наушники', id: 'headphones' }, { name: 'Кепка', id: 'cap' }, { name: 'Борода', id: 'beard' },
         { name: 'Тёмные очки', id: 'shades' }, { name: 'Шляпа', id: 'hat' }, { name: 'Портфель', id: 'bag' }] },
   ];
 

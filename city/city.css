@@ -31,3 +31,15 @@
 .city-help-key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.75rem; height: 1.75rem; padding: 0 0.4rem; border-radius: 0.45rem;
   font-size: 0.75rem; font-weight: 700; background: #f4f4f5; border: 1px solid #e4e4e7; color: #3f3f46; }
 .dark .city-help-key { background: #27272a; border-color: #3f3f46; color: #e4e4e7; }
+
+/* Редактор героя: шире, вкладки и кнопки сохранения всегда внизу */
+#citySheet.city-sheet-wide { width: min(94vw, 26rem); max-height: calc(100vh - 6rem); }
+.city-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.25rem; padding: 0.25rem; border-radius: 0.9rem; background: rgb(243 244 246); position: sticky; top: 0; z-index: 1; }
+.dark .city-tabs { background: rgb(31 41 55); }
+.city-tab { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.4rem 0.2rem; border-radius: 0.65rem; font-size: 0.72rem; font-weight: 500; color: rgb(75 85 99); }
+.dark .city-tab { color: rgb(209 213 219); }
+.city-tab[aria-selected="true"] { background: #fff; color: rgb(37 99 235); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+.dark .city-tab[aria-selected="true"] { background: rgb(17 24 39); color: rgb(96 165 250); }
+.city-sheet-foot { position: sticky; bottom: 0; margin: 1rem -1rem -1rem; padding: 0.75rem 1rem; display: flex; gap: 0.5rem; background: rgb(255 255 255 / 0.96); border-top: 1px solid rgb(229 231 235); backdrop-filter: blur(8px); }
+.dark .city-sheet-foot { background: rgb(17 24 39 / 0.96); border-color: rgb(31 41 55); }
+.city-sheet-foot button:disabled { opacity: 0.5; cursor: default; }
