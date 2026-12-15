@@ -11,6 +11,7 @@ import { COMPANY_HANDLERS, dropCompanyProfile } from './company.js';
 import { MAIL_HANDLERS } from './mail.js';
 import { REMINDER_HANDLERS } from './reminders.js';
 import { TELEGRAM_HANDLERS } from './telegram.js';
+import { CALL_HANDLERS } from './calls.js';
 import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
 
@@ -361,5 +362,7 @@ export const HANDLERS = {
   ...MAIL_HANDLERS,
   ...REMINDER_HANDLERS,
   ...TELEGRAM_HANDLERS,
-  ...LEAD_HANDLERS, ...HOOK_HANDLERS,
+  ...CALL_HANDLERS,
+  ...LEAD_HANDLERS,
+  ...HOOK_HANDLERS,
 };

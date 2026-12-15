@@ -34,6 +34,32 @@ export function box(w, h, d, material, x = 0, y = 0, z = 0, { cast = true, recei
   return m;
 }
 
+/**
+ * Коробка со скруглёнными рёбрами, стоящая на полу (y — низ): мебель выглядит мягче.
+ * Геометрия общая для одинаковых размеров и не освобождается при перестройке комнат.
+ */
+const softGeo = new Map();
+export function softBlock(w, h, d, material, x = 0, y = 0, z = 0, { r = 0.05, cast = true, receive = true } = {}) {
+  const b = Math.max(0.005, Math.min(r, w / 2 - 0.005, h / 2 - 0.005, d / 2 - 0.005));
+  const key = [w, h, d, b].map((v) => v.toFixed(3)).join('|');
+  let geo = softGeo.get(key);
+  if (!geo) {
+    const sw = w / 2 - b, sd = d / 2 - b;
+    const shape = new THREE.Shape();
+    shape.moveTo(-sw, -sd); shape.lineTo(sw, -sd); shape.lineTo(sw, sd); shape.lineTo(-sw, sd); shape.lineTo(-sw, -sd);
+    geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, h - 2 * b), bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 3, curveSegments: 1 });
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, b, 0);
+    geo.computeVertexNormals();
+    geo.userData.shared = true;
+    softGeo.set(key, geo);
+  }
+  const m = new THREE.Mesh(geo, typeof material === 'object' ? material : mat(material));
+  m.position.set(x, y, z);
+  m.castShadow = cast; m.receiveShadow = receive;
+  return m;
+}
+
 /** Коробка, стоящая на полу: y — низ, а не центр */
 export function block(w, h, d, material, x = 0, y = 0, z = 0, opts) {
   return box(w, h, d, material, x, y + h / 2, z, opts);
@@ -89,35 +115,87 @@ export function disposeGroup(g) {
 }
 
 /**
- * Рисованная текстура поверхности: трава, асфальт или плитка тротуара.
+ * Рисованная текстура поверхности: трава, асфальт, плитка, мрамор, ковролин или дерево.
  * Рисуется один раз на холсте (без картинок с сервера) и повторяется по поверхности.
+ * Мрамор, ковролин и дерево светлые: цвет им задаёт материал (texMat).
  */
 const surfaces = new Map();
 export function surfaceTex(kind, repeat = 1) {
   const key = `${kind}|${repeat}`;
   if (surfaces.has(key)) return surfaces.get(key);
-  const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+  const N = kind === 'tiles' || kind === 'marble' || kind === 'wood' ? 256 : 128;
+  const c = document.createElement('canvas'); c.width = N; c.height = N;
   const ctx = c.getContext('2d');
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  const base = { grass: '#8fcf8f', asphalt: '#46464d', tiles: '#d9d9de' }[kind] || '#cccccc';
-  ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 128);
+  const base = { grass: '#8fcf8f', asphalt: '#46464d', tiles: '#d9d9de' }[kind] || '#ffffff';
+  ctx.fillStyle = base; ctx.fillRect(0, 0, N, N);
   if (kind === 'grass') {
     for (let i = 0; i < 900; i++) {
       const l = rnd();
       ctx.fillStyle = l < 0.5 ? 'rgba(52,120,60,0.35)' : 'rgba(190,235,160,0.35)';
-      ctx.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 2, 2 + rnd() * 3);
+      ctx.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 2, 2 + rnd() * 3);
     }
   } else if (kind === 'asphalt') {
-    for (let i = 0; i < 1400; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.08)'; ctx.fillRect(rnd() * 128, rnd() * 128, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
+    for (let i = 0; i < 1400; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.08)'; ctx.fillRect(rnd() * N, rnd() * N, 1 + rnd() * 1.5, 1 + rnd() * 1.5); }
   } else if (kind === 'tiles') {
-    for (let i = 0; i < 500; i++) { ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(rnd() * 128, rnd() * 128, 2, 2); }
-    ctx.fillStyle = 'rgba(113,113,122,0.45)';
-    for (let i = 0; i < 4; i++) { ctx.fillRect(0, i * 32, 128, 2); ctx.fillRect(i * 32 + (i % 2) * 0, 0, 2, 128); }
+    // плитки чуть разного тона и мягкие светлые швы вместо чёрной сетки
+    const s = N / 4;
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const v = Math.round(206 + rnd() * 16);
+      ctx.fillStyle = `rgb(${v},${v},${v + 4})`; ctx.fillRect(i * s, j * s, s, s);
+    }
+    for (let i = 0; i < 1600; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)'; ctx.fillRect(rnd() * N, rnd() * N, 2, 2); }
+    ctx.fillStyle = 'rgba(150,150,160,0.55)';
+    for (let i = 0; i < 4; i++) { ctx.fillRect(0, i * s, N, 2); ctx.fillRect(i * s, 0, 2, N); }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 4; i++) { ctx.fillRect(0, i * s + 2, N, 1); ctx.fillRect(i * s + 2, 0, 1, N); }
+  } else if (kind === 'marble') {
+    // светлый мрамор: мягкие пятна и тонкие прожилки
+    for (let i = 0; i < 60; i++) {
+      const g = ctx.createRadialGradient(rnd() * N, rnd() * N, 0, rnd() * N, rnd() * N, 20 + rnd() * 60);
+      g.addColorStop(0, 'rgba(214,211,209,0.18)'); g.addColorStop(1, 'rgba(214,211,209,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+    }
+    ctx.lineCap = 'round';
+    for (let v = 0; v < 7; v++) {
+      ctx.strokeStyle = `rgba(160,155,150,${0.12 + rnd() * 0.15})`; ctx.lineWidth = 0.6 + rnd() * 1.2;
+      let x = rnd() * N, y = rnd() * N;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 14; k++) { x += (rnd() - 0.3) * 30; y += (rnd() - 0.5) * 22; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+  } else if (kind === 'carpet') {
+    for (let i = 0; i < 5000; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.1)'; ctx.fillRect(rnd() * N, rnd() * N, 1, 1); }
+    ctx.fillStyle = 'rgba(0,0,0,0.035)';
+    for (let i = 0; i < N; i += 4) ctx.fillRect(0, i, N, 1);
+  } else if (kind === 'wood') {
+    // волокна дерева вдоль доски
+    ctx.fillStyle = '#f1e7da'; ctx.fillRect(0, 0, N, N);
+    for (let y = 0; y < N; y += 1 + rnd() * 3) {
+      ctx.fillStyle = `rgba(110,70,40,${0.04 + rnd() * 0.1})`;
+      const wob = rnd() * 6;
+      ctx.beginPath();
+      for (let x = 0; x <= N; x += 16) ctx.lineTo(x, y + Math.sin(x / 40 + wob) * 2);
+      for (let x = N; x >= 0; x -= 16) ctx.lineTo(x, y + 0.8 + Math.sin(x / 40 + wob) * 2);
+      ctx.fill();
+    }
   }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
   t.repeat.set(repeat, repeat);
   surfaces.set(key, t);
   return t;
+}
+
+/** Общий материал с рисованной текстурой: не освобождается при перестройке комнат */
+const texMats = new Map();
+export function texMat(kind, repeat, color = 0xffffff, extra = {}) {
+  const key = `${kind}|${repeat}|${color}|${JSON.stringify(extra)}`;
+  if (!texMats.has(key)) {
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.02, map: surfaceTex(kind, repeat), ...extra });
+    m.userData.shared = true;
+    texMats.set(key, m);
+  }
+  return texMats.get(key);
 }

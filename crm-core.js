@@ -728,6 +728,81 @@
     const board = s.board;
     const memberIds = (board.members || Object.keys(board.users || {}));
     const isAdmin = can.admin(s.role());
+    // Заявки с сайта: адрес приёма живёт на сервере (crmLeadsGet / crmLeadsSave)
+    const api = typeof BlockoAPI !== 'undefined' ? BlockoAPI : null;
+    let leads = api ? { loading: true } : { error: 'Приём заявок недоступен на этой странице.' };
+    const leadsHtml = () => {
+      if (leads.loading) return `<div class="crm-leads"><span class="crm-muted">Загружаем…</span></div>`;
+      if (leads.error) return `<div class="crm-leads"><span class="crm-muted">${E(leads.error)}</span></div>`;
+      const on = !!leads.enabled;
+      const last = leads.lastAt ? ` · последняя ${E(when(leads.lastAt))}` : '';
+      return `<div class="crm-leads">
+        <label class="crm-toggle"><span><b>Принимать заявки с сайта и сервисов</b><small>Заявки с формы на сайте, из Make, Zapier и других программ сразу становятся клиентами на первом этапе.</small></span><input type="checkbox" class="crm-switch" name="leadsOn" ${on ? 'checked' : ''} ${leads.busy ? 'disabled' : ''}></label>
+        ${on && leads.url ? `<div class="crm-leads__url">
+          <input class="crm-in" readonly value="${E(leads.url)}" data-leads-url aria-label="Адрес приёма заявок">
+          <button type="button" class="crm-btn" data-leads-copy>${icon('copy', 'w-4 h-4')}Копировать</button>
+        </div>
+        <p class="crm-leads__hint">Отправьте на этот адрес POST-запрос с полями <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>. Подходит обычная форма сайта, Make, Zapier, n8n. Остальные поля попадут в заметку клиента.</p>
+        ${rulesHtml()}
+        <details class="crm-leads__code">
+          <summary>${icon('code', 'w-4 h-4')}Готовая форма для сайта</summary>
+          <p class="crm-leads__hint">Вставьте этот код на страницу сайта (в Tilda — блок T123 «HTML-код», в WordPress — блок «Произвольный HTML»). После отправки человек увидит «Спасибо», а клиент появится в CRM.</p>
+          <textarea class="crm-in" readonly rows="9" data-leads-form aria-label="Код формы">${E(formCode(leads.url))}</textarea>
+          <button type="button" class="crm-btn" data-leads-copy-form>${icon('copy', 'w-4 h-4')}Копировать код формы</button>
+        </details>
+        <details class="crm-leads__code">
+          <summary>${icon('plug', 'w-4 h-4')}Своя форма на сайте: Tilda, WordPress</summary>
+          <p class="crm-leads__hint"><b>Tilda:</b> Настройки сайта → Формы → Webhook, вставьте адрес выше и отметьте формы. <b>Elementor:</b> в форме добавьте действие Webhook с этим адресом.</p>
+          <p class="crm-leads__hint"><b>Любой другой сайт:</b> вставьте строку перед <code>&lt;/body&gt;</code>. Ваши формы будут работать как раньше, а копия каждой заявки с метками UTM придёт в CRM.</p>
+          <textarea class="crm-in" readonly rows="2" data-leads-script aria-label="Код скрипта">${E(scriptCode(leads.url))}</textarea>
+          <button type="button" class="crm-btn" data-leads-copy-script>${icon('copy', 'w-4 h-4')}Копировать строку</button>
+        </details>
+        <details class="crm-leads__code">
+          <summary>${icon('workflow', 'w-4 h-4')}Make, Zapier, n8n, реклама Facebook и Instagram</summary>
+          <p class="crm-leads__hint">Везде один шаг: сервис отправляет POST-запрос в формате JSON на адрес выше. Поля: <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>, <code>source</code>. Любые другие поля попадут в заметку клиента.</p>
+          <ol class="crm-leads__steps">
+            <li><b>Make:</b> после нужного триггера добавьте модуль HTTP → «Make a request». Method POST, Body type Raw, Content type JSON, в Request content сопоставьте поля.</li>
+            <li><b>Zapier:</b> действие «Webhooks by Zapier» → POST. Вставьте адрес в URL, Payload Type json, в Data добавьте name, phone, email.</li>
+            <li><b>n8n:</b> узел HTTP Request, Method POST, Send Body → JSON с теми же полями.</li>
+            <li><b>Реклама Facebook и Instagram (Lead Ads):</b> в Make или Zapier выберите триггер «Facebook Lead Ads — новый лид», дальше как выше. В поле <code>source</code> напишите <code>Facebook</code> или <code>Instagram</code>, тогда источник у клиента будет правильный.</li>
+            <li><b>Google Формы и другие сервисы:</b> через тот же Make или Zapier: триггер «новый ответ», действие POST на этот адрес.</li>
+          </ol>
+          <p class="crm-leads__hint">Отправьте одну тестовую заявку: клиент появится в воронке, а счётчик ниже вырастет.</p>
+        </details>
+        <div class="crm-leads__meta"><span>Принято заявок: ${Number(leads.count) || 0}${last}</span><button type="button" class="crm-link" data-leads-rotate ${leads.busy ? 'disabled' : ''}>${icon('refresh-cw', 'w-4 h-4')}Сменить адрес</button></div>` : ''}
+      </div>`;
+    };
+    // Готовая форма для сайта: обычный HTML без скриптов, отправляет заявку прямо в эту CRM
+    const formCode = (url) => `<form class="blocko-lead" action="${url}" method="POST" accept-charset="UTF-8">
+  <input name="name" placeholder="Ваше имя" required>
+  <input name="phone" type="tel" placeholder="Телефон" required>
+  <input name="email" type="email" placeholder="Email">
+  <textarea name="message" rows="3" placeholder="Сообщение"></textarea>
+  <input name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+  <button type="submit">Отправить заявку</button>
+</form>
+<style>
+.blocko-lead{display:flex;flex-direction:column;gap:10px;max-width:420px;font:15px system-ui,sans-serif}
+.blocko-lead input,.blocko-lead textarea{padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit}
+.blocko-lead button{padding:12px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+</style>`;
+    const scriptCode = (url) => `<script src="https://blocko.cloud/blocko-lead.js" data-url="${url}" defer></script>`;
+    // Правила новой заявки: этап, ответственный (один или по очереди), источник
+    const rulesHtml = () => {
+      const r = leads.rules || {};
+      const saved = s.crm || crm;
+      const access = saved.access || {};
+      const team = Object.keys(access).filter((u) => ['admin', 'edit', 'own'].includes(access[u]));
+      const owner = r.round ? '__round' : (r.ownerId || '');
+      const dis = leads.busy ? 'disabled' : '';
+      return `<div class="crm-leads__rules">
+        ${field('Этап для новой заявки', `<select class="crm-in" data-lead-rule="stage" ${dis}><option value="">Первый этап</option>${openStages(saved).map((st) => `<option value="${E(st.id)}" ${st.id === r.stage ? 'selected' : ''}>${E(st.name)}</option>`).join('')}</select>`)}
+        ${field('Ответственный', `<select class="crm-in" data-lead-rule="owner" ${dis}><option value="">Создатель CRM</option>${team.length > 1 ? `<option value="__round" ${owner === '__round' ? 'selected' : ''}>По очереди между менеджерами</option>` : ''}${team.map((u) => `<option value="${E(u)}" ${owner === u ? 'selected' : ''}>${E(s.user(u).name)}</option>`).join('')}</select>`)}
+        ${field('Источник, если форма его не передала', `<select class="crm-in" data-lead-rule="source" ${dis}><option value="">Сайт</option>${SOURCES.filter((x) => x !== 'Сайт').map((x) => `<option ${x === r.source ? 'selected' : ''}>${E(x)}</option>`).join('')}</select>`)}
+      </div>
+      ${field('Принимать заявки только с этих сайтов', `<input class="crm-in" data-lead-sites value="${E((r.sites || []).join(', '))}" maxlength="600" placeholder="Любые сайты. Например: shop.com, promo.shop.com" ${dis}>`, 'Защищает от чужих форм с вашим адресом. Tilda, Make и Zapier работают и без этого списка.')}
+      <label class="crm-toggle"><span><b>Сообщать ответственному о заявке</b><small>Пуш, письмо или Telegram, как у напоминаний о сроках. Повторная заявка того же человека тоже приходит.</small></span><input type="checkbox" class="crm-switch" name="leadsNotify" ${r.notify === false ? '' : 'checked'} ${dis}></label>`;
+    };
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
       <input class="crm-in" data-name value="${E(st.name)}" maxlength="40">
@@ -750,6 +825,8 @@
         <div class="crm-set__h"><b>Вкладка на доске</b></div>
         <label class="crm-toggle"><span><b>Показывать CRM вкладкой в проекте</b><small>Клиенты видны прямо на доске. Только тем, у кого есть доступ к CRM.</small></span><input type="checkbox" class="crm-switch" name="boardTab" ${(crm.__tab == null ? crm.spaceId : crm.__tab) ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}></label>
 
+        ${isAdmin ? `<div class="crm-set__h"><b>Заявки с сайта</b><span class="crm-muted">Сохраняется сразу</span></div><div data-leads>${leadsHtml()}</div>` : ''}
+
         <div class="crm-set__h"><b>Доступ</b><span class="crm-muted">Участники проекта</span></div>
         <div class="crm-access">${memberIds.map((u) => {
           const user = (board.users || {})[u] || { name: 'Участник' };
@@ -765,9 +842,70 @@
       foot: isAdmin ? '<button type="button" class="crm-btn" data-x>Отмена</button><button type="button" class="crm-btn is-primary" data-save>Сохранить</button>' : '<button type="button" class="crm-btn" data-x>Закрыть</button>',
       onMount: (root, close) => {
         const rerender = () => { root.querySelector('.crm-sheet__body').innerHTML = body(); icons(root); };
+        const drawLeads = () => { const box = root.querySelector('[data-leads]'); if (box) { box.innerHTML = leadsHtml(); icons(box); } };
+        const leadsCall = async (name, data) => {
+          leads.busy = true; drawLeads();
+          try {
+            leads = await api.call(name, { boardId: s.boardId, crmId: s.crmId, ...data });
+            return true;
+          } catch (er) {
+            console.error(er);
+            leads.busy = false;
+            toast('Не получилось', (api && api.errorMessage(er)) || 'Проверьте интернет и попробуйте ещё раз.', 'alert-circle', 'text-red-500', 'bg-red-50');
+            return false;
+          } finally { drawLeads(); }
+        };
+        if (isAdmin && api) {
+          api.call('crmLeadsGet', { boardId: s.boardId, crmId: s.crmId })
+            .then((r) => { leads = r; })
+            .catch((er) => { console.error(er); leads = { error: api.isBackendUnavailable(er) ? api.BACKEND_DOWN_MESSAGE : 'Не удалось загрузить настройки заявок. Обновите страницу.' }; })
+            .then(drawLeads);
+        }
+        root.addEventListener('change', async (e) => {
+          if (isAdmin && e.target.matches('[data-lead-sites]')) {
+            const sites = e.target.value;
+            if (sites.trim() === ((leads.rules && leads.rules.sites) || []).join(', ')) return;
+            if (await leadsCall('crmLeadsSave', { rules: { sites } })) toast('Список сайтов сохранён', (leads.rules && leads.rules.sites && leads.rules.sites.length) ? 'Заявки из браузера принимаются только с этих сайтов.' : 'Заявки принимаются с любых сайтов.', 'shield-check', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
+          if (isAdmin && e.target.matches('[name=leadsNotify]')) {
+            const notify = e.target.checked;
+            if (await leadsCall('crmLeadsSave', { rules: { notify } })) toast(notify ? 'Сообщения о заявках включены' : 'Сообщения о заявках выключены', notify ? 'Ответственный узнает о заявке сразу. Включить пуш или Telegram: профиль → «Напоминания о сроках».' : 'Заявки по-прежнему приходят в CRM.', notify ? 'bell' : 'bell-off', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
+          if (isAdmin && e.target.matches('[data-lead-rule]')) {
+            const box = root.querySelector('.crm-leads__rules');
+            const val = (k) => box.querySelector(`[data-lead-rule="${k}"]`).value;
+            const owner = val('owner');
+            const rules = { stage: val('stage'), ownerId: owner === '__round' ? '' : owner, round: owner === '__round', source: val('source') };
+            if (await leadsCall('crmLeadsSave', { rules })) toast('Правила заявок сохранены', 'Новые заявки пойдут по этим правилам.', 'check', 'text-emerald-500', 'bg-emerald-50');
+            return;
+          }
+          if (!isAdmin || !e.target.matches('[name=leadsOn]')) return;
+          const on = e.target.checked;
+          if (await leadsCall('crmLeadsSave', { enabled: on })) toast(on ? 'Приём заявок включён' : 'Приём заявок выключен', on ? 'Скопируйте адрес и вставьте его в форму или сервис.' : 'Заявки по старому адресу больше не принимаются.', on ? 'inbox' : 'pause', 'text-emerald-500', 'bg-emerald-50');
+        });
         const readStages = () => { root.querySelectorAll('[data-stages] .crm-srow').forEach((row) => { const i = Number(row.dataset.i); crm.stages[i].name = row.querySelector('[data-name]').value.trim().slice(0, 40) || crm.stages[i].name; crm.stages[i].kind = row.querySelector('[data-kind]').value || undefined; if (!crm.stages[i].kind) delete crm.stages[i].kind; }); crm.name = root.querySelector('[name=crmName]').value.trim().slice(0, 80) || crm.name; crm.currency = root.querySelector('[name=currency]').value; crm.rotDays = Number(root.querySelector('[name=rotDays]').value); crm.__tab = root.querySelector('[name=boardTab]').checked; };
         root.addEventListener('click', async (e) => {
           if (!isAdmin) return;
+          const copyBtn = e.target.closest('[data-leads-copy], [data-leads-copy-form], [data-leads-copy-script]');
+          if (copyBtn) {
+            const what = copyBtn.hasAttribute('data-leads-copy-form') ? 'form' : copyBtn.hasAttribute('data-leads-copy-script') ? 'script' : 'url';
+            const inp = root.querySelector({ form: '[data-leads-form]', script: '[data-leads-script]', url: '[data-leads-url]' }[what]);
+            const done = () => ({
+              form: () => toast('Код формы скопирован', 'Вставьте его в HTML-блок на странице сайта.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+              script: () => toast('Строка скопирована', 'Вставьте её на сайт перед </body>.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+              url: () => toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50'),
+            })[what]();
+            try { await navigator.clipboard.writeText(inp.value); done(); } catch (er) { inp.select(); try { document.execCommand('copy'); done(); } catch (x) { /* выделено — скопируют сами */ } }
+            return;
+          }
+          if (e.target.closest('[data-leads-rotate]')) {
+            confirmBox('Сменить адрес заявок?', 'Старый адрес сразу перестанет работать. Новый нужно будет вставить во все формы и сервисы.', 'Сменить адрес', async () => {
+              if (await leadsCall('crmLeadsSave', { rotate: true })) toast('Адрес заявок сменён', 'Вставьте новый адрес в формы и сервисы.', 'refresh-cw', 'text-emerald-500', 'bg-emerald-50');
+            });
+            return;
+          }
           const row = e.target.closest('.crm-srow');
           const i = row ? Number(row.dataset.i) : -1;
           if (e.target.closest('[data-color]')) { readStages(); const keys = Object.keys(COLORS); crm.stages[i].color = keys[(keys.indexOf(crm.stages[i].color) + 1) % keys.length]; rerender(); return; }

@@ -1,7 +1,7 @@
 // Офис проекта на этаже стеклянного бизнес-центра (второй этаж, над ресепшеном).
 // Детали строятся сразу, но показываются, только когда герой на этом этаже: так дешевле.
 // Только картинка и геометрия; кто где сидит, решает office-app.js.
-import { THREE, mat, box, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
+import { THREE, mat, texMat, box, softBlock, block, labelSprite, textPlane, disposeGroup } from './city-kit.js';
 import * as F from './city-furniture.js';
 
 const Office = window.BlockoCityOffice;
@@ -37,7 +37,7 @@ const mesh = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m
 function deskSet(w, topMat, screenMat, boss) {
   const t = new THREE.Group();
   const dark = mat(0x3f3f46), metal = mat(0x71717a, { metalness: 0.5, roughness: 0.4 });
-  t.add(box(w, 0.05, 1.0, topMat, 0, 0.745, 0));
+  t.add(softBlock(w, 0.05, 1.0, topMat, 0, 0.72, 0, { r: 0.02 }));
   for (const sx of [-1, 1]) t.add(mesh(G.leg, metal, sx * (w / 2 - 0.08), 0.36, 0));
   t.add(box(w - 0.2, 0.4, 0.03, dark, 0, 0.5, -0.46, { cast: false }));
   // монитор
@@ -77,18 +77,18 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.position.set(x, y, z);
   g.visible = false;
   const mine = [];
-  const wall = (cx, cz, w, d) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; walls.push(r); mine.push(r); };
+  const wall = (cx, cz, w, d, tall) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; if (tall) r.tall = true; walls.push(r); mine.push(r); };
 
   // пол: ковролин рабочей зоны и светлая полоса у окон
   g.add(box(W - 0.6, 0.02, D - 0.6, mat(0xe7e5e4, { roughness: 0.6 }), 0, 0.01, 0, { cast: false }));
-  g.add(box(W - 3, 0.012, D - 9, mat(T.carpet, { roughness: 1 }), 0.8, 0.026, -2.4, { cast: false }));
+  g.add(box(W - 3, 0.012, D - 9, texMat('carpet', 10, T.carpet, { roughness: 1 }), 0.8, 0.026, -2.4, { cast: false }));
 
   // стена с экраном доски и названием этажа (от лифта до восточного окна)
   const wx1 = core.x2 + 0.3, wx2 = W / 2 - 0.4, wz = -D / 2 + 0.5;
   const wallW = wx2 - wx1, wallCx = (wx1 + wx2) / 2;
   g.add(block(wallW, 4.5, 0.25, mat(T.wall), wallCx, 0, wz)); // стены в полтора раза выше
   g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
-  wall(wallCx, wz, wallW, 0.4);
+  wall(wallCx, wz, wallW, 0.4, true);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
   plate.position.set(wx1 + 4.3, 3.6, wz + 0.14); g.add(plate);
   const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 512;
@@ -101,14 +101,19 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.add(F.plant(1.6).translateX(wx2 - 0.6).translateZ(wz + 0.6));
 
   // столы: первый — руководителя
-  const topMat = mat(T.desk, { roughness: 0.4 }), bossMat = mat(0x5b3a24, { roughness: 0.45 });
+  const topMat = texMat('wood', 1, T.desk, { roughness: 0.45 }), bossMat = texMat('wood', 1, 0x8a5a36, { roughness: 0.4 });
   const desks = grid.spots.map((sp, i) => {
     const w = sp.boss ? Office.DESK.bossW : Office.DESK.w;
     const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x3b82f6, emissiveIntensity: 0.08, roughness: 0.3 });
     const set = deskSet(w, sp.boss ? bossMat : topMat, screenMat, sp.boss);
     set.group.position.set(sp.dx, 0, sp.dz);
     g.add(set.group);
-    if (sp.boss) { const l = labelSprite('Стол руководителя', { size: 20, scale: 0.55 }); l.position.set(sp.dx, 2.3, sp.dz - 0.4); g.add(l); }
+    if (sp.boss) {
+      // табличка на столе вместо надписи в воздухе: не налезает на имена и задачи
+      const plate = textPlane('Руководитель', 0.62, 0.13, { bg: '#1e3a8a', color: '#ffffff', px: 600, weight: 600 });
+      plate.rotation.x = -0.35; plate.position.set(sp.dx - w / 2 + 0.5, 0.89, sp.dz + 0.42); g.add(plate);
+      g.add(block(0.64, 0.04, 0.06, mat(0x172554), sp.dx - w / 2 + 0.5, 0.77, sp.dz + 0.44));
+    }
     wall(sp.dx, sp.dz - 0.05, w, Office.DESK.d);
     return { i, boss: sp.boss, x: x + sp.dx, z: z + sp.dz, y, seat: { x: x + sp.dx, z: z + sp.dz + Office.DESK.seat }, screen: screenMat, busy: false, tag: null, group: set.group };
   });

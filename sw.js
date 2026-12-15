@@ -42,6 +42,7 @@ const CORE_ASSETS = [
   './mobile.js',
   './bulk-select.js',
   './board-objects.js',
+  './video-call.js',
   './board-objects.css',
   './image-markup.js',
   './welcome.css',
@@ -166,6 +167,8 @@ self.addEventListener('push', (event) => {
     badge: './assets/icon-192.png',
     tag: String(d.tag || 'blocko-reminder'),
     renotify: true,
+    // Зовут на созвон: уведомление не исчезает само, пока человек не ответит
+    requireInteraction: d.type === 'call',
     data: { type: String(d.type || 'reminder'), url: String(d.url || './') },
   }));
 });
@@ -182,6 +185,16 @@ self.addEventListener('notificationclick', (event) => {
       // Личное сообщение: открываем диалог на главной (или в любой открытой вкладке сайта)
       const home = windows.find((w) => { try { return /(^|\/)(index\.html)?$/.test(new URL(w.url).pathname); } catch (e) { return false; } });
       if (home) { await home.focus(); home.postMessage({ type: 'blocko-open-dm', threadId: data.threadId }); return; }
+      if (self.clients.openWindow) await self.clients.openWindow(target);
+      return;
+    }
+    if (data.type === 'call') {
+      // Зовут на созвон: вкладка этого проекта уже открыта — открываем в ней проверку камеры,
+      // иначе новая вкладка (board.html?b=…&call=1 сама откроет окно созвона)
+      let callBoard = null;
+      try { callBoard = new URL(target).searchParams.get('b'); } catch (e) { /* ignore */ }
+      const tab = callBoard && windows.find((w) => { try { return new URL(w.url).searchParams.get('b') === callBoard; } catch (e) { return false; } });
+      if (tab) { await tab.focus(); tab.postMessage({ type: 'blocko-open-call', boardId: callBoard }); return; }
       if (self.clients.openWindow) await self.clients.openWindow(target);
       return;
     }
