@@ -10,6 +10,7 @@
 #   VAPID_PRIVATE_KEY — закрытый ключ пуш-уведомлений
 #   BREVO_API_KEY     — ключ Brevo для писем-напоминаний
 #   TELEGRAM_BOT_TOKEN — токен бота @blocko_pro_bot от @BotFather (уведомления в Telegram)
+#   JAAS_APP_ID, JAAS_KID, JAAS_PRIVATE_KEY — видеозвонки в проекте (консоль jaas.8x8.vc: AppID, ID ключа API, файл ключа .pk)
 # После деплоя адрес сервера автоматически записывается в api-endpoint.json — сайт начинает им пользоваться.
 name: Деплой API (Cloudflare)
 
@@ -104,10 +105,13 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          JAAS_APP_ID: ${{ secrets.JAAS_APP_ID }}
+          JAAS_KID: ${{ secrets.JAAS_KID }}
+          JAAS_PRIVATE_KEY: ${{ secrets.JAAS_PRIVATE_KEY }}
         run: |
           node -e '
             const out = {};
-            for (const k of ["FIREBASE_SERVICE_ACCOUNT", "VAPID_PRIVATE_KEY", "BREVO_API_KEY", "TELEGRAM_BOT_TOKEN"]) {
+            for (const k of ["FIREBASE_SERVICE_ACCOUNT", "VAPID_PRIVATE_KEY", "BREVO_API_KEY", "TELEGRAM_BOT_TOKEN", "JAAS_APP_ID", "JAAS_KID", "JAAS_PRIVATE_KEY"]) {
               const v = (process.env[k] || "").trim();
               if (v) out[k] = v;
             }
