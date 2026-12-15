@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setup } from './helpers.js';
+import { mapLead, HOURLY_LIMIT } from '../src/leads.js';
+
+const B = 'b1';
+const C = 'crm_1';
+
+function seed(t) {
+  t.g.put(`boards/${B}`, { owner: 'u1', members: ['u1', 'u2', 'u3'], title: 'Агентство' });
+  t.g.put(`boards/${B}/crms/${C}`, {
+    name: 'Продажи', createdBy: 'u1', access: { u1: 'admin', u2: 'edit' }, members: ['u1', 'u2'],
+    stages: [{ id: 'st_new', name: 'Новая заявка', color: 'slate' }, { id: 'st_won', name: 'Успех', color: 'emerald', kind: 'won' }],
+  });
+}
+
+async function enable(t) {
+  const r = await t.call('crmLeadsSave', { boardId: B, crmId: C, enabled: true }, 'u1');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return r.body.result;
+}
+const pathOf = (url) => new URL(url).pathname;
+const clients = (t) => t.g.paths().filter((p) => p.startsWith(`boards/${B}/crms/${C}/clients/`) && !p.includes('/events/'));
+
+test('приём заявок выключен, пока администратор CRM его не включит', async () => {
+  const t = setup(); seed(t);
+  const r = await t.call('crmLeadsGet', { boardId: B, crmId: C }, 'u1');
+  assert.equal(r.status, 200);
+  assert.deepEqual({ enabled: r.body.result.enabled, url: r.body.result.url }, { enabled: false, url: null });
+});
+
+test('включает только администратор CRM или владелец проекта', async () => {
+  const t = setup(); seed(t);
+  const r = await t.call('crmLeadsSave', { boardId: B, crmId: C, enabled: true }, 'u2');
+  assert.equal(r.status, 403);
+  const r3 = await t.call('crmLeadsGet', { boardId: B, crmId: C }, 'u3');
+  assert.equal(r3.status, 403);
+  const miss = await t.call('crmLeadsGet', { boardId: B, crmId: 'crm_x' }, 'u1');
+  assert.equal(miss.status, 404);
+});
+
+test('JSON-заявка становится клиентом на первом рабочем этапе', async () => {
+  const t = setup(); seed(t);
+  const { url, enabled } = await enable(t);
+  assert.equal(enabled, true);
+  assert.match(url, /^https:\/\/api\.test\/lead\/lk_[A-Za-z0-9_-]{32}$/);
+  const r = await t.req(pathOf(url), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://shop.example' },
+    body: JSON.stringify({ name: 'Ирина', phone: '+380 67 000 00 00', email: 'i@ex.com', message: 'Нужен сайт', budget: '1500', city: 'Киев' }),
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.ok, true);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+  const c = t.g.read(`boards/${B}/crms/${C}/clients/${r.body.id}`);
+  assert.equal(c.name, 'Ирина');
+  assert.equal(c.phone, '+380 67 000 00 00');
+  assert.equal(c.email, 'i@ex.com');
+  assert.equal(c.amount, 1500);
+  assert.equal(c.stage, 'st_new');
+  assert.equal(c.ownerId, 'u1');
+  assert.equal(c.source, 'Сайт');
+  assert.equal(c.note, 'Нужен сайт\ncity: Киев');
+  const ev = t.g.paths().filter((p) => p.startsWith(`boards/${B}/crms/${C}/clients/${r.body.id}/events/`));
+  assert.equal(ev.length, 1);
+  assert.match(t.g.read(ev[0]).text, /Заявка с сайта shop\.example/);
+  const st = await t.call('crmLeadsGet', { boardId: B, crmId: C }, 'u1');
+  assert.equal(st.body.result.count, 1);
+});
+
+test('обычная HTML-форма получает страницу «Спасибо»', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const r = await t.req(pathOf(url), {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'text/html' },
+    body: new URLSearchParams({ first_name: 'Олег', last_name: 'Ким', tel: '0501112233' }).toString(),
+  });
+  assert.equal(r.status, 200);
+  assert.match(r.body, /Спасибо/);
+  const list = clients(t);
+  assert.equal(list.length, 1);
+  assert.equal(t.g.read(list[0]).name, 'Олег Ким');
+});
+
+test('пустая заявка, ловушка для ботов, неверный ключ', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const empty = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'привет' }) });
+  assert.equal(empty.status, 400);
+  const bot = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Bot', _gotcha: 'x' }) });
+  assert.equal(bot.status, 200);
+  assert.equal(clients(t).length, 0);
+  const bad = await t.req(`/lead/lk_${'a'.repeat(32)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'X' }) });
+  assert.equal(bad.status, 404);
+  const pre = await t.req(pathOf(url), { method: 'OPTIONS', headers: { Origin: 'https://any.site' } });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), '*');
+});
+
+test('выключение и смена ключа закрывают старый адрес', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const post = (u) => t.req(pathOf(u), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '123' }) });
+  await t.call('crmLeadsSave', { boardId: B, crmId: C, enabled: false }, 'u1');
+  assert.equal((await post(url)).status, 404);
+  const on = await t.call('crmLeadsSave', { boardId: B, crmId: C, enabled: true }, 'u1');
+  assert.equal(on.body.result.url, url, 'повторное включение сохраняет адрес');
+  const rot = await t.call('crmLeadsSave', { boardId: B, crmId: C, rotate: true }, 'u1');
+  assert.notEqual(rot.body.result.url, url);
+  assert.equal((await post(url)).status, 404);
+  assert.equal((await post(rot.body.result.url)).status, 200);
+});
+
+test('лимит заявок в час', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const key = t.g.paths().find((p) => p.startsWith('crm_leads/'));
+  const rec = t.g.read(key);
+  t.g.put(key, { ...rec, rate: { hour: Math.floor(Date.now() / 3600000), n: HOURLY_LIMIT } });
+  const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '1' }) });
+  assert.equal(r.status, 429);
+});
+
+test('удаление проекта закрывает адрес заявок', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const d = await t.call('deleteBoard', { boardId: B }, 'u1');
+  assert.equal(d.status, 200, JSON.stringify(d.body));
+  assert.equal(t.g.paths().filter((p) => p.startsWith('lead_keys/') || p.startsWith('crm_leads/')).length, 0);
+  const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '1' }) });
+  assert.equal(r.status, 404);
+});
+
+test('поля сервисов: синонимы и служебные поля', () => {
+  const lead = mapLead({ 'Full Name': 'Анна', 'E-mail': 'a@b.c', Telegram: '@anna', Сумма: '2 500,50', _redirect: 'x' });
+  assert.equal(lead.name, 'Анна');
+  assert.equal(lead.email, 'a@b.c');
+  assert.equal(lead.messenger, '@anna');
+  assert.equal(lead.amount, 2500.5);
+  assert.equal(lead.note, '');
+  assert.equal(mapLead({ phone: '+1' }).name, '+1');
+});
