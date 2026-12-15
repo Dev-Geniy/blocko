@@ -88,7 +88,26 @@ function view(rec, origin) {
 
 // Правила новой заявки: этап, ответственный (один или по очереди), источник по умолчанию
 const WORK_ROLES = ['admin', 'edit', 'own'];
-const rulesView = (r) => ({ stage: (r && r.stage) || '', ownerId: (r && r.ownerId) || '', round: !!(r && r.round), source: (r && r.source) || '' });
+const rulesView = (r) => ({ stage: (r && r.stage) || '', ownerId: (r && r.ownerId) || '', round: !!(r && r.round), source: (r && r.source) || '', sites: (r && Array.isArray(r.sites) ? r.sites : []) });
+const MAX_SITES = 10;
+/** «https://www.Shop.com/page» → «shop.com»; мусор → '' */
+export function siteHost(v) {
+  let raw = String(v || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//.test(raw)) raw = `https://${raw}`;
+  let host = '';
+  try { host = new URL(raw).hostname; } catch (e) { return ''; }
+  host = host.replace(/^www\./, '');
+  return /^[a-z0-9.-]+\.[a-z0-9-]{2,}$/.test(host) || host === 'localhost' ? host : '';
+}
+/** Браузер прислал заявку с разрешённого сайта? Без списка — с любого. Сервисы без Origin (Tilda, Make) не ограничиваются. */
+export function siteAllowed(request, sites) {
+  if (!Array.isArray(sites) || !sites.length) return true;
+  const from = request.headers.get('Origin') || request.headers.get('Referer') || '';
+  if (!from || from === 'null') return !request.headers.get('Origin');
+  const host = siteHost(from);
+  return !!host && sites.some((s) => host === s || host.endsWith(`.${s}`));
+}
 function cleanRules(input, crm, prev) {
   const r = { ...rulesView(prev) };
   const stages = Array.isArray(crm.stages) ? crm.stages : [];
@@ -105,6 +124,14 @@ function cleanRules(input, crm, prev) {
   }
   if (input.round !== undefined) r.round = input.round === true;
   if (input.source !== undefined) r.source = cut(input.source, 40);
+  if (input.sites !== undefined) {
+    const list = Array.isArray(input.sites) ? input.sites : String(input.sites || '').split(/[\s,;]+/);
+    const hosts = [...new Set(list.map(siteHost).filter(Boolean))];
+    const junk = list.filter((x) => String(x || '').trim() && !siteHost(x));
+    if (junk.length) throw err('invalid-argument', `Не похоже на адрес сайта: ${cut(junk[0], 60)}`);
+    if (hosts.length > MAX_SITES) throw err('invalid-argument', `Не больше ${MAX_SITES} сайтов.`);
+    r.sites = hosts;
+  }
   return r;
 }
 /** Кому отдать заявку: по очереди среди тех, кто ведёт клиентов, или одному человеку */
@@ -345,17 +372,20 @@ export async function handleLead(request, env, getDb, key) {
   let disabled = false;
   let rules = null;
   let turn = 0;
+  let blocked = false;
   await db.runTransaction(async (tx) => {
     const rec = await tx.get(sPath);
     if (!rec || !rec.enabled || rec.key !== key) { disabled = true; return; }
     const n = rec.rate && rec.rate.hour === hour ? Number(rec.rate.n) || 0 : 0;
     if (n >= HOURLY_LIMIT) { limited = true; return; }
     rules = rec.rules || null;
+    if (!siteAllowed(request, rules && rules.sites)) { blocked = true; return; }
     turn = Number(rec.turn) || 0;
     tx.update(sPath, { rate: { hour, n: n + 1 }, count: (Number(rec.count) || 0) + 1, lastAt: now, turn: turn + 1 });
   });
   if (disabled) return fail(request, 404, 'Адрес заявок не найден или выключен.');
   if (limited) return fail(request, 429, 'Слишком много заявок за час. Попробуйте позже.');
+  if (blocked) return fail(request, 403, 'Заявки с этого сайта не принимаются.');
 
   const stages = Array.isArray(crm.stages) ? crm.stages : [];
   const wanted = rules && rules.stage && stages.find((s) => s && s.id === rules.stage && !s.kind);
