@@ -166,3 +166,13 @@ test('проверочный запрос Tilda не создаёт клиент
   assert.equal(r.body, 'ok');
   assert.equal(clients(t).length, 0);
 });
+
+test('метки UTM: источник, теги и одна строка в заметке', () => {
+  const lead = mapLead({ name: 'A', phone: '1', utm_source: 'instagram', utm_medium: 'cpc', utm_campaign: 'newyear', fbclid: 'x'.repeat(80), _page: 'https://shop.example/promo' });
+  assert.equal(lead.source, 'Instagram');
+  assert.deepEqual(lead.tags, ['instagram', 'newyear']);
+  assert.equal(lead.note, 'UTM: source=instagram, medium=cpc, campaign=newyear\nСтраница: https://shop.example/promo');
+  assert.equal(mapLead({ phone: '1', gclid: 'abc' }).source, 'Реклама');
+  assert.equal(mapLead({ phone: '1', source: 'Рекомендация', utm_source: 'google' }).source, 'Рекомендация', 'явный источник важнее меток');
+  assert.equal(mapLead({ phone: '1' }).source, 'Сайт');
+});
