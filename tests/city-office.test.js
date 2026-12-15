@@ -173,3 +173,58 @@ test('путь в офис на своём этаже проекта', () => {
   assert.equal(a[a.length - 1].l, 3);
   assert.ok(a.every((p) => p.l === 0 || p.l === 3));
 });
+
+test('кабинеты: столько, сколько мест, руководитель первый и двойной, без наложений, внутри этажа', () => {
+  assert.equal(O.cabinsFor(3).length, 3);
+  assert.equal(O.cabinsFor(0).length, 1);
+  assert.equal(O.cabinsFor(40).length, O.CABINS_MAX);
+  const all = O.cabinsFor(O.CABINS_MAX);
+  assert.ok(all[0].boss && all[0].x2 - all[0].x1 > all[1].x2 - all[1].x1);
+  for (const c of all) {
+    assert.ok(c.x1 >= -O.TOWER.W / 2 && c.x2 < O.PLAN.aisleX - 0.8, `кабинет ${c.i} не залезает на проход`);
+    assert.ok(c.sit.z > c.z1 && c.sit.z < c.z2, 'место внутри кабинета');
+  }
+  for (let a = 0; a < all.length; a++) for (let b = a + 1; b < all.length; b++) {
+    const A = all[a], B = all[b];
+    const overlap = A.x1 < B.x2 - 1e-6 && B.x1 < A.x2 - 1e-6 && A.z1 < B.z2 - 1e-6 && B.z1 < A.z2 - 1e-6;
+    assert.ok(!overlap, `кабинеты ${a} и ${b} не пересекаются`);
+  }
+  // кабинеты не заходят в переговорную и зону отдыха
+  assert.ok(all.every((c) => c.z1 >= O.PLAN.conf.z2 + 1 && c.z2 <= O.PLAN.lounge.z1 - 1));
+});
+
+test('кабинеты: владелец у руководителя, остальные по порядку, лишние за общим столом', () => {
+  const m = O.assignCabins('own', ['a', 'own', 'b', 'c'], 3);
+  assert.equal(m.get('own'), 0);
+  assert.equal(m.get('a'), 1);
+  assert.equal(m.get('b'), 2);
+  assert.equal(m.get('c'), -1);
+  assert.equal(O.tableSeats(3).length, 3);
+});
+
+test('путь к кабинету: от лифта по коридорам до двери и внутрь', () => {
+  const cabs = O.cabinsFor(30);
+  for (const c of [cabs[0], cabs[5], cabs[12], cabs[29]]) {
+    const r = O.routeTo(c);
+    assert.deepStrictEqual(r[0], { x: O.PLAN.liftHallX, z: O.PLAN.corrA });
+    const doorPt = r.find((p) => p.x === c.door.x && p.z === c.corrZ);
+    assert.ok(doorPt, 'проходит у двери');
+    const last = r[r.length - 1];
+    assert.ok(last.z > c.z1 && last.z < c.z2, 'заканчивается внутри кабинета');
+    // все отрезки — вдоль осей: не режут стены по диагонали
+    for (let i = 1; i < r.length; i++) assert.ok(r[i].x === r[i - 1].x || r[i].z === r[i - 1].z);
+  }
+  const g = { door: { x: 0, z: 17 }, reception: { x: 7, z: 9.8 }, lobbyLift: { x: -11.6, z: -12.8 }, officeLift: { x: -9.6, z: -12.8 }, route: O.routeTo(cabs[3]), seat: cabs[3].sit, level: 2 };
+  const a = O.commutePath(g, 'arrive');
+  assert.deepStrictEqual(a[a.length - 1], { x: cabs[3].sit.x, z: cabs[3].sit.z, l: 2 });
+});
+
+test('табличка на двери: созвон важнее «не беспокоить», дальше статус', () => {
+  assert.equal(O.doorStatus('desk', { call: true, dnd: true }).text, 'На созвоне');
+  assert.equal(O.doorStatus('desk', { dnd: true }).text, 'Не беспокоить');
+  assert.equal(O.doorStatus('desk', {}).tone, 'on');
+  assert.equal(O.doorStatus('away', {}).text, 'Нет на месте');
+  const T0 = 1e12;
+  assert.equal(O.personStatus({ presence: { callAt: T0 - 30000 }, now: T0 }).st, 'desk');
+  assert.ok(O.personStatus({ presence: { lastActive: T0, dndUntil: T0 + 1000 }, now: T0 }).dnd);
+});

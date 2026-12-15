@@ -103,14 +103,18 @@
     return { cols, rows, W: TOWER.W, D: TOWER.D, spots };
   }
 
+  const CALL_WINDOW = 2 * 60 * 1000; // звонок отмечается раз в 45 секунд (video-call.js)
   function personStatus({ live, presence, now }) {
     const p = presence || {};
     const last = Number(p.lastActive) || 0;
     const lk = Number(p.lkAt) || 0;
-    if (live) return { st: 'city' };
-    if (now - lk < LK_WINDOW && lk >= last) return { st: 'lk' };
-    if (now - last < ONLINE_WINDOW) return { st: 'desk', space: String(p.space || 'default'), card: String(p.cardTitle || '').slice(0, 120) };
-    return { st: 'away' }; // не в работе: в офисе его нет
+    const call = now - (Number(p.callAt) || 0) < CALL_WINDOW;
+    const dnd = (Number(p.dndUntil) || 0) > now;
+    const flags = (o) => { if (call) o.call = true; if (dnd) o.dnd = true; return o; };
+    if (live) return flags({ st: 'city' });
+    if (now - lk < LK_WINDOW && lk >= last) return flags({ st: 'lk' });
+    if (now - last < ONLINE_WINDOW || call) return flags({ st: 'desk', space: String(p.space || 'default'), card: String(p.cardTitle || '').slice(0, 120) });
+    return flags({ st: 'away' }); // не в работе: в офисе его нет
   }
 
   /** Приход или уход по смене статуса: «за доской» — в офисе, остальное (кроме «в офисе сейчас») — нет */
@@ -134,7 +138,10 @@
     pts.push(p(g.reception, 0));
     for (const h of [].concat(g.hall || [])) pts.push(p(h, 0));
     const lv = g.level > 0 ? g.level | 0 : 1; // этаж офиса этого проекта
-    pts.push(p(g.lobbyLift, 0), p(g.officeLift, lv), { x: g.aisleX, z: g.officeLift.z, l: lv }, { x: g.aisleX, z: g.seat.z, l: lv }, p(g.seat, lv));
+    pts.push(p(g.lobbyLift, 0), p(g.officeLift, lv));
+    if (Array.isArray(g.route)) for (const r of g.route) pts.push(p(r, lv)); // по коридорам этажа к двери
+    else pts.push({ x: g.aisleX, z: g.officeLift.z, l: lv }, { x: g.aisleX, z: g.seat.z, l: lv });
+    pts.push(p(g.seat, lv));
     return kind === 'leave' ? pts.reverse() : pts;
   }
 
@@ -165,6 +172,100 @@
     return { x: e.x, z: e.z, l: e.l, ang, lift: false, done: true };
   }
 
+  /**
+   * План рабочего этажа проекта (координаты от центра башни, этаж 32 × 30 м):
+   * - север: лифт, холл у лифта, переговорная (главный экран и маркерная доска) и зал презентаций;
+   * - середина: стеклянные кабинеты в 4 ряда по 9, двери в коридоры; первый — кабинет руководителя (двойной);
+   * - восточный проход соединяет коридоры; юг — зона отдыха с кухней и общим столом.
+   * Кабинетов столько, сколько мест (руководитель + места тарифа), но не больше CABINS_MAX;
+   * кому не хватило кабинета, работает за общим столом в зоне отдыха.
+   */
+  const PLAN = {
+    x0: -15.6, cabW: 3.2, cols: 9, aisleX: 14.4,
+    rows: [{ z1: -6, z2: -3, door: 'n', corr: -7 }, { z1: -3, z2: 0, door: 's', corr: 1.2 }, { z1: 2.4, z2: 5.4, door: 'n', corr: 1.2 }, { z1: 5.4, z2: 8.4, door: 's', corr: 9.4 }],
+    corrA: -7, liftHallX: -9.6,
+    conf: { x1: -7, x2: 4, z1: -14.6, z2: -8, doorX: -1.5 },
+    hall: { x1: 4, x2: 15.6, z1: -14.6, z2: -8, doorX: 9.8 },
+    lounge: { z1: 10.4, z2: 14.6 },
+    table: { x: 1.5, z: 12.8 },
+  };
+  const CABINS_MAX = 1 + (PLAN.cols * PLAN.rows.length - 2); // руководитель занимает два места первого ряда
+
+  function cabinOf(i, x1, w, row) {
+    const r = PLAN.rows[row];
+    const x2 = x1 + w, cx = (x1 + x2) / 2;
+    const north = r.door === 'n';
+    // стол у дальней от двери стены, человек сидит спиной к двери
+    const deskZ = north ? r.z2 - 0.75 : r.z1 + 0.75;
+    const sitZ = north ? deskZ - 1.0 : deskZ + 1.0;
+    const doorX = i === 0 ? x2 - 1.4 : cx;
+    return {
+      i, boss: i === 0, row, x1, x2, z1: r.z1, z2: r.z2, cx, cz: (r.z1 + r.z2) / 2,
+      door: { x: doorX, z: north ? r.z1 : r.z2, side: r.door }, corrZ: r.corr,
+      desk: { x: cx, z: deskZ, rot: north ? Math.PI : 0, w: i === 0 ? DESK.bossW : 1.7 },
+      sit: { x: cx, z: sitZ }, rot: north ? 0 : Math.PI,
+    };
+  }
+
+  /** Кабинеты этажа: 0 — руководителя, дальше по рядам с запада на восток */
+  function cabinsFor(seats) {
+    const n = Math.max(1, Math.min(CABINS_MAX, seats | 0));
+    const out = [cabinOf(0, PLAN.x0, PLAN.cabW * 2, 0)];
+    for (let row = 0; row < PLAN.rows.length && out.length < n; row++) {
+      for (let col = row === 0 ? 2 : 0; col < PLAN.cols && out.length < n; col++) out.push(cabinOf(out.length, PLAN.x0 + col * PLAN.cabW, PLAN.cabW, row));
+    }
+    return out;
+  }
+
+  /** Места за общим столом в зоне отдыха: для тех, кому не хватило кабинета */
+  function tableSeats(n) {
+    const t = PLAN.table, out = [];
+    for (let k = 0; k < Math.max(0, n | 0); k++) {
+      const side = k % 2 === 0 ? -1 : 1, slot = Math.floor(k / 2) % 4;
+      out.push({ x: t.x - 2.1 + slot * 1.4, z: t.z + side * 0.95, rot: side < 0 ? 0 : Math.PI });
+    }
+    return out;
+  }
+
+  /** Путь по этажу от лифта: коридор у лифта → (восточный проход → свой коридор) → дверь → место */
+  function routeTo(cab) {
+    const pts = [{ x: PLAN.liftHallX, z: PLAN.corrA }];
+    if (cab.corrZ !== PLAN.corrA) pts.push({ x: PLAN.aisleX, z: PLAN.corrA }, { x: PLAN.aisleX, z: cab.corrZ });
+    pts.push({ x: cab.door.x, z: cab.corrZ });
+    const inside = cab.door.side === 'n' ? cab.door.z + 0.7 : cab.door.z - 0.7;
+    pts.push({ x: cab.door.x, z: inside }, { x: cab.sit.x, z: inside });
+    return pts;
+  }
+  /** Путь к общему столу: вдоль восточного прохода в зону отдыха */
+  function routeToTable(spot) {
+    return [{ x: PLAN.liftHallX, z: PLAN.corrA }, { x: PLAN.aisleX, z: PLAN.corrA }, { x: PLAN.aisleX, z: PLAN.lounge.z1 + 0.6 }, { x: spot.x, z: PLAN.lounge.z1 + 0.6 }];
+  }
+
+  /**
+   * Кто в каком кабинете: владелец — у руководителя, остальные участники по порядку списка;
+   * кабинетов не хватило — −1 (общий стол). Порядок задаёт вызывающий (по имени).
+   */
+  function assignCabins(owner, uids, cabins) {
+    const out = new Map();
+    let next = 1;
+    if (owner) out.set(owner, 0);
+    for (const uid of uids) {
+      if (!uid || out.has(uid)) continue;
+      out.set(uid, next < cabins ? next++ : -1);
+    }
+    return out;
+  }
+
+  /** Табличка на двери: имя и статус человека или «Свободен» */
+  const DOOR_TEXT = { call: 'На созвоне', dnd: 'Не беспокоить', desk: 'В работе', city: 'В офисе', lk: 'В личном кабинете', away: 'Нет на месте' };
+  function doorStatus(st, flags) {
+    const f = flags || {};
+    if (f.call) return { text: DOOR_TEXT.call, tone: 'call' };
+    if (f.dnd) return { text: DOOR_TEXT.dnd, tone: 'dnd' };
+    if (st === 'desk' || st === 'city') return { text: DOOR_TEXT[st], tone: 'on' };
+    return { text: DOOR_TEXT[st] || DOOR_TEXT.away, tone: 'off' };
+  }
+
   /** uid → номер стола (по алфавиту uid, мимо занятых); мест не хватило — −1, человек стоит */
   function assignDesks(uids, seats, taken) {
     const out = new Map();
@@ -180,5 +281,6 @@
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks,
     commuteOf, commutePath, pathLength, pathAt,
+    PLAN, CABINS_MAX, cabinsFor, tableSeats, routeTo, routeToTable, assignCabins, doorStatus, CALL_WINDOW,
   };
 });

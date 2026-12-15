@@ -237,7 +237,7 @@ service cloud.firestore {
         allow read: if canReadContent(boardId);
         allow create, update: if canReadContent(boardId)
           && userId == uid()
-                    && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt', 'clearedAt', 'where', 'space', 'cardId', 'cardTitle', 'lkAt', 'callAt', 'callSince', 'callCard', 'callCardTitle', 'callMedia'])
+                    && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt', 'clearedAt', 'where', 'space', 'cardId', 'cardTitle', 'lkAt', 'callAt', 'callSince', 'callCard', 'callCardTitle', 'callMedia', 'dndUntil'])
           // Город Blocko City: где человек (кабинет или доска), вкладка и открытая задача (её можно скрыть)
           && request.resource.data.get('where', 'board') in ['lk', 'board', 'city']
           && request.resource.data.get('space', '') is string && request.resource.data.get('space', '').size() <= 80
@@ -249,6 +249,8 @@ service cloud.firestore {
           && request.resource.data.get('typingUntil', 0) is number
           && request.resource.data.get('lastReadAt', 0) is number
           // Созвон проекта (video-call.js): когда последний раз отметился в звонке и когда вошёл
+          // Офис: «Не беспокоить» до этого времени (city/office-app.js)
+          && request.resource.data.get('dndUntil', 0) is number
           && request.resource.data.get('callAt', 0) is number
           && request.resource.data.get('callSince', 0) is number
           // …и по какой задаче созвон (если начали из карточки)
