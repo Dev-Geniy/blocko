@@ -90,7 +90,7 @@ export async function handle(request, env, deps = {}) {
   const leadMatch = url.pathname.match(LEAD_PATH_RE);
   if (leadMatch) {
     try {
-      return await handleLead(request, env, () => getDb(env, deps), leadMatch[1]);
+      return await handleLead(request, env, () => getDb(env, deps), leadMatch[1], { fetch: deps.fetch, waitUntil: deps.waitUntil });
     } catch (e) {
       console.error('[lead]', e && e.stack ? e.stack : e);
       return new Response(JSON.stringify({ ok: false, error: 'Внутренняя ошибка сервера. Попробуйте ещё раз.' }), {
@@ -189,7 +189,7 @@ export class CityRoom extends CityRoomBase {
 }
 
 export default {
-  fetch: (request, env) => handle(request, env),
+  fetch: (request, env, ctx) => handle(request, env, ctx && ctx.waitUntil ? { waitUntil: (p) => ctx.waitUntil(p) } : {}),
   // Ежедневно: команды сверх лимита (через 7 дней — «только чтение», после исправления — снова норма)
   // Каждый час: напоминания о сроках задач и о конце пробного месяца (у кого сейчас 9 утра)
   scheduled: (event, env, ctx) => {

@@ -213,7 +213,7 @@ test('правила: этап, ответственный по очереди, 
   assert.equal(badOwner.status, 400, 'наблюдатель не ведёт клиентов');
   const ok = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { stage: 'st_call', round: true, source: 'Реклама' } }, 'u1');
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.deepEqual(ok.body.result.rules, { stage: 'st_call', ownerId: '', round: true, source: 'Реклама', sites: [] });
+  assert.deepEqual(ok.body.result.rules, { stage: 'st_call', ownerId: '', round: true, source: 'Реклама', sites: [], notify: true });
   const owners = [];
   for (const p of ['1111111', '2222222', '3333333']) {
     const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: p }) });
@@ -245,4 +245,54 @@ test('разрешённые сайты: браузер только с них, 
   assert.equal((await post({}, '1000005')).status, 200, 'Tilda, Make, Zapier шлют без Origin');
   assert.equal(siteHost('localhost:8080'), 'localhost');
   assert.equal(siteHost('shop'), '');
+});
+
+test('ответственному приходит сообщение о новой и повторной заявке, его можно выключить', async () => {
+  const sent = [];
+  const t = setup({
+    extraFetch: async (url, init) => {
+      if (!url.startsWith('https://api.telegram.org/')) return null;
+      if (url.endsWith('/sendMessage')) sent.push(JSON.parse(init.body));
+      return new Response('{"ok":true,"result":{}}', { status: 200 });
+    },
+  });
+  seed(t);
+  t.env.TELEGRAM_BOT_TOKEN = '123:TEST';
+  t.g.put('reminders/u2', { tg: { chatId: '42' } });
+  const { url } = await enable(t);
+  await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { ownerId: 'u2' } }, 'u1');
+  const post = (body) => t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  const r = await post({ name: 'Олег', phone: '+380501112233', utm_source: 'instagram' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].chat_id, '42');
+  assert.match(sent[0].text, /Новая заявка: Олег/);
+  assert.match(sent[0].text, /\+380501112233/);
+  assert.match(sent[0].text, /Instagram/);
+  assert.match(sent[0].text, /Продажи · Агентство/);
+  const btn = sent[0].reply_markup.inline_keyboard[0][0];
+  assert.equal(btn.text, 'Открыть клиента');
+  assert.equal(btn.url, `https://blocko.cloud/crm.html?b=${B}&crm=${C}&client=${r.body.id}`);
+
+  const again = await post({ name: 'Олег', phone: '0501112233' });
+  assert.equal(again.body.duplicate, true);
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].text, /Повторная заявка: Олег/);
+
+  const off = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { notify: false } }, 'u1');
+  assert.equal(off.body.result.rules.notify, false);
+  await post({ name: 'Нина', email: 'n@ex.com' });
+  assert.equal(sent.length, 2);
+});
+
+test('без включённых уведомлений у ответственного заявка всё равно сохраняется', async () => {
+  const t = setup({ extraFetch: async (url) => (url.startsWith('https://api.telegram.org/') ? new Response('boom', { status: 500 }) : null) });
+  seed(t);
+  t.env.TELEGRAM_BOT_TOKEN = '123:TEST';
+  t.g.put('reminders/u1', { tg: { chatId: '7' } });
+  const { url } = await enable(t);
+  const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Ира' }) });
+  assert.equal(r.status, 200);
+  assert.ok(t.g.read(`boards/${B}/crms/${C}/clients/${r.body.id}`));
 });
