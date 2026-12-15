@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './helpers.js';
-import { mapLead, HOURLY_LIMIT } from '../src/leads.js';
+import { mapLead, HOURLY_LIMIT, siteHost } from '../src/leads.js';
 
 const B = 'b1';
 const C = 'crm_1';
@@ -213,7 +213,7 @@ test('правила: этап, ответственный по очереди, 
   assert.equal(badOwner.status, 400, 'наблюдатель не ведёт клиентов');
   const ok = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { stage: 'st_call', round: true, source: 'Реклама' } }, 'u1');
   assert.equal(ok.status, 200, JSON.stringify(ok.body));
-  assert.deepEqual(ok.body.result.rules, { stage: 'st_call', ownerId: '', round: true, source: 'Реклама' });
+  assert.deepEqual(ok.body.result.rules, { stage: 'st_call', ownerId: '', round: true, source: 'Реклама', sites: [] });
   const owners = [];
   for (const p of ['1111111', '2222222', '3333333']) {
     const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: p }) });
@@ -228,4 +228,21 @@ test('правила: этап, ответственный по очереди, 
   const c = t.g.read(`boards/${B}/crms/${C}/clients/${r.body.id}`);
   assert.equal(c.ownerId, 'u2');
   assert.equal(c.source, 'Telegram', 'источник из формы важнее правила');
+});
+
+test('разрешённые сайты: браузер только с них, сервисы без Origin — как раньше', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const bad = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { sites: 'shop.com, это не сайт' } }, 'u1');
+  assert.equal(bad.status, 400);
+  const ok = await t.call('crmLeadsSave', { boardId: B, crmId: C, rules: { sites: 'https://www.Shop.com/landing\nland.example.org' } }, 'u1');
+  assert.deepEqual(ok.body.result.rules.sites, ['shop.com', 'land.example.org']);
+  const post = (headers, phone) => t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ phone }) });
+  assert.equal((await post({ Origin: 'https://shop.com' }, '1000001')).status, 200);
+  assert.equal((await post({ Origin: 'https://promo.shop.com' }, '1000002')).status, 200, 'поддомен');
+  assert.equal((await post({ Origin: 'https://evil.com' }, '1000003')).status, 403);
+  assert.equal((await post({ Referer: 'https://evil.com/x' }, '1000004')).status, 403);
+  assert.equal((await post({}, '1000005')).status, 200, 'Tilda, Make, Zapier шлют без Origin');
+  assert.equal(siteHost('localhost:8080'), 'localhost');
+  assert.equal(siteHost('shop'), '');
 });
