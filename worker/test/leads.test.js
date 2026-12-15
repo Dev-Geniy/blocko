@@ -176,3 +176,26 @@ test('метки UTM: источник, теги и одна строка в з�
   assert.equal(mapLead({ phone: '1', source: 'Рекомендация', utm_source: 'google' }).source, 'Рекомендация', 'явный источник важнее меток');
   assert.equal(mapLead({ phone: '1' }).source, 'Сайт');
 });
+
+test('повторная заявка с тем же телефоном идёт в историю открытой сделки', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const post = (body) => t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const a = await post({ name: 'Ира', phone: '+380 67 123 45 67', message: 'Сайт' });
+  const b = await post({ name: 'Ира', phone: '067-123-45-67', email: 'ira@ex.com', message: 'Ещё вопрос' });
+  assert.equal(b.body.duplicate, true);
+  assert.equal(b.body.id, a.body.id);
+  assert.equal(clients(t).length, 1);
+  const c = t.g.read(`boards/${B}/crms/${C}/clients/${a.body.id}`);
+  assert.equal(c.email, 'ira@ex.com', 'пустое поле дополнено');
+  const evs = t.g.paths().filter((p) => p.startsWith(`boards/${B}/crms/${C}/clients/${a.body.id}/events/`)).map((p) => t.g.read(p));
+  assert.ok(evs.some((e) => e.type === 'note' && /Повторная заявка/.test(e.text) && /Ещё вопрос/.test(e.text)));
+  // По email тоже узнаём
+  const byMail = await post({ name: 'И', email: 'IRA@ex.com' });
+  assert.equal(byMail.body.id, a.body.id);
+  // Сделка закрыта — новая заявка становится новым клиентом
+  t.g.put(`boards/${B}/crms/${C}/clients/${a.body.id}`, { ...c, stage: 'st_won' });
+  const d = await post({ name: 'Ира', phone: '0671234567' });
+  assert.notEqual(d.body.id, a.body.id);
+  assert.equal(clients(t).length, 2);
+});

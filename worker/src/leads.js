@@ -11,6 +11,7 @@
 // Данные (только сервер, правила базы закрывают их для всех):
 //   crm_leads/{boardId}__{crmId} — настройки приёма: ключ, вкл/выкл, счётчики, лимит в час
 //   lead_keys/{sha256(ключа)}    — обратная ссылка ключ → { boardId, crmId }
+//   crm_lead_index/{b}__{c}__{хэш телефона или email} — клиент, созданный заявкой (поиск повторов)
 // Управляет приёмом администратор CRM (или владелец проекта): crmLeadsGet / crmLeadsSave.
 // =====================================================================
 import { ApiError } from './firestore.js';
@@ -321,8 +322,34 @@ export async function handleLead(request, env, getDb, key) {
 
   const stages = Array.isArray(crm.stages) ? crm.stages : [];
   const stage = (stages.find((s) => s && !s.kind) || stages[0] || {}).id || '';
+  const closed = new Set(stages.filter((s) => s && s.kind).map((s) => s.id));
   const access = crm.access || {};
   const ownerId = access[crm.createdBy] ? crm.createdBy : board.owner;
+  const host = pageHost(request, fields);
+  const clientsPath = `boards/${boardId}/crms/${crmId}/clients`;
+  const intro = `Заявка с сайта${host ? ` ${host}` : ''} · источник: ${lead.source}`;
+
+  // Повторная заявка того же человека (тот же телефон или email) — в историю его открытой сделки
+  const dups = await dupKeys(boardId, crmId, lead);
+  for (const k of dups) {
+    const idx = await db.get(`crm_lead_index/${k}`).catch(() => null);
+    if (!idx || !idx.clientId) continue;
+    const cur = await db.get(`${clientsPath}/${idx.clientId}`).catch(() => null);
+    if (!cur || closed.has(cur.stage)) continue; // удалён или сделка закрыта — это новая сделка
+    const patch = { updatedAt: now, lastActivityAt: now };
+    ['phone', 'email', 'messenger', 'company'].forEach((f) => { if (!cur[f] && lead[f]) patch[f] = lead[f]; });
+    if (!(Number(cur.amount) > 0) && lead.amount) patch.amount = lead.amount;
+    const tags = [...new Set([...(cur.tags || []), ...(lead.tags || [])])].slice(0, 20);
+    if (tags.length !== (cur.tags || []).length) patch.tags = tags;
+    await db.update(`${clientsPath}/${idx.clientId}`, patch);
+    await db.set(`${clientsPath}/${idx.clientId}/events/${rid('ev_')}`, {
+      type: 'note', text: cut(`Повторная ${intro.charAt(0).toLowerCase()}${intro.slice(1)}${lead.note ? `\n${lead.note}` : ''}`, 5000), by: cur.ownerId || ownerId, at: now,
+    }).catch((e) => console.warn('[lead event]', e && e.message));
+    // Новый телефон или email этого клиента тоже узнаем в следующий раз
+    for (const k2 of dups) if (k2 !== k) await db.set(`crm_lead_index/${k2}`, { boardId, crmId, clientId: idx.clientId, at: now }).catch(() => {});
+    return answer(request, 200, { ok: true, id: idx.clientId, duplicate: true }, redirect);
+  }
+
   const id = rid('cl_');
   const client = {
     ...lead,
@@ -330,10 +357,20 @@ export async function handleLead(request, env, getDb, key) {
     stage, order: -Math.floor(now / 1000),
     createdAt: now, createdBy: ownerId, updatedAt: now, stageAt: now, lastActivityAt: now,
   };
-  const host = pageHost(request, fields);
-  await db.set(`boards/${boardId}/crms/${crmId}/clients/${id}`, client);
-  await db.set(`boards/${boardId}/crms/${crmId}/clients/${id}/events/${rid('ev_')}`, {
-    type: 'created', text: `Заявка с сайта${host ? ` ${host}` : ''} · источник: ${lead.source}`, by: ownerId, at: now,
+  await db.set(`${clientsPath}/${id}`, client);
+  await db.set(`${clientsPath}/${id}/events/${rid('ev_')}`, {
+    type: 'created', text: intro, by: ownerId, at: now,
   }).catch((e) => console.warn('[lead event]', e && e.message));
+  for (const k of dups) await db.set(`crm_lead_index/${k}`, { boardId, crmId, clientId: id, at: now }).catch(() => {});
   return answer(request, 200, { ok: true, id }, redirect);
+}
+
+/** Ключи поиска повторов: последние 9 цифр телефона (+380… и 0… совпадают) и email без регистра */
+export async function dupKeys(boardId, crmId, lead) {
+  const out = [];
+  const digits = String(lead.phone || '').replace(/\D/g, '');
+  if (digits.length >= 7) out.push(`p:${digits.slice(-9)}`);
+  const email = String(lead.email || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+$/.test(email)) out.push(`e:${email}`);
+  return Promise.all(out.map(async (k) => `${boardId}__${crmId}__${(await sha256Hex(k)).slice(0, 40)}`));
 }
