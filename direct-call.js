@@ -166,6 +166,7 @@
     state(text);
     $('dcTimer').classList.add('hidden');
     $('dcWin').classList.remove('hidden', 'dc-big');
+    document.querySelectorAll('#dcWin [data-dc]').forEach((b) => { b.disabled = false; });
     paintButtons();
   }
 
@@ -388,9 +389,10 @@
       if (C !== cur) return;
       await ref().update({ offer: { type: offer.type, sdp: offer.sdp } });
     } catch (e) {
-      hangup('Не удалось начать звонок.');
+      if (C === cur) hangup('Не удалось начать звонок.');
       return;
     }
+    if (C !== cur) return;
     watch();
     startRing('out');
     cur.ringOut = setTimeout(() => {
@@ -452,6 +454,7 @@
       if (C === cur) hangup('Не удалось соединиться.');
       return;
     }
+    if (C !== cur) return;
     watch();
     flushIce();
   }
