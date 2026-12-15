@@ -139,3 +139,30 @@ test('поля сервисов: синонимы и служебные поля
   assert.equal(lead.note, '');
   assert.equal(mapLead({ phone: '+1' }).name, '+1');
 });
+
+test('после HTML-формы переход на страницу «спасибо» своего сайта', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const form = (redirect, origin) => t.req(pathOf(url), {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'text/html', Origin: origin },
+    body: new URLSearchParams({ name: 'Ann', phone: '1', _redirect: redirect }).toString(),
+  });
+  const ok = await form('https://shop.example/thanks', 'https://shop.example');
+  assert.equal(ok.status, 303);
+  assert.equal(ok.headers.get('Location'), 'https://shop.example/thanks');
+  const evil = await form('https://evil.example/', 'https://shop.example');
+  assert.equal(evil.status, 200, 'чужой сайт — обычная страница «Спасибо»');
+  assert.match(evil.body, /Спасибо/);
+  const js = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://shop.example' }, body: JSON.stringify({ name: 'B', _redirect: 'https://shop.example/thanks' }) });
+  assert.equal(js.status, 200, 'fetch получает JSON, не переход');
+  assert.equal(clients(t).length, 3);
+});
+
+test('проверочный запрос Tilda не создаёт клиента', async () => {
+  const t = setup(); seed(t);
+  const { url } = await enable(t);
+  const r = await t.req(pathOf(url), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'test=test' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body, 'ok');
+  assert.equal(clients(t).length, 0);
+});

@@ -151,7 +151,27 @@ function page(title, text, status) {
 <body><main><h1>${escHtml(title)}</h1><p>${escHtml(text)}</p><p><a href="javascript:history.back()">Вернуться назад</a></p></main></body></html>`;
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
 }
-function answer(request, status, body) {
+/**
+ * Куда вернуть человека после обычной HTML-формы: поле _redirect.
+ * Только на тот же сайт, откуда пришла форма (Origin или Referer), чтобы адрес заявок
+ * нельзя было превратить в переход на чужой сайт.
+ */
+export function safeRedirect(request, fields) {
+  const raw = String(fields._redirect || '').trim();
+  if (!raw) return null;
+  let to;
+  try { to = new URL(raw); } catch (e) { return null; }
+  if (to.protocol !== 'https:' && to.protocol !== 'http:') return null;
+  const from = request.headers.get('Origin') || request.headers.get('Referer') || '';
+  let host = '';
+  try { host = new URL(from).host; } catch (e) { return null; }
+  return host && host === to.host ? to.href : null;
+}
+
+function answer(request, status, body, redirect) {
+  if (redirect && status < 300 && wantsHtml(request)) {
+    return new Response(null, { status: 303, headers: { Location: redirect, 'Cache-Control': 'no-store', ...CORS } });
+  }
   if (wantsHtml(request)) {
     return status < 300
       ? page('Спасибо!', 'Заявка отправлена. Мы скоро свяжемся с вами.', 200)
@@ -239,8 +259,14 @@ export async function handleLead(request, env, getDb, key) {
   let fields;
   try { fields = await readLeadBody(request); } catch (e) { return fail(request, 400, e.message); }
 
+  const redirect = safeRedirect(request, fields);
   // Бот заполнил скрытое поле: делаем вид, что всё хорошо, но ничего не сохраняем
-  if (HONEYPOTS.some((h) => fields[h])) return answer(request, 200, { ok: true });
+  if (HONEYPOTS.some((h) => fields[h])) return answer(request, 200, { ok: true }, redirect);
+  // Tilda проверяет адрес вебхука запросом test=test: отвечаем «ok», клиента не создаём
+  const keys = Object.keys(fields);
+  if (keys.length === 1 && fields.test === 'test') {
+    return new Response('ok', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...CORS } });
+  }
 
   const lead = mapLead(fields);
   if (!lead.name && !lead.phone && !lead.email && !lead.messenger) {
@@ -285,5 +311,5 @@ export async function handleLead(request, env, getDb, key) {
   await db.set(`boards/${boardId}/crms/${crmId}/clients/${id}/events/${rid('ev_')}`, {
     type: 'created', text: `Заявка с сайта${host ? ` ${host}` : ''} · источник: ${lead.source}`, by: ownerId, at: now,
   }).catch((e) => console.warn('[lead event]', e && e.message));
-  return answer(request, 200, { ok: true, id });
+  return answer(request, 200, { ok: true, id }, redirect);
 }
