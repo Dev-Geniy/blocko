@@ -48,7 +48,9 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 const SHADOW_SPAN = 34;
 Object.assign(sun.shadow.camera, { left: -SHADOW_SPAN, right: SHADOW_SPAN, top: SHADOW_SPAN, bottom: -SHADOW_SPAN, near: 1, far: 220 });
-scene.add(hemi, sun, sun.target);
+// свет ламп в помещении: вечером и ночью внутри светло, снаружи — лишь отсвет
+const roomLight = new THREE.HemisphereLight(0xfff1dc, 0xa8a29e, 0);
+scene.add(hemi, sun, sun.target, roomLight);
 scene.fog = new THREE.Fog(0xdbeafe, 160, 420);
 
 // Небо: купол с плавным переходом от горизонта к зениту, всегда вокруг камеры
@@ -520,6 +522,13 @@ async function pollPresence() {
 }
 
 // ---------- день и ночь ----------
+/** Лампы внутри включаются в сумерках; в здании их свет ярче, чем на улице */
+function updateRoomLight(dt) {
+  const night = Math.max(0, Math.min(1, ((S.night || 0) - 0.35) / 0.4));
+  const want = night * (indoors() ? 1.15 : 0.15);
+  roomLight.intensity += (want - roomLight.intensity) * Math.min(1, dt * 3);
+}
+
 function updateSky(now) {
   const d = new Date(now);
   const h = d.getHours() + d.getMinutes() / 60;
@@ -535,6 +544,7 @@ function updateSky(now) {
   // окна и лампы зажигаются постепенно, в сумерках
   const glow = Math.max(0, Math.min(1, (0.45 - day) / 0.2)) * 0.85;
   for (const w of world.windows) w.material.emissiveIntensity = glow;
+  S.night = 1 - day;
   // солнце: утром с востока, вечером с запада; низкое — тёплое, ночью — холодная луна
   const az = ((h - 12) / 12) * Math.PI * 0.85;
   const lift = 0.35 + day * 0.65;
@@ -1220,6 +1230,7 @@ function frame(nowPerf) {
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
   updateCamera(dt);
+  updateRoomLight(dt);
   updateGoal(t);
   skyDome.position.copy(camera.position);
   slowAcc += dt;

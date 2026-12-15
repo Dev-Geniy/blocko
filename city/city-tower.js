@@ -3,7 +3,7 @@
 // Остальные этажи «сдаются в аренду».
 // Когда герой внутри, всё выше его этажа срезается плоскостью — видно этаж, где он стоит.
 // Офис на этаже строит city-rooms.js; здесь корпус, лобби, лифт и столкновения.
-import { THREE, mat, clipMat, box, block, labelSprite, textPlane } from './city-kit.js';
+import { THREE, mat, texMat, clipMat, box, block, labelSprite, textPlane } from './city-kit.js';
 import * as F from './city-furniture.js';
 import { makePerson } from './city-person.js';
 
@@ -70,7 +70,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
 
   // ---------- лобби (уровень 0) ----------
   const lobby = new THREE.Group(); g.add(lobby);
-  const floorMat = mat(C.marble, { roughness: 0.25, metalness: 0.05 });
+  const floorMat = texMat('marble', 6, C.marble, { roughness: 0.22, metalness: 0.05 });
   lobby.add(box(W, 0.04, D, floorMat, 0, 0.02, 0, { cast: false }));
   // плитка: тонкие швы
   for (let i = -W / 2 + 4; i < W / 2; i += 4) lobby.add(box(0.03, 0.005, D, mat(0xd6d3d1), i, 0.042, 0, { cast: false }));
