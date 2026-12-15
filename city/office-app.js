@@ -223,7 +223,7 @@ const camPos = new THREE.Vector3();
 let camReady = false;
 function updateCamera(dt) {
   const p = S.me.position;
-  if (S.cam === 'first') {
+  if (S.cam === 'first' && !S.editing) {
     // глаза героя: чуть выше середины головы
     const eye = p.y + (S.atPc ? 1.25 : 1.62);
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
@@ -232,7 +232,13 @@ function updateCamera(dt) {
     camReady = false;
     return;
   }
-  if (performance.now() > cam.manualUntil && S.follow) {
+  if (S.editing) {
+    // редактор героя: камера плавно встаёт перед ним, ближе и ниже — видно лицо и одежду
+    const k = Math.min(1, dt * 4);
+    if (performance.now() > cam.manualUntil) { let d = S.rot - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * k; }
+    cam.dist += (3.4 - cam.dist) * k;
+    cam.pitch += (0.12 - cam.pitch) * k;
+  } else if (performance.now() > cam.manualUntil && S.follow) {
     const target = S.rot + Math.PI;
     let d = target - cam.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -253,7 +259,9 @@ function updateCamera(dt) {
   else camPos.lerp(want, Math.min(1, dt * 12));
   camReady = true;
   camera.position.copy(camPos);
-  camera.lookAt(ox, oy, oz);
+  // в редакторе панель справа: герой смещается влево, чтобы его не закрывало
+  const side = S.editing && !coarse ? 0.85 : 0;
+  camera.lookAt(ox + Math.cos(cam.yaw) * side, S.editing ? oy - 0.35 : oy, oz - Math.sin(cam.yaw) * side);
 }
 
 /**
@@ -333,9 +341,9 @@ function updateMe(dt, now) {
     const nx = S.pos.x + vx * speed * dt, nz = S.pos.z + vz * speed * dt;
     if (!blocked(nx, S.pos.z, r)) S.pos.x = nx;
     if (!blocked(S.pos.x, nz, r)) S.pos.z = nz;
-    if (S.cam === 'third') S.rot = Math.atan2(vx, vz);
+    if (S.cam === 'third' || S.editing) S.rot = Math.atan2(vx, vz);
   }
-  if (S.cam === 'first') S.rot = cam.yaw + Math.PI; // от 1-го лица герой смотрит туда же, куда камера
+  if (S.cam === 'first' && !S.editing) S.rot = cam.yaw + Math.PI; // от 1-го лица герой смотрит туда же, куда камера
   S.me.position.set(S.pos.x, floorAt(S.level), S.pos.z);
   let d = S.rot - S.me.rotation.y;
   d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -729,20 +737,31 @@ function openSheet(title, html) {
 }
 function closeSheet() {
   $('citySheet').classList.add('hidden');
+  $('citySheet').classList.remove('city-sheet-wide');
   // примеряли внешность и не сохранили — вернуть прежнюю
   if (S.lookDraft) { if (S.me) setPersonLook(S.me, S.lookDraft.saved); S.lookDraft = null; }
+  stopEditing();
+}
+/** Камера вернулась за спину героя, как было до редактора */
+function stopEditing() {
+  if (!S.editing) return;
+  const was = S.editing;
+  S.editing = null;
+  cam.dist = was.dist; cam.pitch = was.pitch; cam.yaw = S.rot + Math.PI;
+  applyCam();
 }
 
-/** Редактор внешности: цвета — кружками, фасоны — кнопками */
-function lookEditorHtml(look) {
-  return Look.PARTS.map((part, i) => `
-    <div class="mt-2">
-      <div class="text-xs text-gray-500 mb-1">${esc(part.name)}: ${esc(part.options[look[i]].name)}</div>
+/** Редактор внешности: цвета — кружками, фасоны — кнопками; group — какая вкладка */
+function lookEditorHtml(look, group) {
+  return Look.PARTS.map((part, i) => (part.group !== group ? '' : `
+    <div class="mt-3 first:mt-0">
+      <div class="text-xs text-gray-500 mb-1.5">${esc(part.name)}: <span class="font-medium text-gray-800 dark:text-gray-200">${esc(part.options[look[i]].name)}</span></div>
       <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (o.color
-    ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" class="w-7 h-7 rounded-full border-2 ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30' : 'border-white dark:border-gray-700 shadow'}" style="background:${o.color}"></button>`
-    : `<button type="button" data-part="${i}" data-opt="${k}" class="h-8 px-2.5 rounded-lg text-sm ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800'}">${esc(o.name)}</button>`)).join('')}</div>
-    </div>`).join('');
+    ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${look[i] === k}" class="w-8 h-8 rounded-full border-2 transition ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:${o.color}"></button>`
+    : `<button type="button" data-part="${i}" data-opt="${k}" aria-pressed="${look[i] === k}" class="h-8 px-2.5 rounded-lg text-sm transition ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">${esc(o.name)}</button>`)).join('')}</div>
+    </div>`)).join('');
 }
+const LOOK_TABS = [['face', 'Лицо', 'smile'], ['clothes', 'Одежда', 'shirt'], ['acc', 'Аксессуары', 'glasses'], ['profile', 'Профиль', 'settings-2']];
 $('citySheetClose').addEventListener('click', closeSheet);
 
 $('cityPeopleBtn').addEventListener('click', () => {
@@ -764,25 +783,48 @@ const hideCard = () => { try { return localStorage.getItem(HIDE_CARD_KEY) === '1
 $('cityMeBtn').addEventListener('click', () => {
   const saved = Look.normLook(S.look, S.uid || 'me');
   const draft = saved.slice();
+  let tab = 'face';
   openSheet('Мой герой', `
-    <label class="block text-xs font-medium text-gray-500 mb-1" for="cityNick">Имя в офисе (в Blocko остаётся прежним)</label>
-    <div class="flex gap-2">
-      <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
-      <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
+    <div id="cityLookTabs" class="city-tabs" role="tablist">${LOOK_TABS.map(([id, name, icon]) => `<button type="button" role="tab" data-tab="${id}" class="city-tab"><i data-lucide="${icon}" class="w-4 h-4"></i><span>${name}</span></button>`).join('')}</div>
+    <div id="cityLook" class="mt-3"></div>
+    <div id="cityProfile" class="mt-3 hidden">
+      <label class="block text-xs font-medium text-gray-500 mb-1" for="cityNick">Имя в офисе (в Blocko остаётся прежним)</label>
+      <div class="flex gap-2">
+        <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 min-w-0 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+        <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
+      </div>
+      <div class="mt-4 font-medium">Что видят коллеги</div>
+      <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
+        <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
+      <label class="mt-2 flex items-start gap-3"><input id="cityUrgent" type="checkbox" class="mt-1 w-4 h-4" ${S.prefs.noUrgent ? '' : 'checked'} ${S.live ? '' : 'disabled'} />
+        <span>Принимать срочные сообщения из офиса в Telegram</span></label>
+      <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>
     </div>
-    <div class="mt-4 flex items-center justify-between"><span class="font-medium">Внешность</span><button id="cityLookRandom" type="button" class="text-sm text-blue-600 font-medium">Случайная</button></div>
-    <div id="cityLook" class="mt-1">${lookEditorHtml(draft)}</div>
-    <button id="cityLookSave" type="button" class="mt-3 w-full h-10 rounded-xl bg-blue-600 text-white font-semibold">Сохранить внешность</button>
-    <div class="mt-4 font-medium">Что видят коллеги</div>
-    <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
-      <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
-    <label class="mt-2 flex items-start gap-3"><input id="cityUrgent" type="checkbox" class="mt-1 w-4 h-4" ${S.prefs.noUrgent ? '' : 'checked'} ${S.live ? '' : 'disabled'} />
-      <span>Принимать срочные сообщения из офиса в Telegram</span></label>
-    <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>`);
-  $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); closeSheet(); });
+    <div class="city-sheet-foot">
+      <button id="cityLookRandom" type="button" class="h-10 px-3 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium flex items-center gap-1.5" title="Случайная внешность"><i data-lucide="shuffle" class="w-4 h-4"></i><span>Случайно</span></button>
+      <button id="cityLookUndo" type="button" class="h-10 w-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center" title="Вернуть как было" aria-label="Вернуть как было"><i data-lucide="undo-2" class="w-4 h-4"></i></button>
+      <button id="cityLookSave" type="button" class="flex-1 h-10 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-50">Сохранить внешность</button>
+    </div>`);
+  $('citySheet').classList.add('city-sheet-wide');
+  // камера встаёт перед героем; от 1-го лица на время редактора он снова виден
+  if (!S.editing) S.editing = { dist: cam.dist, pitch: cam.pitch };
+  if (S.me) S.me.visible = true;
+  $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); toast('Имя сохранено.'); });
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
-  const redraw = () => { lookBox.innerHTML = lookEditorHtml(draft); setPersonLook(S.me, draft); };
+  const changed = () => draft.some((v, i) => v !== saved[i]);
+  const redraw = () => {
+    const prof = tab === 'profile';
+    lookBox.classList.toggle('hidden', prof);
+    $('cityProfile').classList.toggle('hidden', !prof);
+    if (!prof) lookBox.innerHTML = lookEditorHtml(draft, tab);
+    $('cityLookTabs').querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    $('cityLookSave').disabled = !changed();
+    $('cityLookSave').textContent = changed() ? 'Сохранить внешность' : 'Внешность сохранена';
+    $('cityLookUndo').disabled = !changed();
+    setPersonLook(S.me, draft);
+  };
+  $('cityLookTabs').addEventListener('click', (ev) => { const b = ev.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; redraw(); } });
   lookBox.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-part]');
     if (!b) return;
@@ -793,13 +835,16 @@ $('cityMeBtn').addEventListener('click', () => {
     Look.PARTS.forEach((part, i) => { draft[i] = Math.floor(Math.random() * part.options.length); });
     redraw();
   });
+  $('cityLookUndo').addEventListener('click', () => { saved.forEach((v, i) => { draft[i] = v; }); redraw(); });
   $('cityLookSave').addEventListener('click', () => {
     applyMyLook(draft);
     if (room.api && S.live) room.api.send({ t: 'look', look: S.look }); else toast('Внешность сохранена в этом браузере.');
-    S.lookDraft = null;
-    closeSheet();
+    saved.splice(0, saved.length, ...draft);
+    S.lookDraft = { saved: saved.slice() };
+    redraw();
   });
   S.lookDraft = { saved };
+  redraw();
   $('cityShowCard').addEventListener('change', (ev) => {
     try { if (ev.target.checked) localStorage.removeItem(HIDE_CARD_KEY); else localStorage.setItem(HIDE_CARD_KEY, '1'); } catch (e) { /* ок */ }
     toast(ev.target.checked ? 'Коллеги увидят, над какой задачей вы работаете.' : 'Название задачи скрыто от коллег.');
