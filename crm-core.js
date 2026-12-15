@@ -743,9 +743,29 @@
           <button type="button" class="crm-btn" data-leads-copy>${icon('copy', 'w-4 h-4')}Копировать</button>
         </div>
         <p class="crm-leads__hint">Отправьте на этот адрес POST-запрос с полями <code>name</code>, <code>phone</code>, <code>email</code>, <code>message</code>. Подходит обычная форма сайта, Make, Zapier, n8n. Остальные поля попадут в заметку клиента.</p>
+        <details class="crm-leads__code">
+          <summary>${icon('code', 'w-4 h-4')}Готовая форма для сайта</summary>
+          <p class="crm-leads__hint">Вставьте этот код на страницу сайта (в Tilda — блок T123 «HTML-код», в WordPress — блок «Произвольный HTML»). После отправки человек увидит «Спасибо», а клиент появится в CRM.</p>
+          <textarea class="crm-in" readonly rows="9" data-leads-form aria-label="Код формы">${E(formCode(leads.url))}</textarea>
+          <button type="button" class="crm-btn" data-leads-copy-form>${icon('copy', 'w-4 h-4')}Копировать код формы</button>
+        </details>
         <div class="crm-leads__meta"><span>Принято заявок: ${Number(leads.count) || 0}${last}</span><button type="button" class="crm-link" data-leads-rotate ${leads.busy ? 'disabled' : ''}>${icon('refresh-cw', 'w-4 h-4')}Сменить адрес</button></div>` : ''}
       </div>`;
     };
+    // Готовая форма для сайта: обычный HTML без скриптов, отправляет заявку прямо в эту CRM
+    const formCode = (url) => `<form class="blocko-lead" action="${url}" method="POST" accept-charset="UTF-8">
+  <input name="name" placeholder="Ваше имя" required>
+  <input name="phone" type="tel" placeholder="Телефон" required>
+  <input name="email" type="email" placeholder="Email">
+  <textarea name="message" rows="3" placeholder="Сообщение"></textarea>
+  <input name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+  <button type="submit">Отправить заявку</button>
+</form>
+<style>
+.blocko-lead{display:flex;flex-direction:column;gap:10px;max-width:420px;font:15px system-ui,sans-serif}
+.blocko-lead input,.blocko-lead textarea{padding:12px 14px;border:1px solid #d4d4d8;border-radius:12px;font:inherit}
+.blocko-lead button{padding:12px 16px;border:0;border-radius:12px;background:#2563eb;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+</style>`;
     const stageRow = (st, i) => `<div class="crm-srow" data-i="${i}" style="--c:${COLORS[st.color] || COLORS.slate}">
       <button type="button" class="crm-sdot" data-color title="Цвет"></button>
       <input class="crm-in" data-name value="${E(st.name)}" maxlength="40">
@@ -812,9 +832,12 @@
         const readStages = () => { root.querySelectorAll('[data-stages] .crm-srow').forEach((row) => { const i = Number(row.dataset.i); crm.stages[i].name = row.querySelector('[data-name]').value.trim().slice(0, 40) || crm.stages[i].name; crm.stages[i].kind = row.querySelector('[data-kind]').value || undefined; if (!crm.stages[i].kind) delete crm.stages[i].kind; }); crm.name = root.querySelector('[name=crmName]').value.trim().slice(0, 80) || crm.name; crm.currency = root.querySelector('[name=currency]').value; crm.rotDays = Number(root.querySelector('[name=rotDays]').value); crm.__tab = root.querySelector('[name=boardTab]').checked; };
         root.addEventListener('click', async (e) => {
           if (!isAdmin) return;
-          if (e.target.closest('[data-leads-copy]')) {
-            const inp = root.querySelector('[data-leads-url]');
-            const done = () => toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50');
+          if (e.target.closest('[data-leads-copy], [data-leads-copy-form]')) {
+            const isForm = !!e.target.closest('[data-leads-copy-form]');
+            const inp = root.querySelector(isForm ? '[data-leads-form]' : '[data-leads-url]');
+            const done = () => (isForm
+              ? toast('Код формы скопирован', 'Вставьте его в HTML-блок на странице сайта.', 'copy', 'text-emerald-500', 'bg-emerald-50')
+              : toast('Адрес скопирован', 'Вставьте его в форму сайта или в Make, Zapier.', 'copy', 'text-emerald-500', 'bg-emerald-50'));
             try { await navigator.clipboard.writeText(inp.value); done(); } catch (er) { inp.select(); try { document.execCommand('copy'); done(); } catch (x) { /* выделено — скопируют сами */ } }
             return;
           }
