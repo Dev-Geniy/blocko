@@ -3,8 +3,8 @@
 // Один файл на сайте (window.BlockoCityOffice) и в тестах Node (tests/city-office.test.js).
 // Здесь только расчёты, без сцены, сети и базы.
 //
-// - один офис на проект: этаж над ресепшеном с названием проекта; вкладки доски — не этажи;
-//   фасад не ниже 8 этажей, свободные «сдаются в аренду»;
+// - каждый проект (доска) пользователя — свой этаж с названием проекта, свободных этажей нет;
+//   вкладки доски — не этажи; на этаж едут на лифте или выбирают строку на табло в лобби;
 // - мест в офисе: стол руководителя + места тарифа (бесплатно 2), не больше 40;
 // - кто «в работе», тот приходит через ресепшен и лифт и садится за стол; закончил — уходит тем же путём.
 (function (root, factory) {
@@ -37,6 +37,21 @@
     const b = board || {};
     const name = String(b.title || b.name || '').trim().slice(0, 60);
     return { id: 'office', name: name || 'Офис' };
+  }
+
+  const MAX_TOWER = 30;
+  /** Этажи башни: по одному на каждый проект пользователя, в его порядке; cur — проект, где вы сейчас */
+  function towerFloors(boards, curId) {
+    return (Array.isArray(boards) ? boards : []).slice(0, MAX_TOWER).map((b) => {
+      const data = (b && b.data) || {};
+      return { id: String((b && b.id) || ''), name: officeOf(data).name, taken: true, cur: !!curId && b.id === curId };
+    });
+  }
+
+  /** Порядок проектов в башне: по названию, при равных — по id, чтобы этажи не прыгали */
+  function sortBoards(boards) {
+    const name = (b) => officeOf((b && b.data) || {}).name;
+    return [...(boards || [])].sort((a, c) => name(a).localeCompare(name(c), 'ru') || String(a.id).localeCompare(String(c.id)));
   }
 
   function facade(floors) {
@@ -118,7 +133,8 @@
     if (g.front) pts.push(p(g.front, 0));
     pts.push(p(g.reception, 0));
     for (const h of [].concat(g.hall || [])) pts.push(p(h, 0));
-    pts.push(p(g.lobbyLift, 0), p(g.officeLift, 1), { x: g.aisleX, z: g.officeLift.z, l: 1 }, { x: g.aisleX, z: g.seat.z, l: 1 }, p(g.seat, 1));
+    const lv = g.level > 0 ? g.level | 0 : 1; // этаж офиса этого проекта
+    pts.push(p(g.lobbyLift, 0), p(g.officeLift, lv), { x: g.aisleX, z: g.officeLift.z, l: lv }, { x: g.aisleX, z: g.seat.z, l: lv }, p(g.seat, lv));
     return kind === 'leave' ? pts.reverse() : pts;
   }
 
@@ -162,7 +178,7 @@
 
   return {
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
-    floorsOf, officeOf, facade, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks,
+    floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks,
     commuteOf, commutePath, pathLength, pathAt,
   };
 });
