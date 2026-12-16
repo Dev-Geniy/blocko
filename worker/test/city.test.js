@@ -183,6 +183,20 @@ test('сидящий в офисе: другие видят, что он сид�
   assert.equal(odd.find((o) => o.to === 'others').msg.m, 'walk');
 });
 
+test('голос рядом: соединение и микрофон видят остальные и новые в комнате', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'voice', sid: 'abcdef1234567890', mic: true });
+  const m = out.find((o) => o.to === 'others').msg;
+  assert.deepEqual(m, { t: 'voice', id: 'u1', sid: 'abcdef1234567890', mic: true });
+  const b = await r.join('u2');
+  const w = self(b.out).find((x) => x.t === 'welcome');
+  assert.deepEqual(w.players.find((p) => p.id === 'u1').voice, { sid: 'abcdef1234567890', mic: true });
+  r.clock.now += 1000;
+  const bad = await r.send(a.s, { t: 'voice', sid: 'плохой id <script>', mic: 'да' });
+  assert.deepEqual(bad.find((o) => o.to === 'others').msg, { t: 'voice', id: 'u1', sid: null, mic: false });
+});
+
 test('имя в городе меняется, длинное обрезается', async () => {
   const r = setupRoom();
   const a = await r.join('u1');

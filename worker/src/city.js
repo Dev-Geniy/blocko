@@ -27,6 +27,10 @@ function normLook(v) {
   return v.slice(0, LOOK_LEN).map((n) => (Number.isFinite(Number(n)) ? Math.max(0, Math.min(LOOK_MAX, Math.floor(Number(n)))) : 0));
 }
 const finite = (v) => Number.isFinite(Number(v));
+// Голос рядом: id соединения Cloudflare Realtime (его проверяет сервер звонков) и включён ли микрофон
+const VOICE_SID = /^[A-Za-z0-9_-]{8,128}$/;
+const VOICE_GAP = 200;
+const voiceOf = (msg) => ({ sid: typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null, mic: msg.mic === true });
 
 /**
  * Логика комнаты без Cloudflare: её проверяют тесты.
@@ -153,7 +157,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     player(token.uid);
     const players = peers()
       .filter((p) => p !== session && p.uid && p.uid !== token.uid)
-      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null }));
+      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null, ...(p.voice ? { voice: p.voice } : {}) }));
     const homes = {};
     for (const [id, p] of Object.entries(state.players)) {
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
@@ -180,6 +184,14 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       const m = ['walk', 'bike', 'car', 'sit'].includes(msg.m) ? msg.m : 'walk'; // sit — сидит в кресле офиса
       session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m, l: levelOf(msg.l) };
       return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos } }];
+    }
+
+    if (msg.t === 'voice') {
+      const t = now();
+      if (t - (session.lastVoice || 0) < VOICE_GAP) return [];
+      session.lastVoice = t;
+      session.voice = voiceOf(msg);
+      return [{ to: 'others', msg: { t: 'voice', id: uid, ...session.voice } }];
     }
 
     await loadState();
