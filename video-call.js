@@ -923,7 +923,7 @@
     }
     const hours = u && u.limit ? Math.round(u.limit / 60) : 20;
     return `Минуты видео на этот месяц закончились (${hours} ч). Разговор продолжается голосом.`
-      + (owner ? ' Ещё +20 часов за $5 в месяц можно добавить в оплате.' : ' Добавить +20 часов может владелец проекта в оплате.');
+      + (owner ? ' Ещё +20 часов за $3 в месяц можно добавить в оплате.' : ' Добавить +20 часов может владелец проекта в оплате.');
   }
   function isOverErr(e) { return global.BlockoAPI && global.BlockoAPI.errorCode(e) === 'resource-exhausted'; }
   function mediaPrefs() { return readPrefs(); }

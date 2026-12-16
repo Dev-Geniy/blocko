@@ -12,7 +12,7 @@
   const CACHE_MS = 60 * 1000;
   const PRICES = {
     freeEditors: 2, freeStorage: 10 * MB, teamStorage: 1 * GB, seatUsd: 4, trialDays: 30, trialMaxEditors: 10, graceDays: 7,
-    packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 }, video20: { hours: 20, usd: 5, max: 10 } },
+    packs: { plus10: { gb: 10, usd: 2 }, plus100: { gb: 100, usd: 5 }, video20: { hours: 20, usd: 3, max: 10 } },
     promo: { seatYearUsd: 29, seatUah: 1310, seats: 10, maxSeats: 200, priceUsd: 290, priceUah: 13100, limit: 100, reservedFloor: 22, endsAt: Date.parse('2027-01-01T00:00:00+02:00') },
     annualSeatUsd: 40,
   };

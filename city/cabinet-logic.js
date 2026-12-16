@@ -24,6 +24,11 @@
 
   // Листочки: по строке заметок на листочек, маркеры списков убираются
   function stickersOf(notes, n = 4) {
+    // заметки-листочки (city-drawers.js): на стене — их заголовки
+    if (String(notes || '').includes('\n━━━\n')) {
+      const titles = String(notes).split('\n━━━\n').map((c) => c.split('\n').map((l) => l.replace(/^\s*[•+]\s*/, '').trim()).find(Boolean) || '').filter(Boolean);
+      return { items: titles.slice(0, n).map((l) => cut(l, 60)), more: Math.max(0, titles.length - n) };
+    }
     const lines = String(notes || '').split(/\r?\n/)
       .map((l) => l.trim().replace(/^(?:[-*•]|\[[ xX]?\]|\d+[.)])\s*/, '').trim())
       .filter(Boolean);

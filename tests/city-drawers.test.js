@@ -158,3 +158,32 @@ test('закладки: только http(s), адрес без схемы до�
   assert.ok(D.addLink(full, 'x', 'https://b.example').error);
   assert.deepStrictEqual(D.normLinks([{ title: 'ok', url: 'https://a.example/' }, { title: 'bad', url: 'data:text/html,1' }, 'x']), [{ title: 'ok', url: 'https://a.example/' }]);
 });
+
+test('заметки-листочки: одной строкой, заголовок и текст, старые заметки — один листочек', () => {
+  assert.deepStrictEqual(D.parseNotes(''), []);
+  assert.deepStrictEqual(D.parseNotes('Купить молоко\nи хлеб'), [{ title: 'Купить молоко', text: 'и хлеб' }]);
+  const list = [{ title: 'План', text: '  • раз\n  • два' }, { title: 'Идея', text: '' }, { title: '', text: '' }];
+  const s = D.joinNotes(list);
+  assert.ok(s.includes(D.NOTE_SEP));
+  assert.deepStrictEqual(D.parseNotes(s), [{ title: 'План', text: '  • раз\n  • два' }, { title: 'Идея', text: '' }]);
+  assert.ok(!D.joinNotes([{ title: 'a', text: 'x\n━━━\ny' }]).includes('x\n━━━'), 'разделитель внутри текста не ломает листочки');
+  assert.equal(D.noteTitle({ title: '', text: '\n  • позвонить' }), 'позвонить');
+  assert.equal(D.noteTitle({}), 'Без названия');
+});
+
+test('список через «+»: плюс в начале строки становится точкой с отступом, Enter продолжает список', () => {
+  assert.deepStrictEqual(D.bulletize('+ хлеб', 6), { text: '  • хлеб', caret: 8 });
+  assert.deepStrictEqual(D.bulletize('a\n+ b\nc+ d', 0).text, 'a\n  • b\nc+ d');
+  assert.equal(D.bulletize('+без пробела').text, '+без пробела');
+  const e = D.bulletEnter('  • хлеб', 8);
+  assert.deepStrictEqual(e, { text: '  • хлеб\n  • ', caret: 13 });
+  assert.deepStrictEqual(D.bulletEnter('  • хлеб\n  • ', 13), { text: '  • хлеб\n', caret: 9 });
+  assert.equal(D.bulletEnter('просто текст', 5), null);
+});
+
+test('ярлык закладки: сайт, буква и постоянный цвет', () => {
+  const f = D.linkFace({ title: 'Figma', url: 'https://www.figma.com/files' });
+  assert.equal(f.host, 'figma.com');
+  assert.equal(f.letter, 'F');
+  assert.equal(f.hue, D.linkFace({ title: 'x', url: 'https://figma.com' }).hue);
+});

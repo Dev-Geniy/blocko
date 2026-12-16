@@ -4,8 +4,9 @@
 import { THREE, buildOfficeWorld, labelSprite } from './office-world.js';
 import { makePerson, setPersonName, setPersonBadge, setPersonLook, animatePerson } from './city-person.js';
 import { connectRoom, demoRoom } from './city-net.js';
-import { buildRoom } from './city-rooms.js';
+import { buildRoom, screenTextures } from './city-rooms.js';
 import { initDrawers } from './office-drawers.js';
+const SCREEN = screenTextures(); // заставка Blocko и доска на экранах компьютеров
 
 const Office = window.BlockoCityOffice;
 const Look = window.BlockoCityLook;
@@ -787,7 +788,10 @@ function updatePeople(dt, now) {
   const mine = S.myDesk && S.myDesk.desk;
   if (mine && S.atPc) mine.busy = true;
   for (const d of desks) {
-    d.screen.emissiveIntensity = d.busy ? 0.9 : (d === mine ? 0.45 : 0.08);
+    // свободный компьютер — заставка Blocko, занятый — доска на экране
+    const tex = d.busy ? SCREEN.work : SCREEN.saver;
+    if (d.screen.map !== tex) { d.screen.map = tex; d.screen.emissiveMap = tex; d.screen.needsUpdate = true; }
+    d.screen.emissiveIntensity = d.busy ? 0.85 : 0.6;
     // ярлык задачи над монитором — только когда вы в офисе
     setDeskTag(d, d.busy && d !== mine && S.room ? d.who : '');
   }

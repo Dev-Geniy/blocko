@@ -20,9 +20,11 @@ const G = {
   kb: new THREE.BoxGeometry(0.46, 0.025, 0.15),
   mouse: new THREE.BoxGeometry(0.06, 0.03, 0.1),
   stand: new THREE.BoxGeometry(0.06, 0.3, 0.06),
-  foot: new THREE.BoxGeometry(0.26, 0.02, 0.18),
-  mon: new THREE.BoxGeometry(0.82, 0.48, 0.035),
-  monScr: new THREE.PlaneGeometry(0.76, 0.42),
+  neck: new THREE.BoxGeometry(0.05, 0.36, 0.022),
+  foot: new THREE.CylinderGeometry(0.12, 0.13, 0.014, 28),
+  mon: new THREE.BoxGeometry(0.84, 0.5, 0.022),
+  monBack: new THREE.BoxGeometry(0.56, 0.32, 0.03),
+  monScr: new THREE.PlaneGeometry(0.81, 0.455),
   seat: new THREE.BoxGeometry(0.52, 0.08, 0.5),
   back: new THREE.BoxGeometry(0.5, 0.6, 0.07),
   pole: new THREE.CylinderGeometry(0.03, 0.03, 0.38, 8),
@@ -33,6 +35,67 @@ const G = {
 for (const geo of Object.values(G)) geo.userData.shared = true;
 const mesh = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = cast; o.receiveShadow = true; return o; };
 
+// ---------- экран рабочего компьютера: заставка Blocko и «в работе» ----------
+let screenTex = null;
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+/** Логотип Blocko: синий квадрат со слоями */
+function drawLogo(c, x, y, s) {
+  const g = c.createLinearGradient(x, y, x + s, y + s); g.addColorStop(0, '#3b82f6'); g.addColorStop(1, '#1d4ed8');
+  c.fillStyle = g; roundRect(c, x, y, s, s, s * 0.24); c.fill();
+  c.strokeStyle = '#ffffff'; c.lineWidth = s * 0.07; c.lineJoin = 'round'; c.lineCap = 'round';
+  const cx = x + s / 2, w = s * 0.3, h = s * 0.15;
+  c.beginPath(); c.moveTo(cx, y + s * 0.24); c.lineTo(cx + w, y + s * 0.24 + h); c.lineTo(cx, y + s * 0.24 + 2 * h); c.lineTo(cx - w, y + s * 0.24 + h); c.closePath(); c.stroke();
+  for (const dy of [0.56, 0.7]) { c.beginPath(); c.moveTo(cx - w, y + s * dy); c.lineTo(cx, y + s * dy + h); c.lineTo(cx + w, y + s * dy); c.stroke(); }
+}
+export function screenTextures() {
+  if (screenTex) return screenTex;
+  const W = 640, H = 360;
+  const make = (draw) => {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    draw(cv.getContext('2d'));
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  };
+  const saver = make((c) => {
+    const g = c.createRadialGradient(W * 0.5, H * 0.42, 20, W * 0.5, H * 0.5, W * 0.65);
+    g.addColorStop(0, '#1e3a8a'); g.addColorStop(0.55, '#0f172a'); g.addColorStop(1, '#020617');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    // мягкие световые пятна, как на заставке ноутбука
+    for (const [x, y, r, col] of [[W * 0.18, H * 0.85, 160, 'rgba(59,130,246,0.25)'], [W * 0.86, H * 0.12, 140, 'rgba(139,92,246,0.22)']]) {
+      const s = c.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, col); s.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = s; c.fillRect(0, 0, W, H);
+    }
+    drawLogo(c, W / 2 - 52, H / 2 - 92, 104);
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = '700 46px Inter, system-ui, sans-serif';
+    const tw = c.measureText('Blocko').width, ow = c.measureText(' Office').width, x0 = W / 2 - (tw + ow) / 2;
+    c.textAlign = 'left';
+    c.fillStyle = '#ffffff'; c.fillText('Blocko', x0, H / 2 + 66);
+    c.fillStyle = '#60a5fa'; c.fillText(' Office', x0 + tw, H / 2 + 66);
+    c.textAlign = 'center'; c.font = '500 17px Inter, system-ui, sans-serif'; c.fillStyle = 'rgba(203,213,225,0.75)';
+    c.fillText('blocko.cloud', W / 2, H / 2 + 100);
+  });
+  const work = make((c) => {
+    c.fillStyle = '#f8fafc'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, 40); c.fillStyle = '#e2e8f0'; c.fillRect(0, 40, W, 2);
+    drawLogo(c, 14, 8, 24);
+    c.fillStyle = '#0f172a'; c.font = '700 16px Inter, system-ui, sans-serif'; c.textAlign = 'left'; c.fillText('Blocko', 46, 26);
+    const cols = ['#3b82f6', '#f59e0b', '#10b981', '#8b5cf6'];
+    cols.forEach((col, i) => {
+      const x = 16 + i * 156;
+      c.fillStyle = '#eef2f7'; roundRect(c, x, 56, 144, 290, 12); c.fill();
+      c.fillStyle = col; roundRect(c, x + 12, 68, 56, 10, 5); c.fill();
+      for (let k = 0; k < 4 - (i % 2); k++) {
+        c.fillStyle = '#ffffff'; roundRect(c, x + 10, 90 + k * 62, 124, 52, 9); c.fill();
+        c.fillStyle = '#cbd5e1'; roundRect(c, x + 20, 102 + k * 62, 90 - (k * 17) % 40, 8, 4); c.fill();
+        c.fillStyle = '#e2e8f0'; roundRect(c, x + 20, 118 + k * 62, 60, 7, 3.5); c.fill();
+        c.fillStyle = col; c.beginPath(); c.arc(x + 118, 130 + k * 62, 6, 0, Math.PI * 2); c.fill();
+      }
+    });
+  });
+  screenTex = { saver, work };
+  return screenTex;
+}
+
 /** Рабочее место: стол, монитор, клавиатура, кресло (кресло со стороны +z, человек смотрит на −z) */
 function deskSet(w, topMat, screenMat, boss) {
   const t = new THREE.Group();
@@ -40,12 +103,15 @@ function deskSet(w, topMat, screenMat, boss) {
   const top = softBlock(w, 0.05, 1.0, topMat, 0, 0.72, 0, { r: 0.02 }); t.add(top);
   for (const sx of [-1, 1]) t.add(mesh(G.leg, metal, sx * (w / 2 - 0.08), 0.36, 0));
   t.add(box(w - 0.2, 0.4, 0.03, dark, 0, 0.5, -0.46, { cast: false }));
-  // монитор
-  t.add(mesh(G.foot, dark, 0, 0.78, -0.3)); t.add(mesh(G.stand, dark, 0, 0.93, -0.3));
-  t.add(mesh(G.mon, mat(0x18181b), 0, 1.25, -0.3));
-  const scr = new THREE.Mesh(G.monScr, screenMat); scr.position.set(0, 1.25, -0.28); t.add(scr);
-  t.add(mesh(G.kb, mat(0xe4e4e7), 0, 0.785, 0.05, false));
-  t.add(mesh(G.mouse, mat(0xe4e4e7), 0.38, 0.785, 0.05, false));
+  // монитор: тонкая рамка, алюминиевая ножка и круглое основание; на экране заставка Blocko
+  const alu = mat(0xc7cbd1, { metalness: 0.6, roughness: 0.3 });
+  t.add(mesh(G.foot, alu, 0, 0.752, -0.34));
+  const neck = mesh(G.neck, alu, 0, 0.94, -0.37); neck.rotation.x = -0.12; t.add(neck);
+  t.add(mesh(G.monBack, mat(0x1f2937, { roughness: 0.5 }), 0, 1.22, -0.326));
+  t.add(mesh(G.mon, mat(0x0b0f19, { roughness: 0.35 }), 0, 1.25, -0.3));
+  const scr = new THREE.Mesh(G.monScr, screenMat); scr.position.set(0, 1.25, -0.288); t.add(scr);
+  t.add(mesh(G.kb, mat(0xd4d4d8, { roughness: 0.5 }), 0, 0.76, 0.05, false));
+  t.add(mesh(G.mouse, mat(0xd4d4d8, { roughness: 0.5 }), 0.38, 0.76, 0.05, false));
   t.add(mesh(G.mug, mat(boss ? 0x1e3a8a : 0xffffff), -w / 2 + 0.25, 0.82, -0.05, false));
   if (boss) {
     t.add(mesh(G.stand, metal, w / 2 - 0.3, 0.92, -0.3));
@@ -318,7 +384,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const topMat = texMat('wood', 1, T.desk, { roughness: 0.45 }), bossMat = texMat('wood', 1, 0x8a5a36, { roughness: 0.4 });
   const desks = plan.desks.map((sp, i) => {
     const w = sp.boss ? Office.DESK.bossW : Office.DESK.w;
-    const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x3b82f6, emissiveIntensity: 0.08, roughness: 0.3 });
+    const ST = screenTextures();
+    const screenMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: ST.saver, emissive: 0xffffff, emissiveMap: ST.saver, emissiveIntensity: 0.55, roughness: 0.25 });
     const set = deskSet(w, sp.boss ? bossMat : topMat, screenMat, sp.boss);
     // стол стоит у сплошной стены, сидящий смотрит на неё
     set.group.position.set(sp.dx, 0, sp.dz); set.group.rotation.y = sp.rot;
