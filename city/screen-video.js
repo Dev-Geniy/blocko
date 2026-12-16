@@ -1,0 +1,59 @@
+// Видео YouTube на большом экране офиса. iframe стоит за 3D-холстом и повторяет положение экрана
+// (как CSS3DRenderer в three.js, только для одного объекта). Люди и мебель перед экраном его закрывают.
+// iframe создаётся, только когда герой рядом с экраном, и удаляется, когда ушёл: ролик не грузится зря.
+
+const eps = (v) => (Math.abs(v) < 1e-10 ? 0 : v);
+
+export function createScreenVideo(THREE, canvas) {
+  const dom = document.createElement('div');
+  dom.className = 'city-video-layer';
+  dom.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;display:none;background:#000';
+  const camEl = document.createElement('div');
+  camEl.style.cssText = 'position:absolute;inset:0;transform-style:preserve-3d';
+  dom.appendChild(camEl);
+  canvas.parentNode.insertBefore(dom, canvas);
+
+  let frame = null, url = '', target = null, px = { w: 1280, h: 512 }, size = { w: 6, h: 2.4 };
+  const m = new THREE.Matrix4(), sc = new THREE.Matrix4();
+
+  function show(mesh, embedUrl, pxSize, worldSize) {
+    target = mesh; px = pxSize; size = worldSize;
+    if (url !== embedUrl || !frame) {
+      if (frame) frame.remove();
+      url = embedUrl;
+      frame = document.createElement('iframe');
+      frame.src = embedUrl;
+      frame.title = 'Видео на большом экране';
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.setAttribute('tabindex', '-1');
+      frame.style.cssText = `position:absolute;left:0;top:0;width:${px.w}px;height:${px.h}px;border:0;background:#000;pointer-events:none`;
+      camEl.appendChild(frame);
+    }
+    dom.style.display = '';
+  }
+
+  function hide() {
+    if (!target && !frame) return;
+    target = null;
+    if (frame) { frame.remove(); frame = null; url = ''; }
+    dom.style.display = 'none';
+  }
+
+  function render(camera) {
+    if (!target || !frame) return;
+    const w = dom.clientWidth, h = dom.clientHeight;
+    const fov = camera.projectionMatrix.elements[5] * h / 2;
+    dom.style.perspective = `${fov}px`;
+    camEl.style.width = `${w}px`; camEl.style.height = `${h}px`;
+    const c = camera.matrixWorldInverse.elements;
+    camEl.style.transform = `translateZ(${fov}px) matrix3d(${eps(c[0])},${eps(-c[1])},${eps(c[2])},${eps(c[3])},${eps(c[4])},${eps(-c[5])},${eps(c[6])},${eps(c[7])},${eps(c[8])},${eps(-c[9])},${eps(c[10])},${eps(c[11])},${eps(c[12])},${eps(-c[13])},${eps(c[14])},${eps(c[15])}) translate(${w / 2}px,${h / 2}px)`;
+    target.updateWorldMatrix(true, false);
+    sc.makeScale(size.w / px.w, size.h / px.h, 1);
+    m.copy(target.matrixWorld).multiply(sc);
+    const e = m.elements;
+    frame.style.transform = `translate(-50%,-50%) matrix3d(${eps(e[0])},${eps(e[1])},${eps(e[2])},${eps(e[3])},${eps(-e[4])},${eps(-e[5])},${eps(-e[6])},${eps(-e[7])},${eps(e[8])},${eps(e[9])},${eps(e[10])},${eps(e[11])},${eps(e[12])},${eps(e[13])},${eps(e[14])},${eps(e[15])})`;
+  }
+
+  return { show, hide, render, get on() { return !!target; } };
+}

@@ -183,7 +183,22 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       session.lastPos = t;
       const m = ['walk', 'bike', 'car', 'sit'].includes(msg.m) ? msg.m : 'walk'; // sit — сидит в кресле офиса
       session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m, l: levelOf(msg.l) };
-      return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos } }];
+      // Зоны офиса (кабинет, переговорная, зал, общее пространство): шаги внутри зоны получают только те,
+      // кто в ней же. Сменил зону — узнают все, а сам получает, кто сейчас в новой зоне. Старые клиенты без зоны — как раньше.
+      const g = typeof msg.g === 'string' && /^[a-z0-9:-]{1,24}$/.test(msg.g) ? msg.g : '';
+      const prev = session.g || '';
+      session.g = g;
+      const moved = { t: 'pos', id: uid, ...session.pos, ...(g ? { g } : {}) };
+      if (!g || g !== prev) {
+        const out = [{ to: 'others', msg: moved }];
+        if (g) {
+          for (const p of peers()) {
+            if (p !== session && p.uid && p.uid !== uid && p.pos && p.g === g) out.push({ to: 'self', msg: { t: 'pos', id: p.uid, ...p.pos, g } });
+          }
+        }
+        return out;
+      }
+      return [{ to: 'zone', g, msg: moved }];
     }
 
     if (msg.t === 'voice') {
@@ -351,7 +366,8 @@ export class CityRoom {
         const s = other === ws ? session : (other.deserializeAttachment() || {});
         const isSelf = other === ws;
         const hit = (o.to === 'self' && isSelf) || (o.to === 'others' && !isSelf && s.uid) || (o.to === 'all' && s.uid)
-          || (o.to !== 'self' && o.to !== 'others' && o.to !== 'all' && s.uid === o.to);
+          || (o.to === 'zone' && !isSelf && s.uid && (!s.g || s.g === o.g))
+          || (o.to !== 'self' && o.to !== 'others' && o.to !== 'all' && o.to !== 'zone' && s.uid === o.to);
         if (hit) { try { other.send(text); } catch (e) { /* соединение закрыто */ } }
       }
     }

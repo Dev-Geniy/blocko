@@ -2,7 +2,7 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <script src="/i18n.js?v=3"></script>
+  <script src="/i18n.js?v=4"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
   <title>Blocko Office — виртуальный офис вашей команды</title>
   <meta name="robots" content="noindex">
@@ -18,6 +18,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
   <script src="config.js"></script>
   <script src="api.js"></script>
+  <script src="billing.js"></script>
   <script src="security.js"></script>
   <script src="status.js"></script>
   <script src="workday.js"></script>
@@ -122,6 +123,7 @@
   <nav id="cityNav" class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
     <button id="cityHelpBtn" type="button" class="city-btn pointer-events-auto" title="Как ходить и что делать" aria-label="Как ходить и что делать"><i data-lucide="circle-help" class="w-5 h-5"></i></button>
     <button id="cityMic" type="button" class="city-btn pointer-events-auto" title="Микрофон выключен. Нажмите — включить, или держите V и говорите" aria-label="Микрофон"><i data-lucide="mic-off" class="w-5 h-5"></i></button>
+    <button id="cityMusic" type="button" class="city-btn pointer-events-auto hidden" title="Музыка в чилл-зоне: выключить" aria-label="Музыка в чилл-зоне"><i data-lucide="music" class="w-5 h-5"></i></button>
     <button id="cityCam" type="button" class="city-btn pointer-events-auto" title="Камера от 3-го или 1-го лица (C)"><i data-lucide="user-round" class="w-5 h-5"></i></button>
   </nav>
 
