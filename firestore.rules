@@ -520,6 +520,17 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // ---------- Blocko Office: личные заметки и закладки (city/office-drawers.js) ----------
+    // Один документ users/{uid}/office/desk; видит и пишет только сам человек
+    match /users/{userId}/office/{docId} {
+      allow read, delete: if signedIn() && userId == uid() && docId == 'desk';
+      allow create, update: if signedIn() && userId == uid() && docId == 'desk'
+        && request.resource.data.keys().hasOnly(['notes', 'links', 'updatedAt'])
+        && request.resource.data.notes is string && request.resource.data.notes.size() <= 20000
+        && request.resource.data.links is list && request.resource.data.links.size() <= 50
+        && request.resource.data.updatedAt is number;
+    }
+
     // ---------- мост Claude ↔ офлайн-доски (claude-bridge.js, worker/src/bridge.js) ----------
     // Отметка «офлайн-доска открыта с доступом Claude» — пишет и читает только сам пользователь
     match /users/{userId}/bridge_boards/{boardId} {
