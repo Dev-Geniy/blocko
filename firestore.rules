@@ -231,8 +231,22 @@ service cloud.firestore {
       // ---------- «Обустроить кабинет» в Blocko Office (city/cabinet-logic.js) ----------
       // Свет, стены, мебель и картина своего кабинета. Пишет только хозяин, видят участники проекта.
       match /cabinets/{userId} {
+        // настенные часы: до трёх, у каждых только пояс и вид
+        function clockOk(c) {
+          return c is map && c.keys().hasOnly(['tz', 'style'])
+            && c.tz is string && c.tz.size() <= 40
+            && (c.tz == 'local' || c.tz.matches('[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}'))
+            && c.style in ['classic', 'dark', 'digital'];
+        }
+        function clocksOk(l) {
+          return l is list && l.size() <= 3
+            && (l.size() < 1 || clockOk(l[0]))
+            && (l.size() < 2 || clockOk(l[1]))
+            && (l.size() < 3 || clockOk(l[2]));
+        }
         function cabinetOk(d) {
-          return d.keys().hasOnly(['light', 'bright', 'wall', 'mat', 'set', 'pic', 'picData', 'updatedAt'])
+          return d.keys().hasOnly(['light', 'bright', 'wall', 'mat', 'set', 'pic', 'picData', 'clocks', 'updatedAt'])
+            && (!('clocks' in d) || clocksOk(d.clocks))
             && d.get('light', 'day') in ['warm', 'day', 'cool']
             && d.get('bright', 3) is int && d.get('bright', 3) >= 1 && d.get('bright', 3) <= 5
             && d.get('wall', 'white') in ['white', 'sand', 'sage', 'sky', 'graphite']

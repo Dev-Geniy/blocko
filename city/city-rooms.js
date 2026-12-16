@@ -446,6 +446,46 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     }
     t.needsUpdate = true;
   }
+  // Настенные часы: до трёх циферблатов в ряд, под каждым город и разница с местным временем
+  function paintWorld(k, faces) {
+    const { ctx, c, t } = k;
+    const Wc = c.width, Hc = c.height;
+    ctx.clearRect(0, 0, Wc, Hc);
+    const slot = 200;
+    const x0 = (Wc - slot * faces.length) / 2;
+    faces.forEach((f, n) => {
+      const cx = x0 + slot * n + slot / 2, cy = 88, R = 76;
+      if (f.style === 'digital') {
+        ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.roundRect(cx - 88, cy - 46, 176, 92, 18); ctx.fill();
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 4; ctx.stroke();
+        ctx.fillStyle = '#34d399'; ctx.font = `700 52px ui-monospace, Menlo, Consolas, monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(f.time, cx, cy + 3);
+      } else {
+        const dark = f.style === 'dark';
+        ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(cx + 3, cy + 4, R, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = dark ? '#111827' : '#ffffff'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = dark ? '#9ca3af' : '#1f2937'; ctx.lineWidth = 7; ctx.stroke();
+        for (let q = 0; q < 12; q++) {
+          const a = q * Math.PI / 6, big = q % 3 === 0;
+          ctx.strokeStyle = dark ? '#e5e7eb' : '#334155'; ctx.lineWidth = big ? 5 : 2.5;
+          ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * (R - (big ? 20 : 14)), cy - Math.cos(a) * (R - (big ? 20 : 14)));
+          ctx.lineTo(cx + Math.sin(a) * (R - 7), cy - Math.cos(a) * (R - 7)); ctx.stroke();
+        }
+        const hand = (ang, len, w, col) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(ang) * len, cy - Math.cos(ang) * len); ctx.stroke(); };
+        hand(((f.h % 12) + f.m / 60) * Math.PI / 6, R * 0.5, 7, dark ? '#f9fafb' : '#111827');
+        hand(f.m * Math.PI / 30, R * 0.74, 4.5, dark ? '#38bdf8' : '#111827');
+        ctx.fillStyle = dark ? '#38bdf8' : '#dc2626'; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.lineCap = 'butt';
+      }
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#0f172a'; ctx.font = `700 26px ${FONT}`;
+      const lw = Math.min(slot - 12, ctx.measureText(f.city).width + 24);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.beginPath(); ctx.roundRect(cx - lw / 2, 178, lw, 36, 10); ctx.fill();
+      ctx.fillStyle = '#0f172a'; ctx.fillText(cut(ctx, f.city, slot - 30), cx, 197);
+      if (f.diff) { ctx.fillStyle = '#475569'; ctx.font = `500 19px ${FONT}`; ctx.fillText(cut(ctx, f.diff, slot - 10), cx, 228); }
+    });
+    t.needsUpdate = true;
+  }
   function paintCalendar(k, face) {
     const { ctx, c, t } = k;
     const Wc = c.width;
@@ -519,8 +559,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const picMat = new THREE.MeshBasicMaterial({ map: presetTex(CabK ? CabK.DEF.pic : 'sea') });
     const pic = item('picture', 1.2, 0.8, picMat, c.cz - off, 2.17);
     pic.position.x = c.wallX + c.dir * 0.165;
+    // настенные часы с городами: над календарём, рисуются по настройкам хозяина кабинета
+    const world = item('worldclock', 1.5, 0.6, new THREE.MeshBasicMaterial({ transparent: true }), c.cz + off, 2.72);
+    world.visible = false;
     return {
       i: c.i,
+      world, worldK: null, worldKey: '',
       board: item('tasks', 1.6, 0.95, genM.board, c.cz, 2.05),
       clock: item('clock', 0.62, 0.34, genM.clock, c.cz, 2.78),
       cal: item('calendar', 0.8, 1.0, genM.cal, c.cz + off, 1.9),
@@ -563,6 +607,21 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     }
     setPicture(i, v.pic, v.pic === 'own' ? img : null);
     looks[i] = v;
+    drawWorld(i);
+  }
+  /** Настенные часы кабинета i: перерисовать, если сменилось время или настройка */
+  function drawWorld(i, now = Date.now()) {
+    const cw = cabWall[i];
+    if (!cw || !CabK) return;
+    const v = looks[i] || CabK.DEF;
+    const faces = CabK.worldFace(now, v.clocks);
+    cw.world.visible = faces.length > 0;
+    if (!faces.length) return;
+    const key = JSON.stringify(faces);
+    if (key === cw.worldKey) return;
+    cw.worldKey = key;
+    if (!cw.worldK) { cw.worldK = canvasTex(600, 240); cw.world.material.map = cw.worldK.t; cw.world.material.needsUpdate = true; }
+    paintWorld(cw.worldK, faces);
   }
   let mineK = null, mineI = -1;
   /** Чей кабинет мой: туда — свои задачи, заметки и учёт дня; остальным — общие картинки */
@@ -598,6 +657,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   function tickWall(now = Date.now()) {
     if (!CabK) return;
     paintClock(gen.clock, { time: CabK.clockFace(now, null).time, line: '' });
+    for (const cw of cabWall) drawWorld(cw.i, now);
     const d = new Date(now);
     if (d.getDate() !== calDay) { calDay = d.getDate(); paintCalendar(gen.cal, CabK.calendarFace(d)); }
   }
@@ -613,6 +673,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     else cw.picMat.map = presetTex(id);
     cw.picMat.needsUpdate = true;
   }
+
+  for (const cw of cabWall) drawWorld(cw.i);
 
   // чилл-зона у кухни: уголки с диваном у окна и креслами, обеденный стол, кухня, растения, торшеры
   const ch = plan.chill;
@@ -707,7 +769,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       gm.dispose();
       for (const m of Object.values(genM)) m.dispose();
       if (mineK) for (const m of Object.values(mineK.m)) m.dispose();
-      for (const cw of cabWall) cw.picMat.dispose();
+      for (const cw of cabWall) { cw.picMat.dispose(); cw.world.material.dispose(); }
       for (const l of lamps) l.m.dispose();
       for (const d of desks) d.screen.dispose();
       for (const r of mine) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }

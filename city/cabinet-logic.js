@@ -5,6 +5,7 @@
 // - листочки — строки из окна «Заметки» (users/{uid}/office/desk, поле notes);
 // - доска «Мои задачи» — тот же список, что в шторке «Мои задачи»;
 // - часы — тот же учёт рабочего дня;
+// - настенные часы (до трёх) показывают время в выбранных городах или поясах;
 // - календарь открывает то же окно «Календарь».
 (function (root, factory) {
   const api = factory();
@@ -106,7 +107,88 @@
     { id: 'abstract', name: 'Абстракция', colors: [0xfca5a5, 0x6366f1, 0xfacc15] },
     { id: 'own', name: 'Своя картинка', colors: [0xe5e7eb, 0x9ca3af, 0x6b7280] },
   ];
-  const DEF = { light: 'day', bright: 3, wall: 'white', mat: 'plain', set: 'classic', pic: 'sea', picData: '' };
+  // Настенные часы: до трёх циферблатов, у каждого свой город или пояс и свой вид
+  const CLOCK_STYLES = [
+    { id: 'classic', name: 'Круглые светлые' },
+    { id: 'dark', name: 'Круглые тёмные' },
+    { id: 'digital', name: 'Электронные' },
+  ];
+  const CLOCKS_MAX = 3;
+  const CITIES = [
+    ['Europe/Kyiv', 'Киев'], ['Europe/Warsaw', 'Варшава'], ['Europe/Berlin', 'Берлин'], ['Europe/Prague', 'Прага'],
+    ['Europe/Vienna', 'Вена'], ['Europe/Paris', 'Париж'], ['Europe/Rome', 'Рим'], ['Europe/Madrid', 'Мадрид'],
+    ['Europe/Amsterdam', 'Амстердам'], ['Europe/London', 'Лондон'], ['Europe/Lisbon', 'Лиссабон'], ['Europe/Chisinau', 'Кишинёв'],
+    ['Europe/Riga', 'Рига'], ['Europe/Vilnius', 'Вильнюс'], ['Europe/Tallinn', 'Таллин'], ['Europe/Bucharest', 'Бухарест'],
+    ['Europe/Helsinki', 'Хельсинки'], ['Europe/Istanbul', 'Стамбул'], ['Asia/Tbilisi', 'Тбилиси'], ['Asia/Yerevan', 'Ереван'],
+    ['Asia/Baku', 'Баку'], ['Asia/Jerusalem', 'Иерусалим'], ['Asia/Dubai', 'Дубай'], ['Asia/Almaty', 'Алматы'],
+    ['Asia/Tashkent', 'Ташкент'], ['Asia/Kolkata', 'Дели'], ['Asia/Bangkok', 'Бангкок'], ['Asia/Singapore', 'Сингапур'],
+    ['Asia/Shanghai', 'Пекин'], ['Asia/Hong_Kong', 'Гонконг'], ['Asia/Seoul', 'Сеул'], ['Asia/Tokyo', 'Токио'],
+    ['Australia/Sydney', 'Сидней'], ['Pacific/Auckland', 'Окленд'], ['America/New_York', 'Нью-Йорк'], ['America/Toronto', 'Торонто'],
+    ['America/Chicago', 'Чикаго'], ['America/Denver', 'Денвер'], ['America/Los_Angeles', 'Лос-Анджелес'], ['America/Mexico_City', 'Мехико'],
+    ['America/Sao_Paulo', 'Сан-Паулу'], ['America/Argentina/Buenos_Aires', 'Буэнос-Айрес'], ['Africa/Cairo', 'Каир'], ['Africa/Johannesburg', 'Йоханнесбург'],
+  ];
+  const ALIASES = { 'Europe/Kiev': 'Киев', 'Asia/Calcutta': 'Дели', 'Europe/Kyiv': 'Киев' };
+  // пояса UTC: у Etc/GMT знак наоборот (Etc/GMT-3 — это UTC+3)
+  const UTC_ZONES = [];
+  for (let o = -12; o <= 14; o++) UTC_ZONES.push({ id: o === 0 ? 'Etc/UTC' : `Etc/GMT${o > 0 ? '-' : '+'}${Math.abs(o)}`, city: o === 0 ? 'UTC' : `UTC${o > 0 ? '+' : '−'}${Math.abs(o)}` });
+  const ZONES = CITIES.map(([id, city]) => ({ id, city })).concat(UTC_ZONES);
+  const TZ_RE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
+  const fmtCache = new Map();
+  function fmt(tz) {
+    if (!fmtCache.has(tz)) {
+      fmtCache.set(tz, new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }));
+    }
+    return fmtCache.get(tz);
+  }
+  function validTz(tz) {
+    if (tz === 'local') return true;
+    if (typeof tz !== 'string' || tz.length > 40 || !TZ_RE.test(tz)) return false;
+    try { fmt(tz); return true; } catch (e) { return false; }
+  }
+  function deviceTz() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; }
+  }
+  function zoneCity(tz) {
+    const z = ZONES.find((x) => x.id === tz);
+    if (z) return z.city;
+    if (ALIASES[tz]) return ALIASES[tz];
+    if (tz === 'UTC' || tz === 'Etc/GMT') return 'UTC';
+    return String(tz || '').split('/').pop().replace(/_/g, ' ');
+  }
+  // Часы и минуты в поясе и «настенное» время как число (для разницы с местным)
+  function wall(now, tz) {
+    const p = {};
+    for (const x of fmt(tz).formatToParts(new Date(now))) p[x.type] = Number(x.value);
+    return { h: p.hour % 24, m: p.minute, t: Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute) };
+  }
+  function normClocks(list) {
+    if (!Array.isArray(list)) return DEF_CLOCKS.map((c) => ({ ...c }));
+    return list.filter((c) => c && validTz(c.tz)).slice(0, CLOCKS_MAX)
+      .map((c) => ({ tz: c.tz, style: pick(CLOCK_STYLES, c.style, 'classic') }));
+  }
+  /** Лица настенных часов: время, город и разница с местным временем; localTz — пояс того, кто смотрит */
+  function worldFace(now, clocks, localTz) {
+    const here = validTz(localTz) && localTz !== 'local' ? localTz : deviceTz();
+    const base = wall(now, here);
+    return normClocks(clocks).map((c) => {
+      const tz = c.tz === 'local' ? here : c.tz;
+      const w = wall(now, tz);
+      const min = Math.round((w.t - base.t) / 60000);
+      let diff = '';
+      if (min) {
+        const a = Math.abs(min);
+        diff = `${min > 0 ? '+' : '−'}${Math.floor(a / 60) ? `${Math.floor(a / 60)} ч` : ''}${a % 60 ? `${Math.floor(a / 60) ? ' ' : ''}${a % 60} мин` : ''}`;
+        const days = Math.round((Date.UTC(...ymd(w.t)) - Date.UTC(...ymd(base.t))) / 86400000);
+        if (days > 0) diff += ' · завтра';
+        if (days < 0) diff += ' · вчера';
+      }
+      return { style: c.style, tz, h: w.h, m: w.m, time: `${String(w.h).padStart(2, '0')}:${String(w.m).padStart(2, '0')}`, city: zoneCity(tz), diff };
+    });
+  }
+  function ymd(t) { const d = new Date(t); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]; }
+  const DEF_CLOCKS = [{ tz: 'local', style: 'classic' }];
+
+  const DEF = { light: 'day', bright: 3, wall: 'white', mat: 'plain', set: 'classic', pic: 'sea', picData: '', clocks: DEF_CLOCKS };
   const PIC_MAX = 200000;
   const PIC_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -125,6 +207,7 @@
       set: pick(SETS, r.set, DEF.set),
       pic: pick(PICTURES, r.pic, DEF.pic),
       picData: '',
+      clocks: normClocks(r.clocks),
     };
     if (out.pic === 'own') {
       const data = typeof r.picData === 'string' ? r.picData : '';
@@ -140,5 +223,6 @@
     return { color: l.color, intensity: 0.25 + c.bright * 0.17 };
   }
 
-  return { stickersOf, calendarFace, tasksFace, clockFace, LIGHTS, WALLS, MATERIALS, SETS, PICTURES, DEF, PIC_MAX, normCabinet, lightOf };
+  return { stickersOf, calendarFace, tasksFace, clockFace, LIGHTS, WALLS, MATERIALS, SETS, PICTURES, DEF, PIC_MAX, normCabinet, lightOf,
+    CLOCK_STYLES, CLOCKS_MAX, ZONES, zoneCity, worldFace, deviceTz };
 });

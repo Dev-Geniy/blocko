@@ -57,7 +57,7 @@ test('часы рабочего дня: время, а под ним — ско�
 test('«Обустроить кабинет»: только из списка, чужое — по умолчанию, картинка своя — до 200 КБ', () => {
   assert.deepStrictEqual(C.normCabinet(null), C.DEF);
   const ok = C.normCabinet({ light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', extra: 1 });
-  assert.deepStrictEqual(ok, { light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', picData: '' });
+  assert.deepStrictEqual(ok, { light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', picData: '', clocks: [{ tz: 'local', style: 'classic' }] });
   const bad = C.normCabinet({ light: 'disco', bright: 'много', wall: '#f00', mat: 'gold', set: 'x', pic: 'http://evil' });
   assert.deepStrictEqual(bad, C.DEF);
   assert.equal(C.normCabinet({ bright: 0 }).bright, 1);
@@ -80,4 +80,66 @@ test('свет кабинета: цвет и сила из настроек', ()
   assert.ok(typeof warm.color === 'number' && warm.color !== cool.color);
   assert.ok(cool.intensity > warm.intensity);
   assert.ok(C.lightOf({ light: 'warm', bright: 1 }).intensity > 0);
+});
+
+test('настенные часы: по умолчанию одни круглые часы с местным временем', () => {
+  const v = C.normCabinet({});
+  assert.deepStrictEqual(v.clocks, [{ tz: 'local', style: 'classic' }]);
+  assert.deepStrictEqual(C.DEF.clocks, [{ tz: 'local', style: 'classic' }]);
+  // старые сохранённые кабинеты без часов получают часы по умолчанию
+  assert.deepStrictEqual(C.normCabinet({ light: 'warm' }).clocks, [{ tz: 'local', style: 'classic' }]);
+});
+
+test('настенные часы: до трёх штук, пояс и вид проверяются, неверные выбрасываются', () => {
+  const v = C.normCabinet({ clocks: [
+    { tz: 'Asia/Tokyo', style: 'digital' },
+    { tz: 'Нигде/Город', style: 'classic' },
+    { tz: 'America/New_York', style: 'радуга' },
+    { tz: 'Europe/London', style: 'dark' },
+    { tz: 'Asia/Dubai', style: 'classic' },
+  ] });
+  assert.deepStrictEqual(v.clocks, [
+    { tz: 'Asia/Tokyo', style: 'digital' },
+    { tz: 'America/New_York', style: 'classic' },
+    { tz: 'Europe/London', style: 'dark' },
+  ]);
+  assert.equal(C.CLOCKS_MAX, 3);
+  // можно снять все часы со стены
+  assert.deepStrictEqual(C.normCabinet({ clocks: [] }).clocks, []);
+  // часовые пояса UTC тоже можно выбрать
+  assert.deepStrictEqual(C.normCabinet({ clocks: [{ tz: 'Etc/GMT-3', style: 'classic' }] }).clocks, [{ tz: 'Etc/GMT-3', style: 'classic' }]);
+  assert.ok(C.ZONES.some((z) => z.id === 'Europe/Kyiv'));
+  assert.ok(C.ZONES.some((z) => z.id === 'Etc/GMT-3' && z.city === 'UTC+3'));
+  assert.deepStrictEqual(C.CLOCK_STYLES.map((s) => s.id), ['classic', 'dark', 'digital']);
+});
+
+test('настенные часы: время и подпись города в выбранном поясе', () => {
+  const now = Date.UTC(2026, 11, 16, 20, 5); // 16 декабря 20:05 по UTC, в Киеве 22:05
+  const [tokyo, kyiv, ny] = C.worldFace(now, [
+    { tz: 'Asia/Tokyo', style: 'digital' },
+    { tz: 'Europe/Kyiv', style: 'classic' },
+    { tz: 'America/New_York', style: 'dark' },
+  ], 'Europe/Kyiv');
+  assert.equal(tokyo.time, '05:05');
+  assert.equal(tokyo.city, 'Токио');
+  assert.equal(tokyo.diff, '+7 ч · завтра');
+  assert.equal(tokyo.style, 'digital');
+  assert.equal(kyiv.time, '22:05');
+  assert.equal(kyiv.city, 'Киев');
+  assert.equal(kyiv.diff, '');
+  assert.equal(ny.time, '15:05');
+  assert.equal(ny.city, 'Нью-Йорк');
+  assert.equal(ny.diff, '−7 ч');
+  assert.equal(ny.h, 15); assert.equal(ny.m, 5);
+  // «местное» — пояс того, кто смотрит, с его городом
+  const [loc] = C.worldFace(now, [{ tz: 'local', style: 'classic' }], 'Asia/Tokyo');
+  assert.equal(loc.city, 'Токио');
+  assert.equal(loc.time, '05:05');
+  // полчаса разницы и пояс UTC
+  const [delhi, utc3] = C.worldFace(now, [{ tz: 'Asia/Kolkata', style: 'classic' }, { tz: 'Etc/GMT-3', style: 'classic' }], 'Europe/London');
+  assert.equal(delhi.diff, '+5 ч 30 мин · завтра');
+  assert.equal(utc3.city, 'UTC+3');
+  // незнакомый город: название из пояса
+  assert.equal(C.zoneCity('America/Argentina/Cordoba'), 'Cordoba');
+  assert.equal(C.zoneCity('Europe/Kiev'), 'Киев');
 });
