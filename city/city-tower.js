@@ -181,7 +181,11 @@ export function buildTower(scene, { x, z, walls, windows }) {
       m.position.set(px, H1 + H / 2, pz); m.rotation.y = rot; upper.add(m);
     }
     // колонны по углам и по сторонам
-    for (const cx of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const cz of [-D / 2, D / 2]) upper.add(block(0.35, roofY, 0.35, M.column, cx, 0, cz));
+    // над входом колонна начинается от перекрытия лобби, а не стоит посреди дверей
+    for (const cx of [-W / 2, -W / 4, 0, W / 4, W / 2]) for (const cz of [-D / 2, D / 2]) {
+      const overDoor = cz === D / 2 && Math.abs(cx) < DOOR_W / 2 + 0.5;
+      upper.add(overDoor ? block(0.35, roofY - H1, 0.35, M.column, cx, H1, cz) : block(0.35, roofY, 0.35, M.column, cx, 0, cz));
+    }
     for (const cz of [-D / 4, 0, D / 4]) for (const cx of [-W / 2, W / 2]) upper.add(block(0.35, roofY, 0.35, M.column, cx, 0, cz));
     // перекрытия: потолок лобби и полы этажей
     const slabMat = M.slab;
