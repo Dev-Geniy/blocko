@@ -566,13 +566,14 @@ function wallTap(h) {
   if (!h) return;
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.cab !== myCab()) {
-    toast(h.kind === 'picture' ? 'Эту картину выбрал хозяин кабинета.' : 'Это кабинет коллеги. В вашем кабинете на стене ваши задачи, заметки и рабочий день.');
+    toast(h.kind === 'picture' ? 'Эту картину выбрал хозяин кабинета.' : h.kind === 'worldclock' ? 'Эти часы настроил хозяин кабинета. Свои часы с городами можно выбрать в «Обустроить кабинет».' : 'Это кабинет коллеги. В вашем кабинете на стене ваши задачи, заметки и рабочий день.');
     return;
   }
   if (h.kind === 'stickers') { if (drawers) drawers.openWin('notes'); }
   else if (h.kind === 'tasks') { if (drawers && !drawers.state().open.includes('mine')) drawers.toggleList('mine'); }
   else if (h.kind === 'clock') { if (WD && !DEMO) WD.openDay(S.boardId); else toast('Учёт рабочего дня ведётся, когда вы вошли в аккаунт.'); }
   else if (h.kind === 'picture') openCabinetSetup();
+  else if (h.kind === 'worldclock') { openCabinetSetup(); const el = $('cabClocks'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); }
 }
 {
   const ray = new THREE.Raycaster();
@@ -1168,8 +1169,35 @@ function cabinetHtml(v) {
     ${row('Мебель', CabK.SETS, 'set')}
     ${row('Картина', CabK.PICTURES.filter((p) => p.id !== 'own'), 'pic')}
     <div class="mt-2 flex items-center gap-2"><label class="h-9 px-3 rounded-lg text-sm cursor-pointer flex items-center gap-1.5 ${v.pic === 'own' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}"><i data-lucide="image-plus" class="w-4 h-4"></i><span>${v.pic === 'own' ? 'Своя картинка' : 'Загрузить свою'}</span><input id="cabPicFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" /></label>
-    <span id="cabPicErr" class="text-xs text-red-500"></span></div>`;
+    <span id="cabPicErr" class="text-xs text-red-500"></span></div>
+    ${clocksHtml(v.clocks || [])}`;
 }
+/** Настенные часы в «Обустроить кабинет»: город или пояс и вид у каждых, до трёх */
+function clocksHtml(list) {
+  const sel = 'h-9 rounded-lg bg-gray-100 dark:bg-gray-800 border-0 text-sm px-2 min-w-0';
+  const cities = CabK.ZONES.filter((z) => !z.id.startsWith('Etc/'));
+  const utc = CabK.ZONES.filter((z) => z.id.startsWith('Etc/'));
+  const opt = (id, name, cur) => `<option value="${esc(id)}"${id === cur ? ' selected' : ''}>${esc(name)}</option>`;
+  const rows = list.map((c, n) => {
+    const known = c.tz === 'local' || CabK.ZONES.some((z) => z.id === c.tz);
+    return `<div class="flex items-center gap-1.5 mb-1.5">
+      <select data-clk="tz" data-n="${n}" class="${sel} flex-1" aria-label="Город или часовой пояс, часы ${n + 1}">
+        ${opt('local', `Моё время (${CabK.zoneCity(CabK.deviceTz())})`, c.tz)}
+        ${known ? '' : opt(c.tz, CabK.zoneCity(c.tz), c.tz)}
+        <optgroup label="Города">${cities.map((z) => opt(z.id, z.city, c.tz)).join('')}</optgroup>
+        <optgroup label="Часовые пояса">${utc.map((z) => opt(z.id, z.city, c.tz)).join('')}</optgroup>
+      </select>
+      <select data-clk="style" data-n="${n}" class="${sel} w-40" aria-label="Вид часов ${n + 1}">${CabK.CLOCK_STYLES.map((st) => opt(st.id, st.name, c.style)).join('')}</select>
+      <button type="button" data-clk-del="${n}" class="h-9 w-9 shrink-0 rounded-lg bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center justify-center" title="Снять часы со стены" aria-label="Снять часы ${n + 1} со стены"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>`;
+  }).join('');
+  const add = list.length < CabK.CLOCKS_MAX
+    ? `<button type="button" data-clk-add class="h-9 px-3 rounded-lg text-sm bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>${list.length ? 'Добавить ещё часы' : 'Повесить часы'}</span></button>`
+    : '';
+  return `<div id="cabClocks" class="mt-4"><div class="text-xs text-gray-500 mb-1.5">Настенные часы · до ${CabK.CLOCKS_MAX}, под каждыми подпись города</div>${rows}${add}</div>`;
+}
+/** «Моё время» сохраняется как пояс этого устройства, чтобы коллеги видели ваше время, а не своё */
+const fixLocal = (look) => ({ ...look, clocks: (look.clocks || []).map((c) => (c.tz === 'local' ? { ...c, tz: CabK.deviceTz() } : c)) });
 function openCabinetSetup() {
   const i = myCab();
   const r = S.office;
@@ -1195,6 +1223,19 @@ function openCabinetSetup() {
     $('cabUndo').disabled = same();
   };
   box.addEventListener('click', (ev) => {
+    const clocks = (draft.look.clocks || []).map((c) => ({ ...c }));
+    const add = ev.target.closest('[data-clk-add]');
+    const del = ev.target.closest('[data-clk-del]');
+    if (add || del) {
+      if (add) {
+        const used = new Set(clocks.map((c) => c.tz));
+        const next = ['local', 'Europe/London', 'America/New_York', 'Asia/Tokyo'].find((tz) => !used.has(tz)) || 'Etc/UTC';
+        clocks.push({ tz: next, style: clocks.length ? clocks[clocks.length - 1].style : 'classic' });
+      } else clocks.splice(Number(del.dataset.clkDel), 1);
+      draft.look = CabK.normCabinet({ ...draft.look, clocks });
+      redraw();
+      return;
+    }
     const b = ev.target.closest('[data-f]');
     if (!b) return;
     draft.look[b.dataset.f] = b.dataset.v;
@@ -1209,6 +1250,15 @@ function openCabinetSetup() {
     $('cabSave').disabled = same(); $('cabUndo').disabled = same();
   });
   box.addEventListener('change', async (ev) => {
+    const k = ev.target.dataset && ev.target.dataset.clk;
+    if (k) {
+      const clocks = (draft.look.clocks || []).map((c) => ({ ...c }));
+      const n = Number(ev.target.dataset.n);
+      if (clocks[n]) clocks[n][k] = ev.target.value;
+      draft.look = CabK.normCabinet({ ...draft.look, clocks });
+      redraw();
+      return;
+    }
     if (ev.target.id !== 'cabPicFile') return;
     const file = ev.target.files && ev.target.files[0];
     try {
@@ -1221,7 +1271,7 @@ function openCabinetSetup() {
   });
   $('cabUndo').addEventListener('click', () => { draft.look = { ...saved.look }; draft.img = saved.img; redraw(); });
   $('cabSave').addEventListener('click', async () => {
-    const look = CabK.normCabinet(draft.look);
+    const look = CabK.normCabinet(fixLocal(draft.look));
     $('cabSave').disabled = true;
     try {
       const ref = cabRef(S.uid);
@@ -1235,6 +1285,7 @@ function openCabinetSetup() {
     if (!S.cabLooks) S.cabLooks = new Map();
     S.cabLooks.set(S.uid, { look, img: draft.img });
     saved.look = { ...look }; saved.img = draft.img;
+    draft.look = { ...look };
     toast('Кабинет сохранён.');
     redraw();
   });
