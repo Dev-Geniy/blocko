@@ -96,7 +96,7 @@ const S = {
   people: new Map(), // uid → {name, status, mesh, live, target, pres, walk}
   presLoaded: false,
   office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0,
-  placeKey: '', prefs: { noUrgent: false },
+  placeKey: '', placeHidden: '', prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
   level: 0, // 0 — площадь и лобби, дальше — этаж офиса текущего проекта (у каждого проекта свой)
   look: null, atPc: false,
@@ -136,7 +136,11 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
-  if (e.code === 'Escape') { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); }
+  if (e.code === 'Escape') {
+    // сначала закрываем открытое окно; если окон нет — прячем или возвращаем подсказку у места
+    const open = !$('citySheet').classList.contains('hidden') || !$('cityPc').classList.contains('hidden') || !$('cityHelp').classList.contains('hidden');
+    if (open) { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); } else togglePlace();
+  }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -684,8 +688,8 @@ function placeActions(type, near = {}) {
       name = 'Ресепшен';
       const n = workingCount();
       note = `Офис «${officeName()}»: ${floorName().toLowerCase()}, мест: ${S.seats}.` + (n ? ` Сейчас в работе: ${n}.` : ' Пока никого нет в работе.') + ' Лифт в левом дальнем углу лобби.';
-      acts.push(act('Подняться в офис', goOffice, { main: true }));
-      if (S.boards.length > 1) acts.push(act('Другие этажи', openFloors));
+      // несколько проектов: сразу один список этажей, без первого проекта и «других этажей»
+      acts.push(S.boards.length > 1 ? act('Выбрать этаж', openFloors, { main: true }) : act('Подняться в офис', goOffice, { main: true }));
       break;
     }
     case 'directory':
@@ -695,9 +699,8 @@ function placeActions(type, near = {}) {
       break;
     case 'lift':
       name = 'Лифт';
-      if (S.room) { note = `Вы в офисе «${officeName()}», ${floorName().toLowerCase()}.`; acts.push(act('Спуститься в лобби', goLobby, { main: true })); }
-      else { note = 'У каждого вашего проекта свой этаж.'; acts.push(act(`${floorName()}: «${officeName()}»`, goOffice, { main: true })); }
-      if (S.boards.length > 1) acts.push(act('Другие этажи', openFloors));
+      note = S.room ? `Вы в офисе «${officeName()}», ${floorName().toLowerCase()}. В списке все ваши проекты и лобби.` : 'В списке все ваши проекты, у каждого свой этаж.';
+      acts.push(act('Выбрать этаж', openFloors, { main: true }));
       break;
     case 'screen': {
       const tab = S.tabs[S.screenTab];
@@ -730,13 +733,21 @@ function placeActions(type, near = {}) {
   return { name, note, acts };
 }
 
+/** Esc у места: спрятать подсказку, ещё раз — вернуть. E у места выполняет главное действие и в спрятанном виде */
+const placeId = (near) => (near ? `${near.type}|${near.key || ''}` : '');
+function togglePlace() {
+  const near = !$('cityPc').classList.contains('hidden') ? null : nearPlace();
+  S.placeHidden = Office.toggleHidden(S.placeHidden || '', placeId(near));
+  renderPlace(true);
+}
 function renderPlace(force) {
   const near = nearPlace();
-  const key = near ? `${near.type}|${near.key || ''}|${S.live}|${S.tabs.length}|${S.seats}|${workingCount()}` : '';
+  S.placeHidden = Office.keepHidden(S.placeHidden || '', placeId(near));
+  const key = near ? `${near.type}|${near.key || ''}|${S.live}|${S.tabs.length}|${S.seats}|${workingCount()}|${S.placeHidden}` : '';
   if (!force && key === S.placeKey) return;
   S.placeKey = key;
-  const box = $('cityPlace');
-  if (!near || !$('cityPc').classList.contains('hidden')) { box.classList.add('hidden'); return; }
+  const box = $('cityPlace'), mini = $('cityPlaceMini');
+  if (!near || !$('cityPc').classList.contains('hidden')) { box.classList.add('hidden'); mini.classList.add('hidden'); $('cityPlaceActions').textContent = ''; return; }
   const { name, note, acts } = placeActions(near.type, near);
   $('cityPlaceName').textContent = name;
   $('cityPlaceNote').textContent = note;
@@ -752,9 +763,16 @@ function renderPlace(force) {
     if (a.onClick) b.addEventListener('click', a.onClick);
     wrap.appendChild(b);
   }
-  box.classList.remove('hidden');
+  const shown = Office.placeShown(S.placeHidden, placeId(near));
+  box.classList.toggle('hidden', !shown);
+  // спрятанная подсказка: маленькая кнопка, чтобы вернуть её мышью или пальцем
+  $('cityPlaceMiniName').textContent = name;
+  mini.classList.toggle('hidden', shown);
+  mini.classList.toggle('flex', !shown);
   icons();
 }
+$('cityPlaceHide').addEventListener('click', togglePlace);
+$('cityPlaceMini').addEventListener('click', togglePlace);
 
 function send(msg) {
   if (!room.api || !S.live) { toast('Онлайн-комната офиса пока не включена.'); return; }
@@ -1127,7 +1145,7 @@ function openPc() {
   const want = boardUrl();
   if (f.dataset.want !== want) { f.dataset.want = want; f.src = want; }
   $('cityPc').classList.remove('hidden');
-  $('cityPlace').classList.add('hidden');
+  $('cityPlace').classList.add('hidden'); $('cityPlaceMini').classList.add('hidden');
   S.atPc = true;
 }
 function closePc() { $('cityPc').classList.add('hidden'); S.atPc = false; renderPlace(true); }
@@ -1198,7 +1216,6 @@ function enterBoard(boardId, board, { up } = {}) {
   S.seats = Office.seatsFor(null);
   buildOffice();
   if (goUp) goOffice(); else if (wasUp) goLobby();
-  $('cityBoard').value = boardId;
   // Кнопка «Начать день» в офисе — для этого проекта (в демо её нет)
   if (WD && !DEMO) WD.bindBoard(boardId);
   loadSeats(board).then((n) => { if (S.boardId === boardId && n !== S.seats) { S.seats = n; buildOffice(); } });
@@ -1221,20 +1238,6 @@ async function apiBase() {
   try { const r = await fetch('api-endpoint.json', { cache: 'no-cache' }); const j = await r.json(); return /^https:\/\//.test(j.url || '') ? j.url.replace(/\/+$/, '') : ''; } catch (e) { return ''; }
 }
 
-function fillBoards() {
-  const sel = $('cityBoard');
-  sel.textContent = '';
-  for (const b of S.boards) {
-    const o = document.createElement('option');
-    o.value = b.id; o.textContent = `${S.boards.indexOf(b) + 2} · ${boardTitle(b)}`;
-    sel.appendChild(o);
-  }
-  sel.value = S.boardId;
-}
-$('cityBoard').addEventListener('change', (e) => {
-  const b = S.boards.find((x) => x.id === e.target.value);
-  if (b && b.id !== S.boardId) enterBoard(b.id, b.data);
-});
 
 async function startReal() {
   gate('Загружаю офис…');
@@ -1254,7 +1257,6 @@ async function startReal() {
     if (me && me.name) S.name = me.name;
     spawnMe();
     S.boardId = b.id;
-    fillBoards();
     enterBoard(b.id, b.data);
     $('cityGate').classList.add('hidden');
     maybeHelp();
@@ -1291,7 +1293,6 @@ function startDemo() {
   S.boards = Office.sortBoards([{ id: 'demo', data: board }, { id: 'demo-agency', data: agency }, { id: 'demo-mine', data: mine }]);
   spawnMe();
   S.boardId = 'demo';
-  fillBoards();
   enterBoard('demo', board);
   // Двое в работе, одна в кабинете у ресепшена, остальные не в работе — как будет с настоящими коллегами
   const far = Date.now() + 3600 * 1000;
@@ -1328,7 +1329,8 @@ function showHelp() {
     : [[`${key('W')}${key('A')}${key('S')}${key('D')}`, 'или стрелки — идти'],
       [key('Shift'), 'зажмите вместе со стрелкой — бегом'],
       [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
-      [key('E'), 'действие рядом: подняться на лифте, сесть за компьютер'],
+      [key('E'), 'действие рядом: вызвать лифт, сесть за компьютер'],
+      [key('Esc'), 'спрятать подсказку у места, ещё раз — вернуть'],
       [key('C'), 'камера от 3-го или от 1-го лица']];
   $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[7.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
     + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';

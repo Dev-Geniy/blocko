@@ -176,7 +176,17 @@
     return out;
   }
 
+  /**
+   * Подсказка у места (лифт, ресепшен, стол): Esc прячет её у этого места, Esc ещё раз возвращает.
+   * hidden — место, где спрятали; near — место, у которого герой сейчас ('' — ни у какого).
+   */
+  const toggleHidden = (hidden, near) => (!near ? '' : (hidden === near ? '' : near));
+  /** Отошёл к другому месту или ни к какому — скрытие забывается */
+  const keepHidden = (hidden, near) => (hidden && hidden === near ? hidden : '');
+  const placeShown = (hidden, near) => !!near && hidden !== near;
+
   return {
+    toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, deskGrid, personStatus, assignDesks,
     commuteOf, commutePath, pathLength, pathAt,
