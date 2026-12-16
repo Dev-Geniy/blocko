@@ -28,37 +28,110 @@ test('мест в офисе: руководитель + места тарифа
   assert.equal(O.seatsFor({ editorsLimit: 'x' }), 3);
 });
 
-test('план офиса: столько столов, сколько мест, первый — стол руководителя', () => {
-  for (const n of [1, 3, 8, 17, 40]) {
+const inRect = (pt, r, m = 0) => pt.x > r.x1 + m && pt.x < r.x2 - m && pt.z > r.z1 + m && pt.z < r.z2 - m;
+const hitsSeg = (pt, s, m) => pt.x > Math.min(s.x1, s.x2) - m && pt.x < Math.max(s.x1, s.x2) + m && pt.z > Math.min(s.z1, s.z2) - m && pt.z < Math.max(s.z1, s.z2) + m;
+const SIZES = [1, 3, 8, 17, 25, 40];
+
+test('план офиса: столько столов, сколько мест; руководитель — в своём кабинете, остальные в открытой зоне', () => {
+  for (const n of SIZES) {
     const g = O.deskGrid(n);
+    const p = O.officePlan(n);
     assert.equal(g.spots.length, n);
+    assert.deepStrictEqual(g.spots, p.desks);
     assert.equal(g.spots.filter((s) => s.boss).length, 1);
     assert.ok(g.spots[0].boss);
-    for (const s of g.spots) assert.ok(Math.abs(s.dx) < g.W / 2 - 1 && Math.abs(s.dz) < g.D / 2 - 1, `стол внутри комнаты (${n})`);
+    assert.ok(inRect({ x: g.spots[0].dx, z: g.spots[0].dz }, p.cabinet, 1), `стол руководителя в кабинете (${n})`);
+    for (const s of g.spots.slice(1)) assert.ok(inRect({ x: s.dx, z: s.dz }, p.work), `стол в открытой зоне (${n})`);
   }
 });
 
-test('этаж-офис помещается в стеклянное здание при любом тарифе, столы не налезают друг на друга и на лифт', () => {
+test('офис просторнее: этаж в 1,5 раза больше прежнего, между столами широкие проходы', () => {
+  const T = O.TOWER;
+  assert.ok(T.W * T.D >= 32 * 30 * 1.5);
+  for (const n of SIZES) {
+    const g = O.deskGrid(n);
+    const team = g.spots.slice(1);
+    for (const s of team) {
+      assert.ok(Math.abs(s.dx) + O.DESK.w / 2 < T.W / 2 - 1, `стол внутри по ширине (${n})`);
+      assert.ok(s.dz - O.DESK.d / 2 > -T.D / 2 + 4.5, `перед столом есть место у экрана (${n})`);
+      assert.ok(s.dz + O.DESK.seat + 1.5 < T.D / 2, `за стулом есть проход (${n})`);
+    }
+    for (let i = 0; i < team.length; i++) for (let j = i + 1; j < team.length; j++) {
+      const a = team[i], b = team[j];
+      if (Math.abs(a.dz - b.dz) < 0.01) assert.ok(Math.abs(a.dx - b.dx) >= O.DESK.w + 1.3, `между столами проход (${n})`);
+      else assert.ok(Math.abs(a.dz - b.dz) >= O.DESK.d + O.DESK.seat + 0.9, `ряды не слипаются (${n})`);
+    }
+    // в маленькой команде проходы ещё шире
+    if (n <= 17) for (let i = 1; i < team.length; i++) if (Math.abs(team[i].dz - team[i - 1].dz) < 0.01) assert.ok(Math.abs(team[i].dx - team[i - 1].dx) >= O.DESK.w + 2);
+  }
+});
+
+test('план офиса: переговорная, зал презентаций, кабинет, чилл-зона у кухни и стена команды у лифта', () => {
   const T = O.TOWER;
   const core = O.liftCore();
-  for (const n of [1, 3, 8, 17, 40]) {
-    const g = O.deskGrid(n);
-    assert.equal(g.W, T.W);
-    assert.equal(g.D, T.D);
-    for (const s of g.spots) {
-      const half = (s.boss ? O.DESK.bossW : O.DESK.w) / 2;
-      assert.ok(Math.abs(s.dx) + half < T.W / 2 - 1, `стол внутри по ширине (${n})`);
-      assert.ok(s.dz - O.DESK.d / 2 > -T.D / 2 + 3.5, `перед столом есть место у экрана (${n})`);
-      assert.ok(s.dz + O.DESK.seat + 0.6 < T.D / 2 - 2, `за стулом есть проход (${n})`);
-      assert.ok(!(s.dx - half < core.x2 + 1 && s.dz - O.DESK.d / 2 < core.z2 + 1), `стол не у лифта (${n})`);
+  const p = O.officePlan(8);
+  const floor = { x1: -T.W / 2, z1: -T.D / 2, x2: T.W / 2, z2: T.D / 2 };
+  for (const k of ['meeting', 'hall', 'cabinet', 'chill', 'work']) {
+    const r = p[k];
+    assert.ok(r.x1 >= floor.x1 && r.x2 <= floor.x2 && r.z1 >= floor.z1 && r.z2 <= floor.z2, `${k} внутри здания`);
+  }
+  assert.ok((p.chill.x2 - p.chill.x1) * (p.chill.z2 - p.chill.z1) >= 150, 'чилл-зона большая');
+  assert.ok(p.kitchen.z > p.chill.z1 && p.kitchen.z < p.chill.z2, 'кухня в чилл-зоне');
+  // стена команды рядом с выходом из лифта
+  const tw = p.teamWall;
+  assert.ok(Math.abs(tw.z - core.exit.z) < 8 && tw.x2 > core.exit.x);
+  // проход от лифта вдоль стеклянных комнат свободен
+  assert.ok(p.aisleX > p.meeting.x2 && p.aisleX < p.work.x1);
+  for (const s of p.glass) assert.ok(!hitsSeg({ x: p.aisleX, z: core.exit.z }, s, 0.5), 'стекло не перекрывает выход из лифта');
+  // у каждой стеклянной комнаты есть дверь в проход
+  for (const k of ['meeting', 'hall', 'cabinet']) {
+    const d = p.doors[k];
+    assert.ok(d, `дверь ${k}`);
+    assert.ok(d.z2 - d.z1 >= 1.6, `дверь ${k} широкая`);
+    for (const s of p.glass) assert.ok(!hitsSeg({ x: d.x, z: (d.z1 + d.z2) / 2 }, s, 0.3), `проём ${k} не закрыт стеклом`);
+  }
+  // в кабинет руководителя путь от прохода прямо через дверь
+  const boss = p.desks[0];
+  assert.ok(boss.dz + O.DESK.seat > p.doors.cabinet.z1 && boss.dz + O.DESK.seat < p.doors.cabinet.z2);
+});
+
+test('кресла и стулья: везде, где можно сесть, не стоят в стенах и на столах', () => {
+  for (const n of SIZES) {
+    const p = O.officePlan(n);
+    const zones = new Set(p.chairs.map((c) => c.zone));
+    for (const z of ['meeting', 'hall', 'chill', 'cabinet']) assert.ok(zones.has(z), `есть где сесть: ${z} (${n})`);
+    assert.ok(p.chairs.filter((c) => c.zone === 'meeting').length >= 8);
+    assert.ok(p.chairs.filter((c) => c.zone === 'hall').length >= 12);
+    for (const c of p.chairs) {
+      assert.ok(inRect(c, p[c.zone], 0.3), `кресло в своей зоне (${c.zone}, ${n})`);
+      for (const s of p.glass) assert.ok(!hitsSeg(c, s, 0.35), `кресло не в стекле (${n})`);
+      for (const d of p.desks) {
+        const half = (d.boss ? O.DESK.bossW : O.DESK.w) / 2;
+        assert.ok(!(Math.abs(c.x - d.dx) < half + 0.3 && Math.abs(c.z - d.dz) < O.DESK.d / 2 + 0.3), `кресло не на столе (${n})`);
+      }
+      for (const t of p.tables) assert.ok(!(Math.abs(c.x - t.x) < t.w / 2 + 0.3 && Math.abs(c.z - t.z) < t.d / 2 + 0.3), `кресло не на столе (${n})`);
     }
-    for (let i = 0; i < g.spots.length; i++) for (let j = i + 1; j < g.spots.length; j++) {
-      const a = g.spots[i], b = g.spots[j];
-      const sameRow = Math.abs(a.dz - b.dz) < 0.01;
-      if (sameRow) assert.ok(Math.abs(a.dx - b.dx) >= O.DESK.bossW / 2 + O.DESK.w / 2 + 0.6, `между столами проход (${n})`);
-      else assert.ok(Math.abs(a.dz - b.dz) >= O.DESK.d + O.DESK.seat + 0.8, `ряды не слипаются (${n})`);
+    // два кресла не в одной точке
+    for (let i = 0; i < p.chairs.length; i++) for (let j = i + 1; j < p.chairs.length; j++) {
+      assert.ok(Math.hypot(p.chairs[i].x - p.chairs[j].x, p.chairs[i].z - p.chairs[j].z) > 0.6);
     }
   }
+});
+
+test('сесть: на выбранное место, занято — на ближайшее свободное в той же комнате, чужой кабинет — нельзя', () => {
+  const chairs = [
+    { x: 0, z: 0, zone: 'meeting' }, { x: 1, z: 0, zone: 'meeting' }, { x: 5, z: 0, zone: 'meeting' },
+    { x: 1.2, z: 0.5, zone: 'chill' }, { x: 20, z: 0, zone: 'cabinet' },
+  ];
+  assert.equal(O.pickChair(chairs, 0, new Set()), 0);
+  assert.equal(O.pickChair(chairs, 0, new Set([0])), 1, 'ближайшее в той же комнате, хоть в чилл-зоне и ближе');
+  assert.equal(O.pickChair(chairs, 0, new Set([0, 1, 2])), 3, 'в комнате всё занято — любое ближайшее');
+  assert.equal(O.pickChair(chairs, 4, new Set()), -1, 'чужой кабинет');
+  assert.equal(O.pickChair(chairs, 4, new Set(), { cabinet: true }), 4, 'свой кабинет');
+  assert.equal(O.pickChair(chairs, 3, new Set([0, 1, 2, 3])), -1, 'свободных нет, кроме чужого кабинета');
+  assert.equal(O.pickChair(chairs, 9, new Set()), -1);
+  // занятые: рядом с креслом кто-то сидит
+  assert.deepStrictEqual([...O.chairsTaken(chairs, [{ x: 0.1, z: 0.1 }, { x: 3, z: 3 }])], [0]);
 });
 
 test('высота этажей: 0 — улица и лобби, первая доска на втором этаже над ресепшеном', () => {
@@ -153,6 +226,13 @@ test('рассадка: каждый за своим столом, заняты�
   assert.deepStrictEqual([...m.entries()], [['a', 1], ['b', 2], ['c', -1]]);
   const free = O.assignDesks(['x'], 3, new Set());
   assert.equal(free.get('x'), 0);
+});
+
+test('рассадка: руководитель — за своим столом в кабинете, коллеги туда не садятся', () => {
+  const m = O.assignDesks(['b', 'owner', 'a'], 4, new Set(), 'owner');
+  assert.deepStrictEqual([...m.entries()].sort(), [['a', 1], ['b', 2], ['owner', 0]]);
+  const noBoss = O.assignDesks(['a', 'b', 'c'], 3, new Set(), 'owner');
+  assert.deepStrictEqual([...noBoss.entries()], [['a', 1], ['b', 2], ['c', -1]]);
 });
 
 test('башня: этаж на каждый проект, свободных нет, текущий отмечен', () => {
