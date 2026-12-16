@@ -7,6 +7,8 @@
 .dark .city-btn { background: rgba(24, 24, 27, 0.9); border-color: #27272a; color: #f4f4f5; }
 .city-btn:hover { color: #2563eb; }
 .city-btn.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
+#cityMic.is-on { background: #16a34a; border-color: #16a34a; }
+#cityMic.is-muted { opacity: 0.55; }
 .city-pc-btn { height: 2rem; padding: 0 0.6rem; border-radius: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #e4e4e7; }
 .city-pc-btn:hover { background: #27272a; color: #fff; }
 .city-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; }

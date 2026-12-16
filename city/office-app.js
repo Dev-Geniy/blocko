@@ -105,6 +105,69 @@ const S = {
 };
 const room = { api: null };
 
+// ---------- голос рядом (этап 6): city-voice.js ----------
+const BV = window.BlockoVoice || null;
+let voice = null;
+let voiceAcc = 0;
+const MIC_TITLE = {
+  off: 'Микрофон выключен. Нажмите — включить, или держите V и говорите',
+  ptt: 'Говорю, пока держу V. Нажмите — микрофон включён всё время',
+  on: 'Микрофон включён: вас слышат те, кто рядом. Нажмите — выключить',
+};
+function paintMic(st) {
+  const b = $('cityMic');
+  if (!b) return;
+  const on = st && st.talking;
+  const ready = st && st.mode !== 'off';
+  b.classList.toggle('is-on', !!on);
+  b.classList.toggle('is-muted', !!(st && st.muted));
+  b.title = st && st.muted ? 'Голос на паузе: «Не беспокоить» или звонок' : MIC_TITLE[(st && st.mode) || 'off'];
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = `<i data-lucide="${ready ? 'mic' : 'mic-off'}" class="w-5 h-5"></i>`;
+  icons();
+}
+function closeVoice() { if (voice) { voice.close(); voice = null; } paintMic(null); }
+function makeVoice() {
+  closeVoice();
+  if (DEMO || !BV || !BV.create || !S.boardId || !S.uid) return;
+  voice = BV.create({
+    scope: `b:${S.boardId}`, uid: S.uid,
+    announce: (v) => { if (room.api && S.live) room.api.send({ t: 'voice', ...v }); },
+    onState: paintMic,
+    onError: (text) => toast(text),
+  });
+  paintMic(voice.state());
+}
+function toggleMic() {
+  if (DEMO) { toast('В демо голоса нет. В своём проекте коллеги рядом слышат друг друга.'); return; }
+  if (!voice) { toast('Голос подключится, когда вы войдёте в офис проекта.'); return; }
+  voice.setMode(voice.mode() === 'on' ? 'off' : 'on');
+}
+/** Кого и как громко слышно: расстояние, этаж и стены переговорной, зала и кабинета */
+function voiceGains() {
+  const gains = new Map();
+  const r = S.office;
+  const roomOf = (lv, x, z) => (lv > 0 && r ? BV.roomAt(r.plan, x - r.x, z - r.z) : null);
+  const myLv = S.level > 0 ? 1 : 0;
+  const myRoom = roomOf(myLv, S.pos.x, S.pos.z);
+  for (const p of S.people.values()) {
+    if (!p.live || !p.mesh.visible) continue;
+    const lv = (p.lv || 0) > 0 ? 1 : 0;
+    const x = p.mesh.position.x, z = p.mesh.position.z;
+    gains.set(p.uid, BV.gain({ d: Math.hypot(x - S.pos.x, z - S.pos.z), levelA: myLv, levelB: lv, roomA: myRoom, roomB: roomOf(lv, x, z) }));
+  }
+  return gains;
+}
+function updateVoice(dt) {
+  if (!voice) return;
+  voiceAcc += dt;
+  if (voiceAcc < 0.2) return;
+  voiceAcc = 0;
+  const dc = window.BlockoDirectCall;
+  voice.setQuiet(!!((BS && BS.quiet && BS.quiet()) || (dc && dc.busy && dc.busy())));
+  voice.update(voiceGains());
+}
+
 // ---------- герой ----------
 const lookKey = () => `blocko_city_look_${S.uid || 'demo'}`;
 function loadLook() {
@@ -137,6 +200,7 @@ addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   keys.add(e.code);
   if (e.code === 'KeyC') toggleCam();
+  if (e.code === 'KeyV' && !e.repeat && voice) voice.hold(true);
   if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
   if (e.code === 'Escape') {
     // сначала окно инструмента и режим «всё спрятано», потом окна офиса; если окон нет — прячем или возвращаем подсказку у места
@@ -145,8 +209,10 @@ addEventListener('keydown', (e) => {
     if (open) { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); } else togglePlace();
   }
 });
-addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyV' && voice) voice.hold(false); });
+addEventListener('blur', () => { keys.clear(); if (voice) voice.hold(false); });
+// браузер может не играть звук до первого нажатия на странице
+addEventListener('pointerdown', () => { if (voice) voice.resume(); });
 
 {
   const el = $('cityStick'), knob = el.firstElementChild;
@@ -842,7 +908,9 @@ function onRoom(m) {
       p.walk = null;
       const pos = pl.pos || { x: tower.door.x, z: tower.door.z, r: 0, l: 0 };
       p.target = pos; p.mesh.position.set(pos.x, floorAt(localLevel(pos.l)), pos.z); p.lv = localLevel(pos.l);
+      if (voice && pl.voice) voice.setPeer(pl.id, pl.voice);
     }
+    if (voice) voice.reannounce();
     renderPlace(true);
   }
   if (m.t === 'err') { toast(m.text || 'Не получилось.'); }
@@ -854,7 +922,8 @@ function onRoom(m) {
     p.live = true; p.walk = null;
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
   }
-  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; }
+  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); }
+  if (m.t === 'voice' && voice && m.id !== S.uid) voice.setPeer(m.id, m);
   if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.walk = null; p.target = m; }
   if (m.t === 'look') {
     if (m.id === S.uid || m.id === 'me') { applyMyLook(m.look); toast('Внешность сохранена, коллеги видят её так же.'); } else setPersonLook(personFor(m.id).mesh, m.look);
@@ -1037,6 +1106,7 @@ $('cityMeBtn').addEventListener('click', () => {
 });
 
 $('cityCam').addEventListener('click', toggleCam);
+$('cityMic').addEventListener('click', toggleMic);
 
 // ---------- офис проекта ----------
 /** Построить офис на этаже проекта: столько столов, сколько мест в тарифе */
@@ -1353,6 +1423,7 @@ function enterBoard(boardId, board, { up } = {}) {
     base: S.apiBase, boardId, getToken: () => auth.currentUser.getIdToken(), onMessage: onRoom, onStatus: setNet,
   });
   if (DEMO) setNet('on');
+  makeVoice();
   room.api.open();
   if (!drawers) drawers = initDrawers({
     S, DEMO, esc, icons, toast, canvas, lookBy, peopleHtml, bindPeople, onlineCount, workingNow,
@@ -1455,13 +1526,15 @@ function showHelp() {
   const rows = coarse
     ? [['<i data-lucide="joystick" class="w-5 h-5 text-blue-600"></i>', 'Джойстик слева внизу — идти'],
       ['<i data-lucide="hand" class="w-5 h-5 text-blue-600"></i>', 'Ведите пальцем по экрану — осмотреться, двумя пальцами — ближе или дальше'],
-      ['<i data-lucide="mouse-pointer-click" class="w-5 h-5 text-blue-600"></i>', 'Подойдите к ресепшену, лифту или столу — внизу появится кнопка действия']]
+      ['<i data-lucide="mouse-pointer-click" class="w-5 h-5 text-blue-600"></i>', 'Подойдите к ресепшену, лифту или столу — внизу появится кнопка действия'],
+      ['<i data-lucide="mic" class="w-5 h-5 text-blue-600"></i>', 'Кнопка микрофона справа внизу: вас слышат те, кто рядом']]
     : [[`${key('W')}${key('A')}${key('S')}${key('D')}`, 'или стрелки — идти'],
       [key('Shift'), 'зажмите вместе со стрелкой — бегом'],
       [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
       [key('E'), 'действие рядом: вызвать лифт, сесть за компьютер'],
       [key('Esc'), 'спрятать подсказку у места, ещё раз — вернуть'],
       [key('C'), 'камера от 3-го или от 1-го лица'],
+      [key('V'), 'держите и говорите: слышат те, кто рядом'],
       [`${key('1')}–${key('5')}`, 'шторки: чат, онлайн, задачи команды, мои задачи, встречи'],
       [`${key('N')}${key('B')}${key('K')}${key('P')}`, 'заметки, закладки, календарь, слайды'],
       [key('Пробел'), 'спрятать всё и курсор, ещё раз — вернуть']];
@@ -1545,6 +1618,7 @@ function frame(nowPerf) {
   const t = nowPerf / 1000;
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
+  updateVoice(dt);
   updateCamera(dt);
   updateRoomLight(dt);
   updateGoal(t);
@@ -1558,11 +1632,11 @@ function frame(nowPerf) {
 let hiddenTimer = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    hiddenTimer = setTimeout(() => { if (room.api && !DEMO) { room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; } }, 60000);
+    hiddenTimer = setTimeout(() => { if (room.api && !DEMO) { room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; closeVoice(); } }, 60000);
   } else {
     clearTimeout(hiddenTimer);
     last = performance.now();
-    if (S.paused && room.api) { S.paused = false; room.api.open(); }
+    if (S.paused && room.api) { S.paused = false; makeVoice(); room.api.open(); }
     pollPresence();
   }
 });
