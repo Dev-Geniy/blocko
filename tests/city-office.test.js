@@ -79,12 +79,13 @@ test('план офиса: переговорная, зал презентаци
     for (const k of ['meeting', 'hall', 'cabinet']) {
       const d = p.doors[k];
       assert.ok(d, `дверь ${k}`);
-      assert.ok(d.z2 - d.z1 >= 1.6, `дверь ${k} широкая`);
-      for (const s of p.glass) assert.ok(!hitsSeg({ x: d.x, z: (d.z1 + d.z2) / 2 }, s, 0.3), `проём ${k} не закрыт стеклом`);
+      assert.ok(d.axis === 'x' ? d.x2 - d.x1 >= 1.6 : d.z2 - d.z1 >= 1.6, `дверь ${k} широкая`);
+      const mid = d.axis === 'x' ? { x: d.x, z: d.z } : { x: d.x, z: (d.z1 + d.z2) / 2 };
+      for (const s of p.glass) assert.ok(!hitsSeg(mid, s, 0.3), `проём ${k} не закрыт стеклом`);
     }
-    // путь в кабинет руководителя проходит через его дверь
+    // путь в кабинет руководителя проходит через его дверь (в торце коридора у окон)
     const r = O.cabinRoute(p, 0), d = p.doors.cabinet;
-    assert.ok(r.some((q) => Math.abs(q.x - d.x) < 1.6 && q.z > d.z1 && q.z < d.z2), 'через дверь кабинета');
+    assert.ok(r.some((q) => q.x > d.x1 && q.x < d.x2 && Math.abs(q.z - d.z) < 1.3), 'через дверь кабинета');
   }
 });
 

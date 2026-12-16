@@ -305,6 +305,8 @@ const camPos = new THREE.Vector3();
 let camReady = false;
 function updateCamera(dt) {
   const p = S.me.position;
+  // только для проверки демо из консоли: неподвижная камера { pos: [x, y, z], at: [x, y, z] }
+  if (S.debugCam) { camera.position.set(...S.debugCam.pos); camera.lookAt(...S.debugCam.at); return; }
   if (S.cam === 'first' && !S.editing) {
     // глаза героя: чуть выше середины головы
     const eye = p.y + (S.atPc ? 1.25 : 1.62);
@@ -1563,7 +1565,7 @@ function gameBreak(on) {
   }
 }
 
-const ZONE_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций', chill: 'Чилл-зона', cabinet: 'Кабинет руководителя' };
+const ZONE_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций', chill: 'Чилл-зона', cabinet: 'Кабинет руководителя', screen: 'Кресло у большого экрана' };
 
 /** Кресла, где кто-то сидит: коллеги в офисе сейчас (сидя) и те, кто отдыхает в чилл-зоне */
 function takenChairs() {
