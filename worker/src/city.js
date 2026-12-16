@@ -177,7 +177,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (t - (session.lastPos || 0) < POS_GAP) return [];
       if (![msg.x, msg.z].every(finite)) return [];
       session.lastPos = t;
-      const m = ['walk', 'bike', 'car'].includes(msg.m) ? msg.m : 'walk';
+      const m = ['walk', 'bike', 'car', 'sit'].includes(msg.m) ? msg.m : 'walk'; // sit — сидит в кресле офиса
       session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m, l: levelOf(msg.l) };
       return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos } }];
     }

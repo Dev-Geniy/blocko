@@ -173,6 +173,16 @@ test('движение уходит другим и не чаще 10 раз в �
   assert.equal((await r.send(a.s, { t: 'pos', x: 5, z: 5, r: 0, m: 'car' })).length, 1);
 });
 
+test('сидящий в офисе: другие видят, что он сидит, а не стоит', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'pos', x: 1, z: 2, r: 0, m: 'sit', l: 1 });
+  assert.equal(out.find((o) => o.to === 'others').msg.m, 'sit');
+  r.clock.now += 120;
+  const odd = await r.send(a.s, { t: 'pos', x: 1, z: 2, r: 0, m: 'fly' });
+  assert.equal(odd.find((o) => o.to === 'others').msg.m, 'walk');
+});
+
 test('имя в городе меняется, длинное обрезается', async () => {
   const r = setupRoom();
   const a = await r.join('u1');

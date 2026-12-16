@@ -568,7 +568,7 @@ export function setPersonBadge(g, text, dnd = false) {
 }
 
 /**
- * Анимация: state — 'idle' (стоит), 'walk' (идёт), 'sit' (сидит за столом), 'bike' (едет на велосипеде).
+ * Анимация: state — 'idle' (стоит), 'walk' (идёт), 'sit' (сидит за столом), 'rest' (сидит в кресле), 'bike' (едет на велосипеде).
  * Вызывать каждый кадр; t — секунды. opts.speed — скорость в м/с: шаг подстраивается под неё,
  * ноги не скользят, на бегу шаг шире, корпус наклоняется вперёд.
  * Позы не переключаются рывком: каждый сустав плавно догоняет свою цель.
@@ -613,8 +613,9 @@ function targetPose(ud, t, state, speed) {
     q.headX = -q.lean * 0.7 - (bob - 0.5) * 0.03;
     q.headY = s * 0.08;
     q.headZ = s * 0.025;
-  } else if (state === 'sit' || state === 'bike') {
+  } else if (state === 'sit' || state === 'bike' || state === 'rest') {
     const bike = state === 'bike';
+    const rest = state === 'rest'; // сидит в кресле или на диване: руки на коленях, не печатает
     const pedal = bike ? Math.sin(t * 9 + phase) * 0.45 : 0;
     q.hipL = -1.4 + pedal; q.hipR = -1.4 - pedal;
     q.kneeL = 1.4 - pedal * 0.8; q.kneeR = 1.4 + pedal * 0.8;
@@ -624,6 +625,7 @@ function targetPose(ud, t, state, speed) {
     const type = bike ? 0 : 1;
     q.shL = -0.9 + type * Math.sin(t * 9) * 0.04; q.shR = -0.9 + type * Math.cos(t * 11) * 0.04;
     q.elL = -0.7; q.elR = -0.7;
+    if (rest) { q.shL = -0.45; q.shR = -0.45; q.elL = -0.85; q.elR = -0.85; q.shZL = -0.18; q.shZR = 0.18; }
     q.shZL = -0.25; q.shZR = 0.25;
     q.pelvisY = bike ? 1.0 : 0.68; q.lean = bike ? 0.22 : 0.06;
     q.headX = bike ? -0.12 : Math.sin(t * 1.3 + phase) * 0.04;

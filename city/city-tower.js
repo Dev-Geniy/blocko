@@ -236,7 +236,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
       upper.add(plate);
       if (f.taken) {
         const lm = clipMat(plane, 0xfefce8, { emissive: 0xfff3c4, emissiveIntensity: 0 });
-        for (const lz of [-8, 0, 8]) upper.add(box(W - 6, 0.06, 0.35, lm, 1.5, y + FH - SLAB - 0.08, lz, { cast: false }));
+        for (const lz of [-12, -4, 4, 12]) upper.add(box(W - 6, 0.06, 0.35, lm, 1.5, y + FH - SLAB - 0.08, lz, { cast: false }));
         lights.push({ material: lm });
         windows.push(lights[lights.length - 1]);
       }
