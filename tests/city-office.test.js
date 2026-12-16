@@ -173,3 +173,19 @@ test('путь в офис на своём этаже проекта', () => {
   assert.equal(a[a.length - 1].l, 3);
   assert.ok(a.every((p) => p.l === 0 || p.l === 3));
 });
+
+test('подсказка у места: Esc прячет, Esc ещё раз возвращает, у другого места снова видна', () => {
+  // скрыта только у того места, где её спрятали
+  let hidden = O.toggleHidden('', 'lift|lobby');
+  assert.equal(hidden, 'lift|lobby');
+  assert.equal(O.placeShown(hidden, 'lift|lobby'), false);
+  // повторный Esc возвращает
+  assert.equal(O.toggleHidden(hidden, 'lift|lobby'), '');
+  // ушёл от лифта к ресепшену: подсказка ресепшена видна, а скрытие лифта забыто
+  assert.equal(O.placeShown(hidden, 'reception|r'), true);
+  assert.equal(O.keepHidden(hidden, 'reception|r'), '');
+  assert.equal(O.keepHidden(hidden, 'lift|lobby'), 'lift|lobby');
+  // рядом ничего: прятать нечего
+  assert.equal(O.toggleHidden('', ''), '');
+  assert.equal(O.placeShown('', ''), false);
+});
