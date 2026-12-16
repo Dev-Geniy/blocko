@@ -278,6 +278,7 @@ export function initDrawers(ctx) {
     if (winOpen === id) { closeWin(); return; }
     if (zen) setZen(false);
     winOpen = id;
+    if (id === 'notes') noteOpen = -1;
     $('cityWinTitle').innerHTML = `${icon(w.icon, 'w-4 h-4 text-blue-600 dark:text-blue-400')}<span>${esc(w.name)}</span>${w.key ? `<span class="city-help-key ml-1 hidden sm:inline-flex">${w.key}</span>` : ''}`;
     const body = $('cityWinBody');
     body.className = 'flex-1 min-h-0 overflow-auto';
@@ -342,25 +343,116 @@ export function initDrawers(ctx) {
   }
   let notesDirty = false;
   function flushNotes() { if (notesDirty) { notesDirty = false; saveDesk(true); } }
+  // Заметки — листочки, как в приложении для заметок: заголовок и начало текста; последний — «+» для новой.
+  // Листочек открывается целиком: заголовок, текст, «+ » в начале строки — пункт списка с точкой.
+  let noteOpen = -1, noteList = null;
+  const NOTE_HUES = ['amber', 'sky', 'rose', 'lime', 'violet', 'orange'];
   function drawNotes(body) {
-    body.innerHTML = `<div class="h-full flex flex-col p-3 sm:p-4 gap-2"><textarea id="cityNotesText" maxlength="20000" class="flex-1 min-h-[14rem] w-full resize-none rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 p-4 text-sm leading-relaxed outline-none focus:ring-4 focus:ring-amber-400/20" placeholder="Личные заметки. Их видите только вы."></textarea>
-      <div class="text-xs text-gray-500" id="cityNotesState">Видите только вы. Сохраняется само.</div></div>`;
-    const ta = $('cityNotesText');
-    ta.value = data.desk.notes;
-    ta.addEventListener('input', () => { data.desk.notes = ta.value; notesDirty = true; $('cityNotesState').textContent = 'Сохраняю…'; saveDesk(false); setTimeout(() => { if ($('cityNotesState')) $('cityNotesState').textContent = 'Сохранено. Видите только вы.'; }, 1300); });
-    ta.focus();
+    noteList = Dr.parseNotes(data.desk.notes);
+    if (noteOpen >= 0) { drawNote(body); return; }
+    body.innerHTML = `<div class="p-4 sm:p-5">
+      <div class="city-notes-grid">${noteList.map((n, i) => `<button type="button" class="city-note is-${NOTE_HUES[i % NOTE_HUES.length]}" data-note="${i}">
+          <b class="city-note-title" translate="no">${esc(Dr.noteTitle(n))}</b>${n.text.trim() ? `<span class="city-note-text" translate="no">${esc(Dr.bulletize(n.text, 0).text.replace(/^ {2}•/gm, "•"))}</span>` : ''}</button>`).join('')}
+        <button type="button" class="city-note city-note-add" data-note="new" aria-label="Новая заметка"><span class="city-note-plus">${icon('plus', 'w-6 h-6')}</span><span>Новая заметка</span></button>
+      </div>
+      <p class="mt-4 text-xs text-gray-500">Видите только вы. Сохраняется само. «+ » в начале строки — пункт списка.</p></div>`;
+    body.querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => {
+      noteOpen = b.dataset.note === 'new' ? noteList.length : Number(b.dataset.note);
+      drawNote(body);
+    }));
+    ctx.icons();
   }
-  function drawLinks(body) {
+  function saveNotes() {
+    data.desk.notes = Dr.joinNotes(noteList);
+    notesDirty = true;
+    saveDesk(false);
+    if (ctx.onNotes) ctx.onNotes(data.desk.notes);
+  }
+  function backToNotes(body) {
+    // пустой листочек не храним
+    noteOpen = -1;
+    flushNotes();
+    drawNotes(body);
+  }
+  function drawNote(body) {
+    const i = noteOpen;
+    if (!noteList[i]) noteList[i] = { title: '', text: '' };
+    const n = noteList[i];
+    body.innerHTML = `<div class="h-full flex flex-col p-3 sm:p-4 gap-3">
+      <div class="flex items-center gap-2">
+        <button type="button" id="cityNoteBack" class="h-9 px-3 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 text-sm font-semibold flex items-center gap-1.5">${icon('arrow-left', 'w-4 h-4')}<span>Все заметки</span></button>
+        <span id="cityNotesState" class="flex-1 text-right text-xs text-gray-500">Видите только вы</span>
+        <button type="button" id="cityNoteDel" class="w-9 h-9 rounded-xl hover:bg-red-50 dark:hover:bg-red-500/10 text-gray-400 hover:text-red-500 flex items-center justify-center" title="Удалить заметку" aria-label="Удалить заметку">${icon('trash-2', 'w-4 h-4')}</button>
+      </div>
+      <div class="city-note-sheet is-${NOTE_HUES[i % NOTE_HUES.length]} flex-1 min-h-0 flex flex-col">
+        <input id="cityNoteTitle" maxlength="120" class="city-note-in font-bold text-lg" placeholder="Заголовок" translate="no" />
+        <textarea id="cityNoteText" class="city-note-in flex-1 min-h-[12rem] resize-none text-sm leading-relaxed" placeholder="Текст заметки. «+ » в начале строки — пункт списка" translate="no"></textarea>
+      </div></div>`;
+    const ti = $('cityNoteTitle'), ta = $('cityNoteText');
+    ti.value = n.title; ta.value = Dr.bulletize(n.text, 0).text;
+    let stTimer = null;
+    const changed = () => {
+      noteList[i] = { title: ti.value, text: ta.value };
+      saveNotes();
+      $('cityNotesState').textContent = 'Сохраняю…';
+      clearTimeout(stTimer);
+      stTimer = setTimeout(() => { if ($('cityNotesState')) $('cityNotesState').textContent = 'Сохранено. Видите только вы'; }, 1300);
+    };
+    ti.addEventListener('input', changed);
+    ta.addEventListener('input', () => {
+      const r = Dr.bulletize(ta.value, ta.selectionStart);
+      if (r.text !== ta.value) { ta.value = r.text; ta.setSelectionRange(r.caret, r.caret); }
+      changed();
+    });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        const r = Dr.bulletEnter(ta.value, ta.selectionStart);
+        if (r) { e.preventDefault(); ta.value = r.text; ta.setSelectionRange(r.caret, r.caret); changed(); }
+      }
+    });
+    ti.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ta.focus(); } });
+    for (const el of [ti, ta]) el.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); backToNotes(body); } });
+    $('cityNoteBack').addEventListener('click', () => backToNotes(body));
+    $('cityNoteDel').addEventListener('click', () => {
+      if ((n.title || n.text.trim()) && !confirm('Удалить заметку?')) return;
+      noteList.splice(i, 1);
+      saveNotes();
+      backToNotes(body);
+    });
+    ctx.icons();
+    (n.title ? ta : ti).focus();
+  }
+
+  // Закладки — ярлыки, как на рабочем столе или в новой вкладке браузера; последний — «+»
+  function drawLinks(body, adding) {
     const list = data.desk.links;
-    body.innerHTML = `<div class="p-3 sm:p-4"><form id="cityLinkForm" class="grid sm:grid-cols-[1fr_1.4fr_auto] gap-2">
-        <input id="cityLinkTitle" maxlength="120" placeholder="Название" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 text-sm outline-none focus:ring-4 focus:ring-blue-500/20" />
+    const tile = (l, i) => {
+      const f = Dr.linkFace(l);
+      return `<div class="city-link">
+        <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="city-link-a" title="${esc(l.url)}">
+          <span class="city-link-ico" style="--h:${f.hue}"><span class="city-link-letter">${esc(f.letter)}</span>${f.host ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="https://${esc(f.host)}/favicon.ico" />` : ''}</span>
+          <span class="city-link-name" translate="no">${esc(l.title)}</span></a>
+        <button type="button" data-del="${i}" class="city-link-del" title="Удалить ярлык" aria-label="Удалить ярлык">${icon('x', 'w-3.5 h-3.5')}</button></div>`;
+    };
+    body.innerHTML = `<div class="p-4 sm:p-5">
+      <form id="cityLinkForm" class="${adding ? '' : 'hidden '}mb-4 grid sm:grid-cols-[1fr_1.4fr_auto_auto] gap-2">
         <input id="cityLinkUrl" maxlength="2000" placeholder="Адрес сайта, например figma.com" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 text-sm outline-none focus:ring-4 focus:ring-blue-500/20" />
-        <button type="submit" class="h-10 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold">Добавить</button></form>
-      <div id="cityLinkErr" class="hidden mt-2 text-xs text-red-500"></div>
-      <div class="mt-3 grid gap-1">${list.length ? list.map((l, i) => `<div class="city-row"><span class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 flex items-center justify-center shrink-0">${icon('link', 'w-4 h-4')}</span>
-        <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="min-w-0 flex-1 hover:text-blue-600"><span class="block font-medium truncate">${esc(l.title)}</span><span class="block text-xs text-gray-500 truncate">${esc(l.url)}</span></a>
-        <button type="button" data-del="${i}" class="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center text-gray-400 hover:text-red-500" aria-label="Удалить закладку">${icon('trash-2', 'w-4 h-4')}</button></div>`).join('')
-        : '<div class="city-empty">Сюда складывают сайты для работы: Figma, таблицы, почту. Видите только вы.</div>'}</div></div>`;
+        <input id="cityLinkTitle" maxlength="120" placeholder="Название (необязательно)" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 text-sm outline-none focus:ring-4 focus:ring-blue-500/20" />
+        <button type="submit" class="h-10 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold">Добавить</button>
+        <button type="button" id="cityLinkCancel" class="h-10 px-3 rounded-xl text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">Отмена</button></form>
+      <div id="cityLinkErr" class="hidden -mt-2 mb-3 text-xs text-red-500"></div>
+      <div class="city-links-grid">${list.map(tile).join('')}
+        <button type="button" id="cityLinkAdd" class="city-link city-link-add" aria-label="Добавить ярлык"><span class="city-link-ico">${icon('plus', 'w-6 h-6')}</span><span class="city-link-name">Добавить</span></button>
+      </div>
+      <p class="mt-4 text-xs text-gray-500">${list.length ? 'Видите только вы. Ярлык открывает сайт в новой вкладке.' : 'Сюда складывают сайты для работы: Figma, таблицы, почту. Видите только вы.'}</p></div>`;
+    body.querySelectorAll('.city-link-ico img').forEach((img) => {
+      img.addEventListener('load', () => { if (img.naturalWidth > 4) img.parentElement.classList.add('has-img'); else img.remove(); });
+      img.addEventListener('error', () => img.remove());
+    });
+    const open = () => { $('cityLinkForm').classList.remove('hidden'); $('cityLinkUrl').focus(); };
+    $('cityLinkAdd').addEventListener('click', open);
+    $('cityLinkCancel').addEventListener('click', () => drawLinks(body));
+    if (adding) $('cityLinkUrl').focus();
     $('cityLinkForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const r = Dr.addLink(data.desk.links, $('cityLinkTitle').value, $('cityLinkUrl').value);
@@ -368,14 +460,14 @@ export function initDrawers(ctx) {
       data.desk.links = r.list;
       saveDesk(true);
       drawLinks(body);
-      ctx.icons();
     });
-    body.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    body.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault();
       data.desk.links = data.desk.links.filter((_, i) => i !== Number(b.dataset.del));
       saveDesk(true);
       drawLinks(body);
-      ctx.icons();
     }));
+    ctx.icons();
   }
 
   // ---------- пробел: спрятать всё и курсор ----------

@@ -2,7 +2,7 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <script src="/i18n.js?v=1"></script>
+  <script src="/i18n.js?v=3"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
   <title>Blocko Office — виртуальный офис вашей команды</title>
   <meta name="robots" content="noindex">
@@ -185,13 +185,31 @@
         document.getElementById('cityGate').classList.remove('hidden');
       };
       window.BlockoOfficeFail = fail;
-      var webgl = false;
-      try { var c = document.createElement('canvas'); webgl = !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { webgl = false; }
-      if (!webgl) {
+      var probe = function () {
+        try {
+          var c = document.createElement('canvas');
+          var gl = c.getContext('webgl2') || c.getContext('webgl');
+          // пробный холст сразу отпускаем: у браузера ограничено число 3D-холстов
+          if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
+          return !!gl;
+        } catch (e) { return false; }
+      };
+      if (!probe()) {
+        // видеокарта бывает недоступна пару секунд (после сна, обновления драйвера, при многих 3D-вкладках): пробуем ещё
         window.__officeNo3d = true;
-        fail('Этот браузер не запускает 3D, поэтому офис не откроется.', 'Включите аппаратное ускорение в настройках браузера или откройте офис в свежем Chrome, Edge или Safari. Доски Blocko работают как обычно.');
+        gate('Включаю 3D…', '');
+        var tries = 0, KEY = 'blocko_office_3d_retry';
+        var again = function () {
+          tries++;
+          var n = 0; try { n = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { n = 0; }
+          if (probe() && n < 2) { try { sessionStorage.setItem(KEY, String(n + 1)); } catch (e) { /* ок */ } location.reload(); return; }
+          if (tries < 3) { setTimeout(again, 1500); return; }
+          fail('Браузер сейчас не даёт включить 3D, поэтому офис не открылся.', 'Обычно помогает: закрыть лишние вкладки с офисом или играми и перезапустить браузер. Если не помогло — включите «Аппаратное ускорение» в настройках браузера (Chrome: Настройки → Система). Доски Blocko работают как обычно.');
+        };
+        setTimeout(again, 1500);
         return;
       }
+      try { sessionStorage.removeItem('blocko_office_3d_retry'); } catch (e) { /* ок */ }
       setTimeout(function () { if (!window.__officeStarted && !window.__officeFailed) gate('Загружаю офис…', 'Первый вход дольше обычного: скачиваю 3D-движок. Потом браузер его запомнит.'); }, 5000);
       setTimeout(function () { if (!window.__officeStarted) fail('Офис не загрузился.', 'Проверьте интернет и попробуйте ещё раз.'); }, 60000);
       // не загрузился файл офиса или 3D-движок

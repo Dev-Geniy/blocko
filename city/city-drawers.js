@@ -168,7 +168,80 @@
     return { list: [...cur, { title: name, url: clean }], error: '' };
   }
 
+  // ---------- заметки-листочки ----------
+  // Хранятся одной строкой (как раньше, ≤ 20 000 знаков): листочки разделены строкой NOTE_SEP,
+  // в листочке первая строка — заголовок, остальное — текст. Старые заметки без разделителя — один листочек.
+  const NOTE_SEP = '\n━━━\n';
+  const NOTES_MAX = 20000, NOTE_TITLE_MAX = 120;
+  function parseNotes(str) {
+    const raw = String(str || '');
+    if (!raw.trim()) return [];
+    return raw.split(NOTE_SEP).map((chunk) => {
+      const i = chunk.indexOf('\n');
+      const title = (i < 0 ? chunk : chunk.slice(0, i)).trim().slice(0, NOTE_TITLE_MAX);
+      const text = i < 0 ? '' : chunk.slice(i + 1).replace(/\s+$/, '');
+      return { title, text };
+    }).filter((n) => n.title || n.text.trim());
+  }
+  function joinNotes(list) {
+    const out = (Array.isArray(list) ? list : []).map((n) => ({ title: String((n && n.title) || '').replace(/\s+/g, ' ').trim().slice(0, NOTE_TITLE_MAX), text: String((n && n.text) || '').replace(/━━━/g, '———').replace(/\s+$/, '') }))
+      .filter((n) => n.title || n.text.trim())
+      .map((n) => (n.text ? `${n.title}\n${n.text}` : n.title));
+    return out.join(NOTE_SEP).slice(0, NOTES_MAX);
+  }
+  /** Заголовок для листочка: свой или первая строка текста */
+  function noteTitle(n) {
+    if (n && n.title) return n.title;
+    const first = String((n && n.text) || '').split('\n').map((l) => l.replace(/^\s*[•+]\s*/, '').trim()).find(Boolean);
+    return first ? first.slice(0, 60) : 'Без названия';
+  }
+  /**
+   * Список через «+»: «+ купить хлеб» в начале строки становится «  • купить хлеб».
+   * Возвращает новый текст и где теперь курсор.
+   */
+  function bulletize(text, caret) {
+    let pos = caret == null ? String(text).length : caret;
+    const lines = String(text || '').split('\n');
+    let at = 0;
+    const out = lines.map((line) => {
+      const m = /^(\s*)\+\s(.*)$/.exec(line);
+      let res = line;
+      if (m) {
+        res = `  • ${m[2]}`;
+        const diff = res.length - line.length;
+        if (pos > at) pos += diff;
+      }
+      at += res.length + 1;
+      return res;
+    });
+    return { text: out.join('\n'), caret: Math.max(0, pos) };
+  }
+  /** Enter в пункте списка: новый пункт; Enter в пустом пункте — конец списка. null — обычный Enter */
+  function bulletEnter(text, caret) {
+    const t = String(text || '');
+    const start = t.lastIndexOf('\n', caret - 1) + 1;
+    const line = t.slice(start, caret);
+    const m = /^(\s*)•\s?(.*)$/.exec(line);
+    if (!m) return null;
+    if (!m[2].trim() && t.slice(caret, t.indexOf('\n', caret) < 0 ? t.length : t.indexOf('\n', caret)).trim() === '') {
+      return { text: t.slice(0, start) + t.slice(caret), caret: start };
+    }
+    const ins = `\n${m[1]}• `;
+    return { text: t.slice(0, caret) + ins + t.slice(caret), caret: caret + ins.length };
+  }
+  /** Ярлык закладки: адрес сайта, буква и цвет плитки */
+  function linkFace(l) {
+    let host = '';
+    try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch (e) { host = ''; }
+    const name = String((l && l.title) || host || '?');
+    const letter = (name.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
+    let h = 0;
+    for (const ch of host || name) h = (h * 31 + ch.charCodeAt(0)) % 360;
+    return { host, letter, hue: h };
+  }
+
   return {
+    NOTE_SEP, parseNotes, joinNotes, noteTitle, bulletize, bulletEnter, linkFace,
     LISTS, TOOLS, W_MIN, W_MAX, W_DEF, MAX_LINKS,
     keyAction, isTyping, normState, toggle, setWidth, widthOf, togglePin, visible,
     dayKey, teamToday, mineOf, mineCount, meetingsToday, meetingsCount, unread, mentionsIn, normLinks, addLink,

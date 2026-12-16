@@ -21,7 +21,7 @@ export const PLANS = {
   trialMaxEditors: 10,
   graceDays: 7,
   // video20 — +20 часов видео в звонках на каждый месяц оплаченного периода (считает calls.js: videoAllowance)
-  packs: { plus10: { gb: 10, usd: 3 }, plus100: { gb: 100, usd: 7 }, video20: { hours: 20, usd: 5, max: 10 } },
+  packs: { plus10: { gb: 10, usd: 2 }, plus100: { gb: 100, usd: 5 }, video20: { hours: 20, usd: 3, max: 10 } },
   // Предновогодняя акция: «Команда» на весь 2027 год одной оплатой в monobank.
   // От 10 мест (seats — минимум), каждое место $29 вместо $40; в гривнах — 1 310 ₴ за место (10 мест = 13 100 ₴).
   // limit — сколько команд (броней) может взять акцию

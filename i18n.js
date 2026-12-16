@@ -17,7 +17,7 @@
   const SHORT = { ru: 'RU', uk: 'UA', en: 'EN' };
   const LOCALE = { ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' };
   const KEY = 'blocko_lang';
-  const VERSION = '2';
+  const VERSION = '3';
   const CYR = /[А-Яа-яЁё]/;
 
   /** Язык по адресу, сохранённому выбору и языкам браузера */
@@ -187,18 +187,61 @@
     if (u.searchParams.has('lang')) { u.searchParams.set('lang', lang); location.replace(u.toString()); } else location.reload();
   }
   /** Выпадающий список языков; ставится в любой элемент с атрибутом data-lang-switch */
+  // Свой переключатель языка: кнопка и меню в стиле Blocko (не системный список)
+  const GLOBE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+  const CHEV = '<svg class="bl-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+  let openMenu = null;
+  function closeMenu() { if (!openMenu) return; const m = openMenu; openMenu = null; m.wrap.classList.remove('is-open'); m.btn.setAttribute('aria-expanded', 'false'); }
   function switcher(compact) {
-    const wrap = document.createElement('label');
+    const wrap = document.createElement('div');
     wrap.className = 'blocko-lang';
     wrap.setAttribute('translate', 'no');
-    wrap.title = { ru: 'Язык', uk: 'Мова', en: 'Language' }[api.lang];
-    const sel = document.createElement('select');
-    sel.setAttribute('aria-label', wrap.title);
-    for (const l of LANGS) { const o = document.createElement('option'); o.value = l; o.textContent = compact ? SHORT[l] : NAMES[l]; sel.appendChild(o); }
-    sel.value = api.lang;
-    sel.addEventListener('change', () => set(sel.value));
-    wrap.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
-    wrap.appendChild(sel);
+    const title = { ru: 'Язык', uk: 'Мова', en: 'Language' }[api.lang];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bl-btn';
+    btn.setAttribute('aria-haspopup', 'listbox');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', `${title}: ${NAMES[api.lang]}`);
+    btn.innerHTML = `${GLOBE}<span>${compact ? SHORT[api.lang] : NAMES[api.lang]}</span>${CHEV}`;
+    const menu = document.createElement('div');
+    menu.className = 'bl-menu';
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', title);
+    for (const l of LANGS) {
+      const o = document.createElement('button');
+      o.type = 'button';
+      o.className = 'bl-opt' + (l === api.lang ? ' is-on' : '');
+      o.setAttribute('role', 'option');
+      o.setAttribute('aria-selected', String(l === api.lang));
+      o.dataset.lang = l;
+      o.innerHTML = `<span class="bl-code">${SHORT[l]}</span><span class="bl-name">${NAMES[l]}</span><span class="bl-check">${l === api.lang ? CHECK : ''}</span>`;
+      o.addEventListener('click', () => { closeMenu(); if (l !== api.lang) set(l); });
+      menu.appendChild(o);
+    }
+    const opts = () => [...menu.querySelectorAll('.bl-opt')];
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (openMenu && openMenu.wrap === wrap) { closeMenu(); return; }
+      closeMenu();
+      // у нижнего края экрана меню открывается вверх
+      const r = btn.getBoundingClientRect();
+      wrap.classList.toggle('is-up', r.bottom + 150 > innerHeight && r.top > 160);
+      wrap.classList.toggle('is-right', r.left + 200 > innerWidth);
+      wrap.classList.add('is-open');
+      btn.setAttribute('aria-expanded', 'true');
+      openMenu = { wrap, btn };
+      const cur = menu.querySelector('.is-on') || opts()[0];
+      if (cur) cur.focus({ preventScroll: true });
+    });
+    menu.addEventListener('keydown', (e) => {
+      const list = opts(), i = list.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length].focus(); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { closeMenu(); if (e.key === 'Escape') { e.stopPropagation(); btn.focus(); } }
+    });
+    wrap.appendChild(btn);
+    wrap.appendChild(menu);
     return wrap;
   }
   function mountSwitchers(scope) {
@@ -229,9 +272,12 @@
   document.documentElement.lang = lang;
 
   const style = document.createElement('style');
-  style.textContent = '.blocko-lang{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:inherit;cursor:pointer}.blocko-lang select{background:transparent;color:inherit;border:1px solid rgba(127,127,127,.35);border-radius:8px;padding:3px 6px;font:inherit;cursor:pointer}.blocko-lang option{color:#111}'
+  style.textContent = '.blocko-lang{position:relative;display:inline-flex;font-size:13px;line-height:1}.blocko-lang .bl-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;border:1px solid rgba(127,127,127,.28);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}.blocko-lang .bl-btn:hover,.blocko-lang.is-open .bl-btn{background:rgba(127,127,127,.12);border-color:rgba(127,127,127,.45)}.blocko-lang .bl-btn:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}.blocko-lang .bl-chev{opacity:.6;transition:transform .15s}.blocko-lang.is-open .bl-chev{transform:rotate(180deg)}.blocko-lang .bl-menu{position:absolute;z-index:1000;top:calc(100% + 6px);left:0;min-width:190px;padding:6px;border-radius:14px;background:rgba(255,255,255,.96);color:#111827;border:1px solid rgba(17,24,39,.08);box-shadow:0 18px 40px -12px rgba(15,23,42,.35),0 2px 6px rgba(15,23,42,.08);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);opacity:0;visibility:hidden;transform:translateY(-4px) scale(.98);transform-origin:top left;transition:opacity .14s,transform .14s,visibility .14s}.blocko-lang.is-up .bl-menu{top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}.blocko-lang.is-right .bl-menu{left:auto;right:0}.blocko-lang.is-open .bl-menu{opacity:1;visibility:visible;transform:none}.blocko-lang .bl-opt{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:500;text-align:left;cursor:pointer}.blocko-lang .bl-opt:hover,.blocko-lang .bl-opt:focus-visible{background:rgba(59,130,246,.1);outline:none}.blocko-lang .bl-opt.is-on{color:#2563eb;font-weight:600}.blocko-lang .bl-code{display:inline-flex;align-items:center;justify-content:center;width:28px;height:22px;border-radius:6px;background:rgba(127,127,127,.12);font-size:11px;font-weight:700;letter-spacing:.02em}.blocko-lang .bl-opt.is-on .bl-code{background:#2563eb;color:#fff}.blocko-lang .bl-name{flex:1}.blocko-lang .bl-check{display:inline-flex;width:16px}.dark .blocko-lang .bl-menu{background:rgba(17,24,39,.96);color:#f3f4f6;border-color:rgba(255,255,255,.1)}.dark .blocko-lang .bl-opt.is-on{color:#60a5fa}@media (prefers-reduced-motion:reduce){.blocko-lang .bl-menu,.blocko-lang .bl-chev{transition:none}}'
     + (lang === 'ru' ? '' : 'html.i18n-wait body{visibility:hidden}');
   document.head.appendChild(style);
+  // меню языка закрывается кликом мимо него и клавишей Esc
+  document.addEventListener('click', (e) => { if (openMenu && !openMenu.wrap.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
   const ready = () => { mountSwitchers(); };
 
   if (lang === 'ru') {
