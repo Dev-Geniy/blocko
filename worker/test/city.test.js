@@ -287,3 +287,49 @@ test('внешность героя сохраняется, видна всем 
   const again = await r.join('u1');
   assert.deepEqual(self(again.out).find((x) => x.t === 'welcome').look, [2, 5, 1, 9, 3, 1, 31, 0, 4, 4]);
 });
+
+// ---------- комната (Durable Object): ошибки сервера видны человеку, длинный токен входа не теряется ----------
+import { CityRoom } from '../src/city.js';
+
+function fakeWs() {
+  let att = null;
+  return {
+    sent: [], closed: null,
+    serializeAttachment(v) { att = JSON.parse(JSON.stringify(v)); },
+    deserializeAttachment() { return att; },
+    send(t) { this.sent.push(JSON.parse(t)); },
+    close(code) { this.closed = code; },
+  };
+}
+function roomWith({ get, verify }) {
+  const sockets = [];
+  const ctx = { getWebSockets: () => sockets, storage: { get: async () => undefined, put: async () => {} } };
+  const room = new CityRoom(ctx, {}, {
+    getDb: () => ({ get, listDocs: async () => [] }),
+    verify,
+  });
+  const ws = fakeWs(); ws.serializeAttachment({ boardId: 'b1' }); sockets.push(ws);
+  return { room, ws };
+}
+
+test('комната: сбой сервера при входе — человек видит понятную ошибку, соединение закрывается для повтора', async () => {
+  const { room, ws } = roomWith({ get: async () => { throw new Error('firestore down'); }, verify: async () => ({ uid: 'u1' }) });
+  const prev = console.error; console.error = () => {};
+  try { await room.webSocketMessage(ws, JSON.stringify({ t: 'hello', token: 't' })); } finally { console.error = prev; }
+  const e = ws.sent.find((m) => m.t === 'err');
+  assert.ok(e, 'есть сообщение об ошибке');
+  assert.equal(e.code, 'server');
+  assert.ok(ws.closed, 'соединение закрыто, клиент переподключится');
+});
+
+test('комната: длинный токен входа (больше 2000 знаков) принимается', async () => {
+  let got = '';
+  const { room, ws } = roomWith({
+    get: async () => ({ owner: 'u1', members: ['u1'], columns: [] }),
+    verify: async (token) => { got = token; return { uid: 'u1' }; },
+  });
+  const token = 'x'.repeat(3500);
+  await room.webSocketMessage(ws, JSON.stringify({ t: 'hello', token }));
+  assert.equal(got.length, 3500);
+  assert.equal(ws.sent[0].t, 'welcome');
+});

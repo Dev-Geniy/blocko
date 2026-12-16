@@ -5,6 +5,7 @@ export function connectRoom({ base, boardId, getToken, onMessage, onStatus }) {
   let closedByUs = false;
   let retry = 0;
   let timer = null;
+  let stuck = null;
 
   async function open() {
     closedByUs = false;
@@ -13,19 +14,27 @@ export function connectRoom({ base, boardId, getToken, onMessage, onStatus }) {
     onStatus('connecting');
     try { ws = new WebSocket(url); } catch (e) { onStatus('off', 'Не удалось подключиться.'); return; }
     let welcomed = false;
+    let lastErr = '';
+    const sock = ws;
+    // вход завис (сервер молчит): закрываем и пробуем снова, а не висим на «Подключаюсь…»
+    clearTimeout(stuck);
+    stuck = setTimeout(() => { if (!welcomed && ws === sock) try { sock.close(); } catch (e) { /* уже закрыт */ } }, 15000);
     ws.onopen = async () => {
       try { ws.send(JSON.stringify({ t: 'hello', token: await getToken() })); } catch (e) { /* закрылось */ }
     };
     ws.onmessage = (ev) => {
       let m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
-      if (m.t === 'welcome') { welcomed = true; retry = 0; onStatus('on'); }
+      if (m.t === 'welcome') { welcomed = true; retry = 0; clearTimeout(stuck); onStatus('on'); }
+      if (m.t === 'err' && !welcomed) lastErr = String(m.text || '');
       onMessage(m);
     };
     ws.onclose = () => {
+      if (ws !== sock) return;
       ws = null;
+      clearTimeout(stuck);
       if (closedByUs) return;
-      onStatus('off', welcomed ? 'Связь прервалась, переподключаюсь…' : 'Онлайн-комната офиса пока не включена на сервере.');
+      onStatus('off', welcomed ? 'Связь прервалась, переподключаюсь…' : (lastErr || 'Не получилось подключиться к онлайн-комнате офиса. Пробую ещё раз…'));
       retry = Math.min(retry + 1, 6);
       clearTimeout(timer);
       timer = setTimeout(open, 2000 * retry * retry);
@@ -34,7 +43,7 @@ export function connectRoom({ base, boardId, getToken, onMessage, onStatus }) {
 
   return {
     open,
-    close() { closedByUs = true; clearTimeout(timer); if (ws) ws.close(); ws = null; },
+    close() { closedByUs = true; clearTimeout(timer); clearTimeout(stuck); if (ws) ws.close(); ws = null; },
     send(msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); },
     get live() { return !!ws && ws.readyState === 1; },
   };

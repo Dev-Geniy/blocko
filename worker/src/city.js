@@ -304,8 +304,18 @@ export class CityRoom {
 
   async webSocketMessage(ws, raw) {
     const session = ws.deserializeAttachment() || {};
-    if (String(raw).length > 2000) return;
-    const out = await this.getLogic(session.boardId).onMessage(session, raw);
+    const text = String(raw);
+    // вход несёт токен Firebase: он бывает длиннее обычных сообщений
+    if (text.length > (text.startsWith('{"t":"hello"') ? 8000 : 2000)) return;
+    let out;
+    try {
+      out = await this.getLogic(session.boardId).onMessage(session, text);
+    } catch (e) {
+      console.error('[city]', e && e.stack ? e.stack : e);
+      try { ws.send(JSON.stringify({ t: 'err', code: 'server', text: 'Сервер офиса не ответил. Пробую подключиться ещё раз…' })); } catch (x) { /* закрыт */ }
+      if (!session.uid) { try { ws.close(4011, 'server'); } catch (x) { /* уже закрыт */ } }
+      return;
+    }
     ws.serializeAttachment(session);
     this.deliver(ws, session, out);
     if (out.some((o) => o.to === 'self' && o.msg.t === 'err' && (o.msg.code === 'denied' || o.msg.code === 'auth') && !session.uid)) {
