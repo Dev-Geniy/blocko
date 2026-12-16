@@ -338,6 +338,34 @@ service cloud.firestore {
         }
       }
 
+      // Начало дня и отчёт за день (workday.js): запись boards/{id}/days/{uid}_{ГГГГ-ММ-ДД}.
+      // Пишет только сам человек, читает он и руководитель (владелец) проекта. tgAt ставит сервер,
+      // когда отчёт ушёл руководителю в Telegram.
+      match /days/{dayId} {
+        function okDayText(r, k, n) { return r.get(k, '') is string && r.get(k, '').size() <= n; }
+        function okDayReport(r) {
+          return r == null || (r is map && r.keys().hasOnly(['done', 'next', 'blockers'])
+            && okDayText(r, 'done', 3000) && okDayText(r, 'next', 1500) && okDayText(r, 'blockers', 1500));
+        }
+        function okDay(d) {
+          return d.keys().hasOnly(['uid', 'date', 'startAt', 'endAt', 'report', 'doneCount', 'skipped', 'updatedAt', 'tgAt'])
+            && d.uid == uid()
+            && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && dayId == uid() + '_' + d.date
+            && d.startAt is number && d.get('endAt', 0) is number
+            && d.get('doneCount', 0) is number && d.get('skipped', false) is bool
+            && d.get('updatedAt', 0) is number
+            && okDayReport(d.get('report', null));
+        }
+        allow read: if signedIn() && (isOwnerOf(boardDoc(boardId))
+          || dayId.matches('^' + uid() + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          || resource.data.uid == uid());
+        allow create: if canReadContent(boardId) && okDay(request.resource.data) && !('tgAt' in request.resource.data);
+        allow update: if canReadContent(boardId) && resource.data.uid == uid()
+          && okDay(request.resource.data) && !changed().hasAny(['tgAt', 'uid', 'date']);
+        allow delete: if false;
+      }
+
       match /activity/{logId} {
         allow read: if canReadContent(boardId) || isAdmin();
         allow create: if canReadContent(boardId) && request.resource.data.user.id == uid();

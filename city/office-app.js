@@ -398,6 +398,9 @@ const STATUS_DOT = { city: '#3b82f6', lk: '#8b5cf6', desk: '#22c55e', away: '#a1
 function tabName(id) { const t = S.tabs.find((x) => x.id === id); return t ? t.name : 'Главная'; }
 // Статусы (status.js): свой статус человека и авто («На созвоне», «Отошёл»)
 const BS = window.BlockoStatus || null;
+// Рабочий день и отчёты (workday.js). В демо кнопки дня нет.
+const WD = window.BlockoWorkday || null;
+if (DEMO || !WD) { const dayBtn = document.getElementById('cityDayBtn'); if (dayBtn) dayBtn.classList.add('hidden'); }
 function autoOf(p, now) {
   if (!BS || p.status === 'away' || p.status === 'lk') return null;
   const a = BS.autoOf(p.pres, now);
@@ -710,6 +713,8 @@ function placeActions(type, near = {}) {
       name = d.boss ? 'Стол руководителя' : (mine ? 'Мой стол' : 'Рабочее место');
       note = d.busy && !mine ? 'Здесь уже работает коллега. Сядьте за свободный стол.' : 'Сесть можно за любой свободный стол. На компьютере — настоящая доска проекта.';
       acts.push(act('Сесть за компьютер', () => sitAt(d), { main: true, disabled: d.busy && !mine }));
+      // Стол руководителя: экран команды — кто в работе, над чем, отчёты за день (workday.js)
+      if (d.boss && WD && !DEMO && S.board && S.board.owner === S.uid) acts.push(act('Экран команды', () => WD.openTeam(S.boardId, 'now')));
       break;
     }
     case 'person': {
@@ -850,7 +855,11 @@ $('cityPeopleBtn').addEventListener('click', () => {
       <span class="text-lg" aria-hidden="true" data-status-emoji>🙂</span>
       <span class="flex-1 min-w-0"><span class="block font-medium">Мой статус</span><span data-status-label class="block text-xs text-gray-500 truncate">Поставить статус</span></span>
     </button>` : '';
-  const html = mineBtn + (list.length ? list.map(({ p }) => `
+  const teamBtn = WD && !DEMO && S.board && S.board.owner === S.uid ? `<button type="button" data-wd-team class="city-row w-full text-left mb-2 rounded-xl border border-gray-200 dark:border-gray-700 px-3 hover:bg-gray-50 dark:hover:bg-gray-800">
+      <span class="text-lg" aria-hidden="true">📋</span>
+      <span class="flex-1 min-w-0"><span class="block font-medium">Команда сегодня и отчёты</span><span class="block text-xs text-gray-500 truncate">Кто в работе, что сделано за день</span></span>
+    </button>` : '';
+  const html = mineBtn + teamBtn + (list.length ? list.map(({ p }) => `
     <div class="city-row">
       <span class="city-dot" style="background:${dotOf(p, now)}"></span>
       <span class="flex-1 min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span><span class="block text-xs text-gray-500">${esc(statusLine(p))}</span></span>
@@ -859,6 +868,8 @@ $('cityPeopleBtn').addEventListener('click', () => {
     </div>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>');
   openSheet('Коллеги', html);
   if (BS) BS.paint(); // кнопка «Мой статус» открывает окно статуса сама (status.js)
+  const tb = $('citySheetBody').querySelector('[data-wd-team]');
+  if (tb) tb.addEventListener('click', () => { closeSheet(); WD.openTeam(S.boardId, 'now'); });
   $('citySheetBody').querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
   $('citySheetBody').querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => { closeSheet(); callPerson(b.dataset.call); }));
 });
@@ -1188,6 +1199,8 @@ function enterBoard(boardId, board, { up } = {}) {
   buildOffice();
   if (goUp) goOffice(); else if (wasUp) goLobby();
   $('cityBoard').value = boardId;
+  // Кнопка «Начать день» в офисе — для этого проекта (в демо её нет)
+  if (WD && !DEMO) WD.bindBoard(boardId);
   loadSeats(board).then((n) => { if (S.boardId === boardId && n !== S.seats) { S.seats = n; buildOffice(); } });
   if (!DEMO) {
     try {
