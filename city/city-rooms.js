@@ -246,6 +246,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     return { i, boss: sp.boss, x: x + sp.dx, z: z + sp.dz, y, seat: { x: x + sp.dx, z: z + sp.dz + Office.DESK.seat }, screen: screenMat, busy: false, tag: null, group: set.group };
   });
 
+  /** Мягкий пуф: через него можно пройти, как через стулья */
+  function pouf(color) {
+    const p = new THREE.Group();
+    p.add(softBlock(0.5, 0.42, 0.5, mat(color, { roughness: 1 }), 0, 0.21, 0, { r: 0.12 }));
+    return p;
+  }
   // ---------- сиденья: ставятся без столкновений, через них можно пройти ----------
   const chairGroup = new THREE.Group(); g.add(chairGroup);
   for (const c of plan.chairs) {
@@ -253,6 +259,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (c.kind === 'office') o = officeChair(0x334155);
     else if (c.kind === 'armchair' && c.zone === 'hall') o = F.armchair(0x1d4ed8);
     else if (c.kind === 'chair') o = F.chair();
+    else if (c.kind === 'pouf') o = pouf(c.side ? 0xf59e0b : 0x14b8a6);
     if (!o) continue; // диваны и кресла чилл-зоны ставятся целиком ниже
     o.position.set(c.x, 0, c.z); o.rotation.y = c.rot; chairGroup.add(o);
   }
@@ -281,7 +288,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     [F.bookshelf(1.6), cb.x2 - 0.25, -12, -Math.PI / 2], [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.5), cb.x1 + 0.6, cb.z2 - 0.6], [F.floorLamp(), cb.x2 - 0.5, cb.z2 - 0.6],
   ]);
 
-  // чилл-зона у кухни: уголки с диваном у окна и креслами, обеденный стол, кухня, растения, торшеры (игры — в этапе 7)
+  // чилл-зона у кухни: уголки с диваном у окна и креслами, обеденный стол, кухня, растения, торшеры
   const ch = plan.chill;
   const lounge = [];
   plan.sofas.forEach((s, k) => {
@@ -294,6 +301,20 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   lounge.push([F.fridge(), ch.x1 + 0.9, kz - 0.05, Math.PI], [F.kitchen(2.4), ch.x1 + 2.7, kz, Math.PI], [F.kitchen(2.4), ch.x1 + 5.1, kz, Math.PI], [F.plant(1.8), ch.x2 - 0.6, kz - 0.2]);
   lounge.push([F.plant(1.6), ch.x1 + 0.6, ch.z1 + 0.8], [F.plant(1.8), ch.x2 - 0.6, ch.z1 + 0.6], [F.plant(1.5), ch.x2 - 0.6, 7.2]);
   put(lounge);
+  // игровые столики: стеклянная столешница на ножке, у каждого два пуфа друг напротив друга (этап 7)
+  const glass = mat(0xbae6fd, { transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.1 });
+  const gameTables = [];
+  (plan.games || []).forEach((t, k) => {
+    const gt = new THREE.Group();
+    gt.add(block(0.08, 0.7, 0.08, mat(0x334155), 0, 0, 0));
+    gt.add(block(0.5, 0.03, 0.5, mat(0x334155), 0, 0, 0));
+    gt.add(block(t.w, 0.04, t.d, glass, 0, 0.7, 0));
+    const tag = textPlane(`Игры · ${k + 1}`, 0.5, 0.1, { bg: '#0f766e', color: '#ffffff', px: 400, weight: 600 });
+    tag.rotation.x = -Math.PI / 2; tag.position.set(0, 0.745, 0); gt.add(tag);
+    gt.userData.size = [t.w, t.d];
+    gameTables.push([gt, t.x, t.z]);
+  });
+  put(gameTables);
   const chillSign = textPlane('Чилл-зона и кухня', 3.6, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
   chillSign.rotation.y = -Math.PI / 2; chillSign.position.set(ch.x2 - 0.05, 3.2, 0); g.add(chillSign);
 
@@ -302,7 +323,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   scene.add(g);
 
-  const chairs = plan.chairs.map((c, i) => ({ i, x: x + c.x, z: z + c.z, y, rot: c.rot, zone: c.zone, kind: c.kind }));
+  const chairs = plan.chairs.map((c, i) => ({ i, x: x + c.x, z: z + c.z, y, rot: c.rot, zone: c.zone, kind: c.kind, game: c.game, side: c.side }));
 
   function drawBoard(columns, cards) {
     const ctx = canvas.getContext('2d');

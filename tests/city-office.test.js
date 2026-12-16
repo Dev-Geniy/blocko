@@ -269,3 +269,23 @@ test('подсказка у места: Esc прячет, Esc ещё раз во
   assert.equal(O.toggleHidden('', ''), '');
   assert.equal(O.placeShown('', ''), false);
 });
+
+test('игровые столики в чилл-зоне: пуф напротив пуфа, не мешают кухне и обеденному столу', () => {
+  for (const n of [1, 8, 40]) {
+    const p = O.officePlan(n);
+    assert.ok(p.games.length >= 3, 'хотя бы три столика');
+    p.games.forEach((g, k) => {
+      assert.ok(inRect(g, p.chill, 0.6), `столик в чилл-зоне (${k})`);
+      assert.strictEqual(g.seats.length, 2);
+      const [a, b] = g.seats.map((i) => p.chairs[i]);
+      assert.ok(a.kind === 'pouf' && b.kind === 'pouf' && a.game === k && b.game === k);
+      assert.deepStrictEqual([a.side, b.side], [0, 1]);
+      // сидят лицом друг к другу через столик
+      assert.ok(Math.abs(a.x - b.x) < 0.01 && Math.abs(Math.abs(a.z - b.z) - 1.6) < 0.01);
+      assert.ok(Math.abs(Math.abs(a.rot - b.rot) - Math.PI) < 0.01);
+      assert.ok(Math.abs(g.z - p.kitchen.z) > 2.6, 'до кухни проход');
+      assert.ok(Math.abs(g.z - p.dining.z) > 2.6, 'до обеденного стола проход');
+      assert.ok(p.tables.includes(g), 'столик — препятствие');
+    });
+  }
+});

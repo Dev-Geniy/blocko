@@ -228,6 +228,46 @@ service cloud.firestore {
 
       }
 
+      // ---------- Игры чилл-зоны Blocko Office (city/games-ui.js) ----------
+      // Партия: создатель (a) ждёт за столиком, второй (b) садится напротив; ходы — строки в moves, как сообщения чата.
+      // Руководитель может выключить игры (поле gamesOff доски): тогда новые партии не начинаются.
+      match /games/{gameId} {
+        function gameOk(d) {
+          return d.keys().hasOnly(['kind', 'table', 'a', 'b', 'aName', 'bName', 'players', 'moves', 'status', 'winner', 'invite', 'at', 'updatedAt'])
+            && d.kind in ['chess', 'checkers', 'reversi', 'connect4', 'battleship']
+            && d.table is int && d.table >= 0 && d.table < 10
+            && d.a is string && d.b is string
+            && d.aName is string && d.aName.size() <= 60 && d.bName is string && d.bName.size() <= 60
+            && d.players is list && d.players.size() <= 2
+            && d.moves is list && d.moves.size() <= 600
+            && d.status in ['open', 'play', 'done']
+            && d.winner in ['', 'a', 'b', 'draw']
+            && d.invite is string && d.invite.size() <= 128
+            && d.at is number && d.updatedAt is number;
+        }
+        allow read: if canReadContent(boardId);
+        allow create: if canReadContent(boardId) && safeId(gameId)
+          && gameOk(request.resource.data)
+          && request.resource.data.a == uid() && request.resource.data.b == '' && request.resource.data.players == [uid()]
+          && request.resource.data.status == 'open' && request.resource.data.moves.size() == 0 && request.resource.data.winner == ''
+          && (boardDoc(boardId).get('gamesOff', false) != true || isOwnerOf(boardDoc(boardId)));
+        // второй игрок садится напротив
+        allow update: if canReadContent(boardId)
+          && resource.data.status == 'open' && resource.data.b == '' && resource.data.a != uid()
+          && changed().hasOnly(['b', 'bName', 'players', 'status', 'updatedAt'])
+          && request.resource.data.b == uid() && request.resource.data.players == [resource.data.a, uid()]
+          && request.resource.data.status == 'play'
+          && gameOk(request.resource.data);
+        // ходы и конец партии — только игроки, сделанные ходы не стираются
+        allow update: if canReadContent(boardId)
+          && resource.data.status == 'play' && (uid() == resource.data.a || uid() == resource.data.b)
+          && changed().hasOnly(['moves', 'status', 'winner', 'updatedAt'])
+          && request.resource.data.moves.size() >= resource.data.moves.size()
+          && gameOk(request.resource.data);
+        allow delete: if canReadContent(boardId)
+          && ((resource.data.a == uid() && resource.data.status == 'open') || isOwnerOf(boardDoc(boardId)));
+      }
+
       // Что человек отправляет в созвон (video-call.js): сессия Cloudflare и его дорожки
       function okCallMedia(m) {
         return m == null || (m is map
@@ -521,13 +561,17 @@ service cloud.firestore {
     }
 
     // ---------- Blocko Office: личные заметки и закладки (city/office-drawers.js) ----------
-    // Один документ users/{uid}/office/desk; видит и пишет только сам человек
+    // users/{uid}/office/desk — заметки и закладки, office/games — рекорды головоломок (city/games-ui.js); видит и пишет только сам человек
     match /users/{userId}/office/{docId} {
-      allow read, delete: if signedIn() && userId == uid() && docId == 'desk';
+      allow read, delete: if signedIn() && userId == uid() && docId in ['desk', 'games'];
       allow create, update: if signedIn() && userId == uid() && docId == 'desk'
         && request.resource.data.keys().hasOnly(['notes', 'links', 'updatedAt'])
         && request.resource.data.notes is string && request.resource.data.notes.size() <= 20000
         && request.resource.data.links is list && request.resource.data.links.size() <= 50
+        && request.resource.data.updatedAt is number;
+      allow create, update: if signedIn() && userId == uid() && docId == 'games'
+        && request.resource.data.keys().hasOnly(['records', 'updatedAt'])
+        && request.resource.data.records is map && request.resource.data.records.size() <= 30
         && request.resource.data.updatedAt is number;
     }
 
