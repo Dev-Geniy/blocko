@@ -529,7 +529,9 @@ service cloud.firestore {
     match /calls/{callId} {
       allow read: if signedIn() && (resource.data.from == uid() || resource.data.to == uid());
       allow update: if signedIn() && uid() in resource.data.members
-        && changed().hasOnly(['status', 'offer', 'answer', 'acceptedAt', 'endedAt', 'endedBy', 'busy'])
+        && changed().hasOnly(['status', 'offer', 'answer', 'acceptedAt', 'endedAt', 'endedBy', 'busy', 'reply'])
+        // Ответ без разговора («Перезвоню через 5 минут», «Сейчас не могу, напишите») — только тот, кому звонят, и только с отказом
+        && (!changed().hasAny(['reply']) || (uid() == resource.data.to && request.resource.data.status == 'declined' && request.resource.data.reply in ['later', 'text']))
         && (!changed().hasAny(['offer']) || (uid() == resource.data.from && resource.data.status == 'ringing'))
         && (!changed().hasAny(['answer']) || uid() == resource.data.to)
         && (!changed().hasAny(['status']) || directCallMove(resource.data.status, request.resource.data.status, uid() == resource.data.from));
