@@ -185,9 +185,12 @@
         document.getElementById('cityGate').classList.remove('hidden');
       };
       window.BlockoOfficeFail = fail;
+      var glWhy = '';
       var probe = function () {
         try {
           var c = document.createElement('canvas');
+          // браузер говорит, почему не дал 3D: показываем это в подсказке
+          c.addEventListener('webglcontextcreationerror', function (e) { if (e && e.statusMessage) glWhy = String(e.statusMessage).slice(0, 160); });
           var gl = c.getContext('webgl2') || c.getContext('webgl');
           // пробный холст сразу отпускаем: у браузера ограничено число 3D-холстов
           if (gl && gl.getExtension('WEBGL_lose_context')) gl.getExtension('WEBGL_lose_context').loseContext();
@@ -204,7 +207,7 @@
           var n = 0; try { n = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { n = 0; }
           if (probe() && n < 2) { try { sessionStorage.setItem(KEY, String(n + 1)); } catch (e) { /* ок */ } location.reload(); return; }
           if (tries < 3) { setTimeout(again, 1500); return; }
-          fail('Браузер сейчас не даёт включить 3D, поэтому офис не открылся.', 'Обычно помогает: закрыть лишние вкладки с офисом или играми и перезапустить браузер. Если не помогло — включите «Аппаратное ускорение» в настройках браузера (Chrome: Настройки → Система). Доски Blocko работают как обычно.');
+          fail('Браузер сейчас не даёт включить 3D, поэтому офис не открылся.', 'Обычно помогает: закрыть лишние вкладки с офисом или играми и перезапустить браузер. Если не помогло — включите «Аппаратное ускорение» в настройках браузера (Chrome: Настройки → Система). Доски Blocko работают как обычно.' + (glWhy ? ' Ответ браузера: ' + glWhy : ''));
         };
         setTimeout(again, 1500);
         return;
