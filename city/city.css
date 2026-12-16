@@ -106,8 +106,10 @@
 .dark .city-chat-form textarea { background: rgb(39 39 42); color: #f4f4f5; }
 
 /* Окна справа: заметки, закладки, календарь, слайды */
-#cityWin .city-win-panel { background: rgb(255 255 255 / 0.9); backdrop-filter: blur(20px); }
-.dark #cityWin .city-win-panel { background: rgb(17 24 39 / 0.9); }
+/* окна верхней панели и вещей на стене кабинета: полупрозрачное окно на размытом фоне офиса */
+#cityWin { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#cityWin .city-win-panel { background: rgb(255 255 255 / 0.82); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.dark #cityWin .city-win-panel { background: rgb(17 24 39 / 0.82); }
 
 /* Пробел: всё спрятано, мышь крутит взгляд */
 .city-zen, .city-zen #cityCanvas { cursor: none; }

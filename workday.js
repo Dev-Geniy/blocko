@@ -599,5 +599,11 @@
     paint();
   }
 
-  return Object.assign(api, { boot, start, finish, openDay, openEnd, openTeam, paint, bindBoard, refresh, modal, reportHtml, myId: () => myId });
+  /** Часы на стене кабинета: тот же учёт дня, что в окне «Рабочий день» */
+  function clock(boardId, now = Date.now()) {
+    const day = todays.get(boardId) || null;
+    const st = dayState(day);
+    return st === 'none' ? null : { state: st, ms: wms(day, now) };
+  }
+  return Object.assign(api, { boot, start, finish, openDay, openEnd, openTeam, paint, bindBoard, refresh, modal, reportHtml, clock, myId: () => myId });
 });

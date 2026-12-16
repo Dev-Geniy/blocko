@@ -384,7 +384,7 @@ function camHit(ox, oz, tx, tz) {
 // ---------- движение ----------
 function blocked(x, z, r) {
   const lv = S.level;
-  for (const w of world.walls) if ((w.lv || 0) === lv && x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
+  for (const w of world.walls) if (!w.off && (w.lv || 0) === lv && x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
   return false;
 }
 const floorAt = (l) => (l ? Office.levelY(l) : 0);
@@ -514,19 +514,115 @@ function statusLine(p) {
 }
 function hashCode(str) { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
-/** Кто за каким столом: все, кто в работе, — в офисе проекта, мимо стола, за которым сижу я */
+/** Чей кабинет: руководитель — в кабинете 0, дальше редакторы, потом зрители; кабинетов столько, сколько мест */
+function updateCabins() {
+  const r = S.office, b = S.board || {};
+  S.cabOf = r ? Office.assignCabins({ members: membersSorted(), users: b.users || {}, owner: b.owner, seats: r.desks.length }) : new Map();
+  S.cabUid = [];
+  for (const [uid, i] of S.cabOf) S.cabUid[i] = uid;
+  applyLooks();
+}
+/** Мой кабинет: номер или −1 (мест не хватило — работаю за свободным столом) */
+const myCab = () => (S.cabOf && S.cabOf.has(S.uid) ? S.cabOf.get(S.uid) : -1);
+/** Кто за каким столом: у каждого, кто в работе, свой стол в своём кабинете; без кабинета — в кресла чилл-зоны */
 function updateSeating() {
   S.seating = new Map();
   const r = S.office;
   if (!r) return;
+  updateCabins();
   const uids = [...S.people.values()].filter((p) => p.status === 'desk' || (p.walk && p.walk.kind === 'arrive')).map((p) => p.uid);
-  const taken = new Set(S.myDesk ? [S.myDesk.desk.i] : []);
-  // стол руководителя в кабинете — только для владельца проекта; кому не хватило стола — в кресла чилл-зоны
-  if (!isBoss()) taken.add(0);
   S.extra = new Map();
-  for (const [uid, i] of Office.assignDesks(uids, r.desks.length, taken, (S.board && S.board.owner) || '')) {
-    if (i >= 0) S.seating.set(uid, i); else S.extra.set(uid, S.extra.size);
+  for (const uid of uids) {
+    const i = S.cabOf.has(uid) ? S.cabOf.get(uid) : -1;
+    if (i >= 0 && !(S.myDesk && S.myDesk.desk.i === i)) S.seating.set(uid, i); else S.extra.set(uid, S.extra.size);
   }
+  paintPlates();
+}
+// ---------- вещи на стене своего кабинета: те же данные, что в окнах верхней панели ----------
+const CabK = window.BlockoCabinet || null;
+let wallKey = '';
+/** Свой кабинет: доска «Мои задачи» из шторки, листочки из «Заметок», часы из учёта рабочего дня */
+function paintWall() {
+  const r = S.office;
+  if (!r || !r.setMine || !CabK) return;
+  const i = myCab();
+  r.setMine(i);
+  if (i < 0) return;
+  if (drawers && !S.notesAsked) {
+    S.notesAsked = true;
+    drawers.notes().then((n) => { S.notes = n; paintWall(); }).catch(() => { S.notesAsked = false; });
+  }
+  const now = Date.now();
+  const tasks = CabK.tasksFace(drawers ? drawers.myTasks() : []);
+  const stickers = CabK.stickersOf(S.notes || '');
+  const clock = CabK.clockFace(now, WD && !DEMO && WD.clock ? WD.clock(S.boardId, now) : null);
+  const key = JSON.stringify([i, tasks, stickers, clock]);
+  if (key === wallKey) return;
+  wallKey = key;
+  r.drawMine({ tasks, stickers, clock });
+}
+/** Нажали на вещь на стене: открыть то же окно, что в верхней панели */
+function wallTap(h) {
+  if (!h) return;
+  if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
+  if (h.cab !== myCab()) {
+    toast(h.kind === 'picture' ? 'Эту картину выбрал хозяин кабинета.' : 'Это кабинет коллеги. В вашем кабинете на стене ваши задачи, заметки и рабочий день.');
+    return;
+  }
+  if (h.kind === 'stickers') { if (drawers) drawers.openWin('notes'); }
+  else if (h.kind === 'tasks') { if (drawers && !drawers.state().open.includes('mine')) drawers.toggleList('mine'); }
+  else if (h.kind === 'clock') { if (WD && !DEMO) WD.openDay(S.boardId); else toast('Учёт рабочего дня ведётся, когда вы вошли в аккаунт.'); }
+  else if (h.kind === 'picture') openCabinetSetup();
+}
+{
+  const ray = new THREE.Raycaster();
+  const v2 = new THREE.Vector2();
+  let down = null;
+  canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  canvas.addEventListener('pointerup', (e) => {
+    const d = down;
+    down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
+    const r = S.room;
+    if (!r || !r.wallHits || S.atPc) return;
+    const rect = canvas.getBoundingClientRect();
+    v2.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(v2, camera);
+    const hit = ray.intersectObjects(r.wallHits, false)[0];
+    // только то, к чему герой подошёл: через весь этаж не нажимается
+    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < 6) wallTap(hit.object.userData.hit);
+  });
+}
+
+/** Таблички на дверях: имя хозяина и лампочка статуса */
+function paintPlates() {
+  const r = S.office, b = S.board || {};
+  if (!r || !r.drawPlate) return;
+  const now = Date.now();
+  r.desks.forEach((d) => {
+    const uid = S.cabUid[d.i];
+    if (!uid) { r.drawPlate(d.i, '', 'away'); return; }
+    const u = (b.users || {})[uid] || {};
+    const name = uid === S.uid ? (u.name || S.name || 'Вы') : (u.name || 'Участник');
+    r.drawPlate(d.i, name, plateState(uid, now));
+  });
+}
+function plateState(uid, now) {
+  if (uid === S.uid) {
+    const st = BS ? BS.mine() : null;
+    if (st && BS.isDnd(st, now)) return 'dnd';
+    return st ? 'busy' : 'free';
+  }
+  const p = S.people.get(uid);
+  if (!p || p.status === 'away' || p.status === 'lk') return 'away';
+  const b = badgeOf(p, now);
+  return b.dnd ? 'dnd' : (b.text ? 'busy' : 'free');
+}
+/** Дверь кабинета закрыта для гостя, если хозяин просил не беспокоить */
+function doorLocked(i, uid) {
+  const owner = S.cabUid && S.cabUid[i];
+  if (!owner || owner === uid) return false;
+  return plateState(owner, Date.now()) === 'dnd';
 }
 /** Владелец проекта: ему стол и кабинет руководителя (в демо это вы) */
 const isBoss = () => !!(S.board && S.uid && S.board.owner === S.uid);
@@ -539,12 +635,12 @@ function setDeskTag(d, text) {
   if (!text) return;
   d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 36, scale: 0.28, color: '#1e3a8a', bg: 'rgba(239,246,255,0.95)' });
   // сразу над монитором: читается как подпись экрана и не налезает на имя сидящего
-  d.tag.position.set(d.x, d.y + 1.78, d.z - 0.3);
+  d.tag.position.set(d.mon ? d.mon.x : d.x, d.y + 1.78, d.mon ? d.mon.z : d.z - 0.3);
   scene.add(d.tag);
 }
 
 /** Где сидит человек за столом: стул чуть ближе к столу, чем точка, куда к нему подходят */
-const sitSpot = (d) => ({ x: d.x, z: d.z + 0.9 });
+const sitSpot = (d) => (d.sit ? { x: d.sit.x, z: d.sit.z } : { x: d.x, z: d.z + 0.9 });
 /** Кому не хватило стола: садится в чилл-зоне, на диван или в кресло; мест нет — стоит у кухни */
 function restSpot(r, uid) {
   const list = r.chairs.filter((c) => c.zone === 'chill');
@@ -572,6 +668,8 @@ function startWalk(p, kind) {
     door: tower.door, front: { x: tower.x, z: tower.reception.z }, reception: tower.reception,
     hall: [{ x: tower.x, z: tower.reception.z }, { x: tower.x, z: tower.elevator.z }],
     lobbyLift: tower.elevator, officeLift: r.elevator, aisleX: r.aisleX, seat, level: r.level,
+    // к своему столу — через дверь своего кабинета
+    route: seat.desk && r.cabinRoute ? r.cabinRoute(seat.desk.i) : null,
   }, kind);
   p.walk = { kind, pts, len: Office.pathLength(pts), at: 0 };
 }
@@ -634,7 +732,7 @@ function updatePeople(dt, now) {
       const sp = spotOf(p);
       p.seatAt = { x: sp.x, z: sp.z };
       m.set(sp.x, r.y, sp.z);
-      p.mesh.rotation.y = sp.desk ? Math.PI : (sp.rot || 0);
+      p.mesh.rotation.y = sp.desk ? (sp.desk.face != null ? sp.desk.face : Math.PI) : (sp.rot || 0);
       if (sp.desk) { sp.desk.busy = true; sp.desk.who = p.card; state = 'sit'; } else if (sp.rest) state = 'rest';
       vis = S.level === r.level;
     }
@@ -808,14 +906,20 @@ function placeActions(type, near = {}) {
     }
     case 'seat': {
       const d = near.desk;
-      const mine = S.myDesk && S.myDesk.desk === d;
-      name = d.boss ? 'Стол руководителя' : (mine ? 'Мой стол' : 'Рабочее место');
-      if (d.boss && !isBoss()) {
-        note = 'Это кабинет руководителя проекта, здесь работает только он. Сесть можно за любой свободный стол, в переговорной, зале презентаций и чилл-зоне.';
+      const owner = S.cabUid ? S.cabUid[d.i] : '';
+      const mine = owner ? owner === S.uid : (S.myDesk && S.myDesk.desk === d);
+      const ownerName = (owner && (((S.board && S.board.users) || {})[owner] || {}).name) || 'коллега';
+      name = mine ? 'Мой кабинет' : d.boss ? 'Кабинет руководителя' : owner ? `Кабинет: ${ownerName}` : 'Свободный кабинет';
+      if (owner && !mine) {
+        note = d.boss
+          ? 'Это кабинет руководителя проекта, за этим столом работает только он. Поговорить можно здесь или в переговорной.'
+          : `Здесь работает ${ownerName}, за этим столом сидит только хозяин кабинета. ${myCab() >= 0 ? 'У вас свой кабинет: на двери ваше имя.' : 'Поговорить можно здесь или в переговорной.'}`;
         break;
       }
-      note = d.busy && !mine ? 'Здесь уже работает коллега. Сядьте за свободный стол.' : 'Сесть можно за любой свободный стол. На компьютере — настоящая доска проекта.';
+      if (!owner && myCab() >= 0) { note = 'Кабинет ждёт нового сотрудника. Ваш кабинет — с вашим именем на двери.'; break; }
+      note = mine ? 'Ваш кабинет. На компьютере — настоящая доска проекта. Календарь, задачи, листочки и часы на стене открываются нажатием.' : 'Кабинет пока свободен: можно поработать здесь. На компьютере — настоящая доска проекта.';
       acts.push(act('Сесть за компьютер', () => sitAt(d), { main: true, disabled: d.busy && !mine }));
+      if (mine && owner) acts.push(act('Обустроить кабинет', openCabinetSetup));
       // Стол руководителя: экран команды — кто в работе, над чем, отчёты за день (workday.js)
       if (d.boss && WD && !DEMO && S.board && S.board.owner === S.uid) acts.push(act('Экран команды', () => WD.openTeam(S.boardId, 'now')));
       break;
@@ -824,7 +928,7 @@ function placeActions(type, near = {}) {
       const c = near.chair;
       if (c.game != null && games()) { gameActions(c, acts, (n, t) => { name = n; note = t; }); break; }
       name = ZONE_NAME[c.zone] || 'Кресло';
-      if (c.zone === 'cabinet' && !isBoss()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
+      if (c.zone === 'cabinet' && (c.cab || 0) !== myCab()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
       const taken = takenChairs();
       note = taken.has(c.i) ? 'Место занято. Сядете на ближайшее свободное рядом.' : 'Свободное место. Через кресла можно проходить, сесть — на любое.';
       acts.push(act('Сесть', () => sitChair(c), { main: true }));
@@ -957,6 +1061,7 @@ function closeSheet() {
   $('citySheet').classList.remove('city-sheet-wide');
   // примеряли внешность и не сохранили — вернуть прежнюю
   if (S.lookDraft) { if (S.me) setPersonLook(S.me, S.lookDraft.saved); S.lookDraft = null; }
+  if (S.cabDraft) { const { saved, i } = S.cabDraft; S.cabDraft = null; if (S.office && S.office.setLook) S.office.setLook(i, saved.look, saved.img); }
   stopEditing();
 }
 /** Камера вернулась за спину героя, как было до редактора */
@@ -984,6 +1089,157 @@ function lookEditorHtml(look, group) {
 }
 const LOOK_TABS = [['face', 'Лицо', 'smile'], ['clothes', 'Одежда', 'shirt'], ['acc', 'Аксессуары', 'glasses'], ['profile', 'Профиль', 'settings-2']];
 $('citySheetClose').addEventListener('click', closeSheet);
+
+// ---------- «Обустроить кабинет»: свет, стены, мебель, картина (boards/{id}/cabinets/{uid}) ----------
+const cabKey = () => `blocko_office_cabinet_${S.uid || 'demo'}`;
+const cabRef = (uid) => (DEMO || !db || !S.boardId ? null : db.collection('boards').doc(S.boardId).collection('cabinets').doc(uid));
+const picImg = (data, onLoad) => { const im = new Image(); im.onload = () => onLoad(im); im.src = data; };
+/** Настройки кабинетов проекта: у каждого свой документ, видят все участники */
+async function loadCabinets() {
+  S.cabLooks = new Map();
+  S.cabApplied = '';
+  const put = (uid, raw) => {
+    const look = CabK.normCabinet(raw);
+    const rec = { look, img: null };
+    S.cabLooks.set(uid, rec);
+    if (look.pic === 'own') picImg(look.picData, (im) => { rec.img = im; S.cabApplied = ''; applyLooks(); });
+  };
+  if (!CabK) return;
+  if (DEMO) {
+    try { const raw = JSON.parse(localStorage.getItem(cabKey()) || 'null'); if (raw) put(S.uid, raw); } catch (e) { /* по умолчанию */ }
+  } else if (db && S.boardId) {
+    const boardId = S.boardId;
+    try {
+      const snap = await db.collection('boards').doc(boardId).collection('cabinets').get();
+      if (boardId !== S.boardId) return;
+      snap.forEach((d) => put(d.id, d.data()));
+    } catch (e) { /* кабинеты по умолчанию */ }
+  }
+  S.cabApplied = '';
+  applyLooks();
+}
+/** Применить настройки к кабинетам этажа: у кого какой кабинет — по S.cabOf */
+function applyLooks(force) {
+  const r = S.office;
+  if (!r || !r.setLook || !CabK || !S.cabLooks) return;
+  const key = (S.cabUid || []).join('|');
+  if (!force && key === S.cabApplied) return;
+  S.cabApplied = key;
+  r.desks.forEach((d) => {
+    const uid = S.cabUid[d.i];
+    if (uid === S.uid && S.cabDraft) return; // идёт примерка
+    const rec = uid ? S.cabLooks.get(uid) : null;
+    r.setLook(d.i, rec ? rec.look : CabK.DEF, rec ? rec.img : null);
+  });
+}
+/** Своя картинка для картины: уменьшить и сжать, чтобы влезла в 200 КБ */
+function shrinkPicture(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type)) { reject(new Error('type')); return; }
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 720 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.7, 0.55, 0.4, 0.3]) {
+        const data = c.toDataURL('image/jpeg', q);
+        if (data.length <= CabK.PIC_MAX) { resolve(data); return; }
+      }
+      reject(new Error('size'));
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('read')); };
+    im.src = url;
+  });
+}
+function cabinetHtml(v) {
+  const row = (title, list, field, swatch) => `<div class="mt-4 first:mt-0"><div class="text-xs text-gray-500 mb-1.5">${title}</div><div class="flex flex-wrap gap-1.5">${list.map((o) => {
+    const on = v[field] === o.id;
+    return swatch
+      ? `<button type="button" data-f="${field}" data-v="${o.id}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${on}" class="w-9 h-9 rounded-full border-2 transition ${on ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:#${o.color.toString(16).padStart(6, '0')}"></button>`
+      : `<button type="button" data-f="${field}" data-v="${o.id}" aria-pressed="${on}" class="h-9 px-3 rounded-lg text-sm transition ${on ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">${esc(o.name)}</button>`;
+  }).join('')}</div></div>`;
+  return `${row('Свет', CabK.LIGHTS, 'light')}
+    <div class="mt-3 flex items-center gap-3"><span class="text-xs text-gray-500 w-16">Яркость</span><input id="cabBright" type="range" min="1" max="5" step="1" value="${v.bright}" class="flex-1" aria-label="Яркость света" /></div>
+    ${row('Цвет стены', CabK.WALLS, 'wall', true)}
+    ${row('Отделка стены', CabK.MATERIALS, 'mat')}
+    ${row('Мебель', CabK.SETS, 'set')}
+    ${row('Картина', CabK.PICTURES.filter((p) => p.id !== 'own'), 'pic')}
+    <div class="mt-2 flex items-center gap-2"><label class="h-9 px-3 rounded-lg text-sm cursor-pointer flex items-center gap-1.5 ${v.pic === 'own' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}"><i data-lucide="image-plus" class="w-4 h-4"></i><span>${v.pic === 'own' ? 'Своя картинка' : 'Загрузить свою'}</span><input id="cabPicFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" /></label>
+    <span id="cabPicErr" class="text-xs text-red-500"></span></div>`;
+}
+function openCabinetSetup() {
+  const i = myCab();
+  const r = S.office;
+  if (!CabK || !r || !r.setLook) return;
+  if (i < 0) { toast('Своего кабинета пока нет: мест в проекте меньше, чем людей.'); return; }
+  const rec = (S.cabLooks && S.cabLooks.get(S.uid)) || { look: CabK.DEF, img: null };
+  const saved = { look: { ...rec.look }, img: rec.img };
+  const draft = { look: { ...rec.look }, img: rec.img };
+  S.cabDraft = { saved, i };
+  openSheet('Обустроить кабинет', `<p class="text-sm text-gray-500 mb-3">Кабинет меняется сразу, коллеги увидят его после сохранения.</p><div id="cabSetup"></div>
+    <div class="city-sheet-foot">
+      <button id="cabUndo" type="button" class="h-10 w-10 rounded-xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center" title="Вернуть как было" aria-label="Вернуть как было"><i data-lucide="undo-2" class="w-4 h-4"></i></button>
+      <button id="cabSave" type="button" class="flex-1 h-10 rounded-xl bg-blue-600 text-white font-semibold disabled:opacity-50">Сохранить кабинет</button>
+    </div>`);
+  const box = $('cabSetup');
+  const same = () => JSON.stringify(draft.look) === JSON.stringify(saved.look);
+  const redraw = () => {
+    box.innerHTML = cabinetHtml(draft.look);
+    icons();
+    r.setLook(i, draft.look, draft.img);
+    $('cabSave').disabled = same();
+    $('cabSave').textContent = same() ? 'Кабинет сохранён' : 'Сохранить кабинет';
+    $('cabUndo').disabled = same();
+  };
+  box.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-f]');
+    if (!b) return;
+    draft.look[b.dataset.f] = b.dataset.v;
+    if (b.dataset.f === 'pic') { draft.look.picData = ''; draft.img = null; }
+    draft.look = CabK.normCabinet(draft.look);
+    redraw();
+  });
+  box.addEventListener('input', (ev) => {
+    if (ev.target.id !== 'cabBright') return;
+    draft.look = CabK.normCabinet({ ...draft.look, bright: Number(ev.target.value) });
+    r.setLook(i, draft.look, draft.img);
+    $('cabSave').disabled = same(); $('cabUndo').disabled = same();
+  });
+  box.addEventListener('change', async (ev) => {
+    if (ev.target.id !== 'cabPicFile') return;
+    const file = ev.target.files && ev.target.files[0];
+    try {
+      const data = await shrinkPicture(file);
+      picImg(data, (im) => { draft.look = CabK.normCabinet({ ...draft.look, pic: 'own', picData: data }); draft.img = im; redraw(); });
+    } catch (e) {
+      const el = $('cabPicErr');
+      if (el) el.textContent = e.message === 'type' ? 'Нужна картинка: JPG, PNG или WebP.' : 'Не получилось прочитать картинку. Попробуйте другую.';
+    }
+  });
+  $('cabUndo').addEventListener('click', () => { draft.look = { ...saved.look }; draft.img = saved.img; redraw(); });
+  $('cabSave').addEventListener('click', async () => {
+    const look = CabK.normCabinet(draft.look);
+    $('cabSave').disabled = true;
+    try {
+      const ref = cabRef(S.uid);
+      if (ref) await ref.set({ ...look, updatedAt: Date.now() });
+      else localStorage.setItem(cabKey(), JSON.stringify(look));
+    } catch (e) {
+      toast(e && e.code === 'permission-denied' ? 'Нет прав сохранить кабинет в этом проекте.' : 'Кабинет не сохранился. Проверьте интернет и нажмите ещё раз.');
+      $('cabSave').disabled = false;
+      return;
+    }
+    if (!S.cabLooks) S.cabLooks = new Map();
+    S.cabLooks.set(S.uid, { look, img: draft.img });
+    saved.look = { ...look }; saved.img = draft.img;
+    toast('Кабинет сохранён.');
+    redraw();
+  });
+  redraw();
+}
 
 // Коллеги: список в шторке «Онлайн» (office-drawers.js)
 function peopleHtml() {
@@ -1118,8 +1374,19 @@ function buildOffice() {
   const wasIn = !!S.room;
   if (S.office) { for (const d of S.office.desks) setDeskTag(d, ''); S.office.dispose(); }
   const name = Office.officeOf(S.board).name;
+  // кабинетов столько, сколько мест: не помещаются — здание становится больше
+  const size = Office.officeSize(S.seats);
+  if (world.resizeTower(size.W, size.D) && S.level === 0 && !tower.inside(S.pos)) {
+    const p = S.pos, m = 1.5;
+    if (Math.abs(p.x - tower.x) < tower.W / 2 + m && Math.abs(p.z - tower.z) < tower.D / 2 + m) teleport({ x: tower.door.x, z: tower.door.z + 1.5 });
+  }
   S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
   S.myDesk = null;
+  updateCabins();
+  paintPlates();
+  wallKey = '';
+  paintWall();
+  applyLooks(true);
   drawTeamWall();
   if (wasIn) goOffice(true);
   else S.room = null;
@@ -1265,7 +1532,7 @@ function takenChairs() {
 function sitChair(c) {
   const r = S.office;
   if (!r) return;
-  const k = Office.pickChair(r.chairs, c.i, takenChairs(), { cabinet: isBoss() });
+  const k = Office.pickChair(r.chairs, c.i, takenChairs(), { cab: myCab() });
   if (k < 0) { toast(c.zone === 'cabinet' ? 'В кабинете руководителя сидит только он.' : 'Свободных мест рядом нет.'); return; }
   seatOn(k);
   if (k !== c.i) toast('Это место занято, вы сели рядом.');
@@ -1296,7 +1563,8 @@ function sitAt(d) {
   teleport(d.seat);
   const sp = sitSpot(d);
   S.me.position.set(sp.x, d.y, sp.z);
-  S.rot = Math.PI; S.me.rotation.y = Math.PI; cam.yaw = 0;
+  const face = d.face != null ? d.face : Math.PI;
+  S.rot = face; S.me.rotation.y = face; cam.yaw = face + Math.PI;
   openPc();
 }
 
@@ -1510,8 +1778,10 @@ function enterBoard(boardId, board, { up } = {}) {
     S, DEMO, esc, icons, toast, canvas, lookBy, peopleHtml, bindPeople, onlineCount, workingNow,
     db: () => (DEMO ? null : db),
     openBoard: () => openPc(),
+    onNotes: (n) => { S.notes = n; paintWall(); },
   });
   if (drawers) drawers.onBoard();
+  loadCabinets();
   if (DEMO) applyDemoPres(); else pollPresence();
 }
 
@@ -1554,7 +1824,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, drawers: () => drawers };
+  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -1660,12 +1930,13 @@ function goalNow() {
     return { pt: tower.elevator, level: 0, text: 'Лифт в офис — в дальнем левом углу лобби' };
   }
   if (!steps.desk) {
-    const free = S.room.desks.filter((d) => !d.busy && !d.boss);
-    const list = free.length ? free : S.room.desks.filter((d) => !d.busy);
+    const own = S.room.desks[myCab()];
+    const free = own ? [own] : S.room.desks.filter((d) => !d.busy && !(S.cabUid && S.cabUid[d.i]));
+    const list = free;
     if (!list.length) return null;
     const p = S.pos;
     const d = list.reduce((a, b) => (Math.hypot(a.seat.x - p.x, a.seat.z - p.z) <= Math.hypot(b.seat.x - p.x, b.seat.z - p.z) ? a : b));
-    return { pt: d.seat, level: S.room.level, text: 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
+    return { pt: d.seat, level: S.room.level, text: own ? 'Ваш кабинет — дверь с вашим именем: за компьютером настоящая доска проекта' : 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
   }
   return null;
 }
@@ -1688,6 +1959,16 @@ function updateGoal(t) {
   }
 }
 
+/** Раздвижные двери кабинетов: открываются перед тем, кто подошёл (кроме чужого кабинета с «не беспокоить») */
+function updateDoors(dt) {
+  const r = S.office;
+  if (!r || !r.updateDoors) return;
+  const list = [];
+  if (S.level === r.level) list.push({ x: S.pos.x, z: S.pos.z, uid: S.uid });
+  for (const p of S.people.values()) if (p.mesh.visible && Math.abs(p.mesh.position.y - r.y) < 1) list.push({ x: p.mesh.position.x, z: p.mesh.position.z, uid: p.uid });
+  r.updateDoors(dt, list, doorLocked);
+}
+
 // ---------- цикл ----------
 let last = performance.now(), slowAcc = 0;
 function frame(nowPerf) {
@@ -1699,13 +1980,18 @@ function frame(nowPerf) {
   const t = nowPerf / 1000;
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
+  updateDoors(dt);
   updateVoice(dt);
   updateCamera(dt);
   updateRoomLight(dt);
   updateGoal(t);
   skyDome.position.copy(camera.position);
   slowAcc += dt;
-  if (slowAcc > 0.4) { slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now); }
+  if (slowAcc > 0.4) {
+    slowAcc = 0; updateSeating(); renderPlace(false); updateSky(now); paintWall();
+    const mn = Math.floor(now / 60000);
+    if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
+  }
   renderer.render(scene, camera);
 }
 

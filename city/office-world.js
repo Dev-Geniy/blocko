@@ -136,8 +136,23 @@ export function buildOfficeWorld(scene) {
   buildPanorama(scene, windows);
 
   // Бизнес-центр «Blocko Office» в центре площади
-  const tower = buildTower(scene, { x: 0, z: 0, walls, windows });
-  tower.setFloors([{ name: 'Офис', taken: true }]); // до загрузки проектов: один этаж
+  // Здание растёт вместе с командой (этап 8): перестройка в том же объекте tower, ссылки на него остаются верными
+  const tower = {};
+  let floors = [{ name: 'Офис', taken: true }]; // до загрузки проектов: один этаж
+  function place(W, D) {
+    if (tower.dispose) tower.dispose();
+    const t = buildTower(scene, { x: 0, z: 0, walls, windows, W, D });
+    const setFloors = (list) => { floors = list; t.setFloors(list); };
+    Object.assign(tower, t, { setFloors });
+    t.setFloors(floors);
+  }
+  place();
+  /** Размер здания под команду; true — здание перестроено */
+  function resizeTower(W, D) {
+    if (W === tower.W && D === tower.D) return false;
+    place(W, D);
+    return true;
+  }
 
-  return { walls, windows, tower, plaza: PLAZA };
+  return { walls, windows, tower, plaza: PLAZA, resizeTower };
 }

@@ -228,6 +228,26 @@ service cloud.firestore {
 
       }
 
+      // ---------- «Обустроить кабинет» в Blocko Office (city/cabinet-logic.js) ----------
+      // Свет, стены, мебель и картина своего кабинета. Пишет только хозяин, видят участники проекта.
+      match /cabinets/{userId} {
+        function cabinetOk(d) {
+          return d.keys().hasOnly(['light', 'bright', 'wall', 'mat', 'set', 'pic', 'picData', 'updatedAt'])
+            && d.get('light', 'day') in ['warm', 'day', 'cool']
+            && d.get('bright', 3) is int && d.get('bright', 3) >= 1 && d.get('bright', 3) <= 5
+            && d.get('wall', 'white') in ['white', 'sand', 'sage', 'sky', 'graphite']
+            && d.get('mat', 'plain') in ['plain', 'wood', 'brick', 'concrete']
+            && d.get('set', 'classic') in ['classic', 'loft', 'scandi', 'dark']
+            && d.get('pic', 'sea') in ['sea', 'mountains', 'forest', 'city', 'abstract', 'own']
+            && d.get('picData', '') is string && d.get('picData', '').size() <= 200000
+            && (d.get('picData', '') == '' || d.get('picData', '').matches('data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+'))
+            && d.get('updatedAt', 0) is number;
+        }
+        allow read: if canReadContent(boardId);
+        allow create, update: if canReadContent(boardId) && userId == uid() && cabinetOk(request.resource.data);
+        allow delete: if canReadContent(boardId) && userId == uid();
+      }
+
       // ---------- Игры чилл-зоны Blocko Office (city/games-ui.js) ----------
       // Партия: создатель (a) ждёт за столиком, второй (b) садится напротив; ходы — строки в moves, как сообщения чата.
       // Руководитель может выключить игры (поле gamesOff доски): тогда новые партии не начинаются.

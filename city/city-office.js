@@ -71,9 +71,6 @@
    */
   const TOWER = { W: 44, D: 36, H1: 6.9, FH: 5.4, SLAB: 0.3 }; // высокое стекло: лобби 6,9 м, этаж 5,4 м; этаж в 1,65 раза больше прежнего 32×30
   const DESK = { w: 2.6, bossW: 3.4, d: 1.2, seat: 1.3 };
-  // открытая зона: в небольшой команде столы стоят свободно, в большой — плотнее, но с проходами
-  const ROOMY = { x: 4.8, z: 4.4, cols: 4, rows: 6 };
-  const DENSE = { x: 4.0, z: 3.5, cols: 5, rows: 8 };
 
   /** Высота пола уровня (0 — земля) */
   function levelY(level) {
@@ -83,8 +80,8 @@
   const floorLabel = (i) => `Этаж ${i + 2}`;
 
   /** Шахта лифта в дальнем левом углу, одна на все этажи; двери смотрят на восток (+x) */
-  function liftCore() {
-    const x1 = -TOWER.W / 2 + 0.4, z1 = -TOWER.D / 2 + 0.4;
+  function liftCore(W = TOWER.W, D = TOWER.D) {
+    const x1 = -W / 2 + 0.4, z1 = -D / 2 + 0.4;
     const x2 = x1 + 3.6, z2 = z1 + 3.6;
     return { x1, z1, x2, z2, cx: (x1 + x2) / 2, cz: (z1 + z2) / 2, exit: { x: x2 + 2.4, z: (z1 + z2) / 2 } };
   }
@@ -106,89 +103,161 @@
   }
 
   /**
+   * Этап 8: у каждого свой стеклянный кабинет. Кабинеты стоят вдоль сплошной стены:
+   * сначала с одной стороны (к экрану и проходу), потом с другой — со стороны чилл-зоны.
+   * Не хватает места — этаж растёт: сначала вглубь, потом появляется вторая стена.
+   * Размеры в метрах: w — вдоль стены, d — от стены до стекла с дверью.
+   */
+  const CAB = { w: 6.0, d: 6.0, bossW: 8.0, bossD: 7.0, door: 1.7, front: 3.4, between: 3.6, chill: 7.0, strip: 10.1 };
+  const GROW = [
+    { W: 44, D: 36, spines: 1 }, { W: 44, D: 42, spines: 1 }, { W: 44, D: 48, spines: 1 }, { W: 44, D: 54, spines: 1 },
+    { W: 56, D: 48, spines: 2 }, { W: 56, D: 56, spines: 2 }, { W: 56, D: 64, spines: 2 }, { W: 56, D: 64, spines: 2, cw: 5.6 },
+  ];
+
+  /** Стены с кабинетами: x стены и откуда докуда она идёт (от дальней стены до прохода у окон) */
+  function spinesOf(size) {
+    const ex = size.W / 2 - 0.4, ez = size.D / 2 - 0.4;
+    const out = [];
+    let east = ex - CAB.chill; // восточная сторона последней стены смотрит в чилл-зону
+    for (let k = size.spines - 1; k >= 0; k--) {
+      out.unshift({ x: east - CAB.d, z1: -ez, z2: ez - CAB.front });
+      east = east - 2 * CAB.d - CAB.between;
+    }
+    return out;
+  }
+
+  /** Места под кабинеты в порядке заполнения: стена за стеной, сначала западная сторона (первая — руководителя) */
+  function officeSlots(size) {
+    const cw = size.cw || CAB.w;
+    const out = [];
+    spinesOf(size).forEach((sp, k) => {
+      for (const side of ['w', 'e']) {
+        let z = sp.z1;
+        const boss = k === 0 && side === 'w';
+        if (boss) { out.push({ spine: k, side, z1: z, z2: z + CAB.bossW, boss: true }); z += CAB.bossW; }
+        while (z + cw <= sp.z2 + 1e-9) { out.push({ spine: k, side, z1: z, z2: z + cw, boss: false }); z += cw; }
+      }
+    });
+    return out;
+  }
+
+  /** Размер этажа (и всего здания) под число мест: самый маленький, где хватает кабинетов */
+  function officeSize(seats) {
+    const n = Math.max(1, Math.min(MAX_SEATS, seats | 0));
+    return GROW.find((s) => officeSlots(s).length >= n) || GROW[GROW.length - 1];
+  }
+
+  /**
    * План этажа офиса (метры от центра здания; −z — дальняя стена с экраном, +z — окна над входом).
    *  - у лифта (дальний левый угол) — прихожая и стена команды с фотографиями;
    *  - слева вдоль окон — стеклянные переговорная и зал презентаций, двери в проход;
-   *  - по центру — открытая зона со столами, все лицом к большому экрану;
-   *  - справа у дальней стены — стеклянный кабинет руководителя, ближе к окнам — большая чилл-зона с кухней.
+   *  - по центру — открытая зона перед большим экраном;
+   *  - справа — сплошная стена со стеклянными кабинетами (у каждого свой, у руководителя — больше), за ней чилл-зона с кухней.
    * Сиденья (кресла, стулья, диваны) — не препятствия: через них можно пройти, на любое можно сесть.
    */
   function officePlan(seats) {
     const n = Math.max(1, Math.min(MAX_SEATS, seats | 0));
-    const W = TOWER.W, D = TOWER.D;
+    const size = officeSize(n);
+    const { W, D } = size;
     const ex = W / 2 - 0.4, ez = D / 2 - 0.4; // внутренняя сторона фасада
-    const roomsX = -11.5, cabX = 13.5, cabZ = -8.5, teamZ = -9.3, splitZ = 2.3;
+    const roomsX = -ex + CAB.strip;
+    const teamZ = -ez + 8.3, splitZ = teamZ + 11.6;
     const meeting = { x1: -ex, z1: teamZ, x2: roomsX, z2: splitZ };
     const hall = { x1: -ex, z1: splitZ, x2: roomsX, z2: ez };
-    const cabinet = { x1: cabX, z1: -ez, x2: ex, z2: cabZ };
-    const chill = { x1: cabX, z1: cabZ, x2: ex, z2: ez };
-    const work = { x1: -8, z1: -D / 2 + 3.5, x2: 12.5, z2: ez };
+    const spines = spinesOf(size);
+    const lastSp = spines[spines.length - 1];
+    const firstSp = spines[0];
 
-    // столы: руководитель в кабинете, команда — сеткой по центру открытой зоны
-    const boss = { dx: 17.6, dz: -14.2, boss: true };
-    const m = n - 1;
-    let L = ROOMY;
-    let cols = Math.min(L.cols, Math.max(1, Math.ceil(Math.sqrt(m * 1.3))));
-    if (Math.ceil(m / cols) > L.rows) cols = Math.ceil(m / L.rows);
-    if (cols > L.cols) { L = DENSE; cols = Math.max(ROOMY.cols, Math.ceil(m / L.rows)); }
-    const rows = m ? Math.ceil(m / cols) : 0;
-    const cx = (work.x1 + work.x2) / 2, z0 = -12;
-    const desks = [boss];
-    for (let i = 0; i < m; i++) {
-      const row = Math.floor(i / cols), col = i % cols;
-      const inRow = Math.min(cols, m - row * cols);
-      desks.push({ dx: cx + (col - (inRow - 1) / 2) * L.x, dz: z0 + row * L.z, boss: false });
+    // кабинеты: столько, сколько мест
+    const slots = officeSlots(size).slice(0, n);
+    const glass = [];
+    const vseg = (x, za, zb) => ({ x1: x, z1: za, x2: x, z2: zb });
+    const cabins = slots.map((s, i) => {
+      const sp = spines[s.spine];
+      const depth = s.boss ? CAB.bossD : CAB.d;
+      const dir = s.side === 'w' ? -1 : 1; // от стены к стеклу
+      const front = sp.x + dir * depth;
+      const rect = { x1: Math.min(sp.x, front), z1: s.z1, x2: Math.max(sp.x, front), z2: s.z2 };
+      const door = { x: front, z1: s.z2 - 0.5 - CAB.door, z2: s.z2 - 0.5 };
+      // сплошная стена — спина кабинета, спереди стекло с раздвижной дверью
+      glass.push(vseg(front, s.z1, door.z1), vseg(front, door.z2, s.z2));
+      return { i, boss: s.boss, spine: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2 };
+    });
+    // стеклянные перегородки между кабинетами одного ряда (у дальнего фасада — своё стекло здания)
+    for (const c of cabins) {
+      const row = cabins.filter((o) => o.spine === c.spine && o.side === c.side);
+      const next = row.find((o) => Math.abs(o.rect.z1 - c.rect.z2) < 1e-6);
+      const depth = Math.max(c.rect.x2 - c.rect.x1, next ? next.rect.x2 - next.rect.x1 : 0);
+      glass.push({ x1: c.wallX, z1: c.rect.z2, x2: c.wallX + c.dir * depth, z2: c.rect.z2 });
     }
 
+    // столы: у стены, человек сидит лицом к стене (на ней календарь, задачи, листочки, часы, картина)
+    const desks = cabins.map((c) => {
+      const w = c.boss ? DESK.bossW : DESK.w;
+      const dx = c.wallX + c.dir * 1.4, dz = c.cz;
+      const face = c.dir < 0 ? Math.PI / 2 : -Math.PI / 2; // куда смотрит сидящий (как rotation.y человека)
+      const seat = { x: dx + c.dir * DESK.seat, z: dz };
+      const box = { x1: dx - 0.55, z1: dz - w / 2, x2: dx + 0.55, z2: dz + w / 2 };
+      return { dx, dz, rot: face - Math.PI, face, seat, box, w, boss: !!c.boss, cab: c.i };
+    });
+
+    // открытая зона перед большим экраном: от прохода до первой стены с кабинетами
+    const westFront = firstSp.x - CAB.bossD;
+    const work = { x1: roomsX + 2.0, z1: -D / 2 + 3.5, x2: westFront - 0.3, z2: ez };
+    const xc = ex - CAB.chill; // граница чилл-зоны
+    const eastUsed = cabins.some((c) => c.spine === spines.length - 1 && c.side === 'e');
+    const chill = { x1: eastUsed ? xc : lastSp.x + 0.2, z1: -ez, x2: ex, z2: ez };
+    const cabinet = cabins[0].rect;
+
     // двери: проёмы в стекле со стороны прохода
-    const bossSeatZ = boss.dz + DESK.seat;
     const doors = {
-      meeting: { x: roomsX, z1: -1.1, z2: 0.7 },
-      hall: { x: roomsX, z1: 4.0, z2: 5.8 },
-      cabinet: { x: cabX, z1: bossSeatZ - 0.9, z2: bossSeatZ + 0.9 },
+      meeting: { x: roomsX, z1: teamZ + 8.2, z2: teamZ + 10.0 },
+      hall: { x: roomsX, z1: splitZ + 1.7, z2: splitZ + 3.5 },
+      cabinet: cabins[0].door,
+      cabins: cabins.map((c) => c.door),
     };
-    const vseg = (x, za, zb) => ({ x1: x, z1: za, x2: x, z2: zb });
-    const glass = [
+    glass.push(
       vseg(roomsX, teamZ, doors.meeting.z1), vseg(roomsX, doors.meeting.z2, doors.hall.z1), vseg(roomsX, doors.hall.z2, ez),
       { x1: -ex, z1: splitZ, x2: roomsX, z2: splitZ },
-      vseg(cabX, -ez, doors.cabinet.z1), vseg(cabX, doors.cabinet.z2, cabZ),
-      { x1: cabX, z1: cabZ, x2: ex, z2: cabZ },
-    ];
+    );
 
     const chairs = [];
-    const seat = (zone, x, z, rot, kind) => chairs.push({ x, z, rot, zone, kind });
+    const seat = (zone, x, z, rot, kind, extra) => chairs.push({ x, z, rot, zone, kind, ...(extra || {}) });
     const tables = [];
     // переговорная: длинный стол, по 4 кресла с каждой стороны, экран на стене команды
-    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: -3.5, w: 2.0, d: 5.6 };
+    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: teamZ + 5.8, w: 2.0, d: 5.6 };
     tables.push(mt);
-    for (const z of [-5.6, -4.2, -2.8, -1.4]) {
-      seat('meeting', mt.x - 1.45, z, Math.PI / 2, 'office');
-      seat('meeting', mt.x + 1.45, z, -Math.PI / 2, 'office');
+    for (const dz of [3.7, 5.1, 6.5, 7.9]) {
+      seat('meeting', mt.x - 1.45, teamZ + dz, Math.PI / 2, 'office');
+      seat('meeting', mt.x + 1.45, teamZ + dz, -Math.PI / 2, 'office');
     }
     // зал презентаций: три ряда мягких кресел лицом к экрану у окон
     const hallScreen = { x: (hall.x1 + hall.x2) / 2, z: ez - 0.4, w: 7 };
-    for (const z of [7.0, 9.2, 11.4]) for (const x of [-20.0, -18.3, -16.6, -14.9, -13.2]) seat('hall', x, z, 0, 'armchair');
-    // кабинет: диван для разговора у стеклянной стены (сесть может только руководитель)
-    const cabSofa = { x: 17.6, z: cabZ - 0.8, rot: Math.PI, len: 2.2 };
-    for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa');
-    tables.push({ x: 17.6, z: cabZ - 2.0, w: 1.2, d: 0.6 });
-    // чилл-зона: два уголка с диваном у окна и креслами, обеденный стол, кухня вдоль окон
+    for (const dz of [10.6, 8.4, 6.2]) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
+    // кабинет руководителя: диван для разговора у дальнего окна (сесть может только руководитель)
+    const cb = cabinet;
+    const cabSofa = { x: cb.x1 + 1.9, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
+    for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0 });
+    tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
+    // чилл-зона у окон: два уголка с диваном у окна и креслами, обеденный стол, игровые столики, кухня вдоль окон.
+    // Вдоль стеклянных дверей кабинетов — проход 1,8 м
     const sofas = [], armchairs = [];
-    for (const z of [-3.6, 3.6]) {
+    for (const dz of [21.2, 14.0]) {
+      const z = ez - dz;
       sofas.push({ x: ex - 0.6, z, rot: -Math.PI / 2, len: 2.6 });
       armchairs.push({ x: ex - 4.0, z: z - 1.3, rot: Math.PI / 2 }, { x: ex - 4.0, z: z + 1.3, rot: Math.PI / 2 });
       tables.push({ x: ex - 2.3, z, w: 0.6, d: 1.2 });
     }
     for (const s of sofas) for (const p of sofaSpots(s.x, s.z, s.rot, s.len)) seat('chill', p.x, p.z, p.rot, 'sofa');
     for (const a of armchairs) for (const p of sofaSpots(a.x, a.z, a.rot, 1.0)) seat('chill', p.x, p.z, p.rot, 'armchair');
-    const dining = { x: 17.5, z: 10, w: 1.6, d: 0.9 };
+    const dining = { x: ex - 4.1, z: ez - 7.6, w: 1.6, d: 0.9 };
     tables.push(dining);
     for (const dx of [-0.4, 0.4]) { seat('chill', dining.x + dx, dining.z - 0.75, 0, 'chair'); seat('chill', dining.x + dx, dining.z + 0.75, Math.PI, 'chair'); }
-    const kitchen = { x: (chill.x1 + chill.x2) / 2, z: ez - 0.35 };
-    // игровые столики между обеденным столом и кухней: два пуфа друг напротив друга (сторона 0 — ближе к окнам кабинета)
+    const kitchen = { x: xc + CAB.chill / 2, z: ez - 0.35, x1: xc + 0.5 };
+    // игровые столики между обеденным столом и кухней: два пуфа друг напротив друга (сторона 0 — дальше от окон)
     const games = [];
-    for (const gx of [15.2, 18.0, 20.7]) {
-      const t = { x: gx, z: 13.4, w: 0.7, d: 0.7, game: true, seats: [] };
+    for (const gx of [ex - 4.6, ex - 2.8, ex - 1.0]) {
+      const t = { x: gx, z: ez - 4.2, w: 0.7, d: 0.7, game: true, seats: [] };
       tables.push(t);
       [[-0.8, 0], [0.8, Math.PI]].forEach(([dz, rot], side) => {
         t.seats.push(chairs.length);
@@ -198,19 +267,51 @@
     }
 
     return {
-      W, D, desks, cols, rows, meeting, hall, cabinet, chill, work, doors, glass, chairs, tables,
+      W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, doors, glass, chairs, tables,
       sofas, armchairs, cabSofa, dining, kitchen, games, hallScreen, meetingTable: mt,
+      cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
-      backWall: { x1: roomsX, x2: cabX, z: -D / 2 + 0.5 },
-      screenX: cx, aisleX: -9.9,
+      backWall: { x1: roomsX, x2: westFront, z: -D / 2 + 0.5 },
+      screenX: (roomsX + 1.6 + westFront) / 2, aisleX: roomsX + 1.6,
+      passZ: ez - 2.0,
     };
   }
 
-  /** Столы относительно центра здания; экран на дальней стене (−z), люди сидят лицом к нему. Первый — руководителя */
-  function deskGrid(seats) {
-    const p = officePlan(seats);
-    return { cols: p.cols, rows: p.rows, W: p.W, D: p.D, spots: p.desks };
+  /**
+   * Путь от лифта на этаже к столу в кабинете i (координаты от центра здания):
+   * по проходу у стеклянных комнат, к двери кабинета (в дальние ряды — через проход у окон), через дверь к столу.
+   */
+  function cabinRoute(plan, i) {
+    const c = plan.cabins[i], d = c.door, seat = plan.desks[i].seat;
+    const core = liftCore(plan.W, plan.D);
+    const dz = (d.z1 + d.z2) / 2;
+    const out = d.x + c.dir * 1.2, inn = d.x - c.dir * 0.9;
+    const pts = [core.exit, { x: plan.aisleX, z: core.exit.z }];
+    if (c.spine === 0 && c.side === 'w') pts.push({ x: plan.aisleX, z: dz });
+    else pts.push({ x: plan.aisleX, z: plan.passZ }, { x: out, z: plan.passZ });
+    pts.push({ x: out, z: dz }, { x: inn, z: dz }, { x: seat.x, z: seat.z });
+    return pts;
   }
+
+  /**
+   * Кто в каком кабинете: руководитель — в кабинете 0, дальше редакторы, потом зрители, по имени.
+   * Кабинетов столько, сколько мест; кому не хватило — кабинета нет (сидит в чилл-зоне).
+   */
+  function assignCabins({ members, users, owner, seats }) {
+    const u = users || {};
+    const out = new Map();
+    const n = Math.max(1, Math.min(MAX_SEATS, seats | 0));
+    const ids = Array.from(new Set((members || []).filter(Boolean)));
+    if (owner && ids.includes(owner)) out.set(owner, 0);
+    const rank = (id) => ((u[id] || {}).role === 'viewer' ? 1 : 0);
+    const name = (id) => String((u[id] || {}).name || '');
+    const rest = ids.filter((id) => id !== owner)
+      .sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b), 'ru') || String(a).localeCompare(String(b)));
+    rest.slice(0, n - 1).forEach((id, k) => out.set(id, k + 1));
+    return out;
+  }
+
+
 
   /** Какие кресла заняты: рядом с креслом кто-то сидит (pts — точки сидящих) */
   function chairsTaken(chairs, pts) {
@@ -221,12 +322,13 @@
 
   /**
    * Куда сесть: на выбранное кресло, а если занято — на ближайшее свободное в той же комнате, потом на любое ближайшее.
-   * В кабинет руководителя садится только он сам (cabinet: true). Нет мест — −1.
+   * В кабинете садится только его хозяин: cab — номер своего кабинета (cabinet: true — руководитель, кабинет 0). Нет мест — −1.
    */
-  function pickChair(chairs, want, taken, { cabinet = false } = {}) {
+  function pickChair(chairs, want, taken, { cabinet = false, cab = cabinet ? 0 : -1 } = {}) {
     const w = chairs[want];
-    if (!w || (w.zone === 'cabinet' && !cabinet)) return -1; // в чужом кабинете не садятся
-    const ok = (k) => !taken.has(k) && (cabinet || chairs[k].zone !== 'cabinet');
+    const mineCab = (c) => c.zone !== 'cabinet' || (c.cab || 0) === cab;
+    if (!w || !mineCab(w)) return -1; // в чужом кабинете не садятся
+    const ok = (k) => !taken.has(k) && mineCab(chairs[k]);
     if (ok(want)) return want;
     for (const same of [true, false]) {
       let best = -1, bd = Infinity;
@@ -261,7 +363,8 @@
   /**
    * Путь коллеги в офис: вход → ресепшен → (холл) → лифт в лобби → лифт на этаже → проход у окна → стол.
    * g — точки в координатах сцены: door, front (необязательно: перед стойкой), reception,
-   * hall (необязательно: точка или список точек лобби до лифта), lobbyLift, officeLift, aisleX, seat.
+   * hall (необязательно: точка или список точек лобби до лифта), lobbyLift, officeLift, aisleX, seat;
+   * route (необязательно) — путь по этажу от лифта к своему кабинету (cabinRoute), тогда aisleX не нужен.
    * Уход — тот же путь обратно.
    */
   function commutePath(g, kind) {
@@ -271,7 +374,9 @@
     pts.push(p(g.reception, 0));
     for (const h of [].concat(g.hall || [])) pts.push(p(h, 0));
     const lv = g.level > 0 ? g.level | 0 : 1; // этаж офиса этого проекта
-    pts.push(p(g.lobbyLift, 0), p(g.officeLift, lv), { x: g.aisleX, z: g.officeLift.z, l: lv }, { x: g.aisleX, z: g.seat.z, l: lv }, p(g.seat, lv));
+    pts.push(p(g.lobbyLift, 0), p(g.officeLift, lv));
+    if (g.route && g.route.length) for (const r of g.route) pts.push(p(r, lv));
+    else pts.push({ x: g.aisleX, z: g.officeLift.z, l: lv }, { x: g.aisleX, z: g.seat.z, l: lv }, p(g.seat, lv));
     return kind === 'leave' ? pts.reverse() : pts;
   }
 
@@ -331,7 +436,8 @@
   return {
     toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
-    floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, deskGrid, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
+    floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
+    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins,
     commuteOf, commutePath, pathLength, pathAt,
   };
 });

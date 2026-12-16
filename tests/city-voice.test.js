@@ -33,6 +33,18 @@ test('кабинет руководителя закрыт: снаружи не 
   assert.strictEqual(V.gain({ d: 2, roomA: 'cabinet', roomB: 'cabinet' }), 1);
 });
 
+test('у каждого свой кабинет: из чужого и в чужой не слышно, внутри слышно', () => {
+  assert.strictEqual(V.gain({ d: 2, roomA: 'cabinet3', roomB: null }), 0);
+  assert.strictEqual(V.gain({ d: 2, roomA: 'cabinet3', roomB: 'cabinet' }), 0);
+  assert.strictEqual(V.gain({ d: 2, roomA: 'cabinet3', roomB: 'cabinet4' }), 0);
+  assert.strictEqual(V.gain({ d: 2, roomA: 'cabinet3', roomB: 'cabinet3' }), 1);
+  const plan = O.officePlan(8);
+  plan.cabins.forEach((cb, i) => {
+    const x = (cb.rect.x1 + cb.rect.x2) / 2, z = (cb.rect.z1 + cb.rect.z2) / 2;
+    assert.strictEqual(V.roomAt(plan, x, z), i === 0 ? 'cabinet' : `cabinet${i}`);
+  });
+});
+
 test('комната по точке на плане этажа', () => {
   const plan = O.officePlan(8);
   const c = (r) => ({ x: (r.x1 + r.x2) / 2, z: (r.z1 + r.z2) / 2 });
