@@ -348,6 +348,16 @@
     window.BlockoDirectCall.call(D.active.other, { name: c.name, avatar: c.avatar || null, customAvatar: c.customAvatar || null, boardId: c.boardId || null });
   }
 
+  function callRow(d, mine, time, callable) {
+    const k = d.call.kind;
+    const missed = k === 'missed';
+    const ic = missed ? 'phone-missed' : k === 'ended' ? 'phone' : k === 'later' ? 'clock' : 'message-circle';
+    const title = missed ? (mine ? 'Вы звонили, ответа не было' : 'Пропущенный звонок') : String(d.text || 'Звонок');
+    const tone = missed && !mine ? 'text-red-600 dark:text-red-400' : 'text-gray-700 dark:text-gray-200';
+    const back = callable && k !== 'ended' ? `<button type="button" data-dmcallback class="ml-1 h-7 px-2.5 rounded-lg text-[12px] font-semibold bg-emerald-500 hover:bg-emerald-600 text-white inline-flex items-center gap-1">${icon('phone', 'w-3.5 h-3.5')}${mine ? (k === 'missed' ? 'Позвонить ещё' : 'Позвонить') : 'Перезвонить'}</button>` : '';
+    return `<div class="flex justify-center mt-2.5"><div class="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-2xl bg-gray-50 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-800 text-[13px] ${tone}">${icon(ic, 'w-4 h-4')}<span class="font-medium">${esc(title)}</span><span class="text-[11px] text-gray-400">${time}</span>${back}</div></div>`;
+  }
+
   function timeShort(ms) {
     if (!ms) return '';
     const d = new Date(ms); const now = new Date();
@@ -528,6 +538,7 @@
     $('dmMessages').addEventListener('click', (e) => {
       const act = e.target.closest('[data-dmdel]');
       if (act) { deleteAction(act.dataset.dmdel, act); return; }
+      if (e.target.closest('[data-dmcallback]')) { callActive(); return; }
       const del = e.target.closest('[data-del]');
       if (del) { db.collection('dms').doc(D.active.id).collection('messages').doc(del.dataset.del).delete().catch(() => showSystemToast('Ошибка', 'Не удалось удалить сообщение.', 'alert-circle', 'text-red-500', 'bg-red-50')); return; }
       const retry = e.target.closest('[data-retry]');
@@ -579,6 +590,12 @@
       const grouped = prev && prev.data && prev.data.user && d.user && prev.data.user.id === d.user.id && m.ts - prev.ts < 5 * 60e3;
       const status = !mine ? '' : m.failed ? icon('alert-circle', 'w-3.5 h-3.5') : m.pending ? icon('clock', 'w-3.5 h-3.5') : (m.ts <= otherRead ? icon('check-check', 'w-3.5 h-3.5') : icon('check', 'w-3.5 h-3.5'));
       const time = new Date(m.ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      // Строка о звонке (direct-call.js): «Пропущенный звонок» с «Перезвонить», «Звонок · 4 мин»
+      if (d.call && typeof d.call.kind === 'string') {
+        html += callRow(d, mine, time, canCall(D.threads.get(D.active.id)));
+        prev = m;
+        return;
+      }
       const big = !d.attachment && isBigEmoji(d.text);
       let content = '';
       if (d.attachment && d.attachment.type === 'image') {

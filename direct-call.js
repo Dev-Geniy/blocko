@@ -5,8 +5,11 @@
 //   1. Звонящий: сервер (directCall) проверяет, что звонить можно, заводит calls/{id} и шлёт
 //      «звонит вам» пушем и в Telegram. Браузер пишет в calls/{id} своё описание соединения (offer).
 //   2. Тот, кому звонят: на любой открытой странице Blocko (главная, проект, офис) появляется
-//      карточка «звонит вам» с кнопками «Принять» и «Отклонить». «Принять» пишет ответ (answer)
-//      и статус active.
+//      карточка «звонит вам» с кнопками «Принять», «Отклонить», «Перезвоню через 5 минут» и
+//      «Сейчас не могу, напишите». «Принять» пишет ответ (answer) и статус active.
+//   Чем кончился звонок, пишется в личные сообщения этих двоих: «Пропущенный звонок» (с кнопкой
+//   «Перезвонить»), «Перезвоню через 5 минут», «Звонок · 4 мин». «Перезвоню» ещё и напомнит
+//   через 5 минут на любой открытой странице Blocko.
 //   3. Адреса сети (ICE) оба пишут в calls/{id}/ice. Адреса STUN/TURN выдаёт сервер (callIce),
 //      так соединение проходит и через строгие сети.
 // Камера и показ экрана включаются уже в разговоре без пересогласования: видеоканал заведён
@@ -16,8 +19,8 @@
 (function (global) {
   'use strict';
 
-  const RING_MS = 40 * 1000; // звоним столько, потом «никто не ответил»
-  const FRESH_MS = 45 * 1000; // входящий старше — уже не показываем
+  const RING_MS = 30 * 1000; // звоним столько, потом «никто не ответил»
+  const FRESH_MS = 35 * 1000; // входящий старше — уже не показываем
   const FINAL = ['declined', 'canceled', 'missed', 'ended'];
   const STUN = [{ urls: ['stun:stun.cloudflare.com:3478'] }];
 
@@ -28,6 +31,8 @@
     micOff: '<line x1="2" x2="22" y1="2" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" x2="12" y1="19" y2="22"/>',
     cam: '<path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
     screen: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+    later: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    msg: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
     big: '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
   };
   const svg = (name, cls = 'w-5 h-5') => `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
@@ -101,14 +106,29 @@
     const root = document.createElement('div');
     root.id = 'dcRoot';
     root.innerHTML = `
-      <div id="dcIncoming" class="hidden fixed z-[2100] top-3 left-1/2 -translate-x-1/2 w-[min(94vw,380px)] rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-3 flex items-center gap-3 text-gray-900 dark:text-white" role="alertdialog" aria-labelledby="dcInName" aria-describedby="dcInNote">
-        <span id="dcInAv"></span>
-        <div class="flex-1 min-w-0">
-          <p id="dcInName" class="font-semibold truncate"></p>
-          <p id="dcInNote" class="text-xs text-gray-500 dark:text-gray-400">Звонит вам в Blocko</p>
+      <div id="dcIncoming" class="hidden fixed z-[2100] top-3 left-1/2 -translate-x-1/2 w-[min(94vw,400px)] rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-3 text-gray-900 dark:text-white" role="alertdialog" aria-labelledby="dcInName" aria-describedby="dcInNote">
+        <div class="flex items-center gap-3">
+          <span id="dcInAv"></span>
+          <div class="flex-1 min-w-0">
+            <p id="dcInName" class="font-semibold truncate"></p>
+            <p id="dcInNote" class="text-xs text-gray-500 dark:text-gray-400">Звонит вам в Blocko</p>
+          </div>
+          <button type="button" data-dc="decline" class="dc-btn dc-red" title="Отклонить" aria-label="Отклонить">${svg('off')}</button>
+          <button type="button" data-dc="accept" class="dc-btn dc-green dc-pulse" title="Принять" aria-label="Принять">${svg('phone')}</button>
         </div>
-        <button type="button" data-dc="decline" class="dc-btn dc-red" title="Отклонить" aria-label="Отклонить">${svg('off')}</button>
-        <button type="button" data-dc="accept" class="dc-btn dc-green dc-pulse" title="Принять" aria-label="Принять">${svg('phone')}</button>
+        <div class="mt-2.5 grid grid-cols-2 gap-2">
+          <button type="button" data-dc="later" class="h-9 px-2 rounded-xl text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 inline-flex items-center justify-center gap-1.5">${svg('later', 'w-3.5 h-3.5 shrink-0')}<span class="truncate">Перезвоню через 5 минут</span></button>
+          <button type="button" data-dc="text" class="h-9 px-2 rounded-xl text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 inline-flex items-center justify-center gap-1.5">${svg('msg', 'w-3.5 h-3.5 shrink-0')}<span class="truncate">Сейчас не могу, напишите</span></button>
+        </div>
+      </div>
+      <div id="dcBack" class="hidden fixed z-[2090] top-3 left-1/2 -translate-x-1/2 w-[min(94vw,400px)] rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-3 flex items-center gap-3 text-gray-900 dark:text-white" role="alert">
+        <span id="dcBackAv"></span>
+        <div class="flex-1 min-w-0">
+          <p id="dcBackName" class="font-semibold truncate"></p>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Вы обещали перезвонить</p>
+        </div>
+        <button type="button" data-dc="back-later" class="h-9 px-3 rounded-xl text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700">Позже</button>
+        <button type="button" data-dc="back-call" class="h-9 px-3 rounded-xl text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 text-white inline-flex items-center gap-1.5">${svg('phone', 'w-3.5 h-3.5')}Позвонить</button>
       </div>
       <div id="dcWin" class="hidden fixed z-[2050] left-3 right-3 bottom-3 sm:left-auto sm:w-[380px] rounded-2xl overflow-hidden bg-gray-950 text-white shadow-2xl border border-white/10" role="dialog" aria-label="Звонок">
         <div class="dc-stage relative aspect-[4/3] bg-gray-900">
@@ -139,6 +159,9 @@
       const a = b.dataset.dc;
       if (a === 'accept' && incoming) accept(incoming);
       if (a === 'decline' && incoming) decline(incoming);
+      if ((a === 'later' || a === 'text') && incoming) replyLater(incoming, a);
+      if (a === 'back-call') callBackNow();
+      if (a === 'back-later') snoozeBack();
       if (a === 'hangup') hangup();
       if (a === 'mic') toggleMic();
       if (a === 'cam') toggleCam();
@@ -304,6 +327,9 @@
 
   function endText(d) {
     const mine = d.endedBy === myUid();
+    const who = (d.users && d.users[d.to] && d.users[d.to].name) || 'Собеседник';
+    if (d.status === 'declined' && !mine && d.reply === 'later') return `${who} перезвонит через 5 минут`;
+    if (d.status === 'declined' && !mine && d.reply === 'text') return `${who} сейчас не может говорить и просит написать`;
     if (d.status === 'declined') return mine ? 'Вы отклонили звонок' : (d.busy ? 'Собеседник уже разговаривает' : 'Собеседник не может ответить');
     if (d.status === 'missed') return C && C.caller ? 'Никто не ответил' : 'Пропущенный звонок';
     if (d.status === 'canceled') return 'Звонок отменён';
@@ -355,6 +381,8 @@
     const cur = C;
     const status = cur.status === 'active' ? 'ended' : (cur.caller ? 'canceled' : 'declined');
     writeEnd(cur.id, status);
+    if (status === 'ended' && cur.startedAt) logCall(cur.id, 'ended', { sec: Math.round((Date.now() - cur.startedAt) / 1000) });
+    else if (status === 'canceled' && cur.ringFrom && Date.now() - cur.ringFrom > 3000) logCall(cur.id, 'missed');
     finish(typeof text === 'string' ? text : 'Звонок завершён');
   }
 
@@ -384,6 +412,7 @@
     }
     if (r && r.dnd) {
       // У человека «Не беспокоить»: сервер не звонил, звонок уже записан пропущенным
+      logCall(r.callId, 'missed');
       finish(dndText(person));
       return;
     }
@@ -403,8 +432,9 @@
     if (C !== cur) return;
     watch();
     startRing('out');
+    cur.ringFrom = Date.now();
     cur.ringOut = setTimeout(() => {
-      if (C === cur && cur.status === 'ringing') { writeEnd(cur.id, 'missed'); finish('Никто не ответил'); }
+      if (C === cur && cur.status === 'ringing') { writeEnd(cur.id, 'missed'); logCall(cur.id, 'missed'); finish('Никто не ответил'); }
     }, RING_MS);
   }
 
@@ -430,6 +460,107 @@
   function decline(c) {
     hideIncoming();
     writeEnd(c.id, 'declined');
+  }
+
+  // «Перезвоню через 5 минут» / «Сейчас не могу, напишите»: отклоняем с ответом, пишем его в личку
+  function replyLater(c, kind) {
+    hideIncoming();
+    db().collection('calls').doc(c.id).update({ status: 'declined', reply: kind, endedAt: Date.now(), endedBy: myUid() }).catch(() => {});
+    logCall(c.id, kind, { doc: c });
+    if (kind === 'later') {
+      const p = (c.users && c.users[c.from]) || {};
+      addBack({ uid: c.from, name: p.name || 'Коллега', avatar: p.avatar || null, customAvatar: p.customAvatar || null, boardId: c.board || null, at: Date.now() + BACK_MS });
+      toast(`Напомню перезвонить через 5 минут`);
+    } else {
+      toast('Отправили: «Сейчас не могу говорить, напишите»');
+    }
+  }
+
+  // ---------- запись о звонке в личных сообщениях ----------
+  const LOG_TEXT = {
+    missed: 'Пропущенный звонок',
+    later: 'Перезвоню через 5 минут',
+    text: 'Сейчас не могу говорить, напишите',
+  };
+  function durText(sec) {
+    const m = Math.floor(sec / 60), s = sec % 60;
+    if (m >= 60) { const h = Math.floor(m / 60); return `${h} ч ${m % 60} мин`; }
+    return m ? `${m} мин` : `${s} сек`;
+  }
+  const pubOf = (u) => ({ name: (u && u.name) || 'Участник', avatar: (u && u.avatar) || null, customAvatar: (u && u.customAvatar) || null });
+  /** Пишет в личку двоих строку о звонке. Автор — я; doc — данные звонка, если они уже есть */
+  async function logCall(id, kind, opts = {}) {
+    const me = myUid();
+    if (!id || !me || !global.firebase.firestore.FieldValue) return;
+    try {
+      const d = opts.doc || (await db().collection('calls').doc(id).get()).data();
+      if (!d || !d.from || !d.to) return;
+      const other = d.from === me ? d.to : d.from;
+      const users = d.users || {};
+      const sec = Math.max(0, Number(opts.sec) || 0);
+      if (kind === 'ended' && sec < 5) return; // сорвался сразу — не засоряем переписку
+      const text = kind === 'ended' ? `Звонок · ${durText(sec)}` : LOG_TEXT[kind];
+      if (!text) return;
+      const FV = global.firebase.firestore.FieldValue;
+      const members = [me, other].sort();
+      const tRef = db().collection('dms').doc(members.join('_'));
+      const batch = db().batch();
+      const loud = kind !== 'ended';
+      const thread = {
+        members,
+        users: { [me]: pubOf(users[me]), [other]: pubOf(users[other]) },
+        lastMessage: { text, from: me, at: Date.now() },
+        updatedAt: FV.serverTimestamp(),
+      };
+      if (loud) thread.unread = { [other]: FV.increment(1) };
+      batch.set(tRef, thread, { merge: true });
+      const call = { kind, id, video: false };
+      if (kind === 'ended') call.sec = sec;
+      batch.set(tRef.collection('messages').doc(`call_${id}_${kind}`), {
+        text, call, user: { id: me, ...pubOf(users[me]) }, clientTs: Date.now(), timestamp: FV.serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (e) { /* переписка заблокирована или правила ещё не обновились — звонок важнее */ }
+  }
+
+  // ---------- «Перезвоню через 5 минут»: напоминание на любой открытой странице ----------
+  const BACK_KEY = 'blocko_call_backs';
+  const BACK_MS = 5 * 60 * 1000;
+  let backShown = null;
+  function readBacks() {
+    try { const v = JSON.parse(localStorage.getItem(BACK_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => x && typeof x.uid === 'string' && Number(x.at)) : []; } catch (e) { return []; }
+  }
+  function writeBacks(list) { try { localStorage.setItem(BACK_KEY, JSON.stringify(list.slice(-10))); } catch (e) { /* ignore */ } }
+  function addBack(b) { writeBacks(readBacks().filter((x) => x.uid !== b.uid).concat([b])); }
+  function dropBack(uid) { writeBacks(readBacks().filter((x) => x.uid !== uid)); }
+  function checkBacks() {
+    if (C || incoming) return;
+    const now = Date.now();
+    const list = readBacks().filter((x) => now - Number(x.at) < 60 * 60 * 1000); // старше часа — забываем
+    const due = list.find((x) => Number(x.at) <= now);
+    const el = $('dcBack');
+    if (!due) { if (el && backShown) { el.classList.add('hidden'); backShown = null; } return; }
+    if (backShown && backShown.uid === due.uid) return;
+    ensureUi();
+    backShown = due;
+    $('dcBackAv').innerHTML = avatar(due, 'w-11 h-11 text-base');
+    $('dcBackName').textContent = `Перезвонить: ${due.name || 'Коллега'}`;
+    $('dcBack').classList.remove('hidden');
+    beep([660, 880], 0.18);
+  }
+  function callBackNow() {
+    const b = backShown;
+    $('dcBack').classList.add('hidden');
+    backShown = null;
+    if (!b) return;
+    dropBack(b.uid);
+    call(b.uid, { name: b.name, avatar: b.avatar, customAvatar: b.customAvatar, boardId: b.boardId });
+  }
+  function snoozeBack() {
+    const b = backShown;
+    $('dcBack').classList.add('hidden');
+    backShown = null;
+    if (b) addBack({ ...b, at: Date.now() + BACK_MS });
   }
 
   async function accept(c) {
@@ -583,7 +714,7 @@
     global.firebase.auth().onAuthStateChanged((u) => {
       if (!u) { if (unsubIncoming) unsubIncoming(); unsubIncoming = null; return; }
       listen(u.uid);
-      if (!checked) { checked = true; checkLinkedCall(u.uid); }
+      if (!checked) { checked = true; checkLinkedCall(u.uid); setInterval(checkBacks, 15000); setTimeout(checkBacks, 1500); }
     });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
