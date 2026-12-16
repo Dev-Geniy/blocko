@@ -240,7 +240,40 @@
     return { host, letter, hue: h };
   }
 
+  // ---------- большой экран: доска, баннер или видео YouTube ----------
+  const SCREEN_MODES = ['board', 'banner', 'video'];
+  /** ID ролика из ссылки YouTube (watch, youtu.be, shorts, embed, live) или из самого ID */
+  function ytId(input) {
+    const s = String(input || '').trim();
+    if (/^[\w-]{11}$/.test(s)) return s;
+    let u;
+    try { u = new URL(/^https?:/i.test(s) ? s : 'https://' + s); } catch (e) { return ''; }
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+    let id = '';
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      id = u.searchParams.get('v') || '';
+      const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/);
+      if (!id && m) id = m[1];
+    }
+    return /^[\w-]{11}$/.test(id) ? id : '';
+  }
+  /** Настройки экрана из документа доски: только знакомые поля и безопасные ссылки */
+  function normScreen(v) {
+    const o = v && typeof v === 'object' ? v : {};
+    const mode = SCREEN_MODES.includes(o.mode) ? o.mode : 'board';
+    const image = typeof o.image === 'string' && /^https:\/\/[^\s"'<>]{4,600}$/.test(o.image) ? o.image : '';
+    const video = ytId(o.video);
+    if (mode === 'banner' && !image) return { mode: 'board', image: '', video };
+    if (mode === 'video' && !video) return { mode: 'board', image, video: '' };
+    return { mode, image, video };
+  }
+  function ytEmbed(id) {
+    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
+  }
+
   return {
+    SCREEN_MODES, ytId, normScreen, ytEmbed,
     NOTE_SEP, parseNotes, joinNotes, noteTitle, bulletize, bulletEnter, linkFace,
     LISTS, TOOLS, W_MIN, W_MAX, W_DEF, MAX_LINKS,
     keyAction, isTyping, normState, toggle, setWidth, widthOf, togglePin, visible,

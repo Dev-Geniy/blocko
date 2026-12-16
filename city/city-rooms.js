@@ -781,6 +781,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   lounge.push([F.fridge(), kx + 0.4, kz + 0.05, 0], [F.kitchen(2.4), kx + 2.2, kz, 0], [F.kitchen(2.4), kx + 4.6, kz, 0]);
   lounge.push([F.plant(1.8), ch.x1 + 0.4, ch.z2 - 0.4], [F.plant(1.6), ch.x2 - 0.4, ch.z2 - 0.4], [F.plant(1.6), kx + 6.4, kz]);
   put(lounge);
+  // кофе-точка между стенами с кабинетами (когда стен две): стойка у окна и два стула
+  if (plan.coffee) { const cf = plan.coffee; put([[F.kitchen(cf.w), cf.x, cf.z, Math.PI]]); }
   // игровые столики: стеклянная столешница на ножке, у каждого два пуфа друг напротив друга (этап 7)
   const glass = mat(0xbae6fd, { transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.1 });
   const gameTables = [];
@@ -844,7 +846,89 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   }
   drawBoard([], []);
 
+  // ---------- большой экран: доска, баннер (картинка) или видео ----------
+  // Видео играет в iframe за холстом: на месте экрана WebGL оставляет прозрачное «окно».
+  const screenMat = screen.material;
+  const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, blending: THREE.NoBlending });
+  let bannerUrl = '', bannerImg = null;
+  function drawCover(img) {
+    const ctx = canvas.getContext('2d');
+    const Wc = canvas.width, Hc = canvas.height;
+    ctx.fillStyle = '#0b0f19'; ctx.fillRect(0, 0, Wc, Hc);
+    const k = Math.max(Wc / img.width, Hc / img.height);
+    const w = img.width * k, h = img.height * k;
+    ctx.drawImage(img, (Wc - w) / 2, (Hc - h) / 2, w, h);
+    tex.needsUpdate = true;
+  }
+  function drawNote(title, sub) {
+    const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+    title = tr(title); sub = tr(sub);
+    const ctx = canvas.getContext('2d');
+    const Wc = canvas.width, Hc = canvas.height;
+    const gr = ctx.createLinearGradient(0, 0, Wc, Hc); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, Wc, Hc);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.moveTo(Wc / 2 - 34, Hc / 2 - 110); ctx.lineTo(Wc / 2 + 46, Hc / 2 - 70); ctx.lineTo(Wc / 2 - 34, Hc / 2 - 30); ctx.closePath(); ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 44px Inter, system-ui, sans-serif'; ctx.fillText(title, Wc / 2, Hc / 2 + 40);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '500 26px Inter, system-ui, sans-serif'; ctx.fillText(sub, Wc / 2, Hc / 2 + 100);
+    tex.needsUpdate = true;
+  }
+  // mode: 'board' | 'banner' | 'video'. Для доски экран рисует drawBoard.
+  function setScreen(cfg = {}) {
+    const mode = cfg.mode || 'board';
+    screen.material = screenMat;
+    if (mode === 'banner' && cfg.image) {
+      if (bannerUrl === cfg.image && bannerImg) { drawCover(bannerImg); return; }
+      bannerUrl = cfg.image; bannerImg = null;
+      drawNote('Баннер загружается…', '');
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => { if (bannerUrl !== cfg.image) return; bannerImg = img; drawCover(img); };
+      img.onerror = () => { if (bannerUrl === cfg.image) drawNote('Не получилось показать картинку', 'Загрузите баннер заново'); };
+      img.src = cfg.image;
+    } else if (mode === 'video') {
+      drawNote('Видео на экране', 'Подойдите ближе: оно играет без звука по кругу');
+    }
+  }
+  function setScreenHole(on) { screen.material = on ? holeMat : screenMat; }
+
+  // ---------- зоны: что рисовать, когда герой в кабинете, переговорной, зале или в общем пространстве ----------
+  // Стены, стекло, пол и всё большое — каркас, его видно всегда. Мебель и вещи — по зонам.
+  const zoneObjs = [];
+  {
+    g.updateMatrixWorld(true);
+    const bx = new THREE.Box3(), sz = new THREE.Vector3(), cn = new THREE.Vector3();
+    const IN = 0.25; // таблички и вещи на самой линии стекла — каркас: их видно из коридора
+    const inR = (r, px, pz) => r && px > r.x1 + IN && px < r.x2 - IN && pz > r.z1 + IN && pz < r.z2 - IN;
+    const zoneAt = (px, pz) => {
+      for (const c of plan.cabins) if (inR(c.rect, px, pz)) return `c${c.i}`;
+      if (inR(plan.meeting, px, pz)) return 'meeting';
+      if (inR(plan.hall, px, pz)) return 'hall';
+      return 'open';
+    };
+    const classify = (o, depth) => {
+      bx.setFromObject(o);
+      if (bx.isEmpty()) return; // свет и пустые группы — каркас
+      bx.getSize(sz); bx.getCenter(cn);
+      const thinTall = Math.min(sz.x, sz.z) < 0.3 && sz.y > 1.8; // стены, стекло, двери
+      if (thinTall) return;
+      if (Math.max(sz.x, sz.z) <= 7) { zoneObjs.push({ o, zone: zoneAt(cn.x - x, cn.z - z) }); return; }
+      if (o.children && o.children.length && depth < 3) for (const ch of o.children) classify(ch, depth + 1);
+    };
+    for (const ch of g.children) classify(ch, 0);
+  }
+  let zoneNow = '';
+  /** Показать только свою зону: в кабинете — кабинет, в переговорной или зале — комнату, иначе общее пространство */
+  function setZone(zone) {
+    if (zone === zoneNow) return;
+    zoneNow = zone;
+    for (const it of zoneObjs) it.o.visible = !zone || it.zone === zone;
+  }
+
   return {
+    setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
+    chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
+    setScreen, setScreenHole, screenMesh: screen, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
     // по проходу вдоль стеклянных комнат: мимо столов и перегородок

@@ -94,8 +94,11 @@ test('кресла и стулья: везде, где можно сесть, н
     const p = O.officePlan(n);
     const zones = new Set(p.chairs.map((c) => c.zone));
     for (const z of ['meeting', 'hall', 'chill', 'cabinet']) assert.ok(zones.has(z), `есть где сесть: ${z} (${n})`);
-    assert.ok(p.chairs.filter((c) => c.zone === 'meeting').length >= 8);
-    assert.ok(p.chairs.filter((c) => c.zone === 'hall').length >= 12);
+    // переговорная и зал растут вместе с командой
+    const meet = p.chairs.filter((c) => c.zone === 'meeting').length, hall = p.chairs.filter((c) => c.zone === 'hall').length;
+    assert.ok(meet >= 4 && meet >= Math.min(8, n + 1), `переговорная на ${n}: ${meet}`);
+    assert.ok(hall >= Math.min(15, n), `зал на ${n}: ${hall}`);
+    if (p.spines.length >= 2) assert.ok(p.coffee && p.chairs.some((c) => c.zone === 'coffee'), 'две стены — есть кофе-точка');
     for (const c of p.chairs) {
       assert.ok(inRect(c, p[c.zone], 0.3), `кресло в своей зоне (${c.zone}, ${n})`);
       for (const s of p.glass) assert.ok(!hitsSeg(c, s, 0.35), `кресло не в стекле (${n})`);
@@ -290,4 +293,17 @@ test('игровые столики в чилл-зоне: пуф напроти�
       assert.ok(p.tables.includes(g), 'столик — препятствие');
     });
   }
+});
+
+test('зоны этажа: кабинет, переговорная, зал, остальное — общее; музыка чилла стихает у края', () => {
+  const plan = O.officePlan(8);
+  const c = plan.cabins[2].rect;
+  assert.equal(O.zoneOf(plan, (c.x1 + c.x2) / 2, (c.z1 + c.z2) / 2), 'c2');
+  assert.equal(O.zoneOf(plan, (plan.meeting.x1 + plan.meeting.x2) / 2, (plan.meeting.z1 + plan.meeting.z2) / 2), 'meeting');
+  assert.equal(O.zoneOf(plan, (plan.hall.x1 + plan.hall.x2) / 2, (plan.hall.z1 + plan.hall.z2) / 2), 'hall');
+  const ch = plan.chill, mx = (ch.x1 + ch.x2) / 2, mz = (ch.z1 + ch.z2) / 2;
+  assert.equal(O.zoneOf(plan, mx, mz), 'open');
+  assert.equal(O.chillLevel(plan, mx, mz), 1);
+  assert.ok(O.chillLevel(plan, ch.x1 - 1.5, mz) > 0 && O.chillLevel(plan, ch.x1 - 1.5, mz) < 1);
+  assert.equal(O.chillLevel(plan, ch.x1 - 5, mz), 0);
 });

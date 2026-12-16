@@ -183,6 +183,23 @@ function tableFrom(headers, rows) {
 }
 
 // ---------- инструменты ----------
+/** ID ролика YouTube из ссылки (watch, youtu.be, shorts, embed, live) или из самого ID */
+export function youtubeId(input) {
+  const s = String(input || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  let u;
+  try { u = new URL(/^https?:/i.test(s) ? s : 'https://' + s); } catch (e) { return ''; }
+  const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+  let id = '';
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = u.searchParams.get('v') || '';
+    const m = u.pathname.match(/^\/(?:shorts|embed|live|v)\/([\w-]{11})/);
+    if (!id && m) id = m[1];
+  }
+  return /^[\w-]{11}$/.test(id) ? id : '';
+}
+
 const S = (props, required = []) => ({ type: 'object', properties: props, required, additionalProperties: false });
 const BOARD = { type: 'string', description: 'id проекта из list_boards' };
 const CARD = { type: 'string', description: 'id карточки из get_board' };
@@ -358,6 +375,30 @@ export const TOOLS = [
       });
       await log(db, boardId, board, uid, `Переименовал(а) вкладку в «${name}»`, 'edit-3');
       return { ok: true };
+    },
+  },
+  {
+    name: 'set_office_screen', title: 'Большой экран в офисе', readOnly: false,
+    description: 'Что показывать на большом экране в общем зале Blocko Office: доску проекта (board), баннер-картинку по https-ссылке (banner) или ролик YouTube по кругу без звука (video).',
+    inputSchema: S({ board_id: BOARD, mode: { type: 'string', enum: ['board', 'banner', 'video'] }, image_url: STR('для banner: https-ссылка на картинку'), youtube_url: STR('для video: ссылка на ролик YouTube') }, ['board_id', 'mode']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const prev = board.officeScreen && typeof board.officeScreen === 'object' ? board.officeScreen : {};
+      const v = { mode: 'board', image: typeof prev.image === 'string' ? prev.image : '', video: typeof prev.video === 'string' ? prev.video : '' };
+      if (a.mode === 'banner') {
+        const url = String(a.image_url || v.image || '');
+        if (!/^https:\/\/[^\s"'<>]{4,600}$/.test(url)) throw err('invalid-argument', 'Нужна https-ссылка на картинку.');
+        v.mode = 'banner'; v.image = url;
+      } else if (a.mode === 'video') {
+        const id = youtubeId(a.youtube_url || v.video);
+        if (!id) throw err('invalid-argument', 'Нужна ссылка на ролик YouTube.');
+        v.mode = 'video'; v.video = id;
+      } else if (a.mode !== 'board') throw err('invalid-argument', 'mode: board, banner или video.');
+      await db.update(`boards/${boardId}`, { officeScreen: v, updatedAt: FV.serverTimestamp() });
+      const what = v.mode === 'video' ? 'видео YouTube' : v.mode === 'banner' ? 'баннер' : 'доску проекта';
+      await log(db, boardId, board, uid, `Показал(а) на большом экране офиса ${what}`, 'monitor');
+      return { ok: true, screen: v };
     },
   },
   {

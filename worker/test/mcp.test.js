@@ -65,7 +65,7 @@ test('tools/list: все инструменты с пометками', async ()
   const { access_token: tk } = await connect(t);
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
+  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
   for (const x of tools) {
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
@@ -253,6 +253,14 @@ test('проекты, вкладки и колонки', async () => {
   assert.deepEqual(spaces.map((s) => s.name), ['Главная', 'Маркетинг', 'Финансы']);
   await tool(t, tk, 'rename_space', { board_id: 'b1', space_id: sp.data.space_id, name: 'Деньги' });
   assert.equal(t.g.read('boards/b1').spaces[2].name, 'Деньги');
+
+  await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'video', youtube_url: 'https://youtu.be/dQw4w9WgXcQ' });
+  assert.deepEqual(t.g.read('boards/b1').officeScreen, { mode: 'video', image: '', video: 'dQw4w9WgXcQ' });
+  const badScr = await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'banner', image_url: 'http://x.com/a.png' });
+  assert.equal(badScr.isError, true);
+  await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'board' });
+  assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
+  assert.equal(t.g.read('boards/b1').officeScreen.video, 'dQw4w9WgXcQ');
 
   const col = await tool(t, tk, 'create_column', { board_id: 'b1', name: 'Банки', space_id: sp.data.space_id, color: 'blue' });
   const cols = t.g.read('boards/b1').columns;

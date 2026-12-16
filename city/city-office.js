@@ -253,15 +253,19 @@
     const seat = (zone, x, z, rot, kind, extra) => chairs.push({ x, z, rot, zone, kind, ...(extra || {}) });
     const tables = [];
     // переговорная: длинный стол, по 4 кресла с каждой стороны, экран на стене команды
-    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: teamZ + 5.8, w: 2.0, d: 5.6 };
+    // растёт вместе с командой: 2 кресла с каждой стороны на маленькую команду, до 4 на большую
+    const perSide = n <= 3 ? 2 : n <= 6 ? 3 : 4;
+    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: teamZ + 5.8, w: 2.0, d: 1.4 * perSide };
     tables.push(mt);
-    for (const dz of [3.7, 5.1, 6.5, 7.9]) {
+    for (const dz of [3.7, 5.1, 6.5, 7.9].slice(2 - Math.floor(perSide / 2), 2 - Math.floor(perSide / 2) + perSide)) {
       seat('meeting', mt.x - 1.45, teamZ + dz, Math.PI / 2, 'office');
       seat('meeting', mt.x + 1.45, teamZ + dz, -Math.PI / 2, 'office');
     }
     // зал презентаций: три ряда мягких кресел лицом к экрану у окон
     const hallScreen = { x: (hall.x1 + hall.x2) / 2, z: ez - 0.4, w: 7 };
-    for (const dz of [10.6, 8.4, 6.2]) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
+    // ряды по 5 кресел — по числу мест в команде (ряд на каждые 5), четвёртый — если зал глубокий
+    const hallRows = [6.2, 8.4, 10.6, 12.8].filter((dz) => dz <= ez - splitZ - 1.6).slice(0, Math.max(1, Math.ceil(n / 5)));
+    for (const dz of hallRows) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
     // кабинет руководителя: диван для разговора у северного окна (сесть может только руководитель)
     const cb = cabinet;
     const cabSofa = { x: (cb.x1 + cb.x2) / 2 + 0.6, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
@@ -301,8 +305,16 @@
       games.push(t);
     });
 
+    // вторая стена с кабинетами — кофе-точка у окон между стенами: дальним рядам не идти через весь этаж
+    let coffee = null;
+    if (spines.length >= 2) {
+      const gx1 = spines[0].x + CAB.d, gx2 = spines[1].x - CAB.d;
+      coffee = { x: (gx1 + gx2) / 2, z: ez - 0.45, w: Math.min(2.4, gx2 - gx1 - 0.6), x1: gx1, x2: gx2, z1: ez - 3.2, z2: ez };
+      for (const dx of [-0.5, 0.5]) seat('coffee', coffee.x + dx, ez - 1.25, 0, 'chair');
+    }
+
     return {
-      W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, screen: work, doors, glass, chairs, tables,
+      W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
       sofas, armchairs, cabSofa, dining, kitchen, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
@@ -472,11 +484,33 @@
   const keepHidden = (hidden, near) => (hidden && hidden === near ? hidden : '');
   const placeShown = (hidden, near) => !!near && hidden !== near;
 
+  /**
+   * Зона этажа для загрузки по частям: каждый кабинет («c0» — руководитель), переговорная, зал;
+   * остальное — общее пространство (коридоры, кухня, чилл-зона, экран). Координаты — от центра здания.
+   * Кто в одной зоне, видит и слышит шаги друг друга; что в других зонах, не рисуется и не приходит по сети.
+   */
+  const inRect = (r, x, z, m = 0) => r && x >= r.x1 - m && x <= r.x2 + m && z >= r.z1 - m && z <= r.z2 + m;
+  function zoneOf(plan, x, z) {
+    if (!plan) return 'open';
+    for (const c of plan.cabins) if (inRect(c.rect, x, z)) return `c${c.i}`;
+    if (inRect(plan.meeting, x, z)) return 'meeting';
+    if (inRect(plan.hall, x, z)) return 'hall';
+    return 'open';
+  }
+  /** В чилл-зоне (музыка слышна только тут); fade — метров, за которые она стихает у края */
+  function chillLevel(plan, x, z, fade = 3) {
+    const r = plan && plan.chill;
+    if (!r) return 0;
+    const dx = Math.max(r.x1 - x, 0, x - r.x2), dz = Math.max(r.z1 - z, 0, z - r.z2);
+    const d = Math.hypot(dx, dz);
+    return d >= fade ? 0 : 1 - d / fade;
+  }
+
   return {
     toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
-    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins,
+    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel,
     commuteOf, commutePath, pathLength, pathAt,
   };
 });

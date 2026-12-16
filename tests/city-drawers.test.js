@@ -187,3 +187,18 @@ test('ярлык закладки: сайт, буква и постоянный 
   assert.equal(f.letter, 'F');
   assert.equal(f.hue, D.linkFace({ title: 'x', url: 'https://figma.com' }).hue);
 });
+
+test('большой экран: ссылка YouTube и безопасные настройки', () => {
+  assert.strictEqual(D.ytId('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10'), 'dQw4w9WgXcQ');
+  assert.strictEqual(D.ytId('youtu.be/dQw4w9WgXcQ?si=x'), 'dQw4w9WgXcQ');
+  assert.strictEqual(D.ytId('https://youtube.com/shorts/dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.strictEqual(D.ytId('dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+  assert.strictEqual(D.ytId('https://evil.com/watch?v=dQw4w9WgXcQ'), '');
+  assert.strictEqual(D.ytId('javascript:alert(1)'), '');
+  assert.deepStrictEqual(D.normScreen(null), { mode: 'board', image: '', video: '' });
+  assert.deepStrictEqual(D.normScreen({ mode: 'video', video: 'https://youtu.be/dQw4w9WgXcQ' }), { mode: 'video', image: '', video: 'dQw4w9WgXcQ' });
+  assert.strictEqual(D.normScreen({ mode: 'banner', image: 'http://x.com/a.png' }).mode, 'board');
+  assert.strictEqual(D.normScreen({ mode: 'banner', image: 'https://i.ibb.co/a.png' }).mode, 'banner');
+  assert.strictEqual(D.normScreen({ mode: 'banner', image: 'https://x.com/a.png"onerror=1' }).mode, 'board');
+  assert.ok(D.ytEmbed('dQw4w9WgXcQ').includes('loop=1&playlist=dQw4w9WgXcQ'));
+});

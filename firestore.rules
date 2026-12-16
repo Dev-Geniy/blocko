@@ -141,7 +141,7 @@ service cloud.firestore {
         && isMemberOf(resource.data)
         && roleIn(resource.data) == 'editor'
         && ownerWritable(resource.data)
-        && changed().hasOnly(['title', 'company', 'columns', 'tags', 'spaces', 'background', 'logRetention', 'description', 'cardTemplates', 'updatedAt', 'users'])
+        && changed().hasOnly(['title', 'company', 'columns', 'tags', 'spaces', 'background', 'logRetention', 'description', 'cardTemplates', 'officeScreen', 'updatedAt', 'users'])
         && (!changed().hasAny(['users']) || selfProfileOnly());
 
       // Любой участник: обновить свою карточку профиля или покинуть доску
