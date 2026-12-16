@@ -38,33 +38,58 @@ test('кабинет сотрудника не маленький и чуть м
       const a = area(c.rect);
       assert.ok(a >= 30, `сотрудник ≥ 30 м² (${n}: ${a})`);
       assert.ok(a < boss && a >= boss * 0.55, `чуть меньше руководителя (${n})`);
-      assert.ok(Math.min(c.rect.x2 - c.rect.x1, c.rect.z2 - c.rect.z1) >= 5.4, 'не узкий');
+      assert.ok(Math.min(c.rect.x2 - c.rect.x1, c.rect.z2 - c.rect.z1) >= 5.4 - 1e-9, 'не узкий');
     }
   }
 });
 
-test('кабинеты стоят вдоль сплошной стены: сначала с одной стороны, потом со стороны чилл-зоны', () => {
+test('кабинеты стоят вдоль сплошной стены: сначала с одной стороны (к экрану), потом у восточных окон', () => {
   for (const n of ALL) {
     const p = O.officePlan(n);
+    const ex = p.W / 2 - 0.4;
     assert.ok(p.spines.length >= 1);
     for (const c of p.cabins) {
       const sp = p.spines[c.spine];
       assert.ok(sp, 'у кабинета есть своя стена');
       const back = c.side === 'w' ? c.rect.x2 : c.rect.x1;
       assert.ok(Math.abs(back - sp.x) < 1e-6, 'задняя сторона кабинета — сплошная стена');
-      assert.ok(c.rect.z1 >= sp.z1 - 1e-6 && c.rect.z2 <= sp.z2 + 1e-6, 'кабинет не выходит за стену');
+      if (!c.boss) assert.ok(c.rect.z1 >= sp.z1 - 1e-6 && c.rect.z2 <= sp.z2 + 1e-6, 'кабинет не выходит за стену');
+      // у сплошной части стены — стол и вещи; у руководителя стена короче из-за двери
+      assert.ok(c.wall.z2 - c.wall.z1 >= 5 - 1e-6, 'стена под стол и вещи не короче 5 м');
     }
-    // порядок заполнения: первая стена, западная сторона (с руководителем), потом восточная — к чилл-зоне
-    const order = p.cabins.map((c) => `${c.spine}${c.side}`);
+    // порядок заполнения: руководитель в углу, потом вся первая сторона к экрану, потом остальные
+    const order = p.cabins.slice(1).map((c) => `${c.spine}${c.side}`);
     const first = order.findIndex((o) => o !== '0w');
     if (first >= 0) {
-      const westCap = O.officeSlots(O.officeSize(n)).filter((s) => s.spine === 0 && s.side === 'w').length;
+      const westCap = O.officeSlots(O.officeSize(n)).filter((s) => !s.boss && s.spine === 0 && s.side === 'w').length;
       assert.equal(first, westCap, `сначала занята вся первая сторона (${n})`);
     }
     if (p.spines.length === 1) {
-      const east = p.cabins.filter((c) => c.side === 'e');
-      for (const c of east) assert.ok(c.rect.x2 <= p.chill.x1 + 1e-6, 'восточная сторона смотрит в чилл-зону');
+      for (const c of p.cabins.filter((q) => q.side === 'e' && !q.boss)) {
+        assert.ok(ex - c.rect.x2 >= 1.8 - 1e-6, 'перед восточным рядом проход у окон');
+        assert.ok(c.rect.x1 >= p.chill.x2, 'восточный ряд не в чилл-зоне');
+      }
     }
+  }
+});
+
+test('кабинет руководителя угловой: окна на две стороны, дверь в свою приёмную', () => {
+  for (const n of ALL) {
+    const p = O.officePlan(n);
+    const ex = p.W / 2 - 0.4, ez = p.D / 2 - 0.4;
+    const b = p.cabins[0];
+    assert.ok(b.boss);
+    assert.ok(Math.abs(b.rect.x2 - ex) < 1e-6, 'восточная сторона — окна здания');
+    assert.ok(Math.abs(b.rect.z1 + ez) < 1e-6, 'дальняя сторона — окна здания');
+    // площадь не меньше прежнего кабинета 8×7
+    assert.ok(area(b.rect) >= 56 - 1e-6);
+    // дверь в западной стене, наружу — в приёмную, где нет чужих кабинетов
+    assert.ok(Math.abs(b.door.x - b.rect.x1) < 1e-6 && b.out === -1);
+    const lb = p.lobby;
+    assert.ok(Math.abs(lb.x2 - b.rect.x1) < 1e-6 && lb.z1 <= b.door.z1 && lb.z2 >= b.door.z2, 'приёмная перед дверью');
+    for (const c of p.cabins.slice(1)) assert.ok(!overlap(c.rect, lb), `приёмная свободна (${n})`);
+    // сплошная часть стены кончается до двери
+    assert.ok(b.wall.z2 <= b.door.z1 + 1e-6);
   }
 });
 
@@ -105,7 +130,7 @@ test('у каждого кабинета стеклянная дверь со с
     const p = O.officePlan(n);
     p.cabins.forEach((c, i) => {
       const d = c.door;
-      const front = c.side === 'w' ? c.rect.x1 : c.rect.x2;
+      const front = c.boss ? c.rect.x1 : (c.side === 'w' ? c.rect.x1 : c.rect.x2);
       assert.ok(Math.abs(d.x - front) < 1e-6, 'дверь в передней стене');
       assert.ok(d.z2 - d.z1 >= 1.6, 'дверь широкая');
       assert.ok(d.z1 > c.rect.z1 && d.z2 < c.rect.z2, 'дверь внутри стены кабинета');
@@ -138,7 +163,7 @@ test('путь к каждому кабинету от лифта: через д
   for (const n of [1, 3, 9, 10, 16, 27, 40]) {
     const p = O.officePlan(n);
     const core = O.liftCore(p.W, p.D);
-    const walls = [...p.glass.map((s) => segRect(s)), ...p.spines.map((s) => ({ x1: s.x - 0.15, z1: s.z1, x2: s.x + 0.15, z2: s.z2 }))];
+    const walls = [...p.glass.map((s) => segRect(s)), ...p.walls.map((s) => ({ x1: s.x - 0.15, z1: s.z1, x2: s.x + 0.15, z2: s.z2 }))];
     const things = [...p.tables.map((t) => ({ x1: t.x - t.w / 2, z1: t.z - t.d / 2, x2: t.x + t.w / 2, z2: t.z + t.d / 2 })), ...p.desks.map((d) => d.box)];
     p.cabins.forEach((c, i) => {
       const r = O.cabinRoute(p, i);
@@ -163,9 +188,13 @@ test('общие зоны остаются удобными при любом ч
     assert.ok(p.meeting.x2 - p.meeting.x1 >= 10 && p.meeting.z2 - p.meeting.z1 >= 11, 'переговорная не меньше прежней');
     assert.ok(area(p.hall) >= 150, 'зал презентаций не меньше');
     assert.ok(p.work.x2 - p.work.x1 >= 7, `перед экраном просторно (${n})`);
-    // проход у окон между концом стены и кухней
-    const sp = p.spines[p.spines.length - 1];
-    assert.ok(p.kitchen.z - 0.35 - sp.z2 >= 2.4, `у окон проход в чилл-зону (${n})`);
+    // чилл-зона прямо у главного прохода от лифта и сразу за рабочей зоной, у окон
+    assert.ok(p.chill.x1 - p.aisleX <= 0.5, `чилл-зона у прохода (${n})`);
+    assert.ok(p.chill.z1 - p.work.z2 <= 1.0 && p.chill.z1 > p.work.z2, `чилл-зона сразу за рабочей зоной (${n})`);
+    assert.ok(Math.abs(p.chill.z2 - (p.D / 2 - 0.4)) < 1e-6, 'чилл-зона у окон');
+    assert.ok(p.kitchen.x1 >= p.chill.x1 && p.kitchen.z > p.chill.z1 && p.kitchen.z < p.chill.z2, 'кухня в чилл-зоне');
+    // между чилл-зоной и кабинетами — проход вдоль стеклянных дверей
+    assert.ok(p.laneX - p.chill.x2 >= 0.6 && p.cabins.every((c) => c.rect.x1 >= p.laneX + 0.6 || c.rect.x2 <= p.chill.x1), 'проход у дверей');
     // проход между двумя стенами с кабинетами
     for (let k = 1; k < p.spines.length; k++) {
       const a = p.cabins.filter((c) => c.spine === k - 1 && c.side === 'e');

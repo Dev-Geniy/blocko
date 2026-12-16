@@ -14,45 +14,6 @@ test('случайность по зерну повторяется, задач�
   assert.strictEqual(G.dailySeed('sudoku', 1, d), '2026-12-16:sudoku:1');
 });
 
-test('«Четыре в ряд»: фишка падает вниз, четыре подряд — победа, ИИ закрывает угрозу', () => {
-  let s = G.c4Replay(['3', '3']);
-  assert.strictEqual(s.board[35 + 3], 1);
-  assert.strictEqual(s.board[28 + 3], 2);
-  s = G.c4Replay(['0', '6', '1', '6', '2', '6', '3']);
-  assert.strictEqual(s.winner, 1);
-  assert.deepStrictEqual(s.line.slice().sort((x, y) => x - y), [35, 36, 37, 38]);
-  // у первого три в ряд внизу — второй (ИИ) обязан закрыть
-  const t = G.c4Replay(['0', '6', '1', '6', '2']);
-  assert.strictEqual(t.turn, 2);
-  for (const lv of [1, 2]) assert.strictEqual(G.c4Best(t.board, 2, lv, G.rng('a')), 3);
-  // свой выигрыш ИИ видит
-  const w = G.c4Replay(['0', '6', '1', '6', '2', '6']);
-  assert.strictEqual(G.c4Best(w.board, 1, 1, G.rng('a')), 3);
-  assert.strictEqual(G.c4Drop(G.c4Replay(['0', '0', '0', '0', '0', '0']).board, 0, 1), null);
-});
-
-test('реверси: начальные ходы, переворот, пас и конец партии', () => {
-  const b = G.rvNew();
-  assert.deepStrictEqual(G.rvMoves(b, 1).sort((x, y) => x - y), [19, 26, 37, 44]);
-  const n = G.rvPlay(b, 19, 1);
-  assert.strictEqual(n[27], 1);
-  assert.deepStrictEqual(G.rvCount(n), { 1: 4, 2: 1 });
-  assert.strictEqual(G.rvPlay(b, 0, 1), null);
-  const s = G.rvReplay(['19']);
-  assert.strictEqual(s.turn, 2);
-  const m = G.rvBest(s.board, 2, 2, G.rng('a'));
-  assert.ok(G.rvMoves(s.board, 2).includes(m));
-  // полная партия ИИ против ИИ доходит до конца
-  const moves = [];
-  for (let i = 0; i < 80; i++) {
-    const st = G.rvReplay(moves);
-    if (st.winner) break;
-    moves.push(st.mustPass ? 'pass' : String(G.rvBest(st.board, st.turn, 1, G.rng(i))));
-  }
-  const end = G.rvReplay(moves);
-  assert.ok(end.winner >= 1 && end.winner <= 3, JSON.stringify(end.count));
-});
-
 test('шашки: 12 на 12, бить обязательно, назад бить можно, дамка в конце', () => {
   const b = G.ckNew();
   assert.strictEqual(b.filter((v) => v === 1).length, 12);
@@ -153,35 +114,6 @@ test('судоку дня: одно решение, подсказок по сл
   assert.deepStrictEqual([...G.sdConflicts(g)].sort((a, b) => a - b), [0, 8]);
 });
 
-test('нонограмма дня: подсказки, решение одной строки, решается логикой', () => {
-  assert.deepStrictEqual(G.ngClues([1, 1, 0, 1, 0, 0, 1, 1, 1], 3, 3).rows, [[2], [1], [3]]);
-  assert.deepStrictEqual(G.ngLine([3], [-1, -1, -1, -1]), [-1, 1, 1, -1]);
-  assert.deepStrictEqual(G.ngLine([2, 1], [-1, -1, -1, -1]), [1, 1, 0, 1]);
-  assert.strictEqual(G.ngLine([5], [-1, -1, -1]), null);
-  for (const lv of [0, 1, 2]) {
-    const p = G.nonogram('2026-12-16', lv);
-    assert.strictEqual(p.w, [5, 10, 15][lv]);
-    assert.ok(G.ngSolvable(p.clues, p.w, p.h), `уровень ${lv}`);
-    assert.ok(G.ngSolved(p.solution, p.clues, p.w, p.h));
-  }
-});
-
-test('пятнашки дня: собираются, ход только рядом с пустой', () => {
-  const p = G.fifteen('2026-12-16', 1);
-  assert.strictEqual(p.board.length, 16);
-  assert.ok(!G.ftSolved(p.board));
-  // перевёрнутые пары + ряд пустой: чётность сходится — значит, собирается
-  const n = p.n, arr = p.board.filter(Boolean);
-  let inv = 0;
-  for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++) if (arr[i] > arr[j]) inv++;
-  const rowFromBottom = n - Math.floor(p.board.indexOf(0) / n);
-  assert.strictEqual((inv + rowFromBottom) % 2, 1);
-  const solved = [1, 2, 3, 4, 5, 6, 7, 8, 0];
-  assert.ok(G.ftSolved(solved));
-  assert.deepStrictEqual(G.ftMove(solved, 7, 3), [1, 2, 3, 4, 5, 6, 7, 0, 8]);
-  assert.strictEqual(G.ftMove(solved, 0, 3), null);
-});
-
 test('счёт с коллегой и личные рекорды', () => {
   const games = [
     { a: 'u1', b: 'u2', status: 'done', winner: 'a' },
@@ -199,4 +131,40 @@ test('счёт с коллегой и личные рекорды', () => {
   assert.ok(r.best);
   assert.deepStrictEqual(r.records['sudoku:1'], { ms: 200000, date: '2026-12-17' });
   assert.strictEqual(G.timeText(125000), '2:05');
+});
+
+test('в чилл-зоне четыре игры: шахматы, шашки, морской бой вдвоём и судоку в одиночку', () => {
+  assert.deepStrictEqual(Object.keys(G.DUELS), ['chess', 'checkers', 'battleship']);
+  assert.deepStrictEqual(Object.keys(G.PUZZLES), ['sudoku']);
+});
+
+test('судоку: соседи клетки, заметки карандашом, сколько цифр осталось', () => {
+  const peers = G.sdPeers(0);
+  assert.strictEqual(peers.length, 20);
+  assert.ok(peers.includes(8) && peers.includes(72) && peers.includes(20) && !peers.includes(0) && !peers.includes(30));
+  let notes = new Array(81).fill(0);
+  notes = G.sdNote(notes, 1, 5);
+  notes = G.sdNote(notes, 1, 7);
+  notes = G.sdNote(notes, 40, 5);
+  assert.deepStrictEqual(G.sdNoteList(notes[1]), [5, 7]);
+  assert.deepStrictEqual(G.sdNoteList(G.sdNote(notes, 1, 7)[1]), [5]);
+  // цифра в клетке убирает такую же заметку у соседей, у чужих клеток заметки остаются
+  const cells = new Array(81).fill(0);
+  const r = G.sdPlace(cells, notes, 0, 5);
+  assert.strictEqual(r.cells[0], 5);
+  assert.deepStrictEqual(G.sdNoteList(r.notes[1]), [7]);
+  assert.deepStrictEqual(G.sdNoteList(r.notes[40]), [5]);
+  assert.strictEqual(r.notes[0], 0);
+  assert.strictEqual(cells[0], 0, 'исходное поле не меняется');
+  const left = G.sdLeft(r.cells);
+  assert.strictEqual(left[5], 8);
+  assert.strictEqual(left[1], 9);
+});
+
+test('последний ход для подсветки: шахматы, шашки, морской бой', () => {
+  assert.deepStrictEqual(G.lastMove('chess', ['e2e4', 'e7e5']), ['e7', 'e5']);
+  assert.deepStrictEqual(G.lastMove('checkers', ['22-31', '45-36']), [45, 36]);
+  assert.deepStrictEqual(G.lastMove('checkers', ['22-31', '45-27-9']), [45, 27, 9]);
+  assert.deepStrictEqual(G.lastMove('battleship', ['x23', 'rm', 'x5', 'rh', 'x6']), { 1: 23, 2: 6 });
+  assert.deepStrictEqual(G.lastMove('chess', []), []);
 });

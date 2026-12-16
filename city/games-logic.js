@@ -1,14 +1,13 @@
 // =====================================================================
 // Blocko Office — игры чилл-зоны (этап 7): правила и ИИ без браузера.
 //
-// Вдвоём: шашки (русские), реверси, «Четыре в ряд», морской бой. Шахматы — chess.js и Stockfish
-// в браузере (games-ui.js). У каждого соперника-ИИ три уровня: 0 новичок, 1 средний, 2 сильный.
-// В одиночку: судоку, нонограммы (японские кроссворды), пятнашки. Задача дня одна у всех:
+// Вдвоём: шахматы, шашки (русские), морской бой. Шахматы — chess.js и Stockfish в браузере
+// (games-ui.js). У каждого соперника-ИИ три уровня: 0 новичок, 1 средний, 2 сильный.
+// В одиночку: судоку с заметками. Задача дня одна у всех:
 // её задаёт дата, вид и сложность (seed), поэтому коллеги решают одно и то же и сравнивают время.
 //
 // Ходы — короткие строки (их пишет база, как сообщения чата):
-//   «Четыре в ряд» — номер столбца «3»; реверси — номер клетки «19» или «pass»;
-//   шашки — путь по клеткам «45-36» или со взятием «45-27-9»;
+//   шахматы — «e2e4» (с превращением «e7e8q»); шашки — путь по клеткам «45-36» или со взятием «45-27-9»;
 //   морской бой — выстрел «x23», ответ стреляющему «rm» (мимо) / «rh» (ранил) / «rs» (потопил).
 // Один файл на сайте (window.BlockoGames) и в тестах Node (tests/games-logic.test.js).
 // =====================================================================
@@ -46,157 +45,6 @@
   const dailySeed = (kind, level, d) => `${dayKey(d)}:${kind}:${level}`;
 
   const LEVELS = ['Новичок', 'Средний', 'Сильный'];
-
-  // =================== «Четыре в ряд» ===================
-  // Поле 6 × 7, клетка r*7+c, ряд 0 сверху. Игроки 1 (ходит первым) и 2.
-  const C4 = { R: 6, C: 7 };
-  const c4New = () => new Array(42).fill(0);
-  function c4Drop(b, col, p) {
-    if (!(col >= 0 && col < 7)) return null;
-    for (let r = 5; r >= 0; r--) {
-      if (!b[r * 7 + col]) { const n = b.slice(); n[r * 7 + col] = p; return n; }
-    }
-    return null;
-  }
-  const c4Moves = (b) => [3, 2, 4, 1, 5, 0, 6].filter((c) => !b[c]);
-  const C4_LINES = (() => {
-    const out = [];
-    for (let r = 0; r < 6; r++) for (let c = 0; c < 7; c++) {
-      for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
-        const er = r + dr * 3, ec = c + dc * 3;
-        if (er < 0 || er >= 6 || ec < 0 || ec >= 7) continue;
-        out.push([0, 1, 2, 3].map((k) => (r + dr * k) * 7 + c + dc * k));
-      }
-    }
-    return out;
-  })();
-  /** 0 — игра идёт, 1 или 2 — победил, 3 — ничья; line — победная четвёрка */
-  function c4Status(b) {
-    for (const L of C4_LINES) {
-      const v = b[L[0]];
-      if (v && v === b[L[1]] && v === b[L[2]] && v === b[L[3]]) return { winner: v, line: L };
-    }
-    return { winner: b.some((v, i) => i < 7 && !v) ? 0 : 3, line: null };
-  }
-  function c4Eval(b, p) {
-    const o = 3 - p;
-    let s = 0;
-    for (const L of C4_LINES) {
-      let mine = 0, theirs = 0;
-      for (const i of L) { if (b[i] === p) mine++; else if (b[i] === o) theirs++; }
-      if (mine && theirs) continue;
-      if (mine) s += [0, 1, 4, 32, 0][mine];
-      if (theirs) s -= [0, 1, 5, 40, 0][theirs];
-    }
-    for (let r = 0; r < 6; r++) { if (b[r * 7 + 3] === p) s += 3; else if (b[r * 7 + 3] === o) s -= 3; }
-    return s;
-  }
-  function c4Search(b, p, depth, alpha, beta) {
-    const st = c4Status(b);
-    if (st.winner === 3) return 0;
-    if (st.winner) return st.winner === p ? 100000 + depth : -100000 - depth;
-    if (depth === 0) return c4Eval(b, p);
-    let best = -Infinity;
-    for (const c of c4Moves(b)) {
-      const v = -c4Search(c4Drop(b, c, p), 3 - p, depth - 1, -beta, -alpha);
-      if (v > best) best = v;
-      if (v > alpha) alpha = v;
-      if (alpha >= beta) break;
-    }
-    return best;
-  }
-  function c4Best(b, p, level = 1, rand = Math.random) {
-    const moves = c4Moves(b);
-    if (!moves.length) return -1;
-    if (level === 0 && rand() < 0.35) return pick(moves, rand);
-    const depth = [2, 5, 7][level] || 5;
-    let best = moves[0], bestV = -Infinity;
-    for (const c of moves) {
-      const v = -c4Search(c4Drop(b, c, p), 3 - p, depth - 1, -Infinity, Infinity) + (level === 0 ? rand() * 6 : 0);
-      if (v > bestV) { bestV = v; best = c; }
-    }
-    return best;
-  }
-  function c4Replay(moves) {
-    let b = c4New(), p = 1;
-    for (const m of moves || []) { const n = c4Drop(b, Number(m), p); if (!n) break; b = n; p = 3 - p; }
-    return { board: b, turn: p, ...c4Status(b) };
-  }
-
-  // =================== реверси ===================
-  // 8 × 8, клетка r*8+c. 1 — чёрные (ходят первыми), 2 — белые.
-  const DIRS8 = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
-  function rvNew() { const b = new Array(64).fill(0); b[27] = 2; b[36] = 2; b[28] = 1; b[35] = 1; return b; }
-  function rvFlips(b, i, p) {
-    if (b[i]) return [];
-    const r0 = Math.floor(i / 8), c0 = i % 8, o = 3 - p, out = [];
-    for (const [dr, dc] of DIRS8) {
-      const line = [];
-      let r = r0 + dr, c = c0 + dc;
-      while (r >= 0 && r < 8 && c >= 0 && c < 8 && b[r * 8 + c] === o) { line.push(r * 8 + c); r += dr; c += dc; }
-      if (line.length && r >= 0 && r < 8 && c >= 0 && c < 8 && b[r * 8 + c] === p) out.push(...line);
-    }
-    return out;
-  }
-  const rvMoves = (b, p) => { const out = []; for (let i = 0; i < 64; i++) if (!b[i] && rvFlips(b, i, p).length) out.push(i); return out; };
-  function rvPlay(b, i, p) {
-    const f = rvFlips(b, i, p);
-    if (!f.length) return null;
-    const n = b.slice(); n[i] = p; for (const k of f) n[k] = p;
-    return n;
-  }
-  const rvCount = (b) => ({ 1: b.filter((v) => v === 1).length, 2: b.filter((v) => v === 2).length });
-  const RV_W = [
-    100, -20, 10, 5, 5, 10, -20, 100, -20, -50, -2, -2, -2, -2, -50, -20, 10, -2, 1, 1, 1, 1, -2, 10, 5, -2, 1, 0, 0, 1, -2, 5,
-    5, -2, 1, 0, 0, 1, -2, 5, 10, -2, 1, 1, 1, 1, -2, 10, -20, -50, -2, -2, -2, -2, -50, -20, 100, -20, 10, 5, 5, 10, -20, 100,
-  ];
-  function rvEval(b, p) {
-    let s = 0;
-    for (let i = 0; i < 64; i++) { if (b[i] === p) s += RV_W[i]; else if (b[i]) s -= RV_W[i]; }
-    return s + 3 * (rvMoves(b, p).length - rvMoves(b, 3 - p).length);
-  }
-  function rvSearch(b, p, depth, alpha, beta, passed) {
-    const moves = rvMoves(b, p);
-    if (!moves.length) {
-      if (passed) { const n = rvCount(b); return (n[p] - n[3 - p]) * 1000; }
-      return -rvSearch(b, 3 - p, depth, -beta, -alpha, true);
-    }
-    if (depth === 0) return rvEval(b, p);
-    let best = -Infinity;
-    for (const i of moves) {
-      const v = -rvSearch(rvPlay(b, i, p), 3 - p, depth - 1, -beta, -alpha, false);
-      if (v > best) best = v;
-      if (v > alpha) alpha = v;
-      if (alpha >= beta) break;
-    }
-    return best;
-  }
-  /** Лучший ход ИИ: номер клетки или 'pass' */
-  function rvBest(b, p, level = 1, rand = Math.random) {
-    const moves = rvMoves(b, p);
-    if (!moves.length) return 'pass';
-    if (level === 0) return rand() < 0.5 ? pick(moves, rand) : moves.reduce((a, c) => (rvFlips(b, c, p).length > rvFlips(b, a, p).length ? c : a));
-    const depth = [1, 3, 5][level] || 3;
-    let best = moves[0], bestV = -Infinity;
-    for (const i of moves) {
-      const v = -rvSearch(rvPlay(b, i, p), 3 - p, depth - 1, -Infinity, Infinity, false);
-      if (v > bestV) { bestV = v; best = i; }
-    }
-    return best;
-  }
-  function rvReplay(moves) {
-    let b = rvNew(), p = 1;
-    for (const m of moves || []) {
-      if (m === 'pass') { p = 3 - p; continue; }
-      const n = rvPlay(b, Number(m), p);
-      if (!n) break;
-      b = n; p = 3 - p;
-    }
-    const mine = rvMoves(b, p).length, theirs = rvMoves(b, 3 - p).length;
-    const n = rvCount(b);
-    const over = !mine && !theirs;
-    return { board: b, turn: p, mustPass: !mine && !!theirs, count: n, winner: over ? (n[1] === n[2] ? 3 : n[1] > n[2] ? 1 : 2) : 0 };
-  }
 
   // =================== шашки (русские) ===================
   // 8 × 8, тёмные клетки (r + c) нечётные. 1 — белая шашка, 2 — белая дамка (снизу, ходят первыми),
@@ -541,145 +389,36 @@
     return bad;
   }
   const sdSolved = (g, solution) => g.every((v, i) => v === solution[i]);
-
-  // =================== нонограммы ===================
-  const NG_SIZE = [5, 10, 15];
-  const runs = (line) => { const out = []; let n = 0; for (const v of line) { if (v === 1) n++; else if (n) { out.push(n); n = 0; } } if (n) out.push(n); return out; };
-  function ngClues(grid, w, h) {
-    const rows = [], cols = [];
-    for (let r = 0; r < h; r++) rows.push(runs(grid.slice(r * w, r * w + w)));
-    for (let c = 0; c < w; c++) cols.push(runs(Array.from({ length: h }, (_, r) => grid[r * w + c])));
-    return { rows, cols };
+  /** Соседи клетки: та же строка, столбец и квадрат 3 × 3 (20 клеток) */
+  const SD_PEERS = [...Array(81).keys()].map((i) => [...Array(81).keys()]
+    .filter((k) => k !== i && (Math.floor(k / 9) === Math.floor(i / 9) || k % 9 === i % 9 || BOX(k) === BOX(i))));
+  const sdPeers = (i) => SD_PEERS[i];
+  /** Заметки карандашом: у клетки число-маска, бит n — цифра n. Переключить заметку n */
+  const sdNote = (notes, i, n) => { const out = notes.slice(); out[i] ^= 1 << n; return out; };
+  const sdNoteList = (mask) => [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((n) => mask & (1 << n));
+  /** Поставить цифру n (0 — стереть): заметки клетки уходят, у соседей пропадает заметка n */
+  function sdPlace(cells, notes, i, n) {
+    const c = cells.slice(), m = notes.slice();
+    c[i] = n;
+    m[i] = 0;
+    if (n) for (const k of SD_PEERS[i]) m[k] &= ~(1 << n);
+    return { cells: c, notes: m };
   }
-  /** Решение одной строки по подсказке: known — -1 неизвестно, 0 пусто, 1 закрашено. null — противоречие */
-  function ngLine(clue, known) {
-    const n = known.length, k = clue.length;
-    const can0 = new Array(n).fill(false), can1 = new Array(n).fill(false);
-    const memo = new Map();
-    function fits(pos, ci) {
-      const key = pos * 32 + ci;
-      if (memo.has(key)) return memo.get(key);
-      let ok = false;
-      if (ci === k) {
-        ok = true;
-        for (let i = pos; i < n; i++) if (known[i] === 1) { ok = false; break; }
-        if (ok) for (let i = pos; i < n; i++) can0[i] = true;
-      } else {
-        const len = clue[ci];
-        for (let s = pos; s + len <= n; s++) {
-          let gap = true;
-          for (let i = pos; i < s; i++) if (known[i] === 1) { gap = false; break; }
-          if (!gap) break;
-          let block = true;
-          for (let i = s; i < s + len; i++) if (known[i] === 0) { block = false; break; }
-          if (!block) continue;
-          const end = s + len;
-          if (end < n && known[end] === 1) continue;
-          const next = end < n ? end + 1 : end;
-          if (fits(next, ci + 1)) {
-            ok = true;
-            for (let i = pos; i < s; i++) can0[i] = true;
-            for (let i = s; i < end; i++) can1[i] = true;
-            if (end < n) can0[end] = true;
-          }
-        }
-      }
-      memo.set(key, ok);
-      return ok;
-    }
-    if (!fits(0, 0)) return null;
-    return known.map((v, i) => (can1[i] && !can0[i] ? 1 : can0[i] && !can1[i] ? 0 : -1));
-  }
-  /** Решается ли логикой строк (без угадывания) — значит, у задачи одно решение */
-  function ngSolvable(clues, w, h) {
-    const g = new Array(w * h).fill(-1);
-    for (let changed = true; changed;) {
-      changed = false;
-      for (let r = 0; r < h; r++) {
-        const res = ngLine(clues.rows[r], g.slice(r * w, r * w + w));
-        if (!res) return false;
-        res.forEach((v, c) => { if (v !== -1 && g[r * w + c] === -1) { g[r * w + c] = v; changed = true; } });
-      }
-      for (let c = 0; c < w; c++) {
-        const res = ngLine(clues.cols[c], Array.from({ length: h }, (_, r) => g[r * w + c]));
-        if (!res) return false;
-        res.forEach((v, r) => { if (v !== -1 && g[r * w + c] === -1) { g[r * w + c] = v; changed = true; } });
-      }
-    }
-    return g.every((v) => v !== -1);
-  }
-  /** Нонограмма дня: { w, h, solution (0/1), clues } */
-  function nonogram(seed, level = 1) {
-    const n = NG_SIZE[level] || 10;
-    let last = null;
-    for (let t = 0; t < 60; t++) {
-      const rand = rng(`nonogram:${seed}:${t}`);
-      let g = Array.from({ length: n * n }, () => (rand() < 0.58 ? 1 : 0));
-      // сглаживаем: картинка из пятен, а не шум
-      g = g.map((v, i) => {
-        const r = Math.floor(i / n), c = i % n;
-        let s = v * 2, m = 2;
-        for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < n && cc >= 0 && cc < n) { s += g[rr * n + cc]; m++; } }
-        return s / m >= 0.5 ? 1 : 0;
-      });
-      if (!g.some((v) => v) || g.every((v) => v)) continue;
-      const clues = ngClues(g, n, n);
-      last = { w: n, h: n, solution: g, clues };
-      if (ngSolvable(clues, n, n)) return last;
-    }
-    return last;
-  }
-  /** Решено, если подсказки строк и столбцов совпали (другое верное решение тоже засчитываем) */
-  function ngSolved(cells, clues, w, h) {
-    const g = cells.map((v) => (v === 1 ? 1 : 0));
-    const c = ngClues(g, w, h);
-    return JSON.stringify(c) === JSON.stringify(clues);
-  }
-
-  // =================== пятнашки ===================
-  const FIFTEEN = [3, 4, 5];
-  const ftSolvedBoard = (n) => [...Array(n * n - 1).keys()].map((x) => x + 1).concat(0);
-  /** Пятнашки дня: n × n, 0 — пустая; перемешаны ходами, значит, всегда собираются */
-  function fifteen(seed, level = 1) {
-    const n = FIFTEEN[level] || 4;
-    const rand = rng(`fifteen:${seed}`);
-    const b = ftSolvedBoard(n);
-    let empty = n * n - 1, prev = -1;
-    const steps = [40, 120, 300][level] || 120;
-    for (let s = 0; s < steps; s++) {
-      const opts = ftNear(empty, n).filter((i) => i !== prev);
-      const i = pick(opts, rand);
-      b[empty] = b[i]; b[i] = 0; prev = empty; empty = i;
-    }
-    if (ftSolved(b)) return fifteen(`${seed}+`, level);
-    return { n, board: b };
-  }
-  function ftNear(i, n) {
-    const r = Math.floor(i / n), c = i % n, out = [];
-    if (r > 0) out.push(i - n); if (r < n - 1) out.push(i + n); if (c > 0) out.push(i - 1); if (c < n - 1) out.push(i + 1);
+  /** Сколько каждой цифры ещё не поставлено: { 1: 9, …, 9: 9 } */
+  function sdLeft(cells) {
+    const out = {};
+    for (let n = 1; n <= 9; n++) out[n] = 9 - cells.filter((v) => v === n).length;
     return out;
   }
-  /** Сдвинуть плитку i в пустую клетку (если рядом); null — нельзя */
-  function ftMove(b, i, n) {
-    const e = b.indexOf(0);
-    if (!ftNear(e, n).includes(i)) return null;
-    const out = b.slice(); out[e] = out[i]; out[i] = 0;
-    return out;
-  }
-  const ftSolved = (b) => b.every((v, i) => v === (i === b.length - 1 ? 0 : i + 1));
 
   // =================== общее ===================
   const DUELS = {
     chess: { name: 'Шахматы', icon: 'crown' },
     checkers: { name: 'Шашки', icon: 'circle-dot' },
-    reversi: { name: 'Реверси', icon: 'contrast' },
-    connect4: { name: 'Четыре в ряд', icon: 'grid-3x3' },
     battleship: { name: 'Морской бой', icon: 'ship' },
   };
   const PUZZLES = {
     sudoku: { name: 'Судоку', icon: 'hash' },
-    nonogram: { name: 'Нонограмма', icon: 'grid-2x2' },
-    fifteen: { name: 'Пятнашки', icon: 'square-stack' },
   };
   const DIFF = ['Лёгкая', 'Средняя', 'Сложная'];
 
@@ -703,6 +442,27 @@
     if (prev && prev.ms <= ms) return { records: records || {}, best: false };
     return { records: { ...(records || {}), [key]: { ms: Math.round(ms), date } }, best: true };
   }
+  /**
+   * Последний ход — для подсветки на доске. Шахматы: [откуда, куда]; шашки: путь по клеткам;
+   * морской бой: последний выстрел каждого игрока { 1: клетка, 2: клетка } (без выстрелов — нет ключа).
+   */
+  function lastMove(kind, moves) {
+    const list = moves || [];
+    if (kind === 'battleship') {
+      const out = {};
+      let turn = 1, pending = null;
+      for (const m of list) {
+        if (m[0] === 'x' && pending === null) { pending = Number(m.slice(1)); out[turn] = pending; }
+        else if (m[0] === 'r' && pending !== null) { if (m[1] === 'm') turn = 3 - turn; pending = null; }
+      }
+      return out;
+    }
+    const m = list[list.length - 1];
+    if (!m) return [];
+    if (kind === 'chess') return [m.slice(0, 2), m.slice(2, 4)];
+    if (kind === 'checkers') return m.split('-').map(Number);
+    return [];
+  }
   function timeText(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
     const m = Math.floor(s / 60);
@@ -711,12 +471,8 @@
 
   return {
     hash, rng, shuffle, dayKey, dailySeed, LEVELS, DIFF, DUELS, PUZZLES, score, record, timeText,
-    C4, c4New, c4Drop, c4Moves, c4Status, c4Best, c4Replay,
-    rvNew, rvMoves, rvPlay, rvFlips, rvCount, rvBest, rvReplay,
     ckNew, ckMovesFor, ckCaptures, ckApply, ckKey, ckBest, ckReplay, side, isKing,
     FLEET, bsFleet, bsAnswer, bsReplay, bsBest, bsDeadCells,
-    sudoku, sdCount, sdConflicts, sdSolved,
-    nonogram, ngClues, ngLine, ngSolvable, ngSolved,
-    fifteen, ftMove, ftSolved,
+    sudoku, sdCount, sdConflicts, sdSolved, sdPeers, sdNote, sdNoteList, sdPlace, sdLeft, lastMove,
   };
 });

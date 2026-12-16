@@ -2,8 +2,9 @@
 // Blocko Office — окно игр чилл-зоны (этап 7). Открывается, когда сел на пуф у игрового столика,
 // закрывается, когда встал. Офис виден за окном, размытый.
 //
-// Вдвоём (с ИИ трёх уровней или с коллегой): шахматы, шашки, реверси, «Четыре в ряд», морской бой.
-// В одиночку: судоку, нонограмма, пятнашки — задача дня одна у всех, личные рекорды.
+// Вдвоём (с ИИ трёх уровней или с коллегой): шахматы, шашки, морской бой.
+// В одиночку: судоку с заметками — задача дня одна у всех, личные рекорды.
+// Доска всегда целиком на экране, без прокрутки: её размер берётся от свободного места в окне.
 // Партия с коллегой — документ boards/{id}/games/{gameId}: ходы строками, как сообщения чата.
 // Морской бой: свой флот знает только свой браузер, на выстрел отвечает он же.
 // Правила и ИИ — city/games-logic.js, шахматы — chess.js и Stockfish с jsDelivr.
@@ -110,19 +111,22 @@
         <div class="city-game-head">
           <button type="button" class="city-game-back hidden" data-act="menu" aria-label="Все игры"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
           <div class="min-w-0 flex-1"><h2 id="cityGameTitle" class="font-semibold text-base truncate"></h2><p class="city-game-sub text-xs text-gray-500 truncate"></p></div>
-          <button type="button" class="city-act" data-act="stand"><span>Встать</span></button>
+          <button type="button" class="gm-btn" data-act="stand" title="Встать из-за столика (Esc)"><i data-lucide="log-out" class="w-4 h-4"></i><span>Встать</span></button>
         </div>
         <div class="city-game-body"></div>
         <div class="city-game-foot"></div>
       </div>`;
       el.addEventListener('click', onClick);
-      el.addEventListener('contextmenu', (e) => { const c = e.target.closest('[data-ng]'); if (c) { e.preventDefault(); ngMark(Number(c.dataset.ng), 2); } });
       doc.body.appendChild(el);
       return el;
     }
     const $q = (s) => ensure().querySelector(s);
-    function frame(title, sub, body, foot, back) {
+    /** Окно: заголовок, тело, кнопки внизу. layout: '' — меню, 'board' — доска во всё окно, 'wide' — две доски рядом */
+    function frame(title, sub, body, foot, back, layout = '') {
       ensure();
+      const panel = $q('.city-game-panel');
+      panel.classList.toggle('is-board', !!layout);
+      panel.classList.toggle('is-wide', layout === 'wide');
       $q('#cityGameTitle').textContent = title;
       $q('.city-game-sub').textContent = sub || '';
       $q('.city-game-body').innerHTML = body;
@@ -149,7 +153,7 @@
       if (o.onPlaying) o.onPlaying(false);
     }
 
-    const btn = (label, act, extra = '', cls = '') => `<button type="button" class="city-act ${cls}" data-act="${act}" ${extra}><span>${escText(label)}</span></button>`;
+    const btn = (label, act, extra = '', cls = '', icon = '') => `<button type="button" class="gm-btn ${cls}" data-act="${act}" ${extra}>${icon ? `<i data-lucide="${icon}" class="w-4 h-4"></i>` : ''}<span>${escText(label)}</span></button>`;
 
     // ---------- что за столиком (для подсказки у пуфа) ----------
     const fresh = (g) => g && Date.now() - Number(g.updatedAt || g.at || 0) < FRESH;
@@ -211,7 +215,7 @@
         doc.body.appendChild(inviteEl);
       }
       inviteEl.innerHTML = `<p class="text-sm"><b>${escText(g.aName || nameOf(g.a))}</b> зовёт сыграть: ${escText(title(g.kind))}, столик ${g.table + 1}.</p>
-        <div class="flex gap-2 mt-2"><button type="button" class="city-act is-main" data-yes><span>Сыграть</span></button><button type="button" class="city-act" data-no><span>Не сейчас</span></button></div>`;
+        <div class="flex gap-2 mt-2"><button type="button" class="gm-btn is-main" data-yes><span>Сыграть</span></button><button type="button" class="gm-btn" data-no><span>Не сейчас</span></button></div>`;
       inviteEl.classList.remove('hidden');
       inviteEl.querySelector('[data-yes]').onclick = () => { inviteEl.classList.add('hidden'); if (o.sitAt && o.sitAt(g.table, 1) !== false) join(id); };
       inviteEl.querySelector('[data-no]').onclick = () => inviteEl.classList.add('hidden');
@@ -234,8 +238,8 @@
       S.cur = null; S.puz = null; S.mode = 'menu';
       const off = o.gamesOff && o.gamesOff();
       const boss = o.isBoss && o.isBoss();
-      const duel = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="city-game-tile" data-act="pick" data-kind="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
-      const solo = Object.entries(G.PUZZLES).map(([k, d]) => `<button type="button" class="city-game-tile" data-act="puzzle" data-kind="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
+      const duel = Object.entries(G.DUELS).map(([k, d]) => tile(k, d, 'pick', 'С ИИ или коллегой')).join('');
+      const solo = Object.entries(G.PUZZLES).map(([k, d]) => tile(k, d, 'puzzle', 'Задача дня и случайные')).join('');
       const body = off && !boss
         ? '<p class="text-sm text-gray-600 dark:text-gray-300">Руководитель выключил игры в этом офисе. Посидеть в чилл-зоне можно, а сыграть — когда он снова их включит.</p>'
         : `<p class="city-game-h">Вдвоём: с ИИ или с коллегой</p><div class="city-game-tiles">${duel}</div>
@@ -244,20 +248,24 @@
       frame(`Игровой столик ${S.table + 1}`, off && boss ? 'Игры выключены для команды. Вы как руководитель можете играть и включить их.' : 'Пока вы здесь, у вас статус «В чилл-зоне», это перерыв в учёте времени.', body, foot, false);
       show();
     }
+    const tile = (k, d, act, note) => `<button type="button" class="city-game-tile" data-act="${act}" data-kind="${k}"><span class="city-game-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="min-w-0 text-left"><span class="block">${escText(d.name)}</span><span class="block text-xs font-normal text-gray-500">${escText(note)}</span></span></button>`;
+    const RULES = {
+      chess: 'Классические правила. Нажмите фигуру, точки покажут, куда она может пойти. Пешка в конце доски становится ферзём.',
+      checkers: 'Русские шашки. Бить обязательно, назад бить тоже можно, дамка ходит на любое расстояние. Шашки, которые могут ходить, подсвечены.',
+      battleship: 'Флот расставляется сам по правилам: корабли не касаются друг друга. Попали — стреляйте ещё. Клетки вокруг потопленного корабля закрываются.',
+    };
     function pickDuel(kind) {
       S.mode = 'pick';
       const lv = G.LEVELS.map((n, i) => btn(n, 'ai', `data-kind="${kind}" data-level="${i}"`, i === 1 ? 'is-main' : '')).join('');
       const net = o.demo || !db() ? '<p class="text-xs text-gray-500 mt-2">В демо коллег нет. В своём проекте можно ждать коллегу за столиком или позвать его.</p>'
-        : `<p class="city-game-h">С коллегой</p><div class="flex flex-wrap gap-2">${btn('Ждать соперника за столиком', 'wait', `data-kind="${kind}"`)}</div>
+        : `<p class="city-game-h mt-4">С коллегой</p><div class="flex flex-wrap gap-2">${btn('Ждать соперника', 'wait', `data-kind="${kind}"`, '', 'user-plus')}</div>
            <p class="text-xs text-gray-500 mt-2">Коллега сядет напротив и начнёт партию. Ещё можно подойти к коллеге и нажать «Позвать играть».</p>`;
-      frame(title(kind), 'Выберите соперника', `<p class="city-game-h">С ИИ</p><div class="flex flex-wrap gap-2">${lv}</div>${net}`, '', true);
+      frame(title(kind), 'Выберите соперника', `<p class="text-sm text-gray-600 dark:text-gray-300 mb-4">${escText(RULES[kind] || '')}</p><p class="city-game-h">С ИИ: уровень</p><div class="flex flex-wrap gap-2">${lv}</div>${net}`, '', true);
     }
 
     // ---------- партия: общее ----------
     /** Состояние партии по ходам: кто ходит (1 или 2), кто победил (0 — идёт, 3 — ничья) */
     function duelState(kind, moves, Chess) {
-      if (kind === 'connect4') { const s = G.c4Replay(moves); return { ...s, turn: s.turn, winner: s.winner }; }
-      if (kind === 'reversi') return G.rvReplay(moves);
       if (kind === 'checkers') return G.ckReplay(moves);
       if (kind === 'battleship') { const s = G.bsReplay(moves); return { ...s, actor: s.pending !== null ? 3 - s.turn : s.turn }; }
       if (kind === 'chess') {
@@ -316,6 +324,7 @@
         if (S.cur !== c) return;
         if (!snap.exists) { toast('Партия закрыта.'); menu(); return; }
         const g = snap.data();
+        if (!G.DUELS[g.kind]) { frame('Игра недоступна', '', '<p class="text-sm">Этой игры больше нет в чилл-зоне. Выберите другую.</p>', btn('Все игры', 'menu', '', 'is-main'), true); return; }
         c.doc = g; c.kind = g.kind; c.moves = Array.isArray(g.moves) ? g.moves : [];
         c.me = g.a === o.uid ? 1 : g.b === o.uid ? 2 : 0;
         if (S.table < 0) S.table = g.table;
@@ -389,15 +398,12 @@
         }
         return;
       }
-      if (mine) { if (c.kind === 'reversi' && st.mustPass) later(() => pushMove('pass'), 900); return; }
-      if (c.net) return;
+      if (mine || c.net) return;
       // ход ИИ
       later(async () => {
         const rand = Math.random;
         let m = '';
-        if (c.kind === 'connect4') m = String(G.c4Best(st.board, 2, c.level, rand));
-        else if (c.kind === 'reversi') m = String(G.rvBest(st.board, 2, c.level, rand));
-        else if (c.kind === 'checkers') m = G.ckBest(st.board, 2, c.level, rand);
+        if (c.kind === 'checkers') m = G.ckBest(st.board, 2, c.level, rand);
         else if (c.kind === 'battleship') m = 'x' + G.bsBest(st.shots[2], c.level, rand);
         else if (c.kind === 'chess') {
           const sf = stockfish();
@@ -430,80 +436,68 @@
       const myTurn = !done && !waiting && c.me && actor === c.me;
       let line;
       if (waiting) line = g.invite ? `Ждём ${nameOf(g.invite)}: приглашение отправлено.` : 'Ждём соперника. Коллега может сесть напротив.';
-      else if (done) line = winner === 3 ? 'Ничья.' : !c.me ? `Победа: ${names[winner]}.` : winner === c.me ? 'Вы победили!' : 'Вы проиграли.';
+      else if (done) line = winner === 3 ? 'Ничья.' : !c.me ? `Победа: ${names[winner]}.` : winner === c.me ? 'Вы победили!' : c.resigned ? 'Вы сдались.' : 'Вы проиграли.';
       else if (!c.me) line = `Ходит: ${names[actor]}`;
-      else line = myTurn ? (c.kind === 'battleship' ? 'Ваш выстрел: выберите клетку справа.' : 'Ваш ход.') : (c.net ? `Ходит ${names[actor]}…` : 'ИИ думает…');
+      else line = myTurn ? (c.kind === 'battleship' ? 'Ваш выстрел: выберите клетку на поле соперника.' : 'Ваш ход.') : (c.net ? `Ходит ${names[actor]}…` : 'ИИ думает…');
       if (!done && c.kind === 'chess' && st.chess && st.chess.inCheck()) line += ' Шах!';
-      if (myTurn && c.kind === 'reversi' && st.mustPass) line = 'Ходов нет, ход переходит сопернику.';
 
-      let board = '';
-      if (c.kind === 'connect4') board = drawC4(st, myTurn);
-      else if (c.kind === 'reversi') board = drawRv(st, myTurn, c.me || 1);
-      else if (c.kind === 'checkers') board = drawCk(st, myTurn, c);
-      else if (c.kind === 'chess') board = drawChess(st, myTurn, c);
-      else if (c.kind === 'battleship') board = drawBs(st, myTurn, c);
+      let board = '', hint = '';
+      if (c.kind === 'checkers') { board = drawCk(st, myTurn, c); hint = `${(c.me || 1) === 1 ? 'Вы белыми' : 'Вы чёрными'} · бить обязательно`; }
+      else if (c.kind === 'chess') { board = drawChess(st, myTurn, c); hint = `${(c.me || 1) === 1 ? 'Вы белыми' : 'Вы чёрными'} · ход ${Math.floor(c.moves.length / 2) + 1}`; }
+      else if (c.kind === 'battleship') {
+        board = drawBs(st, myTurn, c);
+        const me = c.me || 1, opp = 3 - me;
+        hint = `Потоплено: у соперника ${st.sunk[me]} из 10, ваших ${st.sunk[opp]} из 10`;
+      }
 
-      let score = '';
       if (c.net && g && g.b && c.me) {
         const other = c.me === 1 ? g.b : g.a;
         const sc = S.scoreCache.get(other);
-        if (sc) score = `<p class="text-xs text-gray-500 mt-1">Общий счёт: вы ${sc.me} : ${sc.other} ${escText(names[c.me === 1 ? 2 : 1])}${sc.draw ? `, ничьих ${sc.draw}` : ''}</p>`;
+        if (sc) hint += ` · общий счёт ${sc.me} : ${sc.other}${sc.draw ? `, ничьих ${sc.draw}` : ''}`;
       }
       const vs = `${escText(names[1])} — ${escText(names[2])}`;
       const foot = [
-        done ? btn('Ещё партию', c.net ? 'menu' : 'again', '', 'is-main') : '',
-        !done && !waiting && c.me ? btn('Сдаться', 'resign') : '',
+        done ? btn('Ещё партию', c.net ? 'menu' : 'again', '', 'is-main', 'rotate-ccw') : '',
+        done ? btn('Все игры', 'menu') : '',
+        !done && !waiting && c.me ? btn('Сдаться', 'resign', '', 'is-quiet', 'flag') : '',
         waiting ? btn('Не ждать', 'cancel-wait') : '',
         !c.me && c.net ? '<span class="text-xs text-gray-500">Вы смотрите партию</span>' : '',
       ].join('');
-      frame(title(c.kind), vs, `<p class="city-game-line" aria-live="polite">${escText(line)}</p>${score}<div class="city-game-board">${board}</div>`, foot, true);
+      const top = `<div class="gm-top"><p class="city-game-line${done && winner === c.me ? ' is-win' : ''}" aria-live="polite">${escText(line)}</p><p class="gm-hint">${escText(hint)}</p></div>`;
+      frame(title(c.kind), vs, `${top}<div class="city-game-board">${board}</div>`, foot, true, c.kind === 'battleship' ? 'wide' : 'board');
     }
 
-    function drawC4(st, my) {
-      const cols = [];
-      for (let col = 0; col < 7; col++) {
-        let cells = '';
-        for (let r = 0; r < 6; r++) {
-          const i = r * 7 + col, v = st.board[i];
-          cells += `<span class="gm-disc${v ? ` p${v}` : ''}${st.line && st.line.includes(i) ? ' win' : ''}"></span>`;
-        }
-        cols.push(`<button type="button" class="gm-c4-col" data-c4="${col}" ${my && !st.board[col] ? '' : 'disabled'} aria-label="Столбец ${col + 1}">${cells}</button>`);
-      }
-      return `<div class="gm-c4">${cols.join('')}</div>`;
-    }
-    function drawRv(st, my, me) {
-      const legal = my ? new Set(G.rvMoves(st.board, me)) : new Set();
-      let h = '';
-      for (let i = 0; i < 64; i++) {
-        const v = st.board[i];
-        h += `<button type="button" class="gm-sq gm-rv" data-rv="${i}" ${legal.has(i) ? '' : 'disabled'} aria-label="${FILES[i % 8]}${8 - Math.floor(i / 8)}">${v ? `<span class="gm-disc p${v}"></span>` : legal.has(i) ? '<span class="gm-dot"></span>' : ''}</button>`;
-      }
-      return `<div class="gm-grid8 gm-rv-board">${h}</div><p class="text-xs text-gray-500 mt-2">Чёрные ${st.count[1]} : белые ${st.count[2]}</p>`;
-    }
+    /** Буквы и цифры по краю доски: r, col — экранные ряд и столбец, label — что подписать */
+    const coords = (rr, cc, n, file, rank) => `${rr === n - 1 ? `<span class="gm-co f">${file}</span>` : ''}${cc === 0 ? `<span class="gm-co r">${rank}</span>` : ''}`;
+
     function drawCk(st, my, c) {
       const me = c.me || 1;
       const moves = my ? st.moves : [];
       const from = new Set(moves.map((m) => m.path[0]));
       const to = c.sel != null ? new Map(moves.filter((m) => m.path[0] === c.sel).map((m) => [m.path[m.path.length - 1], G.ckKey(m)])) : new Map();
-      const order = [...Array(64).keys()];
-      if (me === 2) order.reverse();
+      const last = new Set(G.lastMove('checkers', c.moves));
       let h = '';
-      for (const i of order) {
-        const dark = (Math.floor(i / 8) + (i % 8)) % 2 === 1;
+      for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) {
+        const r = me === 1 ? rr : 7 - rr, col = me === 1 ? cc : 7 - cc;
+        const i = r * 8 + col;
+        const dark = (r + col) % 2 === 1;
         const v = st.board[i];
         const piece = v ? `<span class="gm-disc ${G.side(v) === 1 ? 'p2' : 'p1'}${G.isKing(v) ? ' king' : ''}"></span>` : '';
         const can = from.has(i) || to.has(i);
-        h += `<button type="button" class="gm-sq ${dark ? 'dark' : 'light'}${c.sel === i ? ' sel' : ''}${to.has(i) ? ' target' : ''}" data-ck="${i}" ${can ? '' : 'disabled'}>${piece}${to.has(i) ? '<span class="gm-dot"></span>' : ''}</button>`;
+        const cls = ['gm-sq', dark ? 'dark' : 'light', c.sel === i ? 'sel' : '', to.has(i) ? 'target' : '', from.has(i) && c.sel !== i ? 'can' : '', last.has(i) ? 'last' : ''].filter(Boolean).join(' ');
+        h += `<button type="button" class="${cls}" data-ck="${i}" ${can ? '' : 'disabled'} aria-label="${FILES[col]}${8 - r}">${piece}${to.has(i) ? '<span class="gm-dot"></span>' : ''}${coords(rr, cc, 8, FILES[col], 8 - r)}</button>`;
       }
-      return `<div class="gm-grid8">${h}</div><p class="text-xs text-gray-500 mt-2">${me === 1 ? 'Вы белыми' : 'Вы чёрными'}. Бить обязательно, дамка ходит далеко.</p>`;
+      return `<div class="gm-grid8 gm-ck">${h}</div>`;
     }
     function drawChess(st, my, c) {
       const me = c.me || 1;
       const ch = st.chess;
       const b = ch.board();
-      const targets = new Set();
-      if (my && c.sel) for (const m of ch.moves({ square: c.sel, verbose: true })) targets.add(m.to);
+      const targets = new Map();
+      if (my && c.sel) for (const m of ch.moves({ square: c.sel, verbose: true })) targets.set(m.to, !!m.captured);
+      const last = new Set(G.lastMove('chess', c.moves));
       const myColor = me === 1 ? 'w' : 'b';
+      const check = ch.inCheck() ? ch.turn() : '';
       let h = '';
       for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) {
         const r = me === 1 ? rr : 7 - rr, col = me === 1 ? cc : 7 - cc;
@@ -511,36 +505,42 @@
         const p = b[r][col];
         const dark = (r + col) % 2 === 1;
         const can = my && ((p && p.color === myColor) || targets.has(sq));
-        h += `<button type="button" class="gm-sq ${dark ? 'dark' : 'light'}${c.sel === sq ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}" data-ch="${sq}" ${can ? '' : 'disabled'} aria-label="${sq}"><span class="gm-piece ${p ? p.color : ''}">${p ? PIECES[p.color + p.type] : ''}</span>${targets.has(sq) && !p ? '<span class="gm-dot"></span>' : ''}</button>`;
+        const cls = ['gm-sq', dark ? 'dark' : 'light', c.sel === sq ? 'sel' : '', last.has(sq) ? 'last' : '', targets.get(sq) ? 'cap' : '', p && p.type === 'k' && p.color === check ? 'check' : ''].filter(Boolean).join(' ');
+        h += `<button type="button" class="${cls}" data-ch="${sq}" ${can ? '' : 'disabled'} aria-label="${sq}"><span class="gm-piece ${p ? p.color : ''}">${p ? PIECES[p.color + p.type] : ''}</span>${targets.has(sq) && !p ? '<span class="gm-dot"></span>' : ''}${coords(rr, cc, 8, FILES[col], 8 - r)}</button>`;
       }
-      return `<div class="gm-grid8 gm-chess">${h}</div><p class="text-xs text-gray-500 mt-2">${me === 1 ? 'Вы белыми' : 'Вы чёрными'}. Пешка в конце доски становится ферзём.</p>`;
+      return `<div class="gm-grid8 gm-chess">${h}</div>`;
     }
+    const BS_COLS = 'АБВГДЕЖЗИК';
     function drawBs(st, my, c) {
       const me = c.me || 1, opp = 3 - me;
-      const grid = (fleet, shots, clickable, label) => {
+      const last = G.lastMove('battleship', c.moves);
+      const grid = (fleet, shots, clickable, label, lastShot) => {
         const ship = new Set((fleet || []).flat());
         const dead = G.bsDeadCells(shots);
-        let h = '';
-        for (let i = 0; i < 100; i++) {
-          const r = shots.get(i);
-          const cls = r === 'm' ? 'miss' : r === 'h' ? 'hit' : r === 's' ? 'sunk' : ship.has(i) ? 'ship' : dead.has(i) ? 'near' : '';
-          const ok = clickable && !r && !dead.has(i) && st.pending === null;
-          h += `<button type="button" class="gm-bs ${cls}" ${clickable ? `data-bs="${i}"` : ''} ${ok ? '' : 'disabled'} aria-label="${'АБВГДЕЖЗИК'[i % 10]}${Math.floor(i / 10) + 1}"></button>`;
+        let h = '<span class="gm-bs-l"></span>';
+        for (let col = 0; col < 10; col++) h += `<span class="gm-bs-l">${BS_COLS[col]}</span>`;
+        for (let row = 0; row < 10; row++) {
+          h += `<span class="gm-bs-l">${row + 1}</span>`;
+          for (let col = 0; col < 10; col++) {
+            const i = row * 10 + col;
+            const r = shots.get(i);
+            const cls = ['gm-bs', r === 'm' ? 'miss' : r === 'h' ? 'hit' : r === 's' ? 'sunk' : dead.has(i) ? 'near' : '', ship.has(i) ? 'ship' : '', lastShot === i ? 'last' : ''].filter(Boolean).join(' ');
+            const ok = clickable && !r && !dead.has(i) && st.pending === null;
+            h += `<button type="button" class="${cls}" ${clickable ? `data-bs="${i}"` : ''} ${ok ? '' : 'disabled'} aria-label="${BS_COLS[col]}${row + 1}"></button>`;
+          }
         }
-        return `<div><p class="text-xs text-gray-500 mb-1">${label}</p><div class="gm-grid10">${h}</div></div>`;
+        return `<div class="gm-bs-side${clickable && my ? ' is-active' : ''}"><p class="gm-bs-title">${label}</p><div class="gm-grid11">${h}</div></div>`;
       };
       const mineShown = c.me ? c.fleet : null;
-      return `<div class="gm-bs-wrap">${grid(mineShown, st.shots[opp], false, c.me ? 'Ваш флот' : 'Флот первого игрока')}${grid(null, st.shots[me], my, c.me ? 'Поле соперника' : 'Флот второго игрока')}</div>
-        <p class="text-xs text-gray-500 mt-2">Потоплено: ваших ${st.sunk[opp]} из 10, у соперника ${st.sunk[me]} из 10. Попали — стреляйте ещё.</p>`;
+      return `<div class="gm-bs-wrap">${grid(mineShown, st.shots[opp], false, c.me ? 'Ваш флот' : 'Флот первого игрока', last[opp])}${grid(null, st.shots[me], my, c.me ? 'Поле соперника' : 'Флот второго игрока', last[me])}</div>`;
     }
 
-    // ---------- головоломки ----------
+    // ---------- судоку ----------
     async function startPuzzle(kind, level, daily = true) {
       const seed = daily ? G.dailySeed(kind, level) : `${Date.now()}:${Math.random()}`;
-      const p = { kind, level, daily, start: Date.now(), done: 0, sel: -1, mode: 1, moves: 0 };
-      if (kind === 'sudoku') { p.data = G.sudoku(seed, level); p.cells = p.data.puzzle.slice(); }
-      else if (kind === 'nonogram') { p.data = G.nonogram(seed, level); p.cells = new Array(p.data.w * p.data.h).fill(0); }
-      else { p.data = G.fifteen(seed, level); p.cells = p.data.board.slice(); }
+      const p = { kind, level, daily, start: Date.now(), done: 0, sel: -1, pen: false, data: G.sudoku(seed, level) };
+      p.cells = p.data.puzzle.slice();
+      p.notes = new Array(81).fill(0);
       S.puz = p; S.cur = null; S.mode = 'puzzle';
       await loadRecords();
       renderPuzzle();
@@ -548,69 +548,54 @@
     }
     function pickPuzzle(kind) {
       S.mode = 'pick';
-      const rec = (lv) => { const r = S.records && S.records[`${kind}:${lv}`]; return r ? ` · рекорд ${G.timeText(r.ms)}` : ''; };
-      const rows = G.DIFF.map((n, i) => `<div class="flex items-center gap-2 flex-wrap">${btn(`${n}: задача дня`, 'pz', `data-kind="${kind}" data-level="${i}" data-daily="1"`, i === 1 ? 'is-main' : '')}${btn('Случайная', 'pz', `data-kind="${kind}" data-level="${i}" data-daily="0"`)}<span class="text-xs text-gray-500">${escText(rec(i).replace(' · ', ''))}</span></div>`).join('');
-      const help = { sudoku: 'Цифры 1–9 без повторов в строке, столбце и квадрате 3×3.', nonogram: 'Числа у строк и столбцов — длины закрашенных отрезков по порядку. Нажатие закрашивает, правая кнопка или режим «Крестик» отмечает пустую клетку.', fifteen: 'Расставьте плитки по порядку, пустая клетка — в правом нижнем углу.' }[kind];
-      frame(G.PUZZLES[kind].name, 'Задача дня одна у всей команды', `<p class="text-sm text-gray-600 dark:text-gray-300 mb-3">${escText(help)}</p><div class="space-y-2">${rows}</div>`, '', true);
-      loadRecords().then(() => { if (S.mode === 'pick' && !S.cur && !S.puz) { /* перерисовать с рекордами */ const t = $q('#cityGameTitle').textContent; if (t === G.PUZZLES[kind].name) pickPuzzleBody(kind); } });
+      const rows = G.DIFF.map((n, i) => `<div class="gm-diff-row"><span class="gm-diff">${escText(n)}</span>${btn('Задача дня', 'pz', `data-kind="${kind}" data-level="${i}" data-daily="1"`, i === 1 ? 'is-main' : '')}${btn('Случайная', 'pz', `data-kind="${kind}" data-level="${i}" data-daily="0"`)}<span class="gm-rec text-xs text-gray-500" data-rec="${i}"></span></div>`).join('');
+      const help = 'Цифры 1–9 без повторов в строке, столбце и квадрате 3 × 3. Режим «Заметки» ставит маленькие цифры-кандидаты, они сами убираются, когда цифра встаёт рядом.';
+      frame(G.PUZZLES[kind].name, 'Задача дня одна у всей команды', `<p class="text-sm text-gray-600 dark:text-gray-300 mb-4">${escText(help)}</p><div class="space-y-2">${rows}</div>`, '', true);
+      loadRecords().then(() => {
+        if (S.mode !== 'pick' || S.cur || S.puz) return;
+        ensure().querySelectorAll('[data-rec]').forEach((s) => { const r = S.records && S.records[`${kind}:${s.dataset.rec}`]; s.textContent = r ? `рекорд ${G.timeText(r.ms)}` : ''; });
+      });
     }
-    function pickPuzzleBody(kind) {
-      const rec = (lv) => { const r = S.records && S.records[`${kind}:${lv}`]; return r ? `рекорд ${G.timeText(r.ms)}` : ''; };
-      ensure().querySelectorAll('.city-game-body .flex').forEach((row, i) => { const s = row.querySelector('span.text-xs'); if (s) s.textContent = rec(i); });
-    }
+    const puzLine = (p) => {
+      const rec = S.records && S.records[`${p.kind}:${p.level}`];
+      if (p.done) return `Решено за ${G.timeText(p.done - p.start)}${p.best ? ' — новый рекорд!' : ''}`;
+      return `Время ${G.timeText(Date.now() - p.start)}${rec ? ` · рекорд ${G.timeText(rec.ms)}` : ''}`;
+    };
     function renderPuzzle() {
       const p = S.puz;
       if (!p) return;
-      const t = (p.done || Date.now()) - p.start;
-      const rec = S.records && S.records[`${p.kind}:${p.level}`];
-      let board = '';
-      if (p.kind === 'sudoku') board = drawSd(p);
-      else if (p.kind === 'nonogram') board = drawNg(p);
-      else board = drawFt(p);
-      const line = p.done ? `Решено за ${G.timeText(t)}${p.best ? ' — новый рекорд!' : ''}` : `Время ${G.timeText(t)}${rec ? ` · рекорд ${G.timeText(rec.ms)}` : ''}${p.kind === 'fifteen' ? ` · ходов ${p.moves}` : ''}`;
-      const foot = p.done ? btn('Ещё задачу', 'menu', '', 'is-main') : (p.kind === 'nonogram' ? btn(p.mode === 2 ? 'Режим: крестик' : 'Режим: закрасить', 'ng-mode') : '');
-      frame(G.PUZZLES[p.kind].name, `${G.DIFF[p.level]} · ${p.daily ? 'задача дня' : 'случайная'}`, `<p class="city-game-line" data-timer aria-live="off">${escText(line)}</p><div class="city-game-board">${board}</div>`, foot, true);
+      const foot = p.done
+        ? btn('Ещё задачу', 'puzzle', `data-kind="${p.kind}"`, 'is-main') + btn('Все игры', 'menu')
+        : btn(p.pen ? 'Заметки: вкл' : 'Заметки', 'pen', `aria-pressed="${p.pen}"`, p.pen ? 'is-on' : '', 'pencil');
+      const top = `<div class="gm-top"><p class="city-game-line${p.done ? ' is-win' : ''}" data-timer aria-live="off">${escText(puzLine(p))}</p><p class="gm-hint">${p.done ? 'Отличная работа' : 'Выберите клетку, потом цифру. Клавиатура: цифры, стрелки, N — заметки'}</p></div>`;
+      frame(G.PUZZLES[p.kind].name, `${G.DIFF[p.level]} · ${p.daily ? 'задача дня' : 'случайная'}`, `${top}<div class="city-game-board">${drawSd(p)}</div>`, foot, true, 'board');
     }
     function drawSd(p) {
       const bad = G.sdConflicts(p.cells);
-      let h = '';
-      for (let i = 0; i < 81; i++) {
-        const fixed = p.data.puzzle[i] !== 0;
-        const r = Math.floor(i / 9), col = i % 9;
-        const cls = ['gm-sd', fixed ? 'fixed' : '', p.sel === i ? 'sel' : '', bad.has(i) ? 'bad' : '', col % 3 === 2 && col < 8 ? 'br' : '', r % 3 === 2 && r < 8 ? 'bb' : ''].filter(Boolean).join(' ');
-        h += `<button type="button" class="${cls}" data-sd="${i}" ${fixed || p.done ? 'disabled' : ''}>${p.cells[i] || ''}</button>`;
-      }
-      const pad = p.done ? '' : `<div class="gm-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="gm-key" data-num="${n}">${n}</button>`).join('')}<button type="button" class="gm-key" data-num="0" aria-label="Стереть"><i data-lucide="eraser" class="w-4 h-4"></i></button></div>`;
-      return `<div class="gm-grid9">${h}</div>${pad}`;
-    }
-    function drawNg(p) {
-      const { w, h, clues } = p.data;
-      const size = w <= 5 ? 'lg' : w <= 10 ? 'md' : 'sm';
-      let out = `<div class="gm-ng ${size}" style="grid-template-columns: auto repeat(${w}, var(--ng))"><span></span>`;
-      for (let col = 0; col < w; col++) out += `<span class="gm-ng-col">${clues.cols[col].length ? clues.cols[col].join('<br>') : '0'}</span>`;
-      for (let r = 0; r < h; r++) {
-        out += `<span class="gm-ng-row">${clues.rows[r].length ? clues.rows[r].join(' ') : '0'}</span>`;
-        for (let col = 0; col < w; col++) {
-          const i = r * w + col, v = p.cells[i];
-          out += `<button type="button" class="gm-ng-cell${v === 1 ? ' on' : v === 2 ? ' x' : ''}${col % 5 === 4 && col < w - 1 ? ' br' : ''}${r % 5 === 4 && r < h - 1 ? ' bb' : ''}" data-ng="${i}" ${p.done ? 'disabled' : ''}></button>`;
+      const sel = p.sel;
+      const peers = new Set(sel >= 0 ? G.sdPeers(sel) : []);
+      const selV = sel >= 0 ? p.cells[sel] : 0;
+      let boxes = '';
+      for (let b = 0; b < 9; b++) {
+        let h = '';
+        for (let k = 0; k < 9; k++) {
+          const r = Math.floor(b / 3) * 3 + Math.floor(k / 3), col = (b % 3) * 3 + (k % 3);
+          const i = r * 9 + col, v = p.cells[i];
+          const fixed = p.data.puzzle[i] !== 0;
+          const cls = ['gm-sd', fixed ? 'fixed' : '', sel === i ? 'sel' : '', peers.has(i) ? 'peer' : '', selV && v === selV && sel !== i ? 'same' : '', bad.has(i) ? 'bad' : ''].filter(Boolean).join(' ');
+          const notes = !v && p.notes[i] ? `<span class="gm-notes">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<span>${p.notes[i] & (1 << n) ? n : ''}</span>`).join('')}</span>` : '';
+          h += `<button type="button" class="${cls}" data-sd="${i}" ${p.done ? 'disabled' : ''} aria-label="Строка ${r + 1}, столбец ${col + 1}${v ? `, ${v}` : ''}">${v || ''}${notes}</button>`;
         }
+        boxes += `<div class="gm-box">${h}</div>`;
       }
-      return `${out}</div>`;
-    }
-    function drawFt(p) {
-      const n = p.data.n;
-      return `<div class="gm-ft" style="grid-template-columns: repeat(${n}, 1fr)">${p.cells.map((v, i) => (v ? `<button type="button" class="gm-tile${v === i + 1 ? ' ok' : ''}" data-ft="${i}" ${p.done ? 'disabled' : ''}>${v}</button>` : '<span class="gm-tile empty"></span>')).join('')}</div>`;
-    }
-    function ngMark(i, kind) {
-      const p = S.puz;
-      if (!p || p.kind !== 'nonogram' || p.done) return;
-      p.cells[i] = p.cells[i] === kind ? 0 : kind;
-      if (G.ngSolved(p.cells, p.data.clues, p.data.w, p.data.h)) solved();
-      renderPuzzle();
+      const left = G.sdLeft(p.cells);
+      const pad = p.done ? '' : `<div class="gm-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="gm-key" data-num="${n}" ${left[n] <= 0 && !p.pen ? 'disabled' : ''} aria-label="${n}, осталось ${Math.max(0, left[n])}">${n}<small>${Math.max(0, left[n]) || ''}</small></button>`).join('')}<button type="button" class="gm-key" data-num="0" aria-label="Стереть"><i data-lucide="eraser" class="w-4 h-4"></i></button></div>`;
+      return `<div class="gm-sdwrap${p.done ? ' is-done' : ''}"><div class="gm-sd9">${boxes}</div>${pad}</div>`;
     }
     async function solved() {
       const p = S.puz;
       p.done = Date.now();
+      p.sel = -1;
       const ms = p.done - p.start;
       const r = G.record(S.records || {}, p.kind, p.level, ms);
       p.best = r.best;
@@ -643,8 +628,7 @@
       const p = S.puz;
       if (!p || p.done || !S.open) return;
       const t = ensure().querySelector('[data-timer]');
-      const rec = S.records && S.records[`${p.kind}:${p.level}`];
-      if (t) t.textContent = `Время ${G.timeText(Date.now() - p.start)}${rec ? ` · рекорд ${G.timeText(rec.ms)}` : ''}${p.kind === 'fifteen' ? ` · ходов ${p.moves}` : ''}`;
+      if (t) t.textContent = puzLine(p);
     }
 
     // ---------- нажатия ----------
@@ -664,9 +648,7 @@
       if (d.act === 'resign') { resign(); return; }
       if (d.act === 'cancel-wait' && c) { gameRef(c.id).delete().catch(() => {}); menu(); return; }
       if (d.act === 'toggle-off') { if (o.setGamesOff) o.setGamesOff(!(o.gamesOff && o.gamesOff())).then(() => menu()).catch(() => toast('Не получилось переключить.')); return; }
-      if (d.act === 'ng-mode' && p) { p.mode = p.mode === 2 ? 1 : 2; renderPuzzle(); return; }
-      if (d.c4 != null && c) { pushMove(d.c4); return; }
-      if (d.rv != null && c) { pushMove(d.rv); return; }
+      if (d.act === 'pen' && p) { p.pen = !p.pen; renderPuzzle(); return; }
       if (d.bs != null && c) { pushMove('x' + d.bs); return; }
       if (d.ck != null && c) {
         const i = Number(d.ck);
@@ -690,20 +672,18 @@
         return;
       }
       if (d.sd != null && p) { p.sel = Number(d.sd); renderPuzzle(); return; }
-      if (d.num != null && p && p.sel >= 0) { sdPut(Number(d.num)); return; }
-      if (d.ng != null && p) { ngMark(Number(d.ng), p.mode); return; }
-      if (d.ft != null && p) {
-        const nb = G.ftMove(p.cells, Number(d.ft), p.data.n);
-        if (!nb) return;
-        p.cells = nb; p.moves++;
-        if (G.ftSolved(nb)) solved();
-        renderPuzzle();
-      }
+      if (d.num != null && p) { if (p.sel < 0) { toast('Сначала выберите клетку.'); return; } sdPut(Number(d.num)); }
     }
+    /** Цифра в выбранную клетку (0 — стереть). В режиме заметок цифра ставится маленькой карандашной пометкой */
     function sdPut(n) {
       const p = S.puz;
       if (!p || p.done || p.sel < 0 || p.data.puzzle[p.sel]) return;
-      p.cells[p.sel] = n;
+      if (p.pen && n && !p.cells[p.sel]) p.notes = G.sdNote(p.notes, p.sel, n);
+      else if (!n && !p.cells[p.sel]) p.notes = G.sdPlace(p.cells, p.notes, p.sel, 0).notes;
+      else {
+        const r = G.sdPlace(p.cells, p.notes, p.sel, p.cells[p.sel] === n ? 0 : n);
+        p.cells = r.cells; p.notes = r.notes;
+      }
       if (G.sdSolved(p.cells, p.data.solution)) solved();
       renderPuzzle();
     }
@@ -713,6 +693,7 @@
       if (e.code === 'Escape') { close(); if (o.standUp) o.standUp(); return true; }
       const p = S.puz;
       if (p && p.kind === 'sudoku' && !p.done) {
+        if (e.code === 'KeyN') { p.pen = !p.pen; renderPuzzle(); return true; }
         if (/^Digit[1-9]$|^Numpad[1-9]$/.test(e.code)) { sdPut(Number(e.code.slice(-1))); return true; }
         if (e.code === 'Backspace' || e.code === 'Delete' || e.code === 'Digit0') { sdPut(0); return true; }
         const mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 }[e.code];
@@ -728,7 +709,7 @@
     }
     function inviteMenu(otherUid, table) {
       S.table = table;
-      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="city-game-tile" data-inv="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
+      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="city-game-tile" data-inv="${k}"><span class="city-game-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span>${escText(d.name)}</span></button>`).join('');
       frame(`Позвать ${nameOf(otherUid)}`, `Столик ${table + 1}: вы сядете, коллега получит приглашение`, `<div class="city-game-tiles">${tiles}</div>`, '', false);
       ensure().querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => invite(otherUid, b.dataset.inv, table)));
       show();
