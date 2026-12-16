@@ -794,6 +794,9 @@
         <p id="dashSummary" class="mt-1.5 text-sm text-gray-500 dark:text-gray-400"></p>
       </div>
       <div class="flex items-center gap-2 shrink-0">
+        <button type="button" data-workday-entry title="Начать день" class="inline-flex items-center justify-center gap-2 h-11 px-3.5 sm:px-4 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-900/20 text-sm font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors">
+          <i data-lucide="sunrise" class="w-4 h-4"></i><span class="hidden sm:inline" data-workday-label>Начать день</span>
+        </button>
         <button onclick="promptJoinById()" title="Присоединиться к проекту по ID" class="inline-flex items-center justify-center gap-2 h-11 px-3.5 sm:px-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:border-gray-300 dark:hover:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors">
           <i data-lucide="key-round" class="w-4 h-4 text-indigo-500"></i><span class="hidden sm:inline">Войти по ID</span>
         </button>
@@ -3322,6 +3325,7 @@ document.addEventListener('keydown', (e) => {
 <script src="page-modal.js"></script>
 <script src="home.js"></script>
 <script src="status.js"></script>
+<script src="workday.js"></script>
 <script src="direct-call.js"></script>
 <script src="claude-connect.js"></script>
 <script src="first-steps.js"></script>
