@@ -200,3 +200,30 @@ test('счёт с коллегой и личные рекорды', () => {
   assert.deepStrictEqual(r.records['sudoku:1'], { ms: 200000, date: '2026-12-17' });
   assert.strictEqual(G.timeText(125000), '2:05');
 });
+
+test('в меню четыре игры, у ИИ и судоку есть уровень «Эксперт»', () => {
+  assert.deepStrictEqual(Object.keys(G.DUELS), ['chess', 'checkers', 'battleship']);
+  assert.deepStrictEqual(Object.keys(G.PUZZLES), ['sudoku']);
+  assert.strictEqual(G.LEVELS[3], 'Эксперт');
+  assert.strictEqual(G.DIFF[3], 'Эксперт');
+});
+
+test('эксперт: судоку с одним решением и мало подсказок, шашки думают быстро, морской бой топит флот', () => {
+  const s = G.sudoku('2026-12-16', 3);
+  assert.strictEqual(G.sdCount(s.puzzle, 2), 1);
+  assert.ok(s.puzzle.filter(Boolean).length <= 26);
+  const st = G.ckReplay([]);
+  const t = Date.now();
+  const m = G.ckBest(st.board, 1, 3, G.rng('e'));
+  assert.ok(st.moves.some((x) => G.ckKey(x) === m));
+  assert.ok(Date.now() - t < 3000);
+  const r = G.rng('fleet');
+  const fleet = G.bsFleet(r);
+  const shots = new Map();
+  for (let n = 0; n < 100 && [...shots.values()].filter((x) => x === 's').length < 10; n++) {
+    const i = G.bsBest(shots, 3, r);
+    assert.ok(i >= 0 && !shots.has(i));
+    shots.set(i, G.bsAnswer(fleet, [...shots].filter(([, x]) => x !== 'm').map(([k]) => k), i));
+  }
+  assert.strictEqual([...shots.values()].filter((x) => x === 's').length, 10);
+});
