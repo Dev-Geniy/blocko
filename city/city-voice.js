@@ -42,13 +42,20 @@
   function gain({ d, levelA = 0, levelB = 0, roomA = null, roomB = null }) {
     if (levelA !== levelB) return 0;
     if (roomA === roomB) return roomA ? 1 : falloff(d); // в одной комнате слышно всех
-    if (roomA === 'cabinet' || roomB === 'cabinet') return 0; // дверь кабинета закрыта
+    const cab = (r) => typeof r === 'string' && r.startsWith('cabinet');
+    if (cab(roomA) || cab(roomB)) return 0; // дверь кабинета закрыта
     return falloff(d) * GLASS;
   }
 
   /** В какой комнате точка (координаты относительно центра этажа); plan — officePlan */
   function roomAt(plan, x, z) {
     if (!plan) return null;
+    // свои кабинеты: 'cabinet' — руководителя, 'cabinet3' — кабинет номер 3
+    const cabs = plan.cabins || [];
+    for (let i = 0; i < cabs.length; i++) {
+      const r = cabs[i].rect;
+      if (x >= r.x1 && x <= r.x2 && z >= r.z1 && z <= r.z2) return i === 0 ? 'cabinet' : `cabinet${i}`;
+    }
     for (const k of ROOMS) {
       const r = plan[k];
       if (r && x >= r.x1 && x <= r.x2 && z >= r.z1 && z <= r.z2) return k;

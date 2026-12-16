@@ -123,7 +123,7 @@ const surfaces = new Map();
 export function surfaceTex(kind, repeat = 1) {
   const key = `${kind}|${repeat}`;
   if (surfaces.has(key)) return surfaces.get(key);
-  const N = kind === 'tiles' || kind === 'marble' || kind === 'wood' ? 256 : 128;
+  const N = kind === 'tiles' || kind === 'marble' || kind === 'wood' || kind === 'brick' || kind === 'concrete' ? 256 : 128;
   const c = document.createElement('canvas'); c.width = N; c.height = N;
   const ctx = c.getContext('2d');
   let seed = 7;
@@ -180,6 +180,29 @@ export function surfaceTex(kind, repeat = 1) {
       for (let x = N; x >= 0; x -= 16) ctx.lineTo(x, y + 0.8 + Math.sin(x / 40 + wob) * 2);
       ctx.fill();
     }
+  } else if (kind === 'brick') {
+    // кирпич: ряды со сдвигом на полкирпича, светлые швы, у каждого кирпича свой тон
+    ctx.fillStyle = '#e7e2dc'; ctx.fillRect(0, 0, N, N);
+    const bh = N / 8, bw = N / 4;
+    for (let r = 0; r < 8; r++) {
+      const off = r % 2 ? bw / 2 : 0;
+      for (let k = -1; k < 5; k++) {
+        const v = Math.round(222 + rnd() * 33);
+        ctx.fillStyle = `rgb(${v},${v - 8},${v - 14})`;
+        ctx.fillRect(k * bw + off + 2, r * bh + 2, bw - 4, bh - 4);
+      }
+    }
+    for (let i = 0; i < 1400; i++) { ctx.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.08)'; ctx.fillRect(rnd() * N, rnd() * N, 2, 2); }
+  } else if (kind === 'concrete') {
+    // бетон: мягкие пятна, мелкие поры и отверстия от опалубки
+    for (let i = 0; i < 40; i++) {
+      const g = ctx.createRadialGradient(rnd() * N, rnd() * N, 0, rnd() * N, rnd() * N, 30 + rnd() * 70);
+      g.addColorStop(0, `rgba(120,120,125,${0.06 + rnd() * 0.06})`); g.addColorStop(1, 'rgba(120,120,125,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, N, N);
+    }
+    for (let i = 0; i < 2500; i++) { ctx.fillStyle = rnd() < 0.6 ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.1)'; ctx.fillRect(rnd() * N, rnd() * N, 1, 1); }
+    ctx.fillStyle = 'rgba(0,0,0,0.12)';
+    for (const [x, y] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) { ctx.beginPath(); ctx.arc(x * N, y * N, 3, 0, Math.PI * 2); ctx.fill(); }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;

@@ -8,7 +8,7 @@ import * as F from './city-furniture.js';
 import { makePerson } from './city-person.js';
 
 const Office = window.BlockoCityOffice;
-const { W, D, H1, FH, SLAB } = Office.TOWER;
+const { H1, FH, SLAB } = Office.TOWER;
 const DOOR_W = 6; // вход с юга, к дороге
 
 const C = { glass: 0x93c5fd, frame: 0x334155, slab: 0xe4e4e7, core: 0xf4f4f5, accent: 0x2563eb, marble: 0xf1f0ee, dark: 0x27272a };
@@ -44,14 +44,16 @@ function glassPlane(w, h, material, repU, repV) {
 
 /**
  * Башня в точке (x, z). walls — общие стены города (у стен башни есть уровень lv), windows — что светится ночью.
- * Возвращает { x, z, W, D, plane, door, reception, elevator, inside(p), exit(p), setFloors(list), setCut(y), levels() }.
+ * W, D — размер здания: растёт, когда кабинетам команды не хватает места (Office.officeSize).
+ * Возвращает { x, z, W, D, plane, door, reception, elevator, inside(p), exit(p), setFloors(list), setCut(y), levels(), dispose() }.
  */
-export function buildTower(scene, { x, z, walls, windows }) {
+export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D = Office.TOWER.D }) {
   const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   scene.add(g);
-  const core = Office.liftCore();
+  const core = Office.liftCore(W, D);
+  const own = []; // свои стены: убрать при перестройке здания
   const cm = (color, extra) => clipMat(plane, color, extra);
   const M = {
     slab: cm(C.slab), core: cm(C.core), frame: cm(C.frame, { metalness: 0.5, roughness: 0.35 }), accent: cm(C.accent),
@@ -64,7 +66,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
     clippingPlanes: [plane], clipShadows: true,
   });
   const upperGlass = glassMat(upperTex), lobbyGlass = glassMat(lobbyTex);
-  const wallRect = (cx, cz, w, d, lv, list) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv }; walls.push(r); if (list) list.push(r); return r; };
+  const wallRect = (cx, cz, w, d, lv, list) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv }; walls.push(r); (list || own).push(r); return r; };
   // высокая стена: камера к ней подходит, а не смотрит сквозь неё
   const tallRect = (...a) => { const r = wallRect(...a); r.tall = true; return r; };
 
@@ -119,11 +121,12 @@ export function buildTower(scene, { x, z, walls, windows }) {
     [F.plant(1.6), -15.2, -1], [F.plant(1.8), -15.2, 9], [F.plant(1.6), 15.2, -1], [F.plant(1.8), 15.2, 12.5],
     [F.plant(1.4), -3.6, 14.2], [F.plant(1.4), 3.6, 14.2],
   ], { ox: x, oz: z });
-  for (const r of loungeRects) { r.lv = 0; walls.push(r); }
+  for (const r of loungeRects) { r.lv = 0; walls.push(r); own.push(r); }
 
   // скамья ожидания у лифта и табло этажей
-  const bench = F.sofa(0x64748b, 2.4); bench.position.set(-9.2, 0.04, -9.6); bench.rotation.y = Math.PI; lobby.add(bench);
-  wallRect(-9.2, -9.6, 2.4, 0.9, 0);
+  const benchX = core.cx + 10.6, benchZ = core.cz + 6.4;
+  const bench = F.sofa(0x64748b, 2.4); bench.position.set(benchX, 0.04, benchZ); bench.rotation.y = Math.PI; lobby.add(bench);
+  wallRect(benchX, benchZ, 2.4, 0.9, 0);
   const dirCanvas = document.createElement('canvas'); dirCanvas.width = 640; dirCanvas.height = 360;
   const dirTex = new THREE.CanvasTexture(dirCanvas); dirTex.colorSpace = THREE.SRGBColorSpace;
   const dirBoard = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.5), new THREE.MeshBasicMaterial({ map: dirTex }));
@@ -236,7 +239,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
       upper.add(plate);
       if (f.taken) {
         const lm = clipMat(plane, 0xfefce8, { emissive: 0xfff3c4, emissiveIntensity: 0 });
-        for (const lz of [-12, -4, 4, 12]) upper.add(box(W - 6, 0.06, 0.35, lm, 1.5, y + FH - SLAB - 0.08, lz, { cast: false }));
+        for (let lz = -D / 2 + 6; lz < D / 2 - 3; lz += 8) upper.add(box(W - 6, 0.06, 0.35, lm, 1.5, y + FH - SLAB - 0.08, lz, { cast: false }));
         lights.push({ material: lm });
         windows.push(lights[lights.length - 1]);
       }
@@ -255,6 +258,15 @@ export function buildTower(scene, { x, z, walls, windows }) {
   }
 
   const inside = (p) => Math.abs(p.x - x) < W / 2 && Math.abs(p.z - z) < D / 2;
+  /** Убрать здание целиком: сцена, стены, свет. Перед постройкой здания другого размера */
+  function dispose() {
+    clearUpper();
+    scene.remove(g);
+    g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose();
+    for (const r of own) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
+    own.length = 0;
+  }
   return {
     x, z, W, D, plane, group: g,
     door: { x, z: z + D / 2 + 2.5 },
@@ -265,7 +277,7 @@ export function buildTower(scene, { x, z, walls, windows }) {
     inside,
     // из любой точки лобби к выходу: на ось входа и наружу
     exit: (p) => [{ x: p.x, z: p.z }, { x: x + (p.x - x > 0 ? 2 : -2), z: Math.max(p.z, z - 4) }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
-    setFloors, setCut, levels: () => levels,
+    setFloors, setCut, dispose, levels: () => levels,
     cutFor: (level) => (level === 0 ? H1 - 1.2 : Office.levelY(level) + 3.6),
   };
 }

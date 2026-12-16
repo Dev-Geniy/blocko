@@ -384,7 +384,7 @@ function camHit(ox, oz, tx, tz) {
 // ---------- движение ----------
 function blocked(x, z, r) {
   const lv = S.level;
-  for (const w of world.walls) if ((w.lv || 0) === lv && x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
+  for (const w of world.walls) if (!w.off && (w.lv || 0) === lv && x + r > w.x1 && x - r < w.x2 && z + r > w.z1 && z - r < w.z2) return true;
   return false;
 }
 const floorAt = (l) => (l ? Office.levelY(l) : 0);
@@ -514,19 +514,58 @@ function statusLine(p) {
 }
 function hashCode(str) { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
-/** Кто за каким столом: все, кто в работе, — в офисе проекта, мимо стола, за которым сижу я */
+/** Чей кабинет: руководитель — в кабинете 0, дальше редакторы, потом зрители; кабинетов столько, сколько мест */
+function updateCabins() {
+  const r = S.office, b = S.board || {};
+  S.cabOf = r ? Office.assignCabins({ members: membersSorted(), users: b.users || {}, owner: b.owner, seats: r.desks.length }) : new Map();
+  S.cabUid = [];
+  for (const [uid, i] of S.cabOf) S.cabUid[i] = uid;
+}
+/** Мой кабинет: номер или −1 (мест не хватило — работаю за свободным столом) */
+const myCab = () => (S.cabOf && S.cabOf.has(S.uid) ? S.cabOf.get(S.uid) : -1);
+/** Кто за каким столом: у каждого, кто в работе, свой стол в своём кабинете; без кабинета — в кресла чилл-зоны */
 function updateSeating() {
   S.seating = new Map();
   const r = S.office;
   if (!r) return;
+  updateCabins();
   const uids = [...S.people.values()].filter((p) => p.status === 'desk' || (p.walk && p.walk.kind === 'arrive')).map((p) => p.uid);
-  const taken = new Set(S.myDesk ? [S.myDesk.desk.i] : []);
-  // стол руководителя в кабинете — только для владельца проекта; кому не хватило стола — в кресла чилл-зоны
-  if (!isBoss()) taken.add(0);
   S.extra = new Map();
-  for (const [uid, i] of Office.assignDesks(uids, r.desks.length, taken, (S.board && S.board.owner) || '')) {
-    if (i >= 0) S.seating.set(uid, i); else S.extra.set(uid, S.extra.size);
+  for (const uid of uids) {
+    const i = S.cabOf.has(uid) ? S.cabOf.get(uid) : -1;
+    if (i >= 0 && !(S.myDesk && S.myDesk.desk.i === i)) S.seating.set(uid, i); else S.extra.set(uid, S.extra.size);
   }
+  paintPlates();
+}
+/** Таблички на дверях: имя хозяина и лампочка статуса */
+function paintPlates() {
+  const r = S.office, b = S.board || {};
+  if (!r || !r.drawPlate) return;
+  const now = Date.now();
+  r.desks.forEach((d) => {
+    const uid = S.cabUid[d.i];
+    if (!uid) { r.drawPlate(d.i, '', 'away'); return; }
+    const u = (b.users || {})[uid] || {};
+    const name = uid === S.uid ? (u.name || S.name || 'Вы') : (u.name || 'Участник');
+    r.drawPlate(d.i, name, plateState(uid, now));
+  });
+}
+function plateState(uid, now) {
+  if (uid === S.uid) {
+    const st = BS ? BS.mine() : null;
+    if (st && BS.isDnd(st, now)) return 'dnd';
+    return st ? 'busy' : 'free';
+  }
+  const p = S.people.get(uid);
+  if (!p || p.status === 'away' || p.status === 'lk') return 'away';
+  const b = badgeOf(p, now);
+  return b.dnd ? 'dnd' : (b.text ? 'busy' : 'free');
+}
+/** Дверь кабинета закрыта для гостя, если хозяин просил не беспокоить */
+function doorLocked(i, uid) {
+  const owner = S.cabUid && S.cabUid[i];
+  if (!owner || owner === uid) return false;
+  return plateState(owner, Date.now()) === 'dnd';
 }
 /** Владелец проекта: ему стол и кабинет руководителя (в демо это вы) */
 const isBoss = () => !!(S.board && S.uid && S.board.owner === S.uid);
@@ -539,12 +578,12 @@ function setDeskTag(d, text) {
   if (!text) return;
   d.tag = labelSprite(text.length > 38 ? `${text.slice(0, 37)}…` : text, { size: 36, scale: 0.28, color: '#1e3a8a', bg: 'rgba(239,246,255,0.95)' });
   // сразу над монитором: читается как подпись экрана и не налезает на имя сидящего
-  d.tag.position.set(d.x, d.y + 1.78, d.z - 0.3);
+  d.tag.position.set(d.mon ? d.mon.x : d.x, d.y + 1.78, d.mon ? d.mon.z : d.z - 0.3);
   scene.add(d.tag);
 }
 
 /** Где сидит человек за столом: стул чуть ближе к столу, чем точка, куда к нему подходят */
-const sitSpot = (d) => ({ x: d.x, z: d.z + 0.9 });
+const sitSpot = (d) => (d.sit ? { x: d.sit.x, z: d.sit.z } : { x: d.x, z: d.z + 0.9 });
 /** Кому не хватило стола: садится в чилл-зоне, на диван или в кресло; мест нет — стоит у кухни */
 function restSpot(r, uid) {
   const list = r.chairs.filter((c) => c.zone === 'chill');
@@ -572,6 +611,8 @@ function startWalk(p, kind) {
     door: tower.door, front: { x: tower.x, z: tower.reception.z }, reception: tower.reception,
     hall: [{ x: tower.x, z: tower.reception.z }, { x: tower.x, z: tower.elevator.z }],
     lobbyLift: tower.elevator, officeLift: r.elevator, aisleX: r.aisleX, seat, level: r.level,
+    // к своему столу — через дверь своего кабинета
+    route: seat.desk && r.cabinRoute ? r.cabinRoute(seat.desk.i) : null,
   }, kind);
   p.walk = { kind, pts, len: Office.pathLength(pts), at: 0 };
 }
@@ -634,7 +675,7 @@ function updatePeople(dt, now) {
       const sp = spotOf(p);
       p.seatAt = { x: sp.x, z: sp.z };
       m.set(sp.x, r.y, sp.z);
-      p.mesh.rotation.y = sp.desk ? Math.PI : (sp.rot || 0);
+      p.mesh.rotation.y = sp.desk ? (sp.desk.face != null ? sp.desk.face : Math.PI) : (sp.rot || 0);
       if (sp.desk) { sp.desk.busy = true; sp.desk.who = p.card; state = 'sit'; } else if (sp.rest) state = 'rest';
       vis = S.level === r.level;
     }
@@ -808,13 +849,18 @@ function placeActions(type, near = {}) {
     }
     case 'seat': {
       const d = near.desk;
-      const mine = S.myDesk && S.myDesk.desk === d;
-      name = d.boss ? 'Стол руководителя' : (mine ? 'Мой стол' : 'Рабочее место');
-      if (d.boss && !isBoss()) {
-        note = 'Это кабинет руководителя проекта, здесь работает только он. Сесть можно за любой свободный стол, в переговорной, зале презентаций и чилл-зоне.';
+      const owner = S.cabUid ? S.cabUid[d.i] : '';
+      const mine = owner ? owner === S.uid : (S.myDesk && S.myDesk.desk === d);
+      const ownerName = (owner && (((S.board && S.board.users) || {})[owner] || {}).name) || 'коллега';
+      name = mine ? 'Мой кабинет' : d.boss ? 'Кабинет руководителя' : owner ? `Кабинет: ${ownerName}` : 'Свободный кабинет';
+      if (owner && !mine) {
+        note = d.boss
+          ? 'Это кабинет руководителя проекта, за этим столом работает только он. Поговорить можно здесь или в переговорной.'
+          : `Здесь работает ${ownerName}, за этим столом сидит только хозяин кабинета. ${myCab() >= 0 ? 'У вас свой кабинет: на двери ваше имя.' : 'Поговорить можно здесь или в переговорной.'}`;
         break;
       }
-      note = d.busy && !mine ? 'Здесь уже работает коллега. Сядьте за свободный стол.' : 'Сесть можно за любой свободный стол. На компьютере — настоящая доска проекта.';
+      if (!owner && myCab() >= 0) { note = 'Кабинет ждёт нового сотрудника. Ваш кабинет — с вашим именем на двери.'; break; }
+      note = mine ? 'Ваш кабинет. На компьютере — настоящая доска проекта.' : 'Кабинет пока свободен: можно поработать здесь. На компьютере — настоящая доска проекта.';
       acts.push(act('Сесть за компьютер', () => sitAt(d), { main: true, disabled: d.busy && !mine }));
       // Стол руководителя: экран команды — кто в работе, над чем, отчёты за день (workday.js)
       if (d.boss && WD && !DEMO && S.board && S.board.owner === S.uid) acts.push(act('Экран команды', () => WD.openTeam(S.boardId, 'now')));
@@ -824,7 +870,7 @@ function placeActions(type, near = {}) {
       const c = near.chair;
       if (c.game != null && games()) { gameActions(c, acts, (n, t) => { name = n; note = t; }); break; }
       name = ZONE_NAME[c.zone] || 'Кресло';
-      if (c.zone === 'cabinet' && !isBoss()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
+      if (c.zone === 'cabinet' && (c.cab || 0) !== myCab()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
       const taken = takenChairs();
       note = taken.has(c.i) ? 'Место занято. Сядете на ближайшее свободное рядом.' : 'Свободное место. Через кресла можно проходить, сесть — на любое.';
       acts.push(act('Сесть', () => sitChair(c), { main: true }));
@@ -1118,8 +1164,16 @@ function buildOffice() {
   const wasIn = !!S.room;
   if (S.office) { for (const d of S.office.desks) setDeskTag(d, ''); S.office.dispose(); }
   const name = Office.officeOf(S.board).name;
+  // кабинетов столько, сколько мест: не помещаются — здание становится больше
+  const size = Office.officeSize(S.seats);
+  if (world.resizeTower(size.W, size.D) && S.level === 0 && !tower.inside(S.pos)) {
+    const p = S.pos, m = 1.5;
+    if (Math.abs(p.x - tower.x) < tower.W / 2 + m && Math.abs(p.z - tower.z) < tower.D / 2 + m) teleport({ x: tower.door.x, z: tower.door.z + 1.5 });
+  }
   S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
   S.myDesk = null;
+  updateCabins();
+  paintPlates();
   drawTeamWall();
   if (wasIn) goOffice(true);
   else S.room = null;
@@ -1265,7 +1319,7 @@ function takenChairs() {
 function sitChair(c) {
   const r = S.office;
   if (!r) return;
-  const k = Office.pickChair(r.chairs, c.i, takenChairs(), { cabinet: isBoss() });
+  const k = Office.pickChair(r.chairs, c.i, takenChairs(), { cab: myCab() });
   if (k < 0) { toast(c.zone === 'cabinet' ? 'В кабинете руководителя сидит только он.' : 'Свободных мест рядом нет.'); return; }
   seatOn(k);
   if (k !== c.i) toast('Это место занято, вы сели рядом.');
@@ -1296,7 +1350,8 @@ function sitAt(d) {
   teleport(d.seat);
   const sp = sitSpot(d);
   S.me.position.set(sp.x, d.y, sp.z);
-  S.rot = Math.PI; S.me.rotation.y = Math.PI; cam.yaw = 0;
+  const face = d.face != null ? d.face : Math.PI;
+  S.rot = face; S.me.rotation.y = face; cam.yaw = face + Math.PI;
   openPc();
 }
 
@@ -1554,7 +1609,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, drawers: () => drawers };
+  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -1660,12 +1715,13 @@ function goalNow() {
     return { pt: tower.elevator, level: 0, text: 'Лифт в офис — в дальнем левом углу лобби' };
   }
   if (!steps.desk) {
-    const free = S.room.desks.filter((d) => !d.busy && !d.boss);
-    const list = free.length ? free : S.room.desks.filter((d) => !d.busy);
+    const own = S.room.desks[myCab()];
+    const free = own ? [own] : S.room.desks.filter((d) => !d.busy && !(S.cabUid && S.cabUid[d.i]));
+    const list = free;
     if (!list.length) return null;
     const p = S.pos;
     const d = list.reduce((a, b) => (Math.hypot(a.seat.x - p.x, a.seat.z - p.z) <= Math.hypot(b.seat.x - p.x, b.seat.z - p.z) ? a : b));
-    return { pt: d.seat, level: S.room.level, text: 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
+    return { pt: d.seat, level: S.room.level, text: own ? 'Ваш кабинет — дверь с вашим именем: за компьютером настоящая доска проекта' : 'Сядьте за свободный стол: на компьютере настоящая доска проекта' };
   }
   return null;
 }
@@ -1688,6 +1744,16 @@ function updateGoal(t) {
   }
 }
 
+/** Раздвижные двери кабинетов: открываются перед тем, кто подошёл (кроме чужого кабинета с «не беспокоить») */
+function updateDoors(dt) {
+  const r = S.office;
+  if (!r || !r.updateDoors) return;
+  const list = [];
+  if (S.level === r.level) list.push({ x: S.pos.x, z: S.pos.z, uid: S.uid });
+  for (const p of S.people.values()) if (p.mesh.visible && Math.abs(p.mesh.position.y - r.y) < 1) list.push({ x: p.mesh.position.x, z: p.mesh.position.z, uid: p.uid });
+  r.updateDoors(dt, list, doorLocked);
+}
+
 // ---------- цикл ----------
 let last = performance.now(), slowAcc = 0;
 function frame(nowPerf) {
@@ -1699,6 +1765,7 @@ function frame(nowPerf) {
   const t = nowPerf / 1000;
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updatePeople(dt, now);
+  updateDoors(dt);
   updateVoice(dt);
   updateCamera(dt);
   updateRoomLight(dt);
