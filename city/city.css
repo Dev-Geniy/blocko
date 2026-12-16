@@ -9,8 +9,18 @@
 .city-btn.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
 #cityMic.is-on { background: #16a34a; border-color: #16a34a; }
 #cityMic.is-muted { opacity: 0.55; }
-.city-pc-btn { height: 2rem; padding: 0 0.6rem; border-radius: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #e4e4e7; }
-.city-pc-btn:hover { background: #27272a; color: #fff; }
+/* Рабочий компьютер: офис за экраном размыт, сам экран — стекло с лёгкой прозрачностью */
+#cityPc { background: rgb(3 7 18 / 0.28); backdrop-filter: blur(10px) saturate(1.1); -webkit-backdrop-filter: blur(10px) saturate(1.1); opacity: 0; transition: opacity .22s ease; }
+#cityPc.is-open { opacity: 1; }
+#cityPc .city-pc-panel { background: rgb(15 23 42 / 0.72); border: 1px solid rgb(255 255 255 / 0.14); box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.08); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); transform: scale(.94); transition: transform .32s cubic-bezier(.2,.9,.25,1.05); }
+#cityPc.is-open .city-pc-panel { transform: none; }
+#cityPc .city-pc-bar { color: #e5e7eb; border-bottom: 1px solid rgb(255 255 255 / 0.08); scrollbar-width: none; }
+#cityPc iframe { background: rgb(255 255 255 / 0.86); border-radius: 0 0 1rem 1rem; }
+.dark #cityPc iframe { background: rgb(3 7 18 / 0.82); }
+.city-pc-btn { height: 2rem; padding: 0 0.6rem; border-radius: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #d4d4d8; display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; flex-shrink: 0; transition: background .15s, color .15s; }
+.city-pc-btn:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
+.city-pc-btn.is-on { background: rgb(59 130 246 / 0.25); color: #fff; }
+@media (prefers-reduced-motion: reduce) { #cityPc, #cityPc .city-pc-panel { transition: none; } }
 .city-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0; }
 .city-row + .city-row { border-top: 1px solid rgba(113, 113, 122, 0.15); }
 .city-act {
