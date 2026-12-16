@@ -34,7 +34,16 @@ export function buildDayReport({ name, boardTitle, boardId, day, tz }) {
   const start = Number(day.startAt) || 0, end = Number(day.endAt) || 0;
   const r = day.report || {};
   const parts = [];
-  if (start && end > start) parts.push(`День: ${hm(start, tz)}–${hm(end, tz)} (${durationText(end - start)})`);
+  if (start && end > start) {
+    // Обед и перерывы (учёт времени): внутри дня, открытый — до конца дня, наложения не дважды
+    const brk = (Array.isArray(day.breaks) ? day.breaks : [])
+      .map((b) => [Math.max(start, Number(b && b.from) || 0), Math.min(end, Number(b && b.to) > 0 ? Number(b.to) : end)])
+      .filter(([f, t]) => t > f).sort((a, b) => a[0] - b[0]);
+    let off = 0, cur = 0;
+    for (const [f, t] of brk) { const from = Math.max(f, cur); if (t > from) off += t - from; cur = Math.max(cur, t); }
+    const work = durationText(end - start - off);
+    parts.push(`День: ${hm(start, tz)}–${hm(end, tz)} (${off ? `${work} работы, перерывы ${durationText(off)}` : work})`);
+  }
   const done = clean(r.done, 3000), next = clean(r.next, 1500), blockers = clean(r.blockers, 1500);
   if (!done && !next && !blockers) parts.push('Закончил(а) день без отчёта.');
   if (done) parts.push(`Сделано:\n${done}`);

@@ -348,14 +348,20 @@ service cloud.firestore {
             && okDayText(r, 'done', 3000) && okDayText(r, 'next', 1500) && okDayText(r, 'blockers', 1500));
         }
         function okDay(d) {
-          return d.keys().hasOnly(['uid', 'date', 'startAt', 'endAt', 'report', 'doneCount', 'skipped', 'updatedAt', 'tgAt'])
+          return d.keys().hasOnly(['uid', 'date', 'startAt', 'endAt', 'report', 'doneCount', 'skipped', 'updatedAt', 'tgAt',
+              'breaks', 'lastSeenAt', 'autoClosed', 'fixed', 'edits'])
             && d.uid == uid()
             && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
             && dayId == uid() + '_' + d.date
             && d.startAt is number && d.get('endAt', 0) is number
             && d.get('doneCount', 0) is number && d.get('skipped', false) is bool
             && d.get('updatedAt', 0) is number
-            && okDayReport(d.get('report', null));
+            && okDayReport(d.get('report', null))
+            // Учёт времени: обеды и перерывы, последняя активность, «закрыт сам», правки с историей
+            && d.get('breaks', []) is list && d.get('breaks', []).size() <= 30
+            && d.get('edits', []) is list && d.get('edits', []).size() <= 20
+            && d.get('lastSeenAt', 0) is number
+            && d.get('autoClosed', false) is bool && d.get('fixed', false) is bool;
         }
         allow read: if signedIn() && (isOwnerOf(boardDoc(boardId))
           || dayId.matches('^' + uid() + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
