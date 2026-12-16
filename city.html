@@ -23,6 +23,7 @@
   <script src="worktime.js"></script>
   <script src="direct-call.js"></script>
   <script src="city/city-office.js"></script>
+  <script src="city/city-drawers.js"></script>
   <script src="city/city-look.js"></script>
 </head>
 <body class="bg-gray-950 text-gray-900 dark:text-gray-100 font-sans antialiased overflow-hidden select-none">
@@ -41,17 +42,36 @@
   </div>
 
   <!-- Верхняя панель -->
-  <header class="city-hud fixed top-0 inset-x-0 z-30 flex items-start gap-2 p-3 pointer-events-none">
-    <a href="index.html" class="pointer-events-auto flex items-center gap-2 h-11 pl-1.5 pr-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg" title="Вернуться в Blocko">
+  <header class="city-hud city-top fixed top-0 inset-x-0 z-30 flex items-center gap-2 px-3 py-2.5 pointer-events-none">
+    <a href="index.html" class="pointer-events-auto shrink-0 flex items-center gap-2 h-11 pl-1.5 pr-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 sm:bg-transparent sm:dark:bg-transparent backdrop-blur-xl sm:backdrop-blur-none border border-gray-200/80 dark:border-gray-800 sm:border-transparent sm:dark:border-transparent shadow-lg sm:shadow-none" title="Вернуться в Blocko">
       <span class="bg-gradient-to-br from-blue-500 to-indigo-600 p-1.5 rounded-xl text-white"><i data-lucide="layers" class="w-4 h-4"></i></span>
-      <span class="hidden sm:block text-sm font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">Office</span></span>
+      <span class="hidden lg:block text-sm font-bold tracking-tight">Blocko <span class="text-blue-600 dark:text-blue-400">Office</span></span>
     </a>
-    <span id="cityDemo" class="hidden pointer-events-auto h-11 items-center px-3 rounded-2xl bg-amber-500 text-white text-sm font-semibold shadow-lg">Демо</span>
+    <span id="cityDemo" class="hidden pointer-events-auto shrink-0 h-9 items-center px-3 rounded-xl bg-amber-500 text-white text-sm font-semibold shadow-lg">Демо</span>
+    <!-- Списки (шторки, клавиши 1–5) и окна (N, B, K, P). На телефоне — нижняя строка -->
+    <div id="cityBar" class="city-bar" role="toolbar" aria-label="Шторки и окна офиса">
+      <div id="cityLists" class="flex items-center gap-1"></div>
+      <span class="city-bar-sep" aria-hidden="true"></span>
+      <div id="cityTools" class="flex items-center gap-1"></div>
+    </div>
     <div class="flex-1"></div>
-    <button id="cityDayBtn" type="button" data-workday-entry data-workday-follow class="pointer-events-auto h-11 px-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center gap-1.5 text-sm font-semibold" title="Начать день"><i data-lucide="sunrise" class="w-5 h-5 text-emerald-600"></i><span class="hidden sm:inline" data-workday-label>Начать день</span></button>
-    <button id="cityPeopleBtn" type="button" class="pointer-events-auto w-11 h-11 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center" title="Коллеги"><i data-lucide="users" class="w-5 h-5"></i></button>
-    <button id="cityMeBtn" type="button" class="pointer-events-auto w-11 h-11 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center" title="Мой герой"><i data-lucide="user-round" class="w-5 h-5"></i></button>
+    <button id="cityDayBtn" type="button" data-workday-entry data-workday-follow class="pointer-events-auto shrink-0 h-11 px-3 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center gap-1.5 text-sm font-semibold" title="Начать день"><i data-lucide="sunrise" class="w-5 h-5 text-emerald-600"></i><span class="hidden sm:inline" data-workday-label>Начать день</span></button>
+    <button id="cityMeBtn" type="button" class="pointer-events-auto shrink-0 w-11 h-11 rounded-2xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg flex items-center justify-center" title="Мой герой"><i data-lucide="user-round" class="w-5 h-5"></i></button>
   </header>
+
+  <!-- Шторки списков: раскрываются вниз под шапкой, можно несколько рядом -->
+  <div id="cityDrawers" class="city-hud city-drawers" aria-live="polite"></div>
+
+  <!-- Окно инструмента: заметки, закладки, календарь, слайды -->
+  <div id="cityWin" class="city-hud hidden fixed inset-0 z-50 items-center justify-center p-2 sm:p-6 bg-gray-950/30" role="dialog" aria-modal="true" aria-labelledby="cityWinTitle">
+    <div class="city-win-panel w-full max-w-5xl h-[88vh] flex flex-col rounded-2xl border border-white/40 dark:border-gray-700/60 shadow-2xl overflow-hidden">
+      <div class="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-gray-200/70 dark:border-gray-800">
+        <div id="cityWinTitle" class="flex-1 min-w-0 flex items-center gap-2 font-semibold text-sm"></div>
+        <button id="cityWinClose" type="button" class="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" title="Закрыть (Esc)" aria-label="Закрыть"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="cityWinBody" class="flex-1 min-h-0 overflow-auto"></div>
+    </div>
+  </div>
 
   <!-- Статус связи -->
   <div id="cityNet" class="city-hud fixed left-1/2 -translate-x-1/2 top-[4.25rem] z-30 hidden px-3 py-1.5 rounded-xl bg-white/90 dark:bg-gray-900/90 border border-gray-200/80 dark:border-gray-800 shadow text-xs text-gray-600 dark:text-gray-300"></div>
@@ -93,7 +113,7 @@
   <button id="cityPlaceMini" type="button" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 items-center gap-2 h-10 pl-3 pr-2 rounded-full bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg text-sm font-medium" title="Показать подсказку (Esc)"><span id="cityPlaceMiniName"></span><span class="city-kbd" aria-hidden="true">E</span></button>
 
   <!-- Нижняя панель -->
-  <nav class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
+  <nav id="cityNav" class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
     <button id="cityHelpBtn" type="button" class="city-btn pointer-events-auto" title="Как ходить и что делать" aria-label="Как ходить и что делать"><i data-lucide="circle-help" class="w-5 h-5"></i></button>
     <button id="cityCam" type="button" class="city-btn pointer-events-auto" title="Камера от 3-го или 1-го лица (C)"><i data-lucide="user-round" class="w-5 h-5"></i></button>
   </nav>

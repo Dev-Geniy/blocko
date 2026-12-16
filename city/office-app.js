@@ -5,6 +5,7 @@ import { THREE, buildOfficeWorld, labelSprite } from './office-world.js';
 import { makePerson, setPersonName, setPersonBadge, setPersonLook, animatePerson } from './city-person.js';
 import { connectRoom, demoRoom } from './city-net.js';
 import { buildRoom } from './city-rooms.js';
+import { initDrawers } from './office-drawers.js';
 
 const Office = window.BlockoCityOffice;
 const Look = window.BlockoCityLook;
@@ -22,6 +23,7 @@ const icons = () => window.lucide && window.lucide.createIcons();
 
 // ---------- сцена ----------
 const canvas = $('cityCanvas');
+let drawers = null; // шапка со шторками (office-drawers.js), появляется с первым проектом
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (window.__officeNo3d) throw new Error('Браузер не запускает 3D');
 let renderer;
@@ -137,7 +139,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyE') { const b = $('cityPlaceActions').querySelector('.is-main'); if (b && !b.disabled) b.click(); }
   if (e.code === 'Escape') {
-    // сначала закрываем открытое окно; если окон нет — прячем или возвращаем подсказку у места
+    // сначала окно инструмента и режим «всё спрятано», потом окна офиса; если окон нет — прячем или возвращаем подсказку у места
+    if (drawers && drawers.escape()) return;
     const open = !$('citySheet').classList.contains('hidden') || !$('cityPc').classList.contains('hidden') || !$('cityHelp').classList.contains('hidden');
     if (open) { closeSheet(); closePc(); if (!$('cityHelp').classList.contains('hidden')) closeHelp(); } else togglePlace();
   }
@@ -173,6 +176,13 @@ const indoors = () => S.level > 0 || tower.inside(S.pos);
 const pitchLimits = () => (indoors() ? [-0.15, 1.2] : [0.02, 1.25]);
 const distLimits = () => (indoors() ? [2.2, 12] : [3, 26]);
 const LOOK_LIMITS = [-1.1, 1.2]; // от 1-го лица: вверх и вниз
+/** Осмотреться мышью без нажатия (режим «всё спрятано», мышь захвачена) */
+function lookBy(dx, dy) {
+  cam.manualUntil = performance.now() + 2500;
+  cam.yaw -= dx * 0.004;
+  if (S.cam === 'first') cam.look = Math.max(LOOK_LIMITS[0], Math.min(LOOK_LIMITS[1], cam.look + dy * 0.003));
+  else { const [lo, hi] = pitchLimits(); cam.pitch = Math.max(lo, Math.min(hi, cam.pitch + dy * 0.003)); }
+}
 
 function applyCam() {
   if (S.me) S.me.visible = S.cam !== 'first';
@@ -570,6 +580,7 @@ async function pollPresence() {
     });
   } catch (e) { /* нет доступа — покажем без статусов */ }
   S.presLoaded = true;
+  if (drawers) drawers.refresh('people');
 }
 
 // ---------- день и ночь ----------
@@ -864,7 +875,8 @@ function lookEditorHtml(look, group) {
 const LOOK_TABS = [['face', 'Лицо', 'smile'], ['clothes', 'Одежда', 'shirt'], ['acc', 'Аксессуары', 'glasses'], ['profile', 'Профиль', 'settings-2']];
 $('citySheetClose').addEventListener('click', closeSheet);
 
-$('cityPeopleBtn').addEventListener('click', () => {
+// Коллеги: список в шторке «Онлайн» (office-drawers.js)
+function peopleHtml() {
   const now = Date.now();
   const list = Array.from(S.people.values()).map((p) => ({ p, st: statusOf(p, now) }));
   const order = { city: 0, desk: 1, lk: 2, away: 3 };
@@ -877,20 +889,34 @@ $('cityPeopleBtn').addEventListener('click', () => {
       <span class="text-lg" aria-hidden="true">📋</span>
       <span class="flex-1 min-w-0"><span class="block font-medium">Команда сегодня и отчёты</span><span class="block text-xs text-gray-500 truncate">Кто в работе, что сделано за день</span></span>
     </button>` : '';
-  const html = mineBtn + teamBtn + (list.length ? list.map(({ p }) => `
+  return mineBtn + teamBtn + (list.length ? list.map(({ p }) => `
     <div class="city-row">
       <span class="city-dot" style="background:${dotOf(p, now)}"></span>
       <span class="flex-1 min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span><span class="block text-xs text-gray-500">${esc(statusLine(p))}</span></span>
       ${canCall() ? `<button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-call="${esc(p.uid)}" title="Позвонить" aria-label="Позвонить ${esc(p.name)}"><i data-lucide="phone" class="w-4 h-4 text-emerald-500"></i></button>` : ''}
-      <button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-msg="${esc(p.uid)}" title="Написать"><i data-lucide="message-circle" class="w-4 h-4 text-blue-500"></i></button>
-    </div>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>');
-  openSheet('Коллеги', html);
+      <button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-msg="${esc(p.uid)}" title="Написать" aria-label="Написать ${esc(p.name)}"><i data-lucide="message-circle" class="w-4 h-4 text-blue-500"></i></button>
+    </div>`).join('') : '<p class="city-empty">В этом проекте пока только вы.</p>');
+}
+function bindPeople(root) {
   if (BS) BS.paint(); // кнопка «Мой статус» открывает окно статуса сама (status.js)
-  const tb = $('citySheetBody').querySelector('[data-wd-team]');
-  if (tb) tb.addEventListener('click', () => { closeSheet(); WD.openTeam(S.boardId, 'now'); });
-  $('citySheetBody').querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
-  $('citySheetBody').querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => { closeSheet(); callPerson(b.dataset.call); }));
-});
+  const tb = root.querySelector('[data-wd-team]');
+  if (tb) tb.addEventListener('click', () => WD.openTeam(S.boardId, 'now'));
+  root.querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
+  root.querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => callPerson(b.dataset.call)));
+}
+/** Сколько в сети: коллеги в офисе, за доской или в кабинете, и вы */
+function onlineCount(now) {
+  let n = S.uid ? 1 : 0;
+  for (const p of S.people.values()) if (statusOf(p, now) !== 'away') n += 1;
+  return n;
+}
+/** Кто какую задачу открыл на доске прямо сейчас */
+function workingNow() {
+  const now = Date.now();
+  const out = [];
+  for (const p of S.people.values()) if (statusOf(p, now) === 'desk' && p.card) out.push({ name: p.name, card: p.card });
+  return out;
+}
 
 // Звонок 1 на 1 коллеге по проекту (direct-call.js): напрямую, бесплатно
 function canCall() { return !DEMO && !!(window.BlockoDirectCall && window.BlockoDirectCall.supported()); }
@@ -1006,7 +1032,7 @@ function goOffice(quiet) {
   S.level = r.level;
   teleport(liftOut(r.elevator));
   S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
-  watchScreen(true);
+  drawScreen();
   if (quiet !== true) toast(`${Office.floorLabel(r.idx)}: офис «${r.name}»`);
   stepDone('office');
   renderPlace(true);
@@ -1015,7 +1041,6 @@ function goOffice(quiet) {
 function goLobby() {
   S.room = null;
   S.level = 0;
-  watchScreen(false);
   teleport(liftOut(tower.elevator));
   S.rot = Math.PI / 2; S.me.rotation.y = S.rot; cam.yaw = S.rot + Math.PI;
   toast('Этаж 1: лобби и ресепшен');
@@ -1054,15 +1079,19 @@ function drawScreen() {
   r.drawBoard(columns, S.cards);
 }
 
-/** Большой экран: доска выбранной вкладки, только просмотр. Слушаем задачи, пока герой в офисе */
+/** Задачи проекта: большой экран (только просмотр) и шторки «Задачи команды», «Мои задачи». Слушаем, пока открыт проект */
 function watchScreen(on) {
   if (S.cardsUnsub) { S.cardsUnsub(); S.cardsUnsub = null; }
   clearTimeout(S.screenTimer);
-  if (!on || !S.office) return;
-  if (DEMO) { S.cards = demoCards(); drawScreen(); return; }
+  S.cards = [];
+  if (!on || !S.boardId) return;
+  if (DEMO) { S.cards = demoCards(); drawScreen(); if (drawers) drawers.refresh('cards'); return; }
   try {
-    S.cardsUnsub = db.collection('boards').doc(S.boardId).collection('cards').onSnapshot((snap) => {
+    const boardId = S.boardId;
+    S.cardsUnsub = db.collection('boards').doc(boardId).collection('cards').onSnapshot((snap) => {
+      if (boardId !== S.boardId) return;
       S.cards = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (drawers) drawers.refresh('cards');
       clearTimeout(S.screenTimer);
       S.screenTimer = setTimeout(drawScreen, 400);
     }, () => { /* нет доступа — экран останется пустым */ });
@@ -1195,7 +1224,7 @@ function gate(text, actions = []) {
 function enterBoard(boardId, board, { up } = {}) {
   const wasUp = !!S.room;
   const goUp = up === undefined ? wasUp : !!up;
-  if (wasUp) { S.room = null; S.level = 0; watchScreen(false); }
+  if (wasUp) { S.room = null; S.level = 0; }
   S.boardId = boardId;
   S.board = board;
   try { localStorage.setItem('blocko_city_board', boardId); } catch (e) { /* ок */ }
@@ -1215,6 +1244,7 @@ function enterBoard(boardId, board, { up } = {}) {
   tower.setFloors(Office.towerFloors(S.boards, boardId));
   S.seats = Office.seatsFor(null);
   buildOffice();
+  watchScreen(true);
   if (goUp) goOffice(); else if (wasUp) goLobby();
   // Кнопка «Начать день» в офисе — для этого проекта (в демо её нет)
   if (WD && !DEMO) WD.bindBoard(boardId);
@@ -1231,6 +1261,12 @@ function enterBoard(boardId, board, { up } = {}) {
   });
   if (DEMO) setNet('on');
   room.api.open();
+  if (!drawers) drawers = initDrawers({
+    S, DEMO, esc, icons, toast, canvas, lookBy, peopleHtml, bindPeople, onlineCount, workingNow,
+    db: () => (DEMO ? null : db),
+    openBoard: () => openPc(),
+  });
+  if (drawers) drawers.onBoard();
   if (DEMO) applyDemoPres(); else pollPresence();
 }
 
@@ -1268,11 +1304,12 @@ function applyDemoPres() {
   const pres = (S.demoPres || {})[S.boardId] || {};
   for (const [id, v] of Object.entries(pres)) { const p = S.people.get(id); if (p) p.pres = v; }
   S.presLoaded = true;
+  if (drawers) drawers.refresh('people');
 }
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace };
+  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, drawers: () => drawers };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -1331,7 +1368,10 @@ function showHelp() {
       [key('Мышь'), 'зажмите и ведите — осмотреться, колесо — ближе или дальше'],
       [key('E'), 'действие рядом: вызвать лифт, сесть за компьютер'],
       [key('Esc'), 'спрятать подсказку у места, ещё раз — вернуть'],
-      [key('C'), 'камера от 3-го или от 1-го лица']];
+      [key('C'), 'камера от 3-го или от 1-го лица'],
+      [`${key('1')}–${key('5')}`, 'шторки: чат, онлайн, задачи команды, мои задачи, встречи'],
+      [`${key('N')}${key('B')}${key('K')}${key('P')}`, 'заметки, закладки, календарь, слайды'],
+      [key('Пробел'), 'спрятать всё и курсор, ещё раз — вернуть']];
   $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[7.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
     + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';
   $('cityHelp').classList.remove('hidden');
