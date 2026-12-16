@@ -37,7 +37,7 @@ const mesh = (geo, m, x, y, z, cast = true) => { const o = new THREE.Mesh(geo, m
 function deskSet(w, topMat, screenMat, boss) {
   const t = new THREE.Group();
   const dark = mat(0x3f3f46), metal = mat(0x71717a, { metalness: 0.5, roughness: 0.4 });
-  t.add(softBlock(w, 0.05, 1.0, topMat, 0, 0.72, 0, { r: 0.02 }));
+  const top = softBlock(w, 0.05, 1.0, topMat, 0, 0.72, 0, { r: 0.02 }); t.add(top);
   for (const sx of [-1, 1]) t.add(mesh(G.leg, metal, sx * (w / 2 - 0.08), 0.36, 0));
   t.add(box(w - 0.2, 0.4, 0.03, dark, 0, 0.5, -0.46, { cast: false }));
   // монитор
@@ -55,9 +55,10 @@ function deskSet(w, topMat, screenMat, boss) {
   const chair = new THREE.Group(); chair.position.set(0, 0, 0.85);
   const fabric = mat(boss ? 0x1f2937 : 0x334155);
   chair.add(mesh(G.star, dark, 0, 0.04, 0)); chair.add(mesh(G.pole, metal, 0, 0.25, 0));
-  chair.add(mesh(G.seat, fabric, 0, 0.48, 0)); chair.add(mesh(G.back, fabric, 0, 0.85, 0.25));
+  const seat = mesh(G.seat, fabric, 0, 0.48, 0), back = mesh(G.back, fabric, 0, 0.85, 0.25);
+  chair.add(seat); chair.add(back);
   t.add(chair);
-  return { group: t, screen: scr };
+  return { group: t, screen: scr, top, fabric: [seat, back] };
 }
 
 // Стекло перегородок: светлое, полупрозрачное, общее на весь этаж
@@ -312,7 +313,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     return {
       i, cab: sp.cab, boss: sp.boss, face: sp.face, x: x + sp.dx, z: z + sp.dz, y,
       seat: { x: x + sp.seat.x, z: z + sp.seat.z }, sit: { x: x + sp.dx - fx * 0.9, z: z + sp.dz - fz * 0.9 }, mon: { x: x + sp.dx + fx * 0.3, z: z + sp.dz + fz * 0.3 },
-      screen: screenMat, busy: false, tag: null, group: set.group,
+      screen: screenMat, busy: false, tag: null, group: set.group, top: set.top, fabric: set.fabric,
     };
   });
 
@@ -361,6 +362,256 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   for (const c of plan.cabins) if (!c.boss) {
     const front = c.wallX + c.dir * (c.rect.x2 - c.rect.x1);
     put([[F.plant(1.5), front - c.dir * 0.5, c.rect.z1 + 0.55], [F.floorLamp(), c.wallX + c.dir * 0.5, c.rect.z1 + 0.5]]);
+  }
+
+  // ---------- вещи на стене каждого кабинета (этап 8) ----------
+  // Доска «Мои задачи», часы, календарь, листочки, картина. Данные — из окон верхней панели (office-app.js):
+  // у своего кабинета — свои задачи, заметки и учёт дня; у чужих — те же вещи без личного текста.
+  const CabK = window.BlockoCabinet;
+  const canvasTex = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; textures.push(t); return { c, t, ctx: c.getContext('2d') }; };
+  const FONT = 'Inter, system-ui, sans-serif';
+  function wrapLines(ctx, text, max, rows) {
+    const words = String(text || '').split(/\s+/);
+    const out = [];
+    let line = '';
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w;
+      if (ctx.measureText(next).width <= max) { line = next; continue; }
+      if (line) out.push(line);
+      line = w;
+      if (out.length === rows) break;
+    }
+    if (out.length < rows && line) out.push(line);
+    if (out.length > rows) out.length = rows;
+    if (out.length === rows && words.join(' ').length > out.join(' ').length) out[rows - 1] = cut(ctx, `${out[rows - 1]}…`, max);
+    return out.map((l) => cut(ctx, l, max));
+  }
+  function paintBoard(k, face) {
+    const { ctx, c, t } = k;
+    const Wc = c.width, Hc = c.height;
+    ctx.clearRect(0, 0, Wc, Hc);
+    ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.roundRect(0, 0, Wc, Hc, 18); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(10, 10, Wc - 20, Hc - 20, 12); ctx.fill();
+    ctx.fillStyle = '#0f172a'; ctx.font = `700 34px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillText('Мои задачи', 32, 46);
+    if (!face) {
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = '#eff6ff'; ctx.beginPath(); ctx.roundRect(28, 84 + i * 66, Wc - 56, 52, 10); ctx.fill(); }
+      t.needsUpdate = true; return;
+    }
+    if (face.urgent) { const tx = `${face.urgent} срочно`; ctx.font = `600 24px ${FONT}`; const w = ctx.measureText(tx).width + 28; ctx.fillStyle = '#fee2e2'; ctx.beginPath(); ctx.roundRect(Wc - 32 - w, 28, w, 38, 19); ctx.fill(); ctx.fillStyle = '#b91c1c'; ctx.fillText(tx, Wc - 18 - w, 47); }
+    if (!face.items.length) { ctx.fillStyle = '#64748b'; ctx.font = `500 26px ${FONT}`; ctx.fillText('Задач на вас пока нет', 32, 130); }
+    face.items.forEach((it, i) => {
+      const yy = 84 + i * 56;
+      ctx.fillStyle = it.mark === 'Просрочено' ? '#fef2f2' : it.mark ? '#fffbeb' : '#eff6ff';
+      ctx.beginPath(); ctx.roundRect(28, yy, Wc - 56, 48, 10); ctx.fill();
+      let right = Wc - 44;
+      if (it.mark) { ctx.font = `600 20px ${FONT}`; ctx.fillStyle = it.mark === 'Просрочено' ? '#b91c1c' : '#b45309'; ctx.textAlign = 'right'; ctx.fillText(it.mark, right, yy + 24); right -= ctx.measureText(it.mark).width + 16; ctx.textAlign = 'left'; }
+      ctx.fillStyle = '#1e293b'; ctx.font = `500 24px ${FONT}`; ctx.fillText(cut(ctx, it.title, right - 44), 44, yy + 24);
+    });
+    if (face.more) { ctx.fillStyle = '#64748b'; ctx.font = `500 21px ${FONT}`; ctx.fillText(`и ещё ${face.more}`, 32, Hc - 28); }
+    t.needsUpdate = true;
+  }
+  function paintStickers(k, st) {
+    const { ctx, c, t } = k;
+    ctx.clearRect(0, 0, c.width, c.height);
+    const cols = ['#fde68a', '#fef08a', '#fed7aa', '#bbf7d0'];
+    const items = st ? st.items : [];
+    for (let i = 0; i < 4; i++) {
+      const cx = 16 + (i % 2) * 200, cy = 14 + Math.floor(i / 2) * 176;
+      const has = !st || i < items.length || (i === 0 && !items.length);
+      if (!has) continue;
+      ctx.save(); ctx.translate(cx + 90, cy + 80); ctx.rotate(((i * 37) % 7 - 3) * 0.012);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-84, -74, 172, 156);
+      ctx.fillStyle = cols[i]; ctx.fillRect(-88, -78, 172, 156);
+      ctx.fillStyle = 'rgba(0,0,0,0.06)'; ctx.fillRect(-88, -78, 172, 16);
+      const text = st ? (items[i] || (i === 0 ? 'Заметок пока нет. Нажмите, чтобы написать.' : '')) : '';
+      if (text) {
+        ctx.fillStyle = '#3f3f46'; ctx.font = `500 21px ${FONT}`; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+        wrapLines(ctx, text, 150, 4).forEach((l, r) => ctx.fillText(l, -76, -52 + r * 28));
+      }
+      ctx.restore();
+    }
+    if (st && st.more) { ctx.fillStyle = '#52525b'; ctx.font = `600 20px ${FONT}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'right'; ctx.fillText(`+${st.more}`, c.width - 10, c.height - 4); }
+    t.needsUpdate = true;
+  }
+  function paintClock(k, face) {
+    const { ctx, c, t } = k;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.roundRect(0, 0, c.width, c.height, 26); ctx.fill();
+    ctx.fillStyle = '#f8fafc'; ctx.font = `700 92px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(face.time, c.width / 2, face.line ? 78 : c.height / 2);
+    if (face.line) {
+      if (face.on) { ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(34, 168, 9, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#cbd5e1'; ctx.font = `500 26px ${FONT}`; ctx.fillText(cut(ctx, face.line, c.width - 70), c.width / 2 + (face.on ? 10 : 0), 168);
+    }
+    t.needsUpdate = true;
+  }
+  function paintCalendar(k, face) {
+    const { ctx, c, t } = k;
+    const Wc = c.width;
+    ctx.clearRect(0, 0, Wc, c.height);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(0, 0, Wc, c.height, 14); ctx.fill();
+    ctx.fillStyle = '#dc2626'; ctx.beginPath(); ctx.roundRect(0, 0, Wc, 70, [14, 14, 0, 0]); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = `700 30px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(face.title, Wc / 2, 36);
+    const cw = (Wc - 24) / 7;
+    ctx.font = `600 18px ${FONT}`; ctx.fillStyle = '#64748b';
+    face.head.forEach((h, i) => ctx.fillText(h, 12 + cw * i + cw / 2, 92));
+    face.weeks.forEach((w, r) => w.forEach((d, i) => {
+      if (!d) return;
+      const cx = 12 + cw * i + cw / 2, cy = 130 + r * 44;
+      if (d === face.today) { ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(cx, cy, 19, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffffff'; }
+      else ctx.fillStyle = i >= 5 ? '#dc2626' : '#1e293b';
+      ctx.font = `${d === face.today ? 700 : 500} 21px ${FONT}`;
+      ctx.fillText(String(d), cx, cy + 1);
+    }));
+    t.needsUpdate = true;
+  }
+  const picCache = new Map();
+  function paintPicture(k, id, img) {
+    const { ctx, c, t } = k;
+    const Wc = c.width, Hc = c.height;
+    if (img) {
+      const s = Math.max(Wc / img.width, Hc / img.height);
+      ctx.drawImage(img, (Wc - img.width * s) / 2, (Hc - img.height * s) / 2, img.width * s, img.height * s);
+      t.needsUpdate = true; return;
+    }
+    const p = (CabK && CabK.PICTURES.find((x) => x.id === id)) || { colors: [0x7dd3fc, 0x0369a1, 0xfde68a] };
+    const [a, b, sun] = p.colors.map(hex);
+    const sky = ctx.createLinearGradient(0, 0, 0, Hc); sky.addColorStop(0, a); sky.addColorStop(1, '#ffffff');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, Wc, Hc);
+    ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(Wc * 0.74, Hc * 0.3, Hc * 0.12, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = b;
+    if (id === 'mountains') { ctx.beginPath(); ctx.moveTo(0, Hc); ctx.lineTo(Wc * 0.3, Hc * 0.35); ctx.lineTo(Wc * 0.52, Hc * 0.7); ctx.lineTo(Wc * 0.75, Hc * 0.42); ctx.lineTo(Wc, Hc); ctx.fill(); }
+    else if (id === 'forest') { for (let i = 0; i < 9; i++) { const x0 = i * Wc / 8, h = Hc * (0.45 + (i % 3) * 0.1); ctx.beginPath(); ctx.moveTo(x0 - 34, Hc); ctx.lineTo(x0, Hc - h); ctx.lineTo(x0 + 34, Hc); ctx.fill(); } }
+    else if (id === 'city') { for (let i = 0; i < 10; i++) { const h = Hc * (0.25 + ((i * 7) % 5) * 0.1); ctx.fillRect(i * Wc / 10 + 3, Hc - h, Wc / 10 - 6, h); } ctx.fillStyle = sun; for (let i = 0; i < 24; i++) ctx.fillRect(((i * 53) % Wc), Hc - 20 - ((i * 29) % 90), 6, 8); }
+    else if (id === 'abstract') { ctx.globalAlpha = 0.85; ctx.fillRect(Wc * 0.1, Hc * 0.2, Wc * 0.35, Hc * 0.6); ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(Wc * 0.62, Hc * 0.6, Hc * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    else if (id === 'own') { ctx.fillStyle = '#9ca3af'; ctx.font = `600 30px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Своя картинка', Wc / 2, Hc / 2); }
+    else { ctx.beginPath(); ctx.moveTo(0, Hc * 0.62); for (let x2 = 0; x2 <= Wc; x2 += 20) ctx.lineTo(x2, Hc * 0.62 + Math.sin(x2 / 40) * 8); ctx.lineTo(Wc, Hc); ctx.lineTo(0, Hc); ctx.fill(); }
+    t.needsUpdate = true;
+  }
+  function presetTex(id) {
+    if (!picCache.has(id)) { const k = canvasTex(480, 320); paintPicture(k, id); picCache.set(id, k.t); }
+    return picCache.get(id);
+  }
+  // общие для чужих кабинетов: без личного текста; календарь и время у всех одинаковые
+  const gen = { board: canvasTex(640, 380), stick: canvasTex(416, 360), clock: canvasTex(372, 204), cal: canvasTex(320, 400) };
+  paintBoard(gen.board, null);
+  paintStickers(gen.stick, null);
+  const clockNow = () => (CabK ? CabK.clockFace(Date.now(), null) : { time: '', line: '' });
+  paintClock(gen.clock, { time: clockNow().time, line: '' });
+  if (CabK) paintCalendar(gen.cal, CabK.calendarFace(new Date()));
+  const basic = (k) => new THREE.MeshBasicMaterial({ map: k.t || k, transparent: true });
+  const genM = { board: basic(gen.board), stick: basic(gen.stick), clock: basic(gen.clock), cal: basic(gen.cal) };
+  const wallHits = [];
+  const frameM = mat(0x3f3f46, { roughness: 0.6 });
+  const cabWall = plan.cabins.map((c) => {
+    const off = c.boss ? 2.4 : 1.85;
+    const wx = c.wallX + c.dir * 0.135;
+    const item = (kind, w, h, m, cz, yy) => {
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+      o.rotation.y = c.dir * Math.PI / 2; o.position.set(wx, yy, cz);
+      o.userData.hit = { kind, cab: c.i };
+      g.add(o); wallHits.push(o); return o;
+    };
+    // картина в рамке
+    const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, c.cz - off, { cast: false }); g.add(fr);
+    const picMat = new THREE.MeshBasicMaterial({ map: presetTex(CabK ? CabK.DEF.pic : 'sea') });
+    const pic = item('picture', 1.2, 0.8, picMat, c.cz - off, 2.17);
+    pic.position.x = c.wallX + c.dir * 0.165;
+    return {
+      i: c.i,
+      board: item('tasks', 1.6, 0.95, genM.board, c.cz, 2.05),
+      clock: item('clock', 0.62, 0.34, genM.clock, c.cz, 2.78),
+      cal: item('calendar', 0.8, 1.0, genM.cal, c.cz + off, 1.9),
+      stick: item('stickers', 1.04, 0.9, genM.stick, c.cz - off, 1.25),
+      pic, picMat, picKey: '',
+    };
+  });
+  // «Обустроить кабинет»: облицовка сплошной стены, плафон, мебель (один источник света — в своём кабинете)
+  const plainWall = mat(0xffffff);
+  const liners = plan.cabins.map((c) => {
+    const len = c.rect.z2 - c.rect.z1 - 0.06;
+    const o = box(0.012, 3.15, len, plainWall, c.wallX + c.dir * 0.126, 1.6, (c.rect.z1 + c.rect.z2) / 2, { cast: false });
+    g.add(o); return o;
+  });
+  const lamps = plan.cabins.map((c) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 0.7, roughness: 0.4 });
+    const cx = (c.rect.x1 + c.rect.x2) / 2;
+    const o = box(1.3, 0.04, 1.3, m, cx, 2.97, c.cz, { cast: false }); g.add(o);
+    return { m, cx };
+  });
+  const cabLight = new THREE.PointLight(0xfff4e0, 0, 7.5, 1.6);
+  cabLight.visible = false; g.add(cabLight);
+  const deskOfCab = (i) => desks.find((d) => d.cab === i);
+  const looks = [];
+  /** Вид кабинета i по настройкам (cabinet-logic normCabinet); img — своя картинка для картины */
+  function setLook(i, look, img) {
+    const c = plan.cabins[i];
+    if (!c || !CabK) return;
+    const v = CabK.normCabinet(look);
+    const wc = (CabK.WALLS.find((q) => q.id === v.wall) || {}).color || 0xffffff;
+    liners[i].material = v.mat === 'plain' ? mat(wc) : texMat(v.mat, v.mat === 'brick' ? 3 : 2, wc, { roughness: 0.9 });
+    const L = CabK.lightOf(v);
+    lamps[i].m.emissive.setHex(L.color); lamps[i].m.emissiveIntensity = 0.3 + L.intensity * 0.6;
+    if (i === mineI) { cabLight.color.setHex(L.color); cabLight.intensity = L.intensity * 2.2; }
+    const set = CabK.SETS.find((q) => q.id === v.set) || CabK.SETS[0];
+    const d = deskOfCab(i);
+    if (d) {
+      d.top.material = texMat('wood', 1, set.desk, { roughness: 0.45 });
+      for (const f of d.fabric) f.material = mat(set.chair);
+    }
+    setPicture(i, v.pic, v.pic === 'own' ? img : null);
+    looks[i] = v;
+  }
+  let mineK = null, mineI = -1;
+  /** Чей кабинет мой: туда — свои задачи, заметки и учёт дня; остальным — общие картинки */
+  function setMine(i) {
+    if (i === mineI) return;
+    const prev = cabWall[mineI];
+    if (prev) { prev.board.material = genM.board; prev.stick.material = genM.stick; prev.clock.material = genM.clock; }
+    mineI = i;
+    const cw = cabWall[i];
+    cabLight.visible = !!cw;
+    if (!cw) return;
+    cabLight.position.set(lamps[i].cx, 2.6, plan.cabins[i].cz);
+    if (looks[i] && CabK) { const L = CabK.lightOf(looks[i]); cabLight.color.setHex(L.color); cabLight.intensity = L.intensity * 2.2; }
+    else cabLight.intensity = 1.1;
+    if (!mineK) {
+      mineK = { board: canvasTex(640, 380), stick: canvasTex(416, 360), clock: canvasTex(372, 204) };
+      mineK.m = { board: basic(mineK.board), stick: basic(mineK.stick), clock: basic(mineK.clock) };
+      paintBoard(mineK.board, CabK ? CabK.tasksFace([]) : null);
+      paintStickers(mineK.stick, CabK ? CabK.stickersOf('') : null);
+      paintClock(mineK.clock, clockNow());
+    }
+    cw.board.material = mineK.m.board; cw.stick.material = mineK.m.stick; cw.clock.material = mineK.m.clock;
+  }
+  /** Перерисовать свой кабинет: { tasks, stickers, clock } — уже готовые «лица» из cabinet-logic */
+  function drawMine(f) {
+    if (!mineK) return;
+    if (f.tasks) paintBoard(mineK.board, f.tasks);
+    if (f.stickers) paintStickers(mineK.stick, f.stickers);
+    if (f.clock) paintClock(mineK.clock, f.clock);
+  }
+  let calDay = new Date().getDate();
+  /** Раз в минуту: общие часы и календарь (сменился день) */
+  function tickWall(now = Date.now()) {
+    if (!CabK) return;
+    paintClock(gen.clock, { time: CabK.clockFace(now, null).time, line: '' });
+    const d = new Date(now);
+    if (d.getDate() !== calDay) { calDay = d.getDate(); paintCalendar(gen.cal, CabK.calendarFace(d)); }
+  }
+  /** Картина кабинета i: заготовка по id или своя картинка (Image) */
+  function setPicture(i, id, img) {
+    const cw = cabWall[i];
+    if (!cw) return;
+    const key = img ? `img:${img.src.length}:${img.src.slice(-24)}` : id;
+    if (cw.picKey === key) return;
+    cw.picKey = key;
+    if (cw.own) { cw.own.t.dispose(); cw.own = null; }
+    if (img) { cw.own = canvasTex(480, 320); paintPicture(cw.own, 'own', img); cw.picMat.map = cw.own.t; }
+    else cw.picMat.map = presetTex(id);
+    cw.picMat.needsUpdate = true;
   }
 
   // чилл-зона у кухни: уголки с диваном у окна и креслами, обеденный стол, кухня, растения, торшеры
@@ -446,12 +697,18 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     cabinRoute: (i) => Office.cabinRoute(plan, i).map((q) => ({ x: x + q.x, z: z + q.z })),
     cabins: plan.cabins.map((c) => ({ i: c.i, boss: c.boss, rect: { x1: x + c.rect.x1, z1: z + c.rect.z1, x2: x + c.rect.x2, z2: z + c.rect.z2 } })),
     drawBoard, drawTeam, updateDoors, drawPlate: (i, name, st) => cabDoors[i] && drawPlate(cabDoors[i], name, st),
+    // вещи на стене кабинетов: что нажали (raycast) и чем их заполнить
+    wallHits, setMine, drawMine, tickWall, setPicture, setLook,
     setVisible(on) { g.visible = !!on; },
     dispose() {
       scene.remove(g);
       disposeGroup(g);
       for (const t of textures) t.dispose();
       gm.dispose();
+      for (const m of Object.values(genM)) m.dispose();
+      if (mineK) for (const m of Object.values(mineK.m)) m.dispose();
+      for (const cw of cabWall) cw.picMat.dispose();
+      for (const l of lamps) l.m.dispose();
       for (const d of desks) d.screen.dispose();
       for (const r of mine) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     },

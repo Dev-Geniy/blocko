@@ -338,6 +338,7 @@ export function initDrawers(ctx) {
       });
     };
     if (now) push(); else deskTimer = setTimeout(push, 1200);
+    if (ctx.onNotes) ctx.onNotes(data.desk.notes);
   }
   let notesDirty = false;
   function flushNotes() { if (notesDirty) { notesDirty = false; saveDesk(true); } }
@@ -425,5 +426,9 @@ export function initDrawers(ctx) {
     isZen: () => zen,
     state: () => st,
     toggleList, openWin,
+    /** Листочки на стене кабинета: те же заметки, что в окне «Заметки» */
+    async notes() { await loadDesk(); return data.desk.notes; },
+    /** Доска на стене кабинета: тот же список, что в шторке «Мои задачи» */
+    myTasks: () => lists.mine || [],
   };
 }
