@@ -198,6 +198,8 @@ const keys = new Set();
 const stick = { x: 0, y: 0 };
 addEventListener('keydown', (e) => {
   if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  // за игровым столиком клавиши — игре: герой не ходит, Esc встаёт из-за столика
+  if (gamesUi && gamesUi.isOpen() && gamesUi.key(e)) { e.preventDefault(); return; }
   keys.add(e.code);
   if (e.code === 'KeyC') toggleCam();
   if (e.code === 'KeyV' && !e.repeat && voice) voice.hold(true);
@@ -729,7 +731,7 @@ function nearPlace() {
     for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}` }, d.seat, 1.9);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
-    if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: `c${c.i}` }, c, 1.1);
+    if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
   } else {
     offer({ type: 'lift', key: 'lobby' }, tower.elevator, 3);
     offer({ type: 'reception', key: 'r' }, tower.reception, 4.5);
@@ -820,6 +822,7 @@ function placeActions(type, near = {}) {
     }
     case 'chair': {
       const c = near.chair;
+      if (c.game != null && games()) { gameActions(c, acts, (n, t) => { name = n; note = t; }); break; }
       name = ZONE_NAME[c.zone] || 'Кресло';
       if (c.zone === 'cabinet' && !isBoss()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
       const taken = takenChairs();
@@ -840,6 +843,7 @@ function placeActions(type, near = {}) {
       note = q ? statusLine(q) : '';
       acts.push(act('Написать', () => openMessage(near.uid), { main: true }));
       if (canCall()) acts.push(act('Позвонить', () => callPerson(near.uid)));
+      if (S.room && !DEMO && games()) acts.push(act('Позвать играть', () => inviteToPlay(near.uid)));
       break;
     }
     default: break;
@@ -1170,6 +1174,77 @@ function goLobby() {
   renderPlace(true);
 }
 
+// ---------- игры чилл-зоны (этап 7): окно игры — city/games-ui.js, правила и ИИ — city/games-logic.js ----------
+let gamesUi = null;
+function games() {
+  if (gamesUi || !window.BlockoGamesUI || !window.BlockoGames) return gamesUi;
+  gamesUi = window.BlockoGamesUI.create({
+    get uid() { return S.uid; },
+    myName: () => S.name || 'Коллега',
+    boardId: () => S.boardId,
+    db: () => (DEMO || typeof db === 'undefined' ? null : db),
+    demo: DEMO,
+    toast,
+    isBoss,
+    nameOf: (uid) => (uid === S.uid ? 'Вы' : (S.people.get(uid) || {}).name || ''),
+    gamesOff: () => !!(S.board && S.board.gamesOff),
+    refreshOff: () => (DEMO ? Promise.resolve() : db.collection('boards').doc(S.boardId).get().then((d) => { if (d.exists && S.board) S.board.gamesOff = !!d.data().gamesOff; }).catch(() => {})),
+    setGamesOff: (off) => db.collection('boards').doc(S.boardId).update({ gamesOff: off }).then(() => { if (S.board) S.board.gamesOff = off; toast(off ? 'Игры в офисе выключены для команды.' : 'Игры в офисе снова включены.'); }),
+    sitAt: (table, side) => sitGame(table, side),
+    standUp: () => standUp(),
+    onPlaying: (on) => gameBreak(on),
+    onTables: () => { S.gamesVer = (S.gamesVer || 0) + 1; renderPlace(); },
+  });
+  return gamesUi;
+}
+/** Сесть на пуф у игрового столика: своя сторона, занято — не садимся */
+function sitGame(table, side) {
+  const r = S.office;
+  if (!r || !S.room) { toast('Поднимитесь в офис, чтобы сесть за игровой столик.'); return false; }
+  const k = r.chairs.findIndex((c) => c.game === table && c.side === side);
+  if (k < 0) return false;
+  if (S.sitting !== r.chairs[k] && takenChairs().has(k)) { toast('Это место занято.'); return false; }
+  seatOn(k);
+  return true;
+}
+function gameActions(c, acts, set) {
+  const info = gamesUi.tableInfo(c.game);
+  set(`Игровой столик ${c.game + 1}`, info.text);
+  const open = (side) => () => { if (sitGame(c.game, side)) gamesUi.openTable(c.game); };
+  if (info.kind === 'join') {
+    // соперник уже сидит на одном пуфе — садимся на другой
+    const taken = takenChairs();
+    const side = [1, 0].find((sd) => !S.office.chairs.some((x, k) => x.game === c.game && x.side === sd && taken.has(k)));
+    acts.push(act('Сесть и играть', open(side === undefined ? 1 : side), { main: true }));
+  }
+  else if (info.kind === 'watch') acts.push(act('Смотреть партию', () => gamesUi.openTable(c.game), { main: true }));
+  else if (info.kind === 'wait' || info.kind === 'mine-net') acts.push(act('Вернуться к партии', open(info.side || 0), { main: true }));
+  else acts.push(act('Сесть и выбрать игру', open(c.side || 0), { main: true }));
+}
+/** «Позвать играть»: садимся за свободный столик, коллега получает приглашение */
+function inviteToPlay(uid) {
+  const r = S.office;
+  if (!r) return;
+  const tables = [...new Set(r.chairs.filter((c) => c.game != null).map((c) => c.game))];
+  const taken = takenChairs();
+  const free = tables.find((t) => gamesUi.tableInfo(t).kind === 'free' && !r.chairs.some((c, k) => c.game === t && taken.has(k)));
+  if (free === undefined) { toast('Все игровые столики сейчас заняты.'); return; }
+  if (!sitGame(free, 0)) return;
+  gamesUi.inviteMenu(uid, free);
+}
+/** Пока играете — статус «В чилл-зоне»: виден над героем, считается перерывом в учёте времени. Свой статус не трогаем */
+let gameStatusOn = false;
+function gameBreak(on) {
+  if (!BS || DEMO) return;
+  if (on) {
+    if (!BS.mine()) BS.set({ kind: 'break', emoji: '🎲', text: 'В чилл-зоне' }).then(() => { gameStatusOn = true; }).catch(() => {});
+  } else if (gameStatusOn) {
+    gameStatusOn = false;
+    const m = BS.mine();
+    if (m && m.kind === 'break' && m.text === 'В чилл-зоне') BS.clear().catch(() => {});
+  }
+}
+
 const ZONE_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций', chill: 'Чилл-зона', cabinet: 'Кабинет руководителя' };
 
 /** Кресла, где кто-то сидит: коллеги в офисе сейчас (сидя) и те, кто отдыхает в чилл-зоне */
@@ -1192,18 +1267,23 @@ function sitChair(c) {
   if (!r) return;
   const k = Office.pickChair(r.chairs, c.i, takenChairs(), { cabinet: isBoss() });
   if (k < 0) { toast(c.zone === 'cabinet' ? 'В кабинете руководителя сидит только он.' : 'Свободных мест рядом нет.'); return; }
+  seatOn(k);
+  if (k !== c.i) toast('Это место занято, вы сели рядом.');
+}
+function seatOn(k) {
+  const r = S.office;
   const ch = r.chairs[k];
   S.sitting = ch;
   S.pos = { x: ch.x, z: ch.z };
   S.rot = ch.rot; S.me.rotation.y = ch.rot;
   S.me.position.set(ch.x, r.y, ch.z);
-  if (k !== c.i) toast('Это место занято, вы сели рядом.');
   updateCut();
   sendPos();
   setTimeout(sendPos, 300); // сервер пропускает частые сообщения: второе точно дойдёт
   renderPlace(true);
 }
 function standUp() {
+  if (gamesUi && gamesUi.isOpen()) gamesUi.close();
   if (!S.sitting) return;
   S.sitting = null;
   renderPlace(true);
@@ -1411,6 +1491,7 @@ function enterBoard(boardId, board, { up } = {}) {
   if (goUp) goOffice(); else if (wasUp) goLobby();
   // Кнопка «Начать день» в офисе — для этого проекта (в демо её нет)
   if (WD && !DEMO) WD.bindBoard(boardId);
+  if (!DEMO && games()) { gamesUi.close(); gamesUi.listen(); }
   loadSeats(board).then((n) => { if (S.boardId === boardId && n !== S.seats) { S.seats = n; buildOffice(); } });
   if (!DEMO) {
     try {

@@ -185,10 +185,21 @@
     tables.push(dining);
     for (const dx of [-0.4, 0.4]) { seat('chill', dining.x + dx, dining.z - 0.75, 0, 'chair'); seat('chill', dining.x + dx, dining.z + 0.75, Math.PI, 'chair'); }
     const kitchen = { x: (chill.x1 + chill.x2) / 2, z: ez - 0.35 };
+    // игровые столики между обеденным столом и кухней: два пуфа друг напротив друга (сторона 0 — ближе к окнам кабинета)
+    const games = [];
+    for (const gx of [15.2, 18.0, 20.7]) {
+      const t = { x: gx, z: 13.4, w: 0.7, d: 0.7, game: true, seats: [] };
+      tables.push(t);
+      [[-0.8, 0], [0.8, Math.PI]].forEach(([dz, rot], side) => {
+        t.seats.push(chairs.length);
+        chairs.push({ x: gx, z: t.z + dz, rot, zone: 'chill', kind: 'pouf', game: games.length, side });
+      });
+      games.push(t);
+    }
 
     return {
       W, D, desks, cols, rows, meeting, hall, cabinet, chill, work, doors, glass, chairs, tables,
-      sofas, armchairs, cabSofa, dining, kitchen, hallScreen, meetingTable: mt,
+      sofas, armchairs, cabSofa, dining, kitchen, games, hallScreen, meetingTable: mt,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: cabX, z: -D / 2 + 0.5 },
       screenX: cx, aisleX: -9.9,
