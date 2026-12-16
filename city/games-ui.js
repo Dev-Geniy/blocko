@@ -2,8 +2,10 @@
 // Blocko Office — окно игр чилл-зоны (этап 7). Открывается, когда сел на пуф у игрового столика,
 // закрывается, когда встал. Офис виден за окном, размытый.
 //
-// Вдвоём (с ИИ трёх уровней или с коллегой): шахматы, шашки, реверси, «Четыре в ряд», морской бой.
-// В одиночку: судоку, нонограмма, пятнашки — задача дня одна у всех, личные рекорды.
+// Вдвоём (с ИИ четырёх уровней, до «Эксперта», или с коллегой): шахматы, шашки, морской бой.
+// В одиночку: судоку — задача дня одна у всех, четыре сложности, личные рекорды.
+// Раскладка: доска слева во всю высоту окна, справа узкая колонка с ходом, счётом и кнопками.
+// Всё помещается на экран без прокрутки.
 // Партия с коллегой — документ boards/{id}/games/{gameId}: ходы строками, как сообщения чата.
 // Морской бой: свой флот знает только свой браузер, на выстрел отвечает он же.
 // Правила и ИИ — city/games-logic.js, шахматы — chess.js и Stockfish с jsDelivr.
@@ -18,7 +20,7 @@
   const CHESS_URL = 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js';
   const STOCKFISH_URL = 'https://cdn.jsdelivr.net/npm/stockfish.js@10.0.2/stockfish.js';
   const FRESH = 30 * 60 * 1000; // партия без ходов дольше получаса — столик снова свободен
-  const SF_LEVEL = [{ skill: 0, ms: 150 }, { skill: 8, ms: 500 }, { skill: 18, ms: 1200 }];
+  const SF_LEVEL = [{ skill: 0, ms: 150 }, { skill: 6, ms: 400 }, { skill: 13, ms: 900 }, { skill: 20, ms: 2500 }];
   const PIECES = { wk: '♔', wq: '♕', wr: '♖', wb: '♗', wn: '♘', wp: '♙', bk: '♚', bq: '♛', br: '♜', bb: '♝', bn: '♞', bp: '♟' };
   const FILES = 'abcdefgh';
 
@@ -110,7 +112,7 @@
         <div class="city-game-head">
           <button type="button" class="city-game-back hidden" data-act="menu" aria-label="Все игры"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
           <div class="min-w-0 flex-1"><h2 id="cityGameTitle" class="font-semibold text-base truncate"></h2><p class="city-game-sub text-xs text-gray-500 truncate"></p></div>
-          <button type="button" class="city-act" data-act="stand"><span>Встать</span></button>
+          <button type="button" class="gm-btn" data-act="stand" title="Esc"><i data-lucide="log-out" class="w-4 h-4"></i><span>Встать</span></button>
         </div>
         <div class="city-game-body"></div>
         <div class="city-game-foot"></div>
@@ -149,7 +151,15 @@
       if (o.onPlaying) o.onPlaying(false);
     }
 
-    const btn = (label, act, extra = '', cls = '') => `<button type="button" class="city-act ${cls}" data-act="${act}" ${extra}><span>${escText(label)}</span></button>`;
+    // кнопки окна игр — небольшие и ровные; is-main → синяя
+    const btn = (label, act, extra = '', cls = '') => `<button type="button" class="gm-btn ${cls === 'is-main' ? 'main' : cls}" data-act="${act}" ${extra}><span>${escText(label)}</span></button>`;
+    /** Игра: доска слева, колонка справа (статус, подсказка, кнопки) */
+    const playLayout = (kind, board, side) => `<div class="gm-play gm-k-${kind}"><div class="gm-stage">${board}</div><aside class="gm-side">${side}</aside></div>`;
+    // последний выбранный уровень помним, чтобы не выбирать каждый раз
+    const LV_KEY = 'blocko_game_level';
+    const lastLevel = (kind) => { try { const v = Number(JSON.parse(localStorage.getItem(LV_KEY) || '{}')[kind]); return v >= 0 && v <= 3 ? v : 1; } catch (e) { return 1; } };
+    const saveLevel = (kind, lv) => { try { const o2 = JSON.parse(localStorage.getItem(LV_KEY) || '{}'); o2[kind] = lv; localStorage.setItem(LV_KEY, JSON.stringify(o2)); } catch (e) { /* ignore */ } };
+    const seg = (kind, names, cur) => `<div class="gm-seg" role="radiogroup" aria-label="Уровень">${names.map((n, i) => `<button type="button" role="radio" aria-checked="${i === cur}" class="${i === cur ? 'on' : ''}" data-act="lv" data-kind="${kind}" data-level="${i}">${escText(n)}</button>`).join('')}</div>`;
 
     // ---------- что за столиком (для подсказки у пуфа) ----------
     const fresh = (g) => g && Date.now() - Number(g.updatedAt || g.at || 0) < FRESH;
@@ -234,23 +244,35 @@
       S.cur = null; S.puz = null; S.mode = 'menu';
       const off = o.gamesOff && o.gamesOff();
       const boss = o.isBoss && o.isBoss();
-      const duel = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="city-game-tile" data-act="pick" data-kind="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
-      const solo = Object.entries(G.PUZZLES).map(([k, d]) => `<button type="button" class="city-game-tile" data-act="puzzle" data-kind="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
+      const card = (k, d, act, tag) => `<button type="button" class="gm-card" data-act="${act}" data-kind="${k}"><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span><span class="gm-card-tag">${escText(tag)}</span></button>`;
+      const cards = [
+        ...Object.entries(G.DUELS).map(([k, d]) => card(k, d, 'pick', 'вдвоём · с ИИ или коллегой')),
+        ...Object.entries(G.PUZZLES).map(([k, d]) => card(k, d, 'puzzle', 'в одиночку · задача дня')),
+      ].join('');
       const body = off && !boss
         ? '<p class="text-sm text-gray-600 dark:text-gray-300">Руководитель выключил игры в этом офисе. Посидеть в чилл-зоне можно, а сыграть — когда он снова их включит.</p>'
-        : `<p class="city-game-h">Вдвоём: с ИИ или с коллегой</p><div class="city-game-tiles">${duel}</div>
-           <p class="city-game-h">В одиночку: задача дня</p><div class="city-game-tiles">${solo}</div>`;
+        : `<div class="gm-cards">${cards}</div>`;
       const foot = boss && !o.demo ? btn(off ? 'Включить игры в офисе' : 'Выключить игры в офисе', 'toggle-off') : '';
       frame(`Игровой столик ${S.table + 1}`, off && boss ? 'Игры выключены для команды. Вы как руководитель можете играть и включить их.' : 'Пока вы здесь, у вас статус «В чилл-зоне», это перерыв в учёте времени.', body, foot, false);
       show();
     }
-    function pickDuel(kind) {
+    const LV_NOTE = {
+      chess: ['Ходит почти наугад, зевает фигуры', 'Знает основы, иногда ошибается', 'Играет как сильный любитель', 'Stockfish на полной силе: думает до 2,5 секунды'],
+      checkers: ['Часто ходит наугад', 'Считает на 4 хода вперёд', 'Считает на 6 ходов', 'Считает до 10 ходов вперёд'],
+      battleship: ['Стреляет наугад', 'Добивает раненые корабли', 'Ищет, где поместятся корабли', 'Считает вероятность каждой клетки'],
+    };
+    function pickDuel(kind, level) {
       S.mode = 'pick';
-      const lv = G.LEVELS.map((n, i) => btn(n, 'ai', `data-kind="${kind}" data-level="${i}"`, i === 1 ? 'is-main' : '')).join('');
-      const net = o.demo || !db() ? '<p class="text-xs text-gray-500 mt-2">В демо коллег нет. В своём проекте можно ждать коллегу за столиком или позвать его.</p>'
-        : `<p class="city-game-h">С коллегой</p><div class="flex flex-wrap gap-2">${btn('Ждать соперника за столиком', 'wait', `data-kind="${kind}"`)}</div>
-           <p class="text-xs text-gray-500 mt-2">Коллега сядет напротив и начнёт партию. Ещё можно подойти к коллеге и нажать «Позвать играть».</p>`;
-      frame(title(kind), 'Выберите соперника', `<p class="city-game-h">С ИИ</p><div class="flex flex-wrap gap-2">${lv}</div>${net}`, '', true);
+      const cur = level == null ? lastLevel(kind) : level;
+      const net = o.demo || !db() ? '<p class="gm-hint">В демо коллег нет. В своём проекте можно ждать коллегу за столиком или позвать его.</p>'
+        : `<p class="gm-hint">С коллегой: сядьте и ждите, коллега сядет напротив. Или подойдите к нему и нажмите «Позвать играть».</p>`;
+      const body = `<div class="gm-setup">
+          <p class="city-game-h">Уровень ИИ</p>${seg(kind, G.LEVELS, cur)}
+          <p class="gm-hint">${escText((LV_NOTE[kind] || [])[cur] || '')}</p>
+          <div class="gm-row">${btn('Играть с ИИ', 'ai', `data-kind="${kind}" data-level="${cur}"`, 'is-main')}${o.demo || !db() ? '' : btn('Ждать коллегу', 'wait', `data-kind="${kind}"`)}</div>
+          ${net}
+        </div>`;
+      frame(title(kind), (G.DUELS[kind] || {}).note || '', body, '', true);
     }
 
     // ---------- партия: общее ----------
@@ -447,16 +469,30 @@
       if (c.net && g && g.b && c.me) {
         const other = c.me === 1 ? g.b : g.a;
         const sc = S.scoreCache.get(other);
-        if (sc) score = `<p class="text-xs text-gray-500 mt-1">Общий счёт: вы ${sc.me} : ${sc.other} ${escText(names[c.me === 1 ? 2 : 1])}${sc.draw ? `, ничьих ${sc.draw}` : ''}</p>`;
+        if (sc) score = `<p class="gm-hint">Общий счёт: вы ${sc.me} : ${sc.other} ${escText(names[c.me === 1 ? 2 : 1])}${sc.draw ? `, ничьих ${sc.draw}` : ''}</p>`;
       }
-      const vs = `${escText(names[1])} — ${escText(names[2])}`;
-      const foot = [
+      const vs = `${names[1]} — ${names[2]}`;
+      const tone = done ? (winner === 3 || !c.me ? '' : winner === c.me ? ' win' : ' lose') : myTurn ? ' turn' : '';
+      const btns = [
         done ? btn('Ещё партию', c.net ? 'menu' : 'again', '', 'is-main') : '',
+        done && !c.net ? btn('Другой уровень', 'pick-again') : '',
         !done && !waiting && c.me ? btn('Сдаться', 'resign') : '',
         waiting ? btn('Не ждать', 'cancel-wait') : '',
-        !c.me && c.net ? '<span class="text-xs text-gray-500">Вы смотрите партию</span>' : '',
       ].join('');
-      frame(title(c.kind), vs, `<p class="city-game-line" aria-live="polite">${escText(line)}</p>${score}<div class="city-game-board">${board}</div>`, foot, true);
+      const side = `<p class="gm-status${tone}" aria-live="polite">${escText(line)}</p>${score}${duelInfo(c, st)}<div class="gm-col">${btns}</div>${!c.me && c.net ? '<p class="gm-hint">Вы смотрите партию</p>' : ''}`;
+      frame(title(c.kind), vs, playLayout(c.kind, board, side), '', true);
+    }
+    /** Подсказка в колонке справа: кто каким цветом, счёт кораблей */
+    function duelInfo(c, st) {
+      const me = c.me || 1;
+      if (c.kind === 'chess') return `<p class="gm-hint">${me === 1 ? 'Вы белыми.' : 'Вы чёрными.'} Нажмите фигуру, потом клетку. Пешка на краю доски становится ферзём.</p>`;
+      if (c.kind === 'checkers') return `<p class="gm-hint">${me === 1 ? 'Вы белыми.' : 'Вы чёрными.'} Бить обязательно, назад бить можно, дамка ходит далеко.</p>`;
+      if (c.kind === 'battleship') {
+        const opp = 3 - me;
+        return `<div class="gm-tally"><span><b>${st.sunk[me]}</b>/10<small>потоплено у соперника</small></span><span><b>${st.sunk[opp]}</b>/10<small>потеряно ваших</small></span></div><p class="gm-hint">Попали — стреляйте ещё. Клетки вокруг потопленного корабля отмечаются сами.</p>`;
+      }
+      if (c.kind === 'reversi') return `<p class="gm-hint">Чёрные ${st.count[1]} : белые ${st.count[2]}</p>`;
+      return '';
     }
 
     function drawC4(st, my) {
@@ -478,7 +514,7 @@
         const v = st.board[i];
         h += `<button type="button" class="gm-sq gm-rv" data-rv="${i}" ${legal.has(i) ? '' : 'disabled'} aria-label="${FILES[i % 8]}${8 - Math.floor(i / 8)}">${v ? `<span class="gm-disc p${v}"></span>` : legal.has(i) ? '<span class="gm-dot"></span>' : ''}</button>`;
       }
-      return `<div class="gm-grid8 gm-rv-board">${h}</div><p class="text-xs text-gray-500 mt-2">Чёрные ${st.count[1]} : белые ${st.count[2]}</p>`;
+      return `<div class="gm-grid8 gm-rv-board">${h}</div>`;
     }
     function drawCk(st, my, c) {
       const me = c.me || 1;
@@ -495,7 +531,7 @@
         const can = from.has(i) || to.has(i);
         h += `<button type="button" class="gm-sq ${dark ? 'dark' : 'light'}${c.sel === i ? ' sel' : ''}${to.has(i) ? ' target' : ''}" data-ck="${i}" ${can ? '' : 'disabled'}>${piece}${to.has(i) ? '<span class="gm-dot"></span>' : ''}</button>`;
       }
-      return `<div class="gm-grid8">${h}</div><p class="text-xs text-gray-500 mt-2">${me === 1 ? 'Вы белыми' : 'Вы чёрными'}. Бить обязательно, дамка ходит далеко.</p>`;
+      return `<div class="gm-grid8">${h}</div>`;
     }
     function drawChess(st, my, c) {
       const me = c.me || 1;
@@ -513,7 +549,7 @@
         const can = my && ((p && p.color === myColor) || targets.has(sq));
         h += `<button type="button" class="gm-sq ${dark ? 'dark' : 'light'}${c.sel === sq ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}" data-ch="${sq}" ${can ? '' : 'disabled'} aria-label="${sq}"><span class="gm-piece ${p ? p.color : ''}">${p ? PIECES[p.color + p.type] : ''}</span>${targets.has(sq) && !p ? '<span class="gm-dot"></span>' : ''}</button>`;
       }
-      return `<div class="gm-grid8 gm-chess">${h}</div><p class="text-xs text-gray-500 mt-2">${me === 1 ? 'Вы белыми' : 'Вы чёрными'}. Пешка в конце доски становится ферзём.</p>`;
+      return `<div class="gm-grid8 gm-chess">${h}</div>`;
     }
     function drawBs(st, my, c) {
       const me = c.me || 1, opp = 3 - me;
@@ -527,11 +563,10 @@
           const ok = clickable && !r && !dead.has(i) && st.pending === null;
           h += `<button type="button" class="gm-bs ${cls}" ${clickable ? `data-bs="${i}"` : ''} ${ok ? '' : 'disabled'} aria-label="${'АБВГДЕЖЗИК'[i % 10]}${Math.floor(i / 10) + 1}"></button>`;
         }
-        return `<div><p class="text-xs text-gray-500 mb-1">${label}</p><div class="gm-grid10">${h}</div></div>`;
+        return `<div class="gm-bs-field"><p class="gm-label">${label}</p><div class="gm-grid10">${h}</div></div>`;
       };
       const mineShown = c.me ? c.fleet : null;
-      return `<div class="gm-bs-wrap">${grid(mineShown, st.shots[opp], false, c.me ? 'Ваш флот' : 'Флот первого игрока')}${grid(null, st.shots[me], my, c.me ? 'Поле соперника' : 'Флот второго игрока')}</div>
-        <p class="text-xs text-gray-500 mt-2">Потоплено: ваших ${st.sunk[opp]} из 10, у соперника ${st.sunk[me]} из 10. Попали — стреляйте ещё.</p>`;
+      return `<div class="gm-bs-wrap">${grid(mineShown, st.shots[opp], false, c.me ? 'Ваш флот' : 'Флот первого игрока')}${grid(null, st.shots[me], my, c.me ? 'Поле соперника' : 'Флот второго игрока')}</div>`;
     }
 
     // ---------- головоломки ----------
@@ -546,17 +581,19 @@
       renderPuzzle();
       show();
     }
-    function pickPuzzle(kind) {
+    function pickPuzzle(kind, level) {
       S.mode = 'pick';
-      const rec = (lv) => { const r = S.records && S.records[`${kind}:${lv}`]; return r ? ` · рекорд ${G.timeText(r.ms)}` : ''; };
-      const rows = G.DIFF.map((n, i) => `<div class="flex items-center gap-2 flex-wrap">${btn(`${n}: задача дня`, 'pz', `data-kind="${kind}" data-level="${i}" data-daily="1"`, i === 1 ? 'is-main' : '')}${btn('Случайная', 'pz', `data-kind="${kind}" data-level="${i}" data-daily="0"`)}<span class="text-xs text-gray-500">${escText(rec(i).replace(' · ', ''))}</span></div>`).join('');
-      const help = { sudoku: 'Цифры 1–9 без повторов в строке, столбце и квадрате 3×3.', nonogram: 'Числа у строк и столбцов — длины закрашенных отрезков по порядку. Нажатие закрашивает, правая кнопка или режим «Крестик» отмечает пустую клетку.', fifteen: 'Расставьте плитки по порядку, пустая клетка — в правом нижнем углу.' }[kind];
-      frame(G.PUZZLES[kind].name, 'Задача дня одна у всей команды', `<p class="text-sm text-gray-600 dark:text-gray-300 mb-3">${escText(help)}</p><div class="space-y-2">${rows}</div>`, '', true);
-      loadRecords().then(() => { if (S.mode === 'pick' && !S.cur && !S.puz) { /* перерисовать с рекордами */ const t = $q('#cityGameTitle').textContent; if (t === G.PUZZLES[kind].name) pickPuzzleBody(kind); } });
-    }
-    function pickPuzzleBody(kind) {
-      const rec = (lv) => { const r = S.records && S.records[`${kind}:${lv}`]; return r ? `рекорд ${G.timeText(r.ms)}` : ''; };
-      ensure().querySelectorAll('.city-game-body .flex').forEach((row, i) => { const s = row.querySelector('span.text-xs'); if (s) s.textContent = rec(i); });
+      const cur = level == null ? lastLevel(kind) : level;
+      const help = { sudoku: 'Цифры 1–9 без повторов в строке, столбце и квадрате 3×3. Эксперт — 23 подсказки, без угадывания не обойтись почти никогда.', nonogram: 'Числа у строк и столбцов — длины закрашенных отрезков по порядку.', fifteen: 'Расставьте плитки по порядку.' }[kind];
+      const recs = G.DIFF.map((n, i) => { const r = S.records && S.records[`${kind}:${i}`]; return `<span class="${i === cur ? 'on' : ''}"><small>${escText(n)}</small><b>${r ? G.timeText(r.ms) : '—'}</b></span>`; }).join('');
+      const body = `<div class="gm-setup">
+          <p class="city-game-h">Сложность</p>${seg(kind, G.DIFF, cur)}
+          <p class="gm-hint">${escText(help || '')}</p>
+          <div class="gm-row">${btn('Задача дня', 'pz', `data-kind="${kind}" data-level="${cur}" data-daily="1"`, 'is-main')}${btn('Случайная', 'pz', `data-kind="${kind}" data-level="${cur}" data-daily="0"`)}</div>
+          <p class="city-game-h">Ваши рекорды</p><div class="gm-recs">${recs}</div>
+        </div>`;
+      frame(G.PUZZLES[kind].name, 'Задача дня одна у всей команды', body, '', true);
+      if (!S.records) loadRecords().then(() => { if (S.mode === 'pick' && !S.cur && !S.puz && $q('#cityGameTitle').textContent === G.PUZZLES[kind].name) pickPuzzle(kind, cur); });
     }
     function renderPuzzle() {
       const p = S.puz;
@@ -568,8 +605,11 @@
       else if (p.kind === 'nonogram') board = drawNg(p);
       else board = drawFt(p);
       const line = p.done ? `Решено за ${G.timeText(t)}${p.best ? ' — новый рекорд!' : ''}` : `Время ${G.timeText(t)}${rec ? ` · рекорд ${G.timeText(rec.ms)}` : ''}${p.kind === 'fifteen' ? ` · ходов ${p.moves}` : ''}`;
-      const foot = p.done ? btn('Ещё задачу', 'menu', '', 'is-main') : (p.kind === 'nonogram' ? btn(p.mode === 2 ? 'Режим: крестик' : 'Режим: закрасить', 'ng-mode') : '');
-      frame(G.PUZZLES[p.kind].name, `${G.DIFF[p.level]} · ${p.daily ? 'задача дня' : 'случайная'}`, `<p class="city-game-line" data-timer aria-live="off">${escText(line)}</p><div class="city-game-board">${board}</div>`, foot, true);
+      const pad = p.kind === 'sudoku' && !p.done ? `<div class="gm-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="gm-key" data-num="${n}">${n}</button>`).join('')}</div>${btn('Стереть', 'sd-erase', 'data-num="0"')}` : '';
+      const btns = p.done ? btn('Ещё задачу', 'puzzle', `data-kind="${p.kind}"`, 'is-main') : (p.kind === 'nonogram' ? btn(p.mode === 2 ? 'Режим: крестик' : 'Режим: закрасить', 'ng-mode') : '');
+      const tip = p.kind === 'sudoku' && !p.done ? '<p class="gm-hint">Выберите клетку и нажмите цифру. С клавиатуры: цифры, стрелки, Backspace.</p>' : '';
+      const side = `<p class="gm-status${p.done ? ' win' : ''}" data-timer aria-live="off">${escText(line)}</p>${pad}${tip}<div class="gm-col">${btns}</div>`;
+      frame(G.PUZZLES[p.kind].name, `${G.DIFF[p.level]} · ${p.daily ? 'задача дня' : 'случайная'}`, playLayout(p.kind, board, side), '', true);
     }
     function drawSd(p) {
       const bad = G.sdConflicts(p.cells);
@@ -577,11 +617,14 @@
       for (let i = 0; i < 81; i++) {
         const fixed = p.data.puzzle[i] !== 0;
         const r = Math.floor(i / 9), col = i % 9;
-        const cls = ['gm-sd', fixed ? 'fixed' : '', p.sel === i ? 'sel' : '', bad.has(i) ? 'bad' : '', col % 3 === 2 && col < 8 ? 'br' : '', r % 3 === 2 && r < 8 ? 'bb' : ''].filter(Boolean).join(' ');
-        h += `<button type="button" class="${cls}" data-sd="${i}" ${fixed || p.done ? 'disabled' : ''}>${p.cells[i] || ''}</button>`;
+        // подсветка: строка, столбец и квадрат выбранной клетки, такие же цифры — ярче
+        const sr = Math.floor(p.sel / 9), sc = p.sel % 9;
+        const peer = p.sel >= 0 && p.sel !== i && (r === sr || col === sc || (Math.floor(r / 3) === Math.floor(sr / 3) && Math.floor(col / 3) === Math.floor(sc / 3)));
+        const same = p.sel >= 0 && p.sel !== i && p.cells[i] && p.cells[i] === p.cells[p.sel];
+        const cls = ['gm-sd', fixed ? 'given' : '', p.sel === i ? 'sel' : same ? 'same' : peer ? 'peer' : '', bad.has(i) ? 'bad' : '', col % 3 === 2 && col < 8 ? 'br' : '', r % 3 === 2 && r < 8 ? 'bb' : ''].filter(Boolean).join(' ');
+        h += `<button type="button" class="${cls}" data-sd="${i}" ${p.done ? 'disabled' : ''}>${p.cells[i] || ''}</button>`;
       }
-      const pad = p.done ? '' : `<div class="gm-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" class="gm-key" data-num="${n}">${n}</button>`).join('')}<button type="button" class="gm-key" data-num="0" aria-label="Стереть"><i data-lucide="eraser" class="w-4 h-4"></i></button></div>`;
-      return `<div class="gm-grid9">${h}</div>${pad}`;
+      return `<div class="gm-grid9">${h}</div>`;
     }
     function drawNg(p) {
       const { w, h, clues } = p.data;
@@ -657,9 +700,11 @@
       if (d.act === 'menu') { menu(); return; }
       if (d.act === 'pick') { pickDuel(d.kind); return; }
       if (d.act === 'puzzle') { pickPuzzle(d.kind); return; }
-      if (d.act === 'ai') { startAi(d.kind, Number(d.level)); return; }
+      if (d.act === 'lv') { saveLevel(d.kind, Number(d.level)); if (G.DUELS[d.kind]) pickDuel(d.kind, Number(d.level)); else pickPuzzle(d.kind, Number(d.level)); return; }
+      if (d.act === 'pick-again' && c) { pickDuel(c.kind, c.level); return; }
+      if (d.act === 'ai') { saveLevel(d.kind, Number(d.level)); startAi(d.kind, Number(d.level)); return; }
       if (d.act === 'wait') { createOpen(d.kind, S.table, ''); return; }
-      if (d.act === 'pz') { startPuzzle(d.kind, Number(d.level), d.daily === '1'); return; }
+      if (d.act === 'pz') { saveLevel(d.kind, Number(d.level)); startPuzzle(d.kind, Number(d.level), d.daily === '1'); return; }
       if (d.act === 'again' && c) { startAi(c.kind, c.level); return; }
       if (d.act === 'resign') { resign(); return; }
       if (d.act === 'cancel-wait' && c) { gameRef(c.id).delete().catch(() => {}); menu(); return; }
@@ -728,8 +773,8 @@
     }
     function inviteMenu(otherUid, table) {
       S.table = table;
-      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="city-game-tile" data-inv="${k}"><i data-lucide="${d.icon}" class="w-5 h-5"></i><span>${escText(d.name)}</span></button>`).join('');
-      frame(`Позвать ${nameOf(otherUid)}`, `Столик ${table + 1}: вы сядете, коллега получит приглашение`, `<div class="city-game-tiles">${tiles}</div>`, '', false);
+      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="gm-card" data-inv="${k}"><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span></button>`).join('');
+      frame(`Позвать ${nameOf(otherUid)}`, `Столик ${table + 1}: вы сядете, коллега получит приглашение`, `<div class="gm-cards three">${tiles}</div>`, '', false);
       ensure().querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => invite(otherUid, b.dataset.inv, table)));
       show();
     }

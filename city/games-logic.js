@@ -45,7 +45,7 @@
   const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const dailySeed = (kind, level, d) => `${dayKey(d)}:${kind}:${level}`;
 
-  const LEVELS = ['Новичок', 'Средний', 'Сильный'];
+  const LEVELS = ['Новичок', 'Средний', 'Сильный', 'Эксперт'];
 
   // =================== «Четыре в ряд» ===================
   // Поле 6 × 7, клетка r*7+c, ряд 0 сверху. Игроки 1 (ходит первым) и 2.
@@ -299,7 +299,10 @@
     }
     return s;
   }
+  const CK_STOP = { stop: true };
+  let ckNodes = 0, ckBudget = Infinity;
   function ckSearch(b, p, depth, alpha, beta) {
+    if (++ckNodes > ckBudget) throw CK_STOP;
     const moves = ckMovesFor(b, p);
     if (!moves.length) return -100000 - depth;
     if (depth === 0) return ckEval(b, p);
@@ -317,12 +320,24 @@
     const moves = ckMovesFor(b, p);
     if (!moves.length) return '';
     if (level === 0 && rand() < 0.4) return ckKey(pick(moves, rand));
-    const depth = [2, 4, 6][level] || 4;
-    let best = moves[0], bestV = -Infinity;
-    for (const m of shuffle(moves, rand)) {
-      const v = -ckSearch(ckApply(b, m), 3 - p, depth - 1, -Infinity, Infinity);
-      if (v > bestV) { bestV = v; best = m; }
-    }
+    const depth = [2, 4, 6, 10][level] || 4;
+    const order = shuffle(moves, rand);
+    let best = order[0];
+    // углубляемся постепенно; эксперт думает не дольше ~250 тыс. позиций (доли секунды)
+    ckNodes = 0; ckBudget = level >= 3 ? 250000 : Infinity;
+    try {
+      for (let d = Math.min(2, depth); d <= depth; d += 1) {
+        let dBest = order[0], bestV = -Infinity;
+        for (const m of order) {
+          const v = -ckSearch(ckApply(b, m), 3 - p, d - 1, -Infinity, -bestV + 1);
+          if (v > bestV) { bestV = v; dBest = m; }
+        }
+        best = dBest;
+        order.splice(order.indexOf(dBest), 1); order.unshift(dBest); // лучший ход — первым в следующем круге
+        if (bestV > 50000) break; // выигрыш уже найден
+      }
+    } catch (e) { if (e !== CK_STOP) throw e; }
+    ckBudget = Infinity;
     return ckKey(best);
   }
   function ckReplay(moves) {
@@ -418,6 +433,18 @@
     }
     return dead;
   }
+  /** Какие корабли соперника ещё на плаву: размеры из флота минус потопленные */
+  function bsLeft(shots) {
+    const left = FLEET.slice();
+    const seen = new Set();
+    for (const [i, r] of shots) {
+      if (r !== 's' || seen.has(i)) continue;
+      let n = 0; const st = [i]; seen.add(i);
+      while (st.length) { const x = st.pop(); n++; for (const y of [x - 1, x + 1, x - 10, x + 10]) { if (y < 0 || y > 99 || seen.has(y) || Math.abs((y % 10) - (x % 10)) > 1) continue; const ry = shots.get(y); if (ry && ry !== 'm') { seen.add(y); st.push(y); } } }
+      const k = left.indexOf(n); if (k >= 0) left.splice(k, 1);
+    }
+    return left;
+  }
   /** Куда стрелять ИИ: shots — Map моих выстрелов (idx → 'm'|'h'|'s') */
   function bsBest(shots, level = 1, rand = Math.random) {
     const dead = bsDeadCells(shots);
@@ -436,25 +463,32 @@
         if (line !== 'h') { if (r > 0) cand.add(i - 10); if (r < 9) cand.add(i + 10); }
       }
       const ok = [...cand].filter((i) => free.includes(i));
+      if (ok.length && level >= 3) {
+        // эксперт: считает, как может лежать раненый корабль, и бьёт в самую вероятную клетку
+        const allowed = new Set([...free, ...open]);
+        const heat = new Map(ok.map((i) => [i, 0]));
+        for (const n of bsLeft(shots)) {
+          for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) for (const hor of [true, false]) {
+            if (hor ? c + n > 10 : r + n > 10) continue;
+            const cells = Array.from({ length: n }, (_, k) => (hor ? r * 10 + c + k : (r + k) * 10 + c));
+            if (!cells.every((i) => allowed.has(i))) continue;
+            const cover = cells.filter((i) => open.includes(i)).length;
+            if (cover < open.length) continue;
+            for (const i of cells) if (heat.has(i)) heat.set(i, heat.get(i) + 1);
+          }
+        }
+        let top = ok[0];
+        for (const i of ok) if (heat.get(i) + rand() * 0.5 > heat.get(top)) top = i;
+        return top;
+      }
       if (ok.length) return pick(ok, rand);
     }
     if (level === 1) {
       const parity = free.filter((i) => (Math.floor(i / 10) + (i % 10)) % 2 === 0);
       return pick(parity.length ? parity : free, rand);
     }
-    // сильный: где поместится больше оставшихся кораблей
-    const left = FLEET.slice();
-    const sunkSizes = [];
-    {
-      const seen = new Set();
-      for (const [i, r] of shots) {
-        if (r !== 's' || seen.has(i)) continue;
-        let n = 0; const st = [i]; seen.add(i);
-        while (st.length) { const x = st.pop(); n++; for (const y of [x - 1, x + 1, x - 10, x + 10]) { if (y < 0 || y > 99 || seen.has(y) || Math.abs((y % 10) - (x % 10)) > 1) continue; const ry = shots.get(y); if (ry && ry !== 'm') { seen.add(y); st.push(y); } } }
-        sunkSizes.push(n);
-      }
-    }
-    for (const n of sunkSizes) { const k = left.indexOf(n); if (k >= 0) left.splice(k, 1); }
+    // сильный и эксперт: где поместится больше оставшихся кораблей
+    const left = bsLeft(shots);
     const heat = new Array(100).fill(0);
     const freeSet = new Set(free);
     for (const n of left) {
@@ -512,21 +546,26 @@
     })(0);
     return g;
   }
-  const SD_CLUES = [40, 32, 27];
+  const SD_CLUES = [40, 32, 27, 22];
   /** Судоку дня: { puzzle, solution } — у задачи одно решение */
   function sudoku(seed, level = 1) {
     const rand = rng(`sudoku:${seed}`);
     const solution = sdFull(rand);
-    const puzzle = solution.slice();
     const target = SD_CLUES[level] || 32;
-    let clues = 81;
-    for (const i of shuffle([...Array(81).keys()], rand)) {
-      if (clues <= target) break;
-      const v = puzzle[i];
-      puzzle[i] = 0;
-      if (sdCount(puzzle, 2) !== 1) puzzle[i] = v; else clues--;
+    // эксперт: несколько проходов, берём задачу с наименьшим числом подсказок
+    let best = null, bestClues = 82;
+    for (let pass = 0; pass < (level >= 3 ? 6 : 1) && bestClues > target; pass++) {
+      const puzzle = solution.slice();
+      let clues = 81;
+      for (const i of shuffle([...Array(81).keys()], rand)) {
+        if (clues <= target) break;
+        const v = puzzle[i];
+        puzzle[i] = 0;
+        if (sdCount(puzzle, 2) !== 1) puzzle[i] = v; else clues--;
+      }
+      if (clues < bestClues) { best = puzzle; bestClues = clues; }
     }
-    return { puzzle, solution };
+    return { puzzle: best, solution };
   }
   /** Ошибки: клетки, где цифра повторяется в строке, столбце или квадрате */
   function sdConflicts(g) {
@@ -669,19 +708,17 @@
   const ftSolved = (b) => b.every((v, i) => v === (i === b.length - 1 ? 0 : i + 1));
 
   // =================== общее ===================
+  // В чилл-зоне четыре игры. Реверси, «Четыре в ряд», нонограмма и пятнашки убраны из меню,
+  // их правила остаются здесь, чтобы старые партии в базе читались.
   const DUELS = {
-    chess: { name: 'Шахматы', icon: 'crown' },
-    checkers: { name: 'Шашки', icon: 'circle-dot' },
-    reversi: { name: 'Реверси', icon: 'contrast' },
-    connect4: { name: 'Четыре в ряд', icon: 'grid-3x3' },
-    battleship: { name: 'Морской бой', icon: 'ship' },
+    chess: { name: 'Шахматы', icon: 'crown', note: 'Классика. ИИ — движок Stockfish' },
+    checkers: { name: 'Шашки', icon: 'circle-dot', note: 'Русские шашки, бить обязательно' },
+    battleship: { name: 'Морской бой', icon: 'ship', note: 'Флот 10 кораблей, попал — стреляй ещё' },
   };
   const PUZZLES = {
-    sudoku: { name: 'Судоку', icon: 'hash' },
-    nonogram: { name: 'Нонограмма', icon: 'grid-2x2' },
-    fifteen: { name: 'Пятнашки', icon: 'square-stack' },
+    sudoku: { name: 'Судоку', icon: 'hash', note: 'Задача дня одна на всю команду' },
   };
-  const DIFF = ['Лёгкая', 'Средняя', 'Сложная'];
+  const DIFF = ['Лёгкая', 'Средняя', 'Сложная', 'Эксперт'];
 
   /** Счёт партий между двумя людьми: games — завершённые партии { a, b, winner: 'a'|'b'|'draw' } */
   function score(games, me, other) {
