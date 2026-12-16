@@ -303,3 +303,39 @@ test('звонок 1 на 1: подряд тому же человеку — н�
   r = await t.call('directCall', { op: 'start', to: 'u3', boardId: 'b1' });
   assert.ok(r.body.result.callId);
 });
+
+// ---------- «Не беспокоить» ----------
+test('«Не беспокоить»: звонок 1 на 1 не звонит, сразу пропущенный, без пуша и Telegram', async () => {
+  const { t, sent } = await directSetup();
+  t.g.put('statuses/u3', { kind: 'dnd', text: '', emoji: '', until: 0, at: Date.now() });
+  const r = await t.call('directCall', { op: 'start', to: 'u3', boardId: 'b1' });
+  assert.equal(r.body.result.dnd, true);
+  assert.equal(r.body.result.notified, false);
+  const call = t.g.read(`calls/${r.body.result.callId}`);
+  assert.equal(call.status, 'missed');
+  assert.equal(call.dnd, true);
+  assert.equal(sent.tg.length, 0);
+  assert.equal(sent.push.length, 0);
+});
+
+test('«Не беспокоить» с истёкшим сроком и другие статусы — звонок идёт как обычно', async () => {
+  const { t, sent } = await directSetup();
+  t.g.put('statuses/u3', { kind: 'dnd', until: Date.now() - 1000, at: Date.now() - 3600e3 });
+  let r = await t.call('directCall', { op: 'start', to: 'u3', boardId: 'b1' });
+  assert.equal(r.body.result.dnd, undefined);
+  assert.equal(t.g.read(`calls/${r.body.result.callId}`).status, 'ringing');
+  assert.equal(sent.tg.length, 1);
+  t.g.put('statuses/u5', { kind: 'lunch', until: 0, at: Date.now() });
+  r = await t.call('directCall', { op: 'start', to: 'u5' });
+  assert.equal(t.g.read(`calls/${r.body.result.callId}`).status, 'ringing');
+  assert.deepEqual(sent.push, ['https://push.example/u5']);
+});
+
+test('«Позвать»: тех, кто в «Не беспокоить», не зовём и считаем отдельно', async () => {
+  const { t, sent } = await inviteSetup();
+  t.g.put('statuses/u3', { kind: 'dnd', until: Date.now() + 3600e3, at: Date.now() });
+  const r = await t.call('callInvite', { boardId: 'b1' });
+  assert.deepEqual(r.body.result, { notified: 2, inCall: 0, dnd: 1, total: 3 });
+  assert.equal(sent.tg.length, 0);
+  assert.deepEqual(sent.push.sort(), ['https://push.example/u2', 'https://push.example/u4']);
+});

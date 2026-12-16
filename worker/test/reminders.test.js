@@ -292,3 +292,24 @@ test('пробный месяц: за 3 дня до конца — пуш и п�
   assert.equal(out.mails.length, 1);
   assert.ok(!/<script/i.test(buildTrialMessage({ endsAt: Date.now(), tz: '<script>' }, 'https://s').html));
 });
+
+test('«Не беспокоить»: упоминание приходит без звука (пуш silent, Telegram без звука)', async () => {
+  const vapid = await vapidPair();
+  const br = await browserSub('https://push.example/send/u2');
+  let out;
+  const tg = [];
+  const t = setup({ extraFetch: (url, init) => {
+    if (/^https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/.test(url)) { tg.push(JSON.parse(init.body)); return new Response('{"ok":true,"result":{}}'); }
+    return out.handler(url, init);
+  } });
+  out = fakeOutside(vapid, [br]);
+  Object.assign(t.env, { VAPID_PUBLIC_KEY: vapid.VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY: vapid.VAPID_PRIVATE_KEY, TELEGRAM_BOT_TOKEN: '123:abc' });
+  t.g.put('boards/b1', { owner: 'u1', members: ['u1', 'u2'], title: 'Ремонт', users: { u1: { name: 'Анна' }, u2: { name: 'Борис' } } });
+  t.g.put('reminders/u2', { subs: [br.sub], push: true, tg: { chatId: 55 } });
+  t.g.put('statuses/u2', { kind: 'dnd', until: 0, at: Date.now() });
+  t.g.put('boards/b1/cards/c1', { title: 'Смета', comments: [{ id: 'k1', at: Date.now(), text: '@Борис глянь', user: { id: 'u1', name: 'Анна' }, mentions: ['u2'] }] });
+  const r = await t.call('mentionNotify', { boardId: 'b1', cardId: 'c1', commentId: 'k1' });
+  assert.deepEqual(r.body.result, { notified: 1 });
+  assert.equal(out.pushes[0].data.silent, true);
+  assert.equal(tg[0].disable_notification, true);
+});

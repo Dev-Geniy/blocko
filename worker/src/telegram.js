@@ -71,6 +71,7 @@ export async function sendTelegram(env, fetchImpl, chatId, m) {
   if (!tgReady(env) || !chatId) return 'fail';
   const text = `<b>${escHtml(m.title || 'Blocko')}</b>${m.body ? `\n${escHtml(m.body)}` : ''}`.slice(0, 4000);
   const body = { chat_id: String(chatId), text, parse_mode: 'HTML', link_preview_options: { is_disabled: true } };
+  if (m.quiet) body.disable_notification = true; // «Не беспокоить» — без звука
   if (m.url) body.reply_markup = { inline_keyboard: [[{ text: m.button || 'Открыть в Blocko', url: `${siteOf(env)}/${String(m.url).replace(/^\/+/, '')}` }]] };
   const r = await tgCall(env, fetchImpl, 'sendMessage', body);
   if (r.ok) return 'ok';

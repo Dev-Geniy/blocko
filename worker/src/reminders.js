@@ -15,6 +15,7 @@
 // =====================================================================
 import { ApiError } from './firestore.js';
 import { tgReady, tgView, deliverTelegram, unlinkTelegram, sendTelegram } from './telegram.js';
+import { readDnd } from './dnd.js';
 
 const err = (code, message) => { const e = new ApiError(code, message); e.expose = true; return e; };
 const DONE_RE = /готов|done|заверш|выполн|closed|закрыт|complete/i;
@@ -359,19 +360,22 @@ async function mentionNotify(ctx) {
 export async function deliverTo(db, env, fetchImpl, key, mailOn, t, m, tag, type) {
   const rec = await db.get(`reminders/${t}`).catch(() => null);
   if (!rec) return false;
+  // «Не беспокоить»: звонки не шлём вовсе, остальное — без звука
+  const quiet = await readDnd(db, t);
+  if (quiet && type === 'call') return false;
   let got = false;
   const subs = Array.isArray(rec.subs) ? rec.subs : [];
   if (key && subs.length) {
     const alive = [];
     for (const s of subs) {
-      const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag, type }, env, fetchImpl, key).catch(() => 0);
+      const st = await sendPush(s, { title: m.title, body: m.body, url: m.url, tag, type, ...(quiet ? { silent: true } : {}) }, env, fetchImpl, key).catch(() => 0);
       if (st !== 404 && st !== 410) alive.push(s);
       if (st >= 200 && st < 300) got = true;
     }
     if (alive.length !== subs.length) await db.set(`reminders/${t}`, { subs: alive, push: alive.length > 0 }, { merge: true }).catch(() => {});
   }
   if (mailOn && rec.email && rec.emailAddr && await sendMail(env, fetchImpl, rec.emailAddr, m.title, m.html, m.text).catch(() => false)) got = true;
-  if (await deliverTelegram(db, env, fetchImpl, t, rec, m).catch(() => false)) got = true;
+  if (await deliverTelegram(db, env, fetchImpl, t, rec, quiet ? { ...m, quiet: true } : m).catch(() => false)) got = true;
   return got;
 }
 

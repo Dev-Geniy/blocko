@@ -4,7 +4,7 @@
 // а кэш нужен только для работы без интернета. Раньше ядро отдавалось из кэша
 // (stale-while-revalidate), и после обновления сайта люди неделями видели старые файлы
 // вперемешку с новыми.
-const VERSION = 'v58';
+const VERSION = 'v59';
 const CORE_CACHE_NAME = `blocko-pro-core-${VERSION}`;
 const MEDIA_CACHE_NAME = 'blocko-media-cache-v2';
 // Библиотеки и шрифты с CDN: без них сайт и программа для ПК не открылись бы без интернета
@@ -45,6 +45,7 @@ const CORE_ASSETS = [
   './call-engine.js',
   './video-call.js',
   './direct-call.js',
+  './status.js',
   './board-objects.css',
   './image-markup.js',
   './welcome.css',
@@ -171,6 +172,8 @@ self.addEventListener('push', (event) => {
     renotify: true,
     // Зовут на созвон: уведомление не исчезает само, пока человек не ответит
     requireInteraction: d.type === 'call',
+    // «Не беспокоить»: показываем без звука и вибрации
+    silent: d.silent === true,
     data: { type: String(d.type || 'reminder'), url: String(d.url || './') },
   }));
 });

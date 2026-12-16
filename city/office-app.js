@@ -2,7 +2,7 @@
 // Камера только от 3-го и от 1-го лица. Кто «в работе», тот приходит через ресепшен и лифт и садится за стол;
 // закончил — уходит тем же путём. Офис только читает данные Blocko и никак не меняет доски и задачи.
 import { THREE, buildOfficeWorld, labelSprite } from './office-world.js';
-import { makePerson, setPersonName, setPersonLook, animatePerson } from './city-person.js';
+import { makePerson, setPersonName, setPersonBadge, setPersonLook, animatePerson } from './city-person.js';
 import { connectRoom, demoRoom } from './city-net.js';
 import { buildRoom } from './city-rooms.js';
 
@@ -354,6 +354,7 @@ function updateMe(dt, now) {
   // шаг героя — по тому, сколько он реально прошёл (у стены не «бежит на месте»)
   const went = dt > 0 ? Math.hypot(S.pos.x - was.x, S.pos.z - was.z) / dt : 0;
   animatePerson(S.me, now / 1000, moving && went > 0.3 ? 'walk' : 'idle', { speed: went });
+  if (BS && now - (S.meBadgeAt || 0) > 1000) { S.meBadgeAt = now; const st = BS.mine(); setPersonBadge(S.me, BS.badge(st, null, now), BS.isDnd(st, now)); }
   // В комнату — только пока двигаемся, ~4 раза в секунду, и один раз при остановке
   if ((moving && now - lastSent > 250) || (!moving && wasMoving)) {
     lastSent = now;
@@ -395,9 +396,35 @@ function statusOf(p, now) {
 const STATUS_TEXT = { city: 'Сейчас в офисе', lk: 'В личном кабинете, ждёт у ресепшена', desk: 'В работе', away: 'Не в работе' };
 const STATUS_DOT = { city: '#3b82f6', lk: '#8b5cf6', desk: '#22c55e', away: '#a1a1aa' };
 function tabName(id) { const t = S.tabs.find((x) => x.id === id); return t ? t.name : 'Главная'; }
+// Статусы (status.js): свой статус человека и авто («На созвоне», «Отошёл»)
+const BS = window.BlockoStatus || null;
+function autoOf(p, now) {
+  if (!BS || p.status === 'away' || p.status === 'lk') return null;
+  const a = BS.autoOf(p.pres, now);
+  // кто сейчас ходит по офису, тот не «отошёл»
+  return p.status === 'city' && a !== 'call' ? null : a;
+}
+function badgeOf(p, now) {
+  if (!BS) return { text: '', dnd: false };
+  const st = BS.get(p.uid);
+  return { text: BS.badge(st, autoOf(p, now), now), dnd: BS.isDnd(st, now) };
+}
+function dotOf(p, now) {
+  const b = badgeOf(p, now);
+  if (b.dnd) return '#ef4444';
+  if (b.text && p.status !== 'away') return '#f59e0b';
+  return STATUS_DOT[p.status] || STATUS_DOT.away;
+}
 function statusLine(p) {
-  if (p.status === 'desk') return `В работе: вкладка «${tabName(p.space)}»${p.card ? `, ${p.card}` : ''}`;
-  return STATUS_TEXT[p.status] || '';
+  const now = Date.now();
+  const st = BS ? BS.view(BS.get(p.uid), now) : null;
+  const mine = st ? [st.emoji, st.text, BS.untilText(st.until, now)].filter(Boolean).join(' ') : '';
+  const auto = autoOf(p, now);
+  let base = STATUS_TEXT[p.status] || '';
+  if (p.status === 'desk') base = `В работе: вкладка «${tabName(p.space)}»${p.card ? `, ${p.card}` : ''}`;
+  if (auto === 'call') base = `На созвоне · ${base}`;
+  else if (auto === 'away') base = 'Отошёл от компьютера';
+  return mine ? `${mine} · ${base}` : base;
 }
 function hashCode(str) { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 
@@ -472,6 +499,11 @@ function updatePeople(dt, now) {
       p.prev = st;
     }
     p.status = st;
+    if (now - (p.badgeAt || 0) > 1000) {
+      p.badgeAt = now;
+      const b = st === 'away' ? { text: '', dnd: false } : badgeOf(p, now);
+      setPersonBadge(p.mesh, b.text, b.dnd);
+    }
     let vis = false;
     let state = 'idle';
     const m = p.mesh.position;
@@ -814,14 +846,19 @@ $('cityPeopleBtn').addEventListener('click', () => {
   const list = Array.from(S.people.values()).map((p) => ({ p, st: statusOf(p, now) }));
   const order = { city: 0, desk: 1, lk: 2, away: 3 };
   list.sort((a, b) => order[a.st] - order[b.st] || String(a.p.name).localeCompare(String(b.p.name), 'ru'));
-  const html = list.length ? list.map(({ p }) => `
+  const mineBtn = BS && !DEMO ? `<button type="button" data-status-entry class="city-row w-full text-left mb-2 rounded-xl border border-gray-200 dark:border-gray-700 px-3 hover:bg-gray-50 dark:hover:bg-gray-800">
+      <span class="text-lg" aria-hidden="true" data-status-emoji>🙂</span>
+      <span class="flex-1 min-w-0"><span class="block font-medium">Мой статус</span><span data-status-label class="block text-xs text-gray-500 truncate">Поставить статус</span></span>
+    </button>` : '';
+  const html = mineBtn + (list.length ? list.map(({ p }) => `
     <div class="city-row">
-      <span class="city-dot" style="background:${STATUS_DOT[p.status] || STATUS_DOT.away}"></span>
+      <span class="city-dot" style="background:${dotOf(p, now)}"></span>
       <span class="flex-1 min-w-0"><span class="block font-medium truncate">${esc(p.name)}</span><span class="block text-xs text-gray-500">${esc(statusLine(p))}</span></span>
       ${canCall() ? `<button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-call="${esc(p.uid)}" title="Позвонить" aria-label="Позвонить ${esc(p.name)}"><i data-lucide="phone" class="w-4 h-4 text-emerald-500"></i></button>` : ''}
       <button type="button" class="w-9 h-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" data-msg="${esc(p.uid)}" title="Написать"><i data-lucide="message-circle" class="w-4 h-4 text-blue-500"></i></button>
-    </div>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>';
+    </div>`).join('') : '<p class="text-gray-500">В этом проекте пока только вы.</p>');
   openSheet('Коллеги', html);
+  if (BS) BS.paint(); // кнопка «Мой статус» открывает окно статуса сама (status.js)
   $('citySheetBody').querySelectorAll('[data-msg]').forEach((b) => b.addEventListener('click', () => openMessage(b.dataset.msg)));
   $('citySheetBody').querySelectorAll('[data-call]').forEach((b) => b.addEventListener('click', () => { closeSheet(); callPerson(b.dataset.call); }));
 });

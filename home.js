@@ -222,8 +222,9 @@
   // ---------- звук и уведомления ----------
   let audioCtx = null;
   const unlockAudio = () => { if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; } } };
+  const quiet = () => !!(window.BlockoStatus && window.BlockoStatus.quiet()); // «Не беспокоить» — без звука
   function playSound() {
-    if (lsGet('blocko_chat_sound', '1') !== '1' || !audioCtx) return;
+    if (lsGet('blocko_chat_sound', '1') !== '1' || !audioCtx || quiet()) return;
     try {
       if (audioCtx.state === 'suspended') audioCtx.resume();
       const t = audioCtx.currentTime;
@@ -239,7 +240,7 @@
     if (!('Notification' in window) || Notification.permission !== 'granted' || lsGet('blocko_chat_notify', '1') !== '1') return;
     const o = otherOf(t, id);
     const u = (t.users || {})[o] || {};
-    const opts = { body: String((t.lastMessage || {}).text || 'Новое сообщение'), tag: `dm-${id}`, renotify: true, icon: safeUrl(u.customAvatar) || safeUrl(u.avatar) || undefined, data: { url: `index.html?dm=${encodeURIComponent(id)}`, type: 'dm', threadId: id } };
+    const opts = { body: String((t.lastMessage || {}).text || 'Новое сообщение'), tag: `dm-${id}`, renotify: true, silent: quiet(), icon: safeUrl(u.customAvatar) || safeUrl(u.avatar) || undefined, data: { url: `index.html?dm=${encodeURIComponent(id)}`, type: 'dm', threadId: id } };
     try {
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg && reg.showNotification) { await reg.showNotification(u.name || 'Сообщение', opts); return; }
@@ -371,7 +372,7 @@
     const contacts = [...D.contacts.values()].filter((c) => !inThreads.has(c.uid)).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     const match = (name) => !q || String(name || '').toLowerCase().includes(q);
 
-    const threadRow = ([id, t]) => {
+    const threadRow = ([id, t], i) => {
       const o = otherOf(t, id);
       const c = D.contacts.get(o) || {};
       const u = { ...((t.users || {})[o] || {}), ...c };
@@ -381,7 +382,7 @@
       return `<button type="button" data-thread="${esc(id)}" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left hover:bg-gray-50 dark:hover:bg-gray-900 transition-colors">
         ${av(u, 'w-10 h-10')}
         <span class="flex-1 min-w-0">
-          <span class="flex items-baseline gap-2"><span class="flex-1 truncate text-sm ${unread ? 'font-semibold' : 'font-medium'} text-gray-900 dark:text-white">${esc(u.name || 'Участник')}</span><span class="text-[11px] text-gray-400 flex-shrink-0">${esc(timeShort(lm.at))}</span></span>
+          <span class="flex items-baseline gap-2"><span class="flex-1 truncate text-sm ${unread ? 'font-semibold' : 'font-medium'} text-gray-900 dark:text-white">${esc(u.name || 'Участник')}${i < 30 ? statusTag(o) : ''}</span><span class="text-[11px] text-gray-400 flex-shrink-0">${esc(timeShort(lm.at))}</span></span>
           <span class="flex items-center gap-2 mt-0.5"><span class="flex-1 truncate text-[13px] ${unread ? 'text-gray-800 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}">${t.deleteRequest && t.deleteRequest.by !== myId() ? '<span class="text-red-600 dark:text-red-400 font-medium">Просит удалить переписку</span>' : `${lm.from === myId() ? '<span class="text-gray-400">Вы: </span>' : ''}${esc(lm.text || '')}`}</span>${unread ? `<span class="min-w-[20px] h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-semibold flex items-center justify-center flex-shrink-0">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
         </span>
       </button>`;
@@ -462,14 +463,41 @@
     return { uid, ...(((t && t.users) || {})[uid] || {}), ...(D.contacts.get(uid) || {}) };
   }
 
-  function renderThreadHeader() {
-    if (!D.active) return;
+  // ---------- статус собеседника (status.js) ----------
+  function statusOf(uid) {
+    const BS = window.BlockoStatus;
+    return BS ? BS.view(BS.get(uid), Date.now()) : null;
+  }
+  function statusTag(uid) {
+    const v = statusOf(uid);
+    return v ? ` <span class="font-normal text-gray-500 dark:text-gray-400" title="${esc(window.BlockoStatus.badge(window.BlockoStatus.get(uid), null, Date.now()))}">${esc(v.emoji || '💬')}</span>` : '';
+  }
+  if (window.BlockoStatus) {
+    let t = null;
+    window.BlockoStatus.onChange((uid) => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        if (!panelOpen()) return;
+        if (D.active) { if (!uid || uid === D.active.other) paintThreadHeader(); return; }
+        const s = document.getElementById('dmSearch');
+        if (!s || document.activeElement !== s) renderList();
+      }, 300);
+    });
+  }
+
+  function paintThreadHeader() {
     const c = contactOf(D.active.other);
-    const boards = c.boards && c.boards.size ? `Общие проекты: ${[...c.boards].slice(0, 3).join(', ')}` : 'Личный диалог';
+    const st = statusOf(D.active.other);
+    const where = c.boards && c.boards.size ? `Общие проекты: ${[...c.boards].slice(0, 3).join(', ')}` : 'Личный диалог';
+    const boards = st ? `${window.BlockoStatus.badge(window.BlockoStatus.get(D.active.other), null, Date.now())} · ${where}` : where;
     $('dmHeader').innerHTML = headerHtml(`<button type="button" data-dm="back" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white flex-shrink-0" title="Назад" aria-label="Назад">${icon('arrow-left', 'w-4 h-4')}</button>${av(c, 'w-8 h-8')}`, esc(c.name || 'Участник'), esc(boards))
       .replace('<button type="button" data-dm="close"', `${canCall(D.threads.get(D.active.id)) ? `<button type="button" data-dm="call" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-emerald-600" title="Позвонить" aria-label="Позвонить">${icon('phone', 'w-4 h-4')}</button>` : ''}<button type="button" data-dm="block" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}" aria-label="${iBlocked(D.threads.get(D.active.id)) ? 'Разблокировать' : 'Заблокировать'}">${icon('ban', 'w-4 h-4')}</button><button type="button" data-dm="delete" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-red-500" title="Удалить переписку" aria-label="Удалить переписку">${icon('trash-2', 'w-4 h-4')}</button><button type="button" data-dm="close"`);
     bindHeader();
     icons($('dmHeader'));
+  }
+  function renderThreadHeader() {
+    if (!D.active) return;
+    paintThreadHeader();
     renderMessages(true);
   }
 

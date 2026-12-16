@@ -553,6 +553,20 @@ export function setPersonName(g, name) {
   g.userData.label = l;
 }
 
+/** Статус над именем («⛔ Не беспокоить», «📞 На созвоне»); пустой текст — убрать. dnd — красная плашка */
+export function setPersonBadge(g, text, dnd = false) {
+  const key = `${text}|${dnd}`;
+  if (g.userData.badgeKey === key) return;
+  g.userData.badgeKey = key;
+  if (g.userData.badge) { g.remove(g.userData.badge); g.userData.badge.material.map.dispose(); g.userData.badge = null; }
+  if (!text) return;
+  const t = text.length > 34 ? `${text.slice(0, 33)}…` : text;
+  const b = labelSprite(t, dnd ? { size: 34, scale: 0.3, color: '#ffffff', bg: 'rgba(220,38,38,0.92)' } : { size: 34, scale: 0.3, color: '#78350f', bg: 'rgba(254,243,199,0.95)' });
+  b.position.y = 2.98;
+  g.add(b);
+  g.userData.badge = b;
+}
+
 /**
  * Анимация: state — 'idle' (стоит), 'walk' (идёт), 'sit' (сидит за столом), 'bike' (едет на велосипеде).
  * Вызывать каждый кадр; t — секунды. opts.speed — скорость в м/с: шаг подстраивается под неё,
