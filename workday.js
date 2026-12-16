@@ -161,6 +161,9 @@
   const esc = (s) => (G && G.BlockoSec ? G.BlockoSec.esc(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`));
   const boardRef = (id) => fs().collection('boards').doc(id);
   const toast = (t) => (G && G.BlockoStatus ? G.BlockoStatus.toast(t) : G && G.alert(t));
+  const WT = () => (G && G.BlockoWorktime) || null;
+  /** Часы дня без обеда и перерывов (worktime.js), если он подключён */
+  const wms = (day, now = Date.now()) => (WT() ? WT().workMs(day, now) : worked(day, now));
 
   async function myBoards(force) {
     if (!myId || !fs()) return [];
@@ -193,10 +196,16 @@
     const doc = old && Number(old.startAt) > 0
       ? { ...old, endAt: 0, updatedAt: now }
       : { uid: myId, date: key, startAt: now, endAt: 0, updatedAt: now };
+    // Вернулся позже: время между «Закончить» и «Продолжить» — не работа, а перерыв
+    if (old && Number(old.endAt) > 0 && now > Number(old.endAt)) {
+      doc.breaks = [...(Array.isArray(old.breaks) ? old.breaks : []), { kind: 'break', from: Number(old.endAt), to: now }].slice(-30);
+    }
+    doc.lastSeenAt = now;
     delete doc.tgAt;
     await ref.set(doc, { merge: true });
     todays.set(boardId, { ...(old || {}), ...doc });
     paint();
+    lastKind = null; statusChanged(); // начал день, уже стоя на обеде — обед сразу в дне
     return doc;
   }
 
@@ -211,6 +220,8 @@
     };
     const old = todays.get(boardId) || await getDay(boardId, key).catch(() => null);
     if (!old || !(Number(old.startAt) > 0)) doc.startAt = now; // закончил, не начав: день нулевой длины
+    if (old && WT()) { const br = WT().closeBreak(old, now); if (br) doc.breaks = br; } // обед или перерыв кончается вместе с днём
+    doc.lastSeenAt = now;
     await boardRef(boardId).collection('days').doc(docId(myId, key)).set(doc, { merge: true });
     todays.set(boardId, { ...(old || {}), ...doc });
     paint();
@@ -256,8 +267,8 @@
 
   function stateLine(day, now = Date.now()) {
     const st = dayState(day);
-    if (st === 'on') return `День идёт с ${hm(day.startAt)}, ${durationText(worked(day, now))}`;
-    if (st === 'ended') return `День закончен в ${hm(day.endAt)}, ${durationText(worked(day, now))}`;
+    if (st === 'on') return `День идёт с ${hm(day.startAt)}, ${durationText(wms(day, now))}`;
+    if (st === 'ended') return `День закончен в ${hm(day.endAt)}, ${durationText(wms(day, now))}`;
     return 'День не начат';
   }
 
@@ -284,7 +295,10 @@
           <span class="block text-xs text-gray-500 dark:text-gray-400">${esc(stateLine(day))}</span></span>
           ${main}
         </div>
-        ${lead ? `<button type="button" data-team="${esc(b.id)}" class="mt-2 w-full h-10 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-sm font-medium">Команда сегодня и отчёты</button>` : ''}
+        <div class="mt-2 grid ${lead ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+          ${WT() ? `<button type="button" data-time="${esc(b.id)}" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-sm font-medium">Рабочее время</button>` : ''}
+          ${lead ? `<button type="button" data-team="${esc(b.id)}" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-sm font-medium">Команда и отчёты</button>` : ''}
+        </div>
       </div>`;
     }).join('');
     const m = modal('wdDay', list.length > 1 ? 'Рабочий день' : `Рабочий день: ${list[0].data.title || 'проект'}`, `
@@ -301,6 +315,8 @@
         m.close(); openEnd(bd.id, bd.data);
       } else if (b.dataset.team) {
         m.close(); openTeam(b.dataset.team);
+      } else if (b.dataset.time) {
+        m.close(); WT().open(b.dataset.time);
       }
     });
   }
@@ -315,7 +331,7 @@
       <label class="block mt-3"><span class="block text-sm font-semibold mb-1">${label}</span>
       <textarea id="${id}" maxlength="${max}" rows="${rows}" placeholder="${esc(ph)}" class="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-white/[0.04] border border-gray-200 dark:border-white/[0.08] text-sm outline-none focus:ring-2 focus:ring-blue-500/40">${esc(val)}</textarea></label>`;
     m.body.innerHTML = `
-      <p class="text-sm text-gray-500 dark:text-gray-400">${esc(board && board.title ? board.title : 'Проект')} · ${esc(day && day.startAt ? `с ${hm(day.startAt)}, ${durationText(worked(day))}` : 'день не был начат')}</p>
+      <p class="text-sm text-gray-500 dark:text-gray-400">${esc(board && board.title ? board.title : 'Проект')} · ${esc(day && day.startAt ? `с ${hm(day.startAt)}, ${durationText(wms(day))}` : 'день не был начат')}</p>
       ${field('wdDone', 'Что сделано', reportDraft(list), list.length ? '' : 'Например: созвонился с клиентом, подготовил смету', LIM.done, Math.min(8, Math.max(3, list.length + 1)))}
       ${list.length ? `<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Заполнено задачами, перенесёнными сегодня в «Готово»: ${list.length}. Можно дописать или убрать.</p>` : ''}
       ${field('wdNext', 'Что дальше', '', 'Что планируете на завтра', LIM.next, 2)}
@@ -351,8 +367,8 @@
     none: 'bg-gray-500/10 text-gray-500 dark:text-gray-400',
   };
   function chipText(r, now) {
-    if (r.state === 'on') return `В работе с ${hm(r.day.startAt)} · ${durationText(worked(r.day, now))}`;
-    if (r.state === 'ended') return `Закончил(а) в ${hm(r.day.endAt)} · ${durationText(worked(r.day, now))}`;
+    if (r.state === 'on') return `В работе с ${hm(r.day.startAt)} · ${durationText(wms(r.day, now))}`;
+    if (r.state === 'ended') return `Закончил(а) в ${hm(r.day.endAt)} · ${durationText(wms(r.day, now))}`;
     return 'Не начинал(а) день';
   }
   function reportHtml(day) {
@@ -374,6 +390,7 @@
 
     const tabs = () => `<div class="flex gap-1.5 mb-3" role="tablist">
       ${[['now', 'Сейчас'], ['reports', 'Отчёты']].map(([k, t]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" data-tab="${k}" class="h-9 px-4 rounded-full text-sm font-medium ${st.tab === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800'}">${t}</button>`).join('')}
+      ${WT() ? '<button type="button" data-wt class="h-9 px-4 rounded-full text-sm font-medium bg-emerald-600 hover:bg-emerald-500 text-white ml-auto">Рабочее время</button>' : ''}
     </div><div data-pane><p class="text-sm text-gray-500">Загружаю…</p></div>`;
 
     async function paneNow() {
@@ -431,14 +448,14 @@
         </div>`;
       const card = (title, day) => `<div class="rounded-2xl border border-gray-200 dark:border-gray-800 p-3">
         <div class="flex items-center gap-2 flex-wrap"><span class="font-semibold">${esc(title)}</span>
-        <span class="ml-auto text-xs text-gray-500">${esc(day.startAt ? `${hm(day.startAt)}–${day.endAt ? hm(day.endAt) : 'идёт'} · ${durationText(worked(day))}` : '')}</span></div>
+        <span class="ml-auto text-xs text-gray-500">${esc(day.startAt ? `${hm(day.startAt)}–${day.endAt ? hm(day.endAt) : 'идёт'} · ${durationText(wms(day))}` : '')}</span></div>
         ${day.endAt ? reportHtml(day) : '<p class="text-sm text-gray-500 dark:text-gray-400">День ещё идёт, отчёт будет вечером.</p>'}
       </div>`;
       if (st.who) {
         const keys = Array.from({ length: 14 }, (_, i) => shiftKey(dayKey(), -i));
         const docs = await Promise.all(keys.map((k) => boardRef(boardId).collection('days').doc(docId(st.who, k)).get().then((s) => (s.exists ? s.data() : null)).catch(() => null)));
         const got = keys.map((k, i) => [k, docs[i]]).filter(([, d]) => d);
-        const total = got.reduce((a, [, d]) => a + (d.endAt ? worked(d) : 0), 0);
+        const total = got.reduce((a, [, d]) => a + (d.endAt ? wms(d) : 0), 0);
         return head + (got.length
           ? `<p class="mb-2 text-sm text-gray-500 dark:text-gray-400">Рабочих дней: ${got.length}, всего ${durationText(total)} (без текущего дня).</p><div class="grid gap-2">${got.map(([k, d]) => card(keyText(k), d)).join('')}</div>`
           : '<p class="text-sm text-gray-500">За 14 дней записей нет.</p>');
@@ -461,6 +478,7 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.tab) { st.tab = b.dataset.tab; render(); }
+      if (b.hasAttribute('data-wt')) { m.close(); WT().open(boardId, { view: 'team' }); }
       if (b.dataset.shift) { st.key = shiftKey(st.key, Number(b.dataset.shift)); if (st.key > dayKey()) st.key = dayKey(); render(); }
     });
     m.body.addEventListener('change', async (e) => {
@@ -494,8 +512,61 @@
     });
   }
 
+  // ---------- учёт времени (этап 3): последняя активность, перерывы, забытые дни ----------
+  const onBoards = () => [...todays.entries()].filter(([, d]) => dayState(d) === 'on' && d.date === dayKey()).map(([id, d]) => [id, d]);
+  async function patchDay(boardId, day, patch) {
+    await boardRef(boardId).collection('days').doc(docId(myId, day.date)).set({ ...patch, updatedAt: Date.now() }, { merge: true });
+    if (day.date === dayKey()) todays.set(boardId, { ...day, ...patch });
+  }
+  /** Раз в 5 минут, пока вкладка открыта: отметка последней активности — по ней закрывается забытый день */
+  let seenAt = 0;
+  function heartbeat(force) {
+    if (!myId || !fs() || (!force && G.document.hidden)) return;
+    const now = Date.now();
+    if (!force && now - seenAt < 4.5 * 60 * 1000) return;
+    seenAt = now;
+    onBoards().forEach(([id, d]) => { patchDay(id, d, { lastSeenAt: now }).catch(() => {}); });
+  }
+  /** Статус «Обед» или «Перерыв» — в дне открывается перерыв; статус сняли — перерыв закрывается */
+  let lastKind = null;
+  function statusChanged() {
+    const BS = G.BlockoStatus;
+    if (!BS || !WT() || !myId) return;
+    const v = BS.view(BS.mine(), Date.now());
+    const kind = v && (v.kind === 'lunch' || v.kind === 'break') ? v.kind : null;
+    if (kind === lastKind) return;
+    lastKind = kind;
+    const now = Date.now();
+    onBoards().forEach(([id, d]) => {
+      const breaks = kind ? WT().openBreak(d, kind, now) : WT().closeBreak(d, now);
+      if (breaks) patchDay(id, d, { breaks, lastSeenAt: now }).catch(() => {});
+    });
+  }
+  /** Забыли закончить день — закрываем по последней активности с пометкой «закрыт сам» */
+  async function closeForgotten(list) {
+    if (!WT()) return;
+    const closed = [];
+    await Promise.all(list.map(async (b) => {
+      try {
+        const snap = await boardRef(b.id).collection('days').where('uid', '==', myId).where('endAt', '==', 0).get();
+        for (const doc of snap.docs) {
+          const d = doc.data();
+          if (!WT().isForgotten(d)) continue;
+          await patchDay(b.id, d, WT().autoClose(d));
+          closed.push(b.data.title || 'проект');
+        }
+      } catch (e) { /* нет сети или доступа — попробуем в следующий раз */ }
+    }));
+    if (closed.length) toast(`Прошлый рабочий день не был закончен (${[...new Set(closed)].join(', ')}). Он закрыт по последней активности, время можно исправить в «Рабочее время».`);
+  }
+  async function refresh(boardId) { if (boardId) await getDay(boardId).catch(() => null); paint(); }
+
   function boot(g) {
     G = g;
+    setInterval(() => heartbeat(false), 60 * 1000);
+    g.document.addEventListener('visibilitychange', () => { if (g.document.hidden) heartbeat(true); });
+    g.addEventListener('pagehide', () => heartbeat(true));
+    const hookStatus = () => { if (g.BlockoStatus && g.BlockoStatus.onChange) g.BlockoStatus.onChange(() => statusChanged()); };
     g.document.addEventListener('click', (e) => {
       const el = e.target.closest && e.target.closest('[data-workday-entry]');
       if (el) { e.preventDefault(); openDay(el.dataset.workdayBoard || ''); }
@@ -507,14 +578,17 @@
         myId = u ? u.uid : null;
         boardsCache = null; todays.clear();
         if (!myId) { paint(); return; }
-        try { await loadTodays(); } catch (e) { /* без сети — кнопка просто «Начать день» */ }
+        let list = [];
+        try { list = await loadTodays(); } catch (e) { /* без сети — кнопка просто «Начать день» */ }
         paint();
+        lastKind = null; statusChanged(); heartbeat(true);
+        closeForgotten(list);
         // Ссылка из Telegram «Все отчёты»: index.html?dayReports=<id>
         const want = new URLSearchParams(g.location.search).get('dayReports');
         if (want && /^[A-Za-z0-9_-]{1,128}$/.test(want)) openTeam(want, 'reports');
       });
     };
-    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', go); else go();
+    if (g.document.readyState === 'loading') g.document.addEventListener('DOMContentLoaded', () => { hookStatus(); go(); }); else { hookStatus(); go(); }
   }
 
   /** Привязать кнопки к проекту (офис меняет проект без перезагрузки) */
@@ -525,5 +599,5 @@
     paint();
   }
 
-  return Object.assign(api, { boot, start, finish, openDay, openEnd, openTeam, paint, bindBoard, myId: () => myId });
+  return Object.assign(api, { boot, start, finish, openDay, openEnd, openTeam, paint, bindBoard, refresh, modal, reportHtml, myId: () => myId });
 });

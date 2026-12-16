@@ -86,3 +86,12 @@ test('текст отчёта: длительность, экранирован�
   assert.match(m.body, /Мешает:\nНет доступа к почте/);
   assert.equal(m.url, 'index.html?dayReports=b1');
 });
+
+test('текст отчёта: часы без обеда и перерывов', () => {
+  const m = buildDayReport({
+    name: 'Ира', boardTitle: 'Ремонт', boardId: 'b1', tz: 'Europe/Kiev',
+    day: { date: KEY, startAt: at(9), endAt: at(18), breaks: [{ kind: 'lunch', from: at(13), to: at(14) }, { kind: 'break', from: at(16), to: 0 }, { kind: 'break', from: at(7), to: at(8) }], report: {} },
+  });
+  // 9 ч минус обед 1 ч и открытый до конца дня перерыв 2 ч; перерыв до начала дня не считается
+  assert.match(m.body, /День: \d\d:\d\d–\d\d:\d\d \(6 ч работы, перерывы 3 ч\)/);
+});
