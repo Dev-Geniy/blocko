@@ -600,8 +600,9 @@
     if (audioCtx || !(window.AudioContext || window.webkitAudioContext)) return;
     try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
   }
+  const quiet = () => !!(window.BlockoStatus && window.BlockoStatus.quiet()); // «Не беспокоить» — без звука
   function playSound() {
-    if (lsGet(LS.sound, '1') !== '1' || !audioCtx) return;
+    if (lsGet(LS.sound, '1') !== '1' || !audioCtx || quiet()) return;
     try {
       if (audioCtx.state === 'suspended') audioCtx.resume();
       const t = audioCtx.currentTime;
@@ -631,6 +632,7 @@
       body: previewText(m.data),
       tag: `chat-${BOARD_ID}`,
       renotify: true,
+      silent: quiet(),
       icon: safeUrl(user.customAvatar) || safeUrl(user.avatar) || undefined,
       data: { url: `board.html?b=${encodeURIComponent(BOARD_ID)}&chat=1`, boardId: BOARD_ID, type: 'chat' },
     };
@@ -758,6 +760,7 @@
     presenceWrite({ typingUntil: 0 });
   }
 
+  if (window.BlockoStatus) window.BlockoStatus.onChange(() => renderPresence());
   function renderPresence() {
     const now = Date.now();
     const online = [];
@@ -765,7 +768,10 @@
     S.presence.forEach((p, uid) => {
       if (uid === myId()) return;
       const name = shortName((members()[uid] || {}).name);
-      if (typeof p.lastActive === 'number' && now - p.lastActive < ONLINE_WINDOW_MS) online.push(name);
+      // статус человека (status.js): смайлик рядом с именем
+      const BS = window.BlockoStatus;
+      const st = BS ? BS.view(BS.get(uid), now) : null;
+      if (typeof p.lastActive === 'number' && now - p.lastActive < ONLINE_WINDOW_MS) online.push(st ? `${name} ${st.emoji || '💬'}` : name);
       if (typeof p.typingUntil === 'number' && p.typingUntil > now) typing.push(name);
     });
     const sub = $('chatSubtitle');

@@ -392,6 +392,7 @@
         <h3 class="text-sm font-semibold text-gray-900 dark:text-white leading-tight">Чат проекта</h3>
         <p id="chatSubtitle" class="text-[11px] text-gray-500 dark:text-gray-400 truncate leading-tight mt-0.5">&nbsp;</p>
       </div>
+      <button type="button" data-status-entry class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-base leading-none" title="Поставить статус" aria-label="Поставить статус"><span data-status-emoji aria-hidden="true">🙂</span></button>
       <button id="chatSoundBtn" onclick="BlockoChat.toggleSound()" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors" title="Звук"><i data-lucide="volume-2" class="w-4 h-4"></i></button>
       <button id="chatNotifyBtn" onclick="BlockoChat.toggleNotifications()" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors" title="Уведомления"><i data-lucide="bell" class="w-4 h-4"></i></button>
       <button id="chatMenuBtn" type="button" onclick="BlockoChat.toggleMenu()" aria-haspopup="menu" aria-expanded="false" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors" title="Ещё" aria-label="Действия с чатом"><i data-lucide="more-horizontal" class="w-4 h-4"></i></button>
@@ -6533,6 +6534,7 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="chat.js"></script>
 <script src="call-engine.js"></script>
 <script src="video-call.js"></script>
+<script src="status.js"></script>
 <script src="direct-call.js"></script>
 <script src="city/city-presence.js" data-page="board"></script>
 <script src="qrcode.js"></script>

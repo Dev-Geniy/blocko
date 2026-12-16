@@ -21,6 +21,7 @@
 // =====================================================================
 import { ApiError } from './firestore.js';
 import { vapidKey, deliverTo } from './reminders.js';
+import { readDnd } from './dnd.js';
 import { tgReady } from './telegram.js';
 import { limitsFor, activePacks } from './billing.js';
 
@@ -334,12 +335,14 @@ async function callInvite(ctx) {
   });
   let notified = 0;
   let inCall = 0;
+  let dnd = 0;
   for (const t of targets) {
     const pres = await db.get(`boards/${boardId}/presence/${t}`).catch(() => null);
     if (pres && now - Number(pres.callAt || 0) < IN_CALL_MS) { inCall++; continue; }
+    if (await readDnd(db, t, now)) { dnd++; continue; }
     if (await deliverTo(db, env, fetchImpl, key, false, t, m, `blocko-call-${boardId}`, 'call').catch(() => false)) notified++;
   }
-  return { notified, inCall, total: targets.length };
+  return dnd ? { notified, inCall, dnd, total: targets.length } : { notified, inCall, total: targets.length };
 }
 
 // ---------- Звонок 1 на 1 (напрямую, WebRTC) ----------
@@ -405,6 +408,14 @@ async function directCall(ctx) {
   if (!them.name) them.name = 'Коллега';
   const bytes = crypto.getRandomValues(new Uint8Array(15));
   const callId = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  // «Не беспокоить»: не звоним, человек увидит пропущенный звонок, когда вернётся
+  if (await readDnd(db, to, now)) {
+    await db.set(`calls/${callId}`, {
+      from: uid, to, members: [uid, to], status: 'missed', dnd: true, at: now, endedAt: now,
+      users: { [uid]: me, [to]: them }, board: boardId, team,
+    });
+    return { callId, notified: false, dnd: true };
+  }
   await db.set(`calls/${callId}`, {
     from: uid, to, members: [uid, to], status: 'ringing', at: now,
     users: { [uid]: me, [to]: them }, board: boardId, team,

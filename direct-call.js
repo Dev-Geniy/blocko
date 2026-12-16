@@ -359,12 +359,15 @@
   }
 
   // ---------- позвонить ----------
+  const dndText = (p) => `У ${p.name && p.name !== 'Коллега' ? p.name : 'коллеги'} сейчас «Не беспокоить». Звонок не прозвонит и сохранится в пропущенных.`;
   async function call(to, info = {}) {
     if (!myUid()) { toast('Войдите в Blocko, чтобы звонить.'); return; }
     if (C) { toast('Вы уже разговариваете.'); return; }
     if (!global.RTCPeerConnection || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { toast('Этот браузер не умеет звонить. Откройте Blocko в Chrome, Safari или Edge.'); return; }
     if (!global.BlockoAPI) { toast('Звонки на этой странице недоступны.'); return; }
     const person = { uid: to, name: info.name || 'Коллега', avatar: info.avatar || null, customAvatar: info.customAvatar || null };
+    const BS = global.BlockoStatus;
+    if (BS && BS.isDnd(BS.get(to), Date.now()) && !global.confirm(`${dndText(person)}\n\nВсё равно позвонить?`)) return;
     const cur = newSession(true, person);
     C = cur;
     showWin(person, 'Включаю микрофон…');
@@ -377,6 +380,11 @@
       r = await global.BlockoAPI.call('directCall', { op: 'start', to, boardId: info.boardId || null });
     } catch (e) {
       finish(global.BlockoAPI.errorMessage ? global.BlockoAPI.errorMessage(e) : 'Не удалось позвонить.');
+      return;
+    }
+    if (r && r.dnd) {
+      // У человека «Не беспокоить»: сервер не звонил, звонок уже записан пропущенным
+      finish(dndText(person));
       return;
     }
     if (C !== cur) { writeEnd(r && r.callId, 'canceled'); return; }
@@ -486,6 +494,8 @@
       }
       const top = list[0];
       if (!top) { if (incoming) hideIncoming(); return; }
+      // Только что включили «Не беспокоить»: звонок не показываем, он станет пропущенным сам
+      if (global.BlockoStatus && global.BlockoStatus.quiet()) { if (incoming) hideIncoming(); return; }
       if (!incoming || incoming.id !== top.id) showIncoming(top);
     }, () => { /* правила ещё не обновились — звонки просто не приходят */ });
   }

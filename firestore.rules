@@ -243,13 +243,15 @@ service cloud.firestore {
         allow read: if canReadContent(boardId);
         allow create, update: if canReadContent(boardId)
           && userId == uid()
-                    && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt', 'clearedAt', 'where', 'space', 'cardId', 'cardTitle', 'lkAt', 'callAt', 'callSince', 'callCard', 'callCardTitle', 'callMedia'])
+                    && request.resource.data.keys().hasOnly(['lastActive', 'typingUntil', 'lastReadAt', 'clearedAt', 'where', 'space', 'cardId', 'cardTitle', 'lkAt', 'callAt', 'callSince', 'callCard', 'callCardTitle', 'callMedia', 'inputAt'])
           // Город Blocko City: где человек (кабинет или доска), вкладка и открытая задача (её можно скрыть)
           && request.resource.data.get('where', 'board') in ['lk', 'board', 'city']
           && request.resource.data.get('space', '') is string && request.resource.data.get('space', '').size() <= 80
           && request.resource.data.get('cardId', '') is string && request.resource.data.get('cardId', '').size() <= 128
           && request.resource.data.get('cardTitle', '') is string && request.resource.data.get('cardTitle', '').size() <= 120
           && request.resource.data.get('lkAt', 0) is number
+          // Когда человек последний раз трогал мышь или клавиатуру — для статуса «Отошёл»
+          && request.resource.data.get('inputAt', 0) is number
           && request.resource.data.get('clearedAt', 0) is number
           && request.resource.data.get('lastActive', 0) is number
           && request.resource.data.get('typingUntil', 0) is number
@@ -432,6 +434,22 @@ service cloud.firestore {
           && request.resource.data.c is map
           && request.resource.data.c.size() <= 4;
       }
+    }
+
+    // ---------- статус человека (status.js) ----------
+    // «Не беспокоить», «Обед», «Перерыв» или свой текст со смайликом и сроком. Видят все,
+    // кто вошёл (коллеги в офисе, в чате, в личных сообщениях); меняет только сам человек.
+    // until = 0 — пока сам не снимет, иначе время окончания (мс). Сервер читает его для звонков.
+    match /statuses/{userId} {
+      allow read: if signedIn();
+      allow delete: if signedIn() && userId == uid();
+      allow create, update: if signedIn() && userId == uid()
+        && request.resource.data.keys().hasOnly(['kind', 'text', 'emoji', 'until', 'at'])
+        && request.resource.data.kind in ['dnd', 'lunch', 'break', 'custom']
+        && request.resource.data.get('text', '') is string && request.resource.data.get('text', '').size() <= 60
+        && request.resource.data.get('emoji', '') is string && request.resource.data.get('emoji', '').size() <= 8
+        && request.resource.data.get('until', 0) is number
+        && request.resource.data.get('at', 0) is number;
     }
 
     match /users/{userId} {

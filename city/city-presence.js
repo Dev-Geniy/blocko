@@ -2,6 +2,8 @@
 // Пишет только свою запись boards/{id}/presence/{uid} и только пока страница открыта и видна.
 //   data-page="board" (board.html) — вкладка доски и открытая задача, раз в 15 секунд при изменении
 //     и не реже раза в 3 минуты; название задачи можно скрыть в городе («Мой герой»);
+//     Ещё пишет inputAt — когда человек последний раз трогал мышь или клавиатуру (для «Отошёл»).
+//     Скрытая вкладка тоже отмечается раз в 3 минуты, пока человек не пропал больше чем на час;
 //   data-page="lk" (index.html) — «в личном кабинете» раз в 4 минуты, только для проектов,
 //     город которых человек открывал (не больше 5).
 (function () {
@@ -24,7 +26,14 @@
   }
 
   if (page === 'board') {
-    let lastKey = '', lastAt = 0;
+    let lastKey = '', lastAt = 0, sentInput = 0;
+    const GONE_MS = 60 * 60 * 1000; // час без мыши и клавиатуры — больше не «в работе»
+    const IDLE_MS = 10 * 60 * 1000;
+    let input = Date.now();
+    const touch = () => { input = Date.now(); };
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => window.addEventListener(ev, touch, { passive: true, capture: true }));
+    let mv = 0;
+    window.addEventListener('pointermove', () => { const n = Date.now(); if (n - mv > 5000) { mv = n; touch(); } }, { passive: true, capture: true });
     const state = () => {
       // Глобальные переменные board.html (объявлены через let в обычном скрипте)
       /* global BOARD_ID, currentSpaceId, activeContentView, viewingCard, boardData */
@@ -43,14 +52,17 @@
       };
     };
     const tick = () => {
-      if (!visible() || !user()) return;
+      if (!user()) return;
+      const now = Date.now();
+      if (now - input > GONE_MS) return; // ушёл, вкладка забыта открытой
       const s = state();
       if (!s) return;
       const key = `${s.id}|${s.space}|${s.cardId}|${s.cardTitle}`;
-      const now = Date.now();
-      if (key === lastKey && now - lastAt < 3 * 60 * 1000) return;
-      lastKey = key; lastAt = now;
-      write(s.id, { where: 'board', space: s.space, cardId: s.cardId, cardTitle: s.cardTitle, lastActive: now });
+      // вернулся после «Отошёл» — сказать сразу, а не через 3 минуты
+      const back = input - sentInput > 60 * 1000 && now - sentInput >= IDLE_MS - 60 * 1000;
+      if (!back && (!visible() || key === lastKey) && now - lastAt < 3 * 60 * 1000) return;
+      lastKey = key; lastAt = now; sentInput = input;
+      write(s.id, { where: 'board', space: s.space, cardId: s.cardId, cardTitle: s.cardTitle, lastActive: now, inputAt: input });
     };
     setInterval(tick, 15000);
     document.addEventListener('visibilitychange', () => { if (visible()) { lastAt = 0; tick(); } });
