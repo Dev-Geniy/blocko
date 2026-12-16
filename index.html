@@ -2,6 +2,7 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
+  <script src="/i18n.js?v=1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Blocko Cloud — задачи, чат и CRM для команды на одной доске</title>
 
@@ -11,6 +12,10 @@
   <link rel="author" href="https://chernov.men/">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://blocko.cloud/">
+  <link rel="alternate" hreflang="ru" href="https://blocko.cloud/?lang=ru">
+  <link rel="alternate" hreflang="uk" href="https://blocko.cloud/?lang=uk">
+  <link rel="alternate" hreflang="en" href="https://blocko.cloud/?lang=en">
+  <link rel="alternate" hreflang="x-default" href="https://blocko.cloud/">
   <link rel="alternate" hreflang="ru" href="https://blocko.cloud/">
   <link rel="alternate" hreflang="x-default" href="https://blocko.cloud/">
   <meta name="theme-color" content="#0f172a">
@@ -681,6 +686,7 @@
         <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>
         <a href="https://github.com/Dev-Geniy/blocko/releases/latest" target="_blank" rel="noopener" data-desktop-dl class="hover:text-gray-900 dark:hover:text-white" title="Страница релизов на GitHub: выберите и скачайте файл сами">Программа для ПК</a>
         <button type="button" onclick="BlockoWelcome.open()" class="hover:text-gray-900 dark:hover:text-white">Поддержать проект</button>
+        <span data-lang-switch></span>
       </nav>
     </div>
   </footer>
@@ -703,6 +709,10 @@
       <span class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-500 flex items-center justify-center"><i data-lucide="heart" class="w-4 h-4"></i></span>
       <span class="flex-1">Поддержать проект</span>
     </button>
+    <div class="flex items-center gap-3 px-3 h-12 rounded-xl text-sm font-medium">
+      <span class="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><i data-lucide="languages" class="w-4 h-4"></i></span>
+      <span class="flex-1">Язык</span><span data-lang-switch="short"></span>
+    </div>
   </div>
   </div>
   <script>
@@ -1089,6 +1099,7 @@
       <a href="terms.html" class="hover:text-gray-900 dark:hover:text-white">Условия</a>
       <a href="privacy.html" class="hover:text-gray-900 dark:hover:text-white">Конфиденциальность</a>
       <a href="cookies.html" class="hover:text-gray-900 dark:hover:text-white">Cookie</a>
+      <span data-lang-switch></span>
     </nav>
     <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
       <span>© <span id="footerYear"></span> Blocko Cloud</span>

@@ -262,6 +262,7 @@
       battleship: ['Стреляет наугад', 'Добивает раненые корабли', 'Ищет, где поместятся корабли', 'Считает вероятность каждой клетки'],
     };
     function pickDuel(kind, level) {
+      S.pickKind = null;
       S.mode = 'pick';
       const cur = level == null ? lastLevel(kind) : level;
       const net = o.demo || !db() ? '<p class="gm-hint">В демо коллег нет. В своём проекте можно ждать коллегу за столиком или позвать его.</p>'
@@ -583,6 +584,7 @@
     }
     function pickPuzzle(kind, level) {
       S.mode = 'pick';
+      S.pickKind = kind;
       const cur = level == null ? lastLevel(kind) : level;
       const help = { sudoku: 'Цифры 1–9 без повторов в строке, столбце и квадрате 3×3. Эксперт — 23 подсказки, без угадывания не обойтись почти никогда.', nonogram: 'Числа у строк и столбцов — длины закрашенных отрезков по порядку.', fifteen: 'Расставьте плитки по порядку.' }[kind];
       const recs = G.DIFF.map((n, i) => { const r = S.records && S.records[`${kind}:${i}`]; return `<span class="${i === cur ? 'on' : ''}"><small>${escText(n)}</small><b>${r ? G.timeText(r.ms) : '—'}</b></span>`; }).join('');
@@ -593,7 +595,7 @@
           <p class="city-game-h">Ваши рекорды</p><div class="gm-recs">${recs}</div>
         </div>`;
       frame(G.PUZZLES[kind].name, 'Задача дня одна у всей команды', body, '', true);
-      if (!S.records) loadRecords().then(() => { if (S.mode === 'pick' && !S.cur && !S.puz && $q('#cityGameTitle').textContent === G.PUZZLES[kind].name) pickPuzzle(kind, cur); });
+      if (!S.records) loadRecords().then(() => { if (S.mode === 'pick' && !S.cur && !S.puz && S.pickKind === kind) pickPuzzle(kind, cur); });
     }
     function renderPuzzle() {
       const p = S.puz;

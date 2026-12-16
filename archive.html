@@ -2,6 +2,7 @@
 <html lang="ru" class="dark">
 <head>
   <meta charset="UTF-8" />
+  <script src="/i18n.js?v=1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   
   <title>Архив проекта - Blocko Cloud</title>
@@ -85,7 +86,7 @@
     <label class="relative hidden sm:block">
       <span class="sr-only">Поиск в архиве</span>
       <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
-      <input id="archiveSearch" oninput="renderArchive()" placeholder="Поиск в архиве" class="h-10 w-56 pl-9 pr-3 rounded-xl bg-gray-100 dark:bg-gray-900 border border-transparent text-sm outline-none focus:border-blue-500 dark:text-white">
+      <input id="archiveSearch" data-archive-search oninput="renderArchive()" placeholder="Поиск в архиве" class="h-10 w-56 pl-9 pr-3 rounded-xl bg-gray-100 dark:bg-gray-900 border border-transparent text-sm outline-none focus:border-blue-500 dark:text-white">
     </label>
     <button id="btnBurnArchive" onclick="burnArchive()" class="hidden bl-icon-btn hover:!text-red-500" title="Очистить архив навсегда" aria-label="Очистить архив навсегда"><i data-lucide="flame" class="w-[18px] h-[18px]"></i></button>
     <button data-embed-hide onclick="toggleTheme()" class="bl-icon-btn" aria-label="Сменить тему"><i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i><i data-lucide="moon" class="w-5 h-5 block dark:hidden"></i></button>
@@ -93,7 +94,7 @@
 </header>
 
 <main class="p-4 sm:p-8 max-w-7xl mx-auto w-full flex-1 overflow-y-auto hide-scroll">
-  <input oninput="document.getElementById('archiveSearch').value = this.value; renderArchive()" placeholder="Поиск в архиве" aria-label="Поиск в архиве" class="sm:hidden w-full h-11 mb-4 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-blue-500 dark:text-white">
+  <input data-archive-search oninput="document.getElementById('archiveSearch').value = this.value; renderArchive()" placeholder="Поиск в архиве" aria-label="Поиск в архиве" class="sm:hidden w-full h-11 mb-4 px-4 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm outline-none focus:border-blue-500 dark:text-white">
   <div id="archiveSelBar" class="hidden sticky top-0 z-20 mb-4 flex flex-wrap items-center gap-2 px-4 py-2.5 rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-600/20">
     <span class="text-sm font-bold" id="archiveSelCount">Выбрано: 0</span>
     <button type="button" onclick="selectAllShown()" class="h-8 px-3 rounded-lg text-xs font-bold bg-white/15 hover:bg-white/25">Выбрать все найденные</button>
@@ -264,7 +265,7 @@
 
   // Пустой результат поиска: одна кнопка — очистить оба поля поиска (на компьютере и телефоне)
 function resetArchiveSearch() {
-  document.querySelectorAll('input[placeholder="Поиск в архиве"]').forEach((i) => { i.value = ''; });
+  document.querySelectorAll('input[data-archive-search]').forEach((i) => { i.value = ''; });
   renderArchive();
 }
 
