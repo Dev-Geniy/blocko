@@ -208,7 +208,7 @@ export function initDrawers(ctx) {
   function fillChat(body) {
     const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
     body.innerHTML = data.msgs.length ? data.msgs.map((m) => `<div class="city-msg"><div class="flex items-baseline gap-2"><span class="font-semibold text-xs ${m.uid === S.uid ? 'text-blue-600 dark:text-blue-400' : ''}">${esc(m.uid === S.uid ? 'Вы' : m.name)}</span><span class="text-[11px] text-gray-400">${timeOf(m.ts)}</span></div>
-        <div class="city-msg-text">${m.text ? esc(m.text) : m.sticker ? 'Стикер' : esc(ATT[m.att] || 'Сообщение')}</div></div>`).join('')
+        <div class="city-msg-text"${m.text ? ' translate="no"' : ''}>${m.text ? esc(m.text) : m.sticker ? 'Стикер' : esc(ATT[m.att] || 'Сообщение')}</div></div>`).join('')
       : '<div class="city-empty">Сообщений пока нет. Напишите команде первым.</div>';
     if (atBottom || !body.dataset.seen) { body.scrollTop = body.scrollHeight; body.dataset.seen = '1'; }
   }
