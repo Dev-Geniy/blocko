@@ -303,7 +303,40 @@ try { if (localStorage.getItem(CAM_KEY) === 'first') S.cam = 'first'; } catch (e
 
 const camPos = new THREE.Vector3();
 let camReady = false;
+
+// ---------- подлёт к монитору ----------
+// Сели за компьютер: камера плавно подъезжает к монитору, экран Blocko раскрывается почти на весь экран.
+// Встали: камера так же плавно возвращается. pcFly.w — 0 обычная камера, 1 — у монитора.
+const pcFly = { w: 0, shown: false };
+const pcV = { a: new THREE.Vector3(), b: new THREE.Vector3(), la: new THREE.Vector3(), lb: new THREE.Vector3(), d: new THREE.Vector3() };
+const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function monitorPose(d, out, look) {
+  const m = d.mon || { x: d.x, z: d.z };
+  const fx = Math.sin(d.face || 0), fz = Math.cos(d.face || 0);
+  const t = Math.tan((camera.fov * Math.PI) / 360);
+  // монитор 0.82 × 0.48 м: отходим ровно настолько, чтобы он занял почти весь кадр
+  const dist = Math.max(0.26 / t, 0.43 / (t * Math.max(0.5, camera.aspect)));
+  look.set(m.x, d.y + 1.25, m.z);
+  out.set(m.x - fx * dist, d.y + 1.27, m.z - fz * dist);
+}
 function updateCamera(dt) {
+  updateCameraBase(dt);
+  const d = S.myDesk && S.myDesk.desk;
+  const want = S.atPc && d && !REDUCED ? 1 : 0;
+  pcFly.w += Math.sign(want - pcFly.w) * Math.min(Math.abs(want - pcFly.w), dt / (want ? 0.75 : 0.55));
+  if (S.atPc && !pcFly.shown && (want === 0 || pcFly.w > 0.8)) { pcFly.shown = true; $('cityPc').classList.add('is-open'); }
+  // камера проходит мимо головы героя: пока она у монитора, своего героя не рисуем
+  const hide = pcFly.w > 0.3 || (S.cam === 'first' && !S.editing);
+  if (S.me && S.me.visible === hide) S.me.visible = !hide;
+  if (pcFly.w <= 0 || !d) return;
+  const k = pcFly.w * pcFly.w * (3 - 2 * pcFly.w); // плавно в начале и в конце
+  camera.getWorldDirection(pcV.d);
+  pcV.a.copy(camera.position); pcV.la.copy(camera.position).addScaledVector(pcV.d, 2);
+  monitorPose(d, pcV.b, pcV.lb);
+  camera.position.lerpVectors(pcV.a, pcV.b, k);
+  camera.lookAt(pcV.la.lerp(pcV.lb, k));
+}
+function updateCameraBase(dt) {
   const p = S.me.position;
   // только для проверки демо из консоли: неподвижная камера { pos: [x, y, z], at: [x, y, z] }
   if (S.debugCam) { camera.position.set(...S.debugCam.pos); camera.lookAt(...S.debugCam.at); return; }
@@ -593,7 +626,16 @@ function wallTap(h) {
     ray.setFromCamera(v2, camera);
     const hit = ray.intersectObjects(r.wallHits, false)[0];
     // только то, к чему герой подошёл: через весь этаж не нажимается
-    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < 6) wallTap(hit.object.userData.hit);
+    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < 6) { wallTap(hit.object.userData.hit); return; }
+    // нажали на компьютер у стола рядом — садимся за него, если можно (как кнопка «Сесть за компьютер»)
+    const desks = (r.desks || []).filter((d) => d.group && Math.hypot(d.x - S.pos.x, d.z - S.pos.z) < 4.5);
+    const dh = desks.length ? ray.intersectObjects(desks.map((d) => d.group), true)[0] : null;
+    if (!dh) return;
+    const dk = desks.find((x) => { for (let o = dh.object; o; o = o.parent) if (o === x.group) return true; return false; });
+    const pa = dk ? placeActions('seat', { desk: dk }) : null;
+    const sit = pa && pa.acts.find((a) => a.label === 'Сесть за компьютер');
+    if (sit && !sit.disabled) sit.onClick();
+    else if (pa && pa.note) toast(pa.note);
   });
 }
 
@@ -1733,22 +1775,62 @@ function openMessage(uid) {
 }
 
 // ---------- рабочий компьютер ----------
-function openPc() {
+function openPc(url) {
   const f = $('pcFrame');
-  const want = boardUrl();
+  const want = url || boardUrl();
   if (f.dataset.want !== want) { f.dataset.want = want; f.src = want; }
-  $('cityPc').classList.remove('hidden');
+  const pc = $('cityPc');
+  pc.classList.remove('hidden');
+  pc.classList.remove('is-open');
+  pcFly.shown = false;
   $('cityPlace').classList.add('hidden'); $('cityPlaceMini').classList.add('hidden');
   S.atPc = true;
+  pcTab(want);
 }
-function closePc() { $('cityPc').classList.add('hidden'); S.atPc = false; renderPlace(true); }
+function closePc() {
+  if (!S.atPc && $('cityPc').classList.contains('hidden')) return;
+  const pc = $('cityPc');
+  pc.classList.remove('is-open');
+  pcFly.shown = false;
+  S.atPc = false;
+  setTimeout(() => { if (!S.atPc) pc.classList.add('hidden'); }, 220);
+  renderPlace(true);
+}
+/** Подсветка открытой программы на панели компьютера */
+function pcTab(url) {
+  const at = String(url || '').split('?')[0];
+  document.querySelectorAll('#cityPc [data-pc-url]').forEach((b) => {
+    const on = b.dataset.pcUrl === 'board' ? at === 'board.html' : b.dataset.pcUrl === at;
+    b.classList.toggle('is-on', on);
+  });
+}
+// страница на экране — со слегка прозрачным фоном: сквозь неё видно размытый офис (свой сайт, тот же адрес)
+$('pcFrame').addEventListener('load', () => {
+  try {
+    const doc = $('pcFrame').contentDocument;
+    if (!doc || doc.getElementById('inOfficeCss')) return;
+    const st = doc.createElement('style');
+    st.id = 'inOfficeCss';
+    st.textContent = 'html,body{background:transparent!important}';
+    (doc.head || doc.documentElement).appendChild(st);
+    doc.documentElement.classList.add('in-office');
+  } catch (e) { /* чужой сайт — как есть */ }
+});
+function pcGo(url) { $('pcFrame').dataset.want = url; $('pcFrame').src = url; pcTab(url); }
 $('pcClose').addEventListener('click', closePc);
 function boardUrl() {
   if (DEMO) return 'index.html';
   return `board.html?b=${encodeURIComponent(S.boardId)}`;
 }
-$('pcBoard').addEventListener('click', () => { $('pcFrame').src = boardUrl(); });
-$('pcHome').addEventListener('click', () => { $('pcFrame').src = 'index.html'; });
+$('pcBoard').addEventListener('click', () => pcGo(boardUrl()));
+$('pcHome').addEventListener('click', () => pcGo('index.html'));
+$('pcCrm').addEventListener('click', () => pcGo('crm.html'));
+// календарь, заметки и закладки — окнами поверх экрана, как в офисе
+for (const [id, win] of [['pcCal', 'calendar'], ['pcNotes', 'notes'], ['pcLinks', 'bookmarks']]) {
+  $(id).addEventListener('click', () => { if (drawers) drawers.openWin(win); });
+}
+// фон вокруг экрана — размытый офис: нажали мимо экрана — встали из-за стола
+$('cityPc').addEventListener('click', (e) => { if (e.target === $('cityPc')) closePc(); });
 $('pcClaude').addEventListener('click', () => window.open('https://claude.ai/new', '_blank', 'noopener'));
 $('pcFull').addEventListener('click', () => {
   let href = 'index.html';
@@ -1877,7 +1959,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
