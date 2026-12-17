@@ -37,10 +37,15 @@
     return e;
   }
 
+  // Гость офиса (вход по ссылке приглашения): свой пропуск вместо аккаунта
+  let guestToken = null;
   async function callWorker(base, name, data, retried) {
-    const user = global.firebase && firebase.auth().currentUser;
-    if (!user) throw apiError('unauthenticated', 'Войдите в аккаунт.');
-    const token = await user.getIdToken(!!retried);
+    let token = guestToken;
+    if (!token) {
+      const user = global.firebase && firebase.auth().currentUser;
+      if (!user) throw apiError('unauthenticated', 'Войдите в аккаунт.');
+      token = await user.getIdToken(!!retried);
+    }
     let res;
     try {
       res = await fetch(`${base}/${encodeURIComponent(name)}`, {
@@ -55,7 +60,7 @@
     if (body && Object.prototype.hasOwnProperty.call(body, 'result')) return body.result;
     if (body && body.error) {
       // Токен мог устареть — обновляем и повторяем один раз
-      if (body.error.status === 'unauthenticated' && !retried) return callWorker(base, name, data, true);
+      if (body.error.status === 'unauthenticated' && !retried && !guestToken) return callWorker(base, name, data, true);
       throw apiError(String(body.error.status || 'internal'), String(body.error.message || ''));
     }
     throw apiError(res.status >= 500 ? 'unavailable' : 'internal', '');
@@ -113,5 +118,5 @@
   /** Адрес сервера Blocko (Cloudflare Worker) или '' — для подключения Claude */
   const endpoint = () => workerBase();
 
-  global.BlockoAPI = { call, endpoint, errorCode, errorMessage, isBackendUnavailable, BACKEND_DOWN_MESSAGE };
+  global.BlockoAPI = { setGuest: (t) => { guestToken = t || null; }, call, endpoint, errorCode, errorMessage, isBackendUnavailable, BACKEND_DOWN_MESSAGE };
 })(window);

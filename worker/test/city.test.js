@@ -29,8 +29,9 @@ function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'], tg = ['u2'] } = {
     columns: [{ id: 'todo', name: 'Сделать' }, { id: 'done', name: 'Готово' }],
   };
   let reads = 0;
+  const passes = {};
   const db = {
-    get: async (p) => { reads++; return p === 'boards/b1' ? board : null; },
+    get: async (p) => { reads++; if (p.startsWith('guest_passes/')) return passes[p.slice(13)] || null; return p === 'boards/b1' ? board : null; },
     listDocs: async (p) => { reads++; return p === 'boards/b1/cards' ? cards.map((c) => ({ id: c.id, data: c })) : []; },
   };
   const clock = { now: T0 };
@@ -50,7 +51,7 @@ function setupRoom({ cards = [], members = ['u1', 'u2', 'u3'], tg = ['u2'] } = {
     return { s, out };
   }
   const send = (s, msg) => logic.onMessage(s, JSON.stringify(msg));
-  return { logic, join, send, clock, sessions, sent, reads: () => reads };
+  return { logic, join, send, clock, sessions, sent, passes, reads: () => reads };
 }
 
 const self = (out) => out.filter((o) => o.to === 'self').map((o) => o.msg);
@@ -473,4 +474,33 @@ test('камеры в разговоре: у каждого своя, новые
   r.clock.now += 1000;
   const bad = await r.send(b.s, { t: 'face', room: 'кухня', sid: 'bbbbbb1234567890', on: true });
   assert.equal(bad.find((o) => o.to === 'others').msg.on, false);
+});
+
+test('гость по ссылке: входит в свой офис, видит людей, говорит и показывает; остальное ему недоступно', async () => {
+  const r = setupRoom();
+  const G = 'gp_' + 'a'.repeat(32);
+  r.passes[G] = { board: 'b1', uid: 'g_guest1', name: 'Клиент Иван', exp: T0 + 3600e3, epoch: 0 };
+  r.passes['gp_' + 'b'.repeat(32)] = { board: 'b9', uid: 'g_x', name: 'X', exp: T0 + 3600e3, epoch: 0 };
+  r.passes['gp_' + 'c'.repeat(32)] = { board: 'b1', uid: 'g_old', name: 'Y', exp: T0 - 1, epoch: 0 };
+  const a = await r.join('u1');
+  await r.send(a.s, { t: 'standup', room: 'meeting', st: { order: ['u1'], cur: 0, dur: 60 } });
+  const g = {};
+  r.sessions.push(g);
+  const out = await r.logic.onMessage(g, JSON.stringify({ t: 'hello', token: G }));
+  const w = self(out).find((m) => m.t === 'welcome');
+  assert.equal(w.guest, true);
+  assert.equal(w.you, 'g_guest1');
+  assert.deepEqual(w.standups, {}); // внутренняя планёрка гостю не видна
+  assert.equal(w.players.find((p) => p.id === 'u1').name, 'Аня');
+  assert.deepEqual(out.find((o) => o.to === 'others').msg, { t: 'join', id: 'g_guest1', name: 'Клиент Иван', look: null, guest: true });
+  // участник видит гостя по имени
+  const b = await r.join('u2');
+  assert.equal(self(b.out).find((m) => m.t === 'welcome').players.find((p) => p.id === 'g_guest1').guest, true);
+  // гостю можно: ходить, камера; нельзя: задачи, стук, планёрка, покупки
+  assert.equal((await r.send(g, { t: 'face', room: 'meeting', sid: 'abcdef1234567890', on: true })).find((o) => o.to === 'others').msg.on, true);
+  for (const t of ['task', 'knock', 'standup', 'buy', 'urgent', 'rec', 'name']) assert.equal(self(await r.send(g, { t }))[0].code, 'guest');
+  // чужой офис и закончившийся визит
+  const x = {};
+  assert.equal(self(await r.logic.onMessage(x, JSON.stringify({ t: 'hello', token: 'gp_' + 'b'.repeat(32) })))[0].code, 'denied');
+  assert.equal(self(await r.logic.onMessage({}, JSON.stringify({ t: 'hello', token: 'gp_' + 'c'.repeat(32) })))[0].code, 'auth');
 });

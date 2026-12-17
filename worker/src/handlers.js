@@ -12,6 +12,7 @@ import { MAIL_HANDLERS } from './mail.js';
 import { REMINDER_HANDLERS } from './reminders.js';
 import { TELEGRAM_HANDLERS } from './telegram.js';
 import { CALL_HANDLERS } from './calls.js';
+import { GUEST_HANDLERS } from './guests.js';
 import { WORKDAY_HANDLERS } from './workday.js';
 import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
@@ -369,4 +370,5 @@ export const HANDLERS = {
   ...LEAD_HANDLERS,
   ...HOOK_HANDLERS,
   ...MEET_HANDLERS,
+  ...GUEST_HANDLERS,
 };

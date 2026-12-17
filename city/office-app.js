@@ -17,7 +17,11 @@ const Look = window.BlockoCityLook;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => (window.BlockoSec ? window.BlockoSec.esc(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`));
 const params = new URLSearchParams(location.search);
-const DEMO = params.has('demo');
+// Гость по ссылке приглашения: настоящая комната и голос этажа, но данные — пример (данные проекта видят только сотрудники)
+const GUEST_CODE = String(params.get('guest') || '').trim();
+const GUEST = /^[A-Za-z0-9_-]{20,64}$/.test(GUEST_CODE);
+const DEMO = params.has('demo') || GUEST;
+const LIVE = !DEMO || GUEST; // есть онлайн-комната, голос и показ
 const HIDE_CARD_KEY = 'blocko_city_hide_card';
 const BOARDS_KEY = 'blocko_city_boards';
 const CAM_KEY = 'blocko_office_cam';
@@ -137,7 +141,7 @@ function paintMic(st) {
 function closeVoice() { if (voice) { voice.close(); voice = null; } paintMic(null); }
 function makeVoice() {
   closeVoice();
-  if (DEMO || !BV || !BV.create || !S.boardId || !S.uid) return;
+  if (!LIVE || !BV || !BV.create || !S.boardId || !S.uid) return;
   voice = BV.create({
     scope: `b:${S.boardId}`, uid: S.uid,
     announce: (v) => { if (room.api && S.live) room.api.send({ t: 'voice', ...v }); },
@@ -147,7 +151,7 @@ function makeVoice() {
   paintMic(voice.state());
 }
 function toggleMic() {
-  if (DEMO) { toast('В демо голоса нет. В своём проекте коллеги рядом слышат друг друга.'); return; }
+  if (!LIVE) { toast('В демо голоса нет. В своём проекте коллеги рядом слышат друг друга.'); return; }
   if (!voice) { toast('Голос подключится, когда вы войдёте в офис проекта.'); return; }
   voice.setMode(voice.mode() === 'on' ? 'off' : 'on');
 }
@@ -1188,7 +1192,7 @@ function onRoom(m) {
     if (Array.isArray(m.look)) applyMyLook(m.look);
     else if (S.look && room.api) room.api.send({ t: 'look', look: S.look });
     for (const pl of m.players || []) {
-      const p = personFor(pl.id, pl.name);
+      const p = personFor(pl.id, pl.guest ? `${pl.name} · ${tr('гость')}` : pl.name);
       if (Array.isArray(pl.look)) setPersonLook(p.mesh, pl.look);
       p.live = true;
       p.walk = null;
@@ -1219,7 +1223,8 @@ function onRoom(m) {
   if (m.t === 'urgentOk') { closeSheet(); toast(`Срочное для ${S.pendingUrgent || 'коллеги'} ушло в Telegram.`); }
   if (m.t === 'prefs') { S.prefs = { noUrgent: !!m.noUrgent }; toast(m.noUrgent ? 'Срочные сообщения из офиса выключены.' : 'Срочные сообщения из офиса включены.'); }
   if (m.t === 'join') {
-    const p = personFor(m.id, m.name);
+    const p = personFor(m.id, m.guest ? `${m.name} · ${tr('гость')}` : m.name);
+    if (m.guest && isBoss()) toast(`${tr('Гость в офисе')}: ${m.name}`);
     if (Array.isArray(m.look)) setPersonLook(p.mesh, m.look);
     p.live = true; p.walk = null;
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
@@ -1242,7 +1247,7 @@ function onRoom(m) {
 function setNet(state, text) {
   S.live = state === 'on';
   const el = $('cityNet');
-  el.classList.toggle('hidden', state === 'on' || DEMO);
+  el.classList.toggle('hidden', state === 'on' || !LIVE);
   el.textContent = state === 'connecting' ? 'Подключаюсь к офису…' : (text || '');
   renderPlace(true);
 }
@@ -1723,7 +1728,7 @@ async function startShow(kind) {
   if (!rk) { toast('Показывать можно в переговорной или в зале презентаций.'); return; }
   const md = navigator.mediaDevices;
   if (!md || (kind === 'screen' ? !md.getDisplayMedia : !md.getUserMedia)) { toast(kind === 'screen' ? 'Этот браузер не умеет показывать экран. Откройте офис в Chrome, Edge или Firefox на компьютере.' : 'Этот браузер не даёт камеру.'); return; }
-  if (!DEMO && !voice) { toast('Показ подключится, когда вы войдёте в офис проекта.'); return; }
+  if (LIVE && !voice) { toast('Показ подключится, когда вы войдёте в офис проекта.'); return; }
   let stream;
   try {
     stream = kind === 'screen' ? await md.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
@@ -1740,7 +1745,7 @@ async function startShow(kind) {
   S.myShow = { room: rk, kind, stream, track, at };
   track.addEventListener('ended', () => { if (S.myShow && S.myShow.track === track) stopShow(); });
   try {
-    if (!DEMO) {
+    if (LIVE) {
       const sid = await voice.publishTrack(kind, track);
       room.api && room.api.send({ t: 'show', room: S.myShow.room, kind, sid });
       S.myShow.beat = setInterval(showBeat, 60000);
@@ -1757,7 +1762,7 @@ async function startShow(kind) {
 /** Минуты видео команды: раз в минуту, как в созвоне */
 function showBeat() {
   const my = S.myShow;
-  if (!my || DEMO || !window.BlockoAPI) return;
+  if (!my || !LIVE || !window.BlockoAPI) return;
   const people = 1 + [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === my.room).length;
   window.BlockoAPI.call('callBeat', { scope: `b:${S.boardId}`, video: true, people, tick: true }).then((u) => {
     if (u && u.over && S.myShow === my) { toast('Минуты видео у команды закончились. Показ остановлен.'); stopShow(); }
@@ -1769,7 +1774,7 @@ function stopShow(quiet) {
   S.myShow = null;
   clearInterval(my.beat);
   my.stream.getTracks().forEach((t) => t.stop());
-  if (!DEMO && voice) { voice.publishTrack(my.kind, null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
+  if (LIVE && voice) { voice.publishTrack(my.kind, null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
   if (!quiet) toast('Показ остановлен.');
   syncShows(); renderPlace(true);
 }
@@ -1878,7 +1883,7 @@ async function startFace() {
   if (!rk) { toast('Камеру включают в переговорной или в зале презентаций.'); return; }
   const md = navigator.mediaDevices;
   if (!md || !md.getUserMedia) { toast('Этот браузер не даёт камеру.'); return; }
-  if (!DEMO && !voice) { toast('Камера подключится, когда вы войдёте в офис проекта.'); return; }
+  if (LIVE && !voice) { toast('Камера подключится, когда вы войдёте в офис проекта.'); return; }
   let stream;
   try { stream = await md.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20 } }, audio: false }); } catch (e) {
     if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) { toast('Камера не включилась: разрешите её в настройках сайта.'); return; }
@@ -1891,7 +1896,7 @@ async function startFace() {
   S.myFace = { room: rk, stream, track, at };
   track.addEventListener('ended', () => { if (S.myFace && S.myFace.track === track) stopFace(); });
   try {
-    if (!DEMO) {
+    if (LIVE) {
       const sid = await voice.publishTrack('cam', track);
       room.api && room.api.send({ t: 'face', room: rk, sid, on: true });
       S.myFace.beat = setInterval(faceBeat, 60000);
@@ -1903,7 +1908,7 @@ async function startFace() {
 }
 function faceBeat() {
   const my = S.myFace;
-  if (!my || DEMO || !window.BlockoAPI) return;
+  if (!my || !LIVE || !window.BlockoAPI) return;
   if (S.myShow) return; // минуты уже считает показ
   const people = 1 + [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === my.room).length;
   window.BlockoAPI.call('callBeat', { scope: `b:${S.boardId}`, video: true, people, tick: true }).then((u) => {
@@ -1916,7 +1921,7 @@ function stopFace(quiet) {
   S.myFace = null;
   clearInterval(my.beat);
   my.stream.getTracks().forEach((t) => t.stop());
-  if (!DEMO && voice) { voice.publishTrack('cam', null).catch(() => {}); room.api && room.api.send({ t: 'face', room: my.room, on: false }); }
+  if (LIVE && voice) { voice.publishTrack('cam', null).catch(() => {}); room.api && room.api.send({ t: 'face', room: my.room, on: false }); }
   if (!quiet) toast('Камера выключена.');
   syncShows(); renderPlace(true);
 }
@@ -1959,7 +1964,7 @@ let lvCtx = null;
 const levelOf = new Map(); // uid → { stream, an, buf }
 function levelsNow(uids) {
   const out = {};
-  if (DEMO || !voice) return out;
+  if (!LIVE || !voice) return out;
   try { if (!lvCtx) lvCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return out; }
   if (lvCtx.state === 'suspended') lvCtx.resume().catch(() => {});
   const me = S.uid || 'me';
@@ -2112,7 +2117,7 @@ function openRoomHelp(rm) {
     ${sec('phone', 'Разговор, как по телефону', p('В комнате все слышат всех, без очереди и таймера. Микрофон — кнопка справа внизу, или держите V, пока говорите. Снаружи через стекло вас почти не слышно.'))}
     ${sec('video', 'Камера', p('«Включить камеру» у экрана комнаты: крупно на экране тот, кто говорит, остальные камеры — полоской снизу.'))}
     ${sec('monitor-up', 'Показ экрана или презентации', p('«Показать экран» — ваш экран или окно с презентацией на экране комнаты, говорящий — окошком в углу. Нажмите на экран комнаты — картинка откроется крупно.'))}
-    ${sec('timer', 'Как провести планёрку', ol([
+    ${GUEST ? '' : sec('timer', 'Как провести планёрку', ol([
       'Подойдите к столу или экрану и нажмите «Начать планёрку».',
       'Отметьте, кто выступает (по умолчанию все, кто сейчас в комнате), и выберите время на человека: 1, 2, 3 или 5 минут.',
       'Вверху у всех в комнате появится плашка: кто говорит, сколько осталось и кто следующий. Время вышло — таймер красный.',
@@ -2151,6 +2156,7 @@ function onRecMsg(m) {
 async function startRec() {
   const rm = showRoom();
   if (!rm) { toast('Записывать можно в переговорной или в зале презентаций.'); return; }
+  if (GUEST) { toast('Запись включают сотрудники офиса.'); return; }
   if (DEMO) { toast('В демо записи нет. В своём проекте запись голосов сохранится файлом и придёт в чат проекта.'); return; }
   if (!voice || !window.MediaRecorder || !window.AudioContext) { toast('Этот браузер не умеет записывать. Откройте офис в Chrome или Edge.'); return; }
   const ctx = new AudioContext();
@@ -2246,7 +2252,7 @@ function setRefuse(rm, on) { room.api && room.api.send({ t: 'recNo', room: rm, o
 function recActions(acts, rm) {
   const who = BSH.recorders(S.recs, rm).filter((u) => u !== S.uid);
   if (S.myRec) acts.push(act('Остановить запись', stopRec));
-  else acts.push(act('Записать', startRec));
+  else if (!GUEST) acts.push(act('Записать', startRec));
   if (who.length) acts.push(act(iRefuse(rm) ? 'Согласен на запись' : 'Не согласен на запись', () => setRefuse(rm, !iRefuse(rm))));
   if (isBoss() && (who.length || S.myRec)) acts.push(act('Остановить запись у всех', () => { room.api && room.api.send({ t: 'recStop', room: rm }); }));
 }
@@ -2291,7 +2297,7 @@ S.standups = {}; // room → { host, order, cur, dur, at, ended, notes }
 let standupTimer = null;
 const liveStandup = (rm) => { const st = S.standups[rm]; return BSH.standupLive(st, Date.now()) ? st : null; };
 function standupSend(rm, st) {
-  if (DEMO || !room.api) { onStandupMsg({ t: 'standup', room: rm, by: S.uid || 'me', st: { host: (liveStandup(rm) || {}).host || S.uid || 'me', notes: (liveStandup(rm) || {}).notes || {}, ...st, at: Date.now(), ended: !!st.ended || st.cur >= st.order.length } }); return; }
+  if (!LIVE || !room.api) { onStandupMsg({ t: 'standup', room: rm, by: S.uid || 'me', st: { host: (liveStandup(rm) || {}).host || S.uid || 'me', notes: (liveStandup(rm) || {}).notes || {}, ...st, at: Date.now(), ended: !!st.ended || st.cur >= st.order.length } }); return; }
   room.api.send({ t: 'standup', room: rm, st });
 }
 function onStandupMsg(m) {
@@ -2317,6 +2323,7 @@ function onStandupMsg(m) {
   paintStandup(); renderPlace(true);
 }
 function standupActions(acts, rm) {
+  if (GUEST) return;
   const st = liveStandup(rm);
   const me = S.uid || 'me';
   if (!st) { acts.push(act('Начать планёрку', () => openStandupStart(rm))); return; }
@@ -3568,10 +3575,10 @@ function enterBoard(boardId, board, { up } = {}) {
     } catch (e) { /* ок */ }
   }
   if (room.api) room.api.close();
-  room.api = DEMO ? demoRoom({ onMessage: onRoom }) : connectRoom({
-    base: S.apiBase, boardId, getToken: () => auth.currentUser.getIdToken(), onMessage: onRoom, onStatus: setNet,
+  room.api = !LIVE ? demoRoom({ onMessage: onRoom }) : connectRoom({
+    base: S.apiBase, boardId, getToken: () => (GUEST ? Promise.resolve(S.guestToken) : auth.currentUser.getIdToken()), onMessage: onRoom, onStatus: setNet,
   });
-  if (DEMO) setNet('on');
+  if (!LIVE) setNet('on');
   makeVoice();
   room.api.open();
   if (!drawers) drawers = initDrawers({
@@ -3583,7 +3590,7 @@ function enterBoard(boardId, board, { up } = {}) {
   });
   if (drawers) drawers.onBoard();
   loadCabinets();
-  if (DEMO) applyDemoPres(); else pollPresence();
+  if (GUEST) { /* живых людей показывает комната */ } else if (DEMO) applyDemoPres(); else pollPresence();
 }
 
 async function apiBase() {
@@ -3622,6 +3629,164 @@ function applyDemoPres() {
   S.presLoaded = true;
   if (drawers) drawers.refresh('people');
 }
+
+// ---------- гость по ссылке приглашения ----------
+// Гость без аккаунта: настоящая онлайн-комната этажа (люди, голос, камеры, показ), но в кабинетах и за компьютерами —
+// пример данных с пометкой «Пример». Данные проекта (задачи, чат, CRM) видят только сотрудники.
+const GUEST_LANDING = 'office-start.html?from=guest';
+const GUEST_NAME_KEY = 'blocko_guest_name';
+async function guestJoinReq(name) {
+  const res = await fetch(`${S.apiBase}/guest/join`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { code: GUEST_CODE, name } }) });
+  const body = await res.json().catch(() => null);
+  if (body && body.result) return body.result;
+  throw new Error((body && body.error && body.error.message) || 'Не получилось войти. Проверьте интернет и попробуйте ещё раз.');
+}
+async function startGuest() {
+  gate('Загружаю офис…');
+  S.apiBase = await apiBase();
+  if (!S.apiBase) { gate('Сервер офиса не отвечает. Попробуйте открыть ссылку чуть позже.'); return; }
+  let saved = '';
+  try { saved = localStorage.getItem(GUEST_NAME_KEY) || ''; } catch (e) { /* ок */ }
+  const box = $('cityGateActions');
+  $('cityGateText').textContent = tr('Вас пригласили в офис. Как вас представить?');
+  box.innerHTML = `<form id="guestForm" class="grid gap-2">
+    <input id="guestName" maxlength="40" autocomplete="name" required class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" placeholder="${esc(tr('Имя и компания'))}" value="${esc(saved)}" />
+    <button type="submit" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">${esc(tr('Войти в офис'))}</button>
+    <p id="guestErr" class="text-sm text-red-600 hidden"></p>
+    <p class="text-xs text-gray-500">${esc(tr('Без регистрации. Камера и микрофон включаются только вашей кнопкой.'))}</p>
+  </form>`;
+  box.classList.remove('hidden');
+  $('cityGateBar').classList.add('hidden');
+  $('cityGate').classList.remove('hidden');
+  $('guestName').focus();
+  $('guestForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const name = $('guestName').value.replace(/\s+/g, ' ').trim();
+    if (!name) return;
+    const btn = $('guestForm').querySelector('button');
+    btn.disabled = true;
+    try {
+      const j = await guestJoinReq(name);
+      try { localStorage.setItem(GUEST_NAME_KEY, name); } catch (e) { /* ок */ }
+      enterAsGuest(j);
+    } catch (e) {
+      btn.disabled = false;
+      $('guestErr').textContent = tr(e.message);
+      $('guestErr').classList.remove('hidden');
+    }
+  });
+}
+function enterAsGuest(j) {
+  S.guest = j;
+  S.guestToken = j.token;
+  S.uid = j.uid;
+  S.name = j.name;
+  if (window.BlockoAPI && window.BlockoAPI.setGuest) window.BlockoAPI.setGuest(j.token);
+  // этаж проекта, но с примером данных: задачи, колонки и план — для показа, не настоящие
+  const users = { [j.uid]: { name: j.name }, [j.hostUid]: { name: j.host } };
+  const board = {
+    title: j.title, owner: j.hostUid, members: [j.hostUid, j.uid], users, guestView: true,
+    spaces: [{ id: 'default', name: 'Главная' }, { id: 'mk', name: 'Маркетинг' }],
+    columns: [{ id: 'todo', name: 'Сделать' }, { id: 'doing', name: 'В работе' }, { id: 'done', name: 'Готово' }, { id: 'mk1', name: 'Идеи', spaceId: 'mk' }, { id: 'mk2', name: 'Опубликовано', spaceId: 'mk' }],
+    tags: [{ id: 'tg_design', name: 'Дизайн' }, { id: 'tg_sales', name: 'Продажи' }, { id: 'tg_mk', name: 'Маркетинг' }],
+  };
+  S.boards = [{ id: j.boardId, data: board }];
+  spawnMe();
+  S.boardId = j.boardId;
+  enterBoard(j.boardId, board);
+  goOffice(true);
+  // куда идти: в переговорную, где обычно встречают гостей
+  const r = S.office;
+  if (r && r.plan && r.plan.meetingTable) {
+    S.invite = { pt: { x: r.x + r.plan.meetingTable.x, z: r.z + r.plan.meetingTable.z + 2.2 }, level: r.level, text: tr('Переговорная — здесь вас встретят'), until: Date.now() + 30 * 60 * 1000 };
+  }
+  $('cityDemo').textContent = tr('Гость · пример данных');
+  $('cityDemo').title = tr('Задачи и данные в кабинетах — пример для показа. Данные проекта видят только сотрудники.');
+  $('cityDemo').classList.remove('hidden');
+  $('cityDemo').classList.add('flex');
+  $('cityGuestCta').href = GUEST_LANDING;
+  $('cityGuestCta').classList.remove('hidden');
+  $('cityGuestCta').classList.add('flex');
+  $('cityGate').classList.add('hidden');
+  openGuestWelcome(j);
+}
+function openGuestWelcome(j) {
+  const row = (icon, text) => `<li class="flex gap-3"><span class="flex-none w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></span><span class="text-sm text-gray-600 dark:text-gray-300 pt-1.5">${text}</span></li>`;
+  const walk = coarse ? tr('Джойстик слева внизу — идти, пальцем по экрану — осмотреться.') : tr('WASD или стрелки — идти, мышью — осмотреться.');
+  openSheet(`${tr('Добро пожаловать в офис')} «${j.title}»`, `<div class="grid gap-4">
+    <p class="text-sm">${esc(tr('Вас пригласил(а)'))} <b>${esc(j.host)}</b>. ${esc(tr('Синий флажок вверху покажет дорогу в переговорную.'))}</p>
+    <ul class="grid gap-3">
+      ${row('footprints', esc(walk))}
+      ${row('mic', esc(tr('Микрофон — кнопка справа внизу, или держите V, пока говорите. В переговорной все слышат всех.')))}
+      ${row('video', esc(tr('У экрана переговорной можно включить камеру или показать свой экран.')))}
+      ${row('info', esc(tr('В кабинетах и на компьютерах — пример данных, чтобы показать, как работает Blocko Office. Настоящие данные проекта видят только сотрудники.')))}
+    </ul>
+    <div class="rounded-xl bg-blue-50 dark:bg-blue-950/40 p-3 text-sm">${esc(tr('Понравилось? Такой же офис можно сделать для своей команды — кнопка «Создать свой офис» вверху.'))}</div>
+    <button type="button" id="guestGo" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">${esc(tr('Понятно, идём'))}</button>
+  </div>`);
+  $('guestGo').addEventListener('click', closeSheet);
+}
+
+// ---------- руководитель: пригласить гостя на этаж ----------
+function guestBtnOn() { return LIVE && !GUEST && isBoss() && !!S.room && S.room === S.office && !S.atPc; }
+function paintGuestBtn() {
+  const b = $('cityGuestBtn');
+  if (!b) return;
+  const on = guestBtnOn();
+  if (b.classList.contains('hidden') === !on) return;
+  b.classList.toggle('hidden', !on);
+  b.classList.toggle('flex', on);
+}
+function guestLink(code) {
+  const u = new URL('city.html', location.href);
+  u.search = `?guest=${encodeURIComponent(code)}`;
+  return u.href;
+}
+function openGuestInvite() {
+  if (!guestBtnOn()) return;
+  openSheet('Пригласить гостя', `<div class="grid gap-3">
+    <p class="text-sm text-gray-600 dark:text-gray-300">Клиент, партнёр или инвестор зайдёт на этот этаж по ссылке, без регистрации: услышит вас, увидит экран переговорной и зала, сможет включить камеру и показать свой экран.</p>
+    <ul class="text-sm text-gray-600 dark:text-gray-300 grid gap-1 list-disc pl-5">
+      <li>Задачи, чат и CRM проекта гостю не видны: в кабинетах и за компьютерами у него пример данных с пометкой «Пример».</li>
+      <li>Ссылка работает 7 дней, один визит — до 12 часов.</li>
+      <li>Гость увидит кнопку «Создать свой офис» — для своей команды.</li>
+    </ul>
+    <div id="giLinkBox" class="hidden grid gap-2">
+      <input id="giLink" readonly class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 text-sm" />
+      <div class="flex gap-2">
+        <button type="button" id="giCopy" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Скопировать ссылку</button>
+        <button type="button" id="giShare" class="hidden flex-1 h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">Отправить</button>
+      </div>
+    </div>
+    <button type="button" id="giMake" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Создать ссылку</button>
+    <button type="button" id="giRevoke" class="h-10 rounded-xl text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30">Закрыть все гостевые ссылки</button>
+  </div>`);
+  $('giMake').addEventListener('click', async () => {
+    $('giMake').disabled = true;
+    try {
+      const r = await window.BlockoAPI.call('guestInvite', { boardId: S.boardId });
+      const link = guestLink(r.code);
+      $('giLink').value = link;
+      $('giLinkBox').classList.remove('hidden');
+      $('giMake').classList.add('hidden');
+      if (navigator.share) $('giShare').classList.remove('hidden');
+    } catch (e) {
+      $('giMake').disabled = false;
+      toast(e && e.message ? e.message : 'Ссылка не создалась. Попробуйте ещё раз.');
+    }
+  });
+  $('giCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('giLink').value); toast('Ссылка скопирована. Отправьте её гостю.'); } catch (e) { $('giLink').select(); toast('Выделите ссылку и скопируйте.'); }
+  });
+  $('giShare').addEventListener('click', () => {
+    navigator.share({ title: (S.board && S.board.title) || 'Blocko Office', text: tr('Приглашаю в наш офис'), url: $('giLink').value }).catch(() => {});
+  });
+  $('giRevoke').addEventListener('click', async () => {
+    if (!confirm(tr('Закрыть все гостевые ссылки? Гости, которые сейчас в офисе, больше не смогут войти снова.'))) return;
+    try { await window.BlockoAPI.call('guestRevoke', { boardId: S.boardId }); toast('Все гостевые ссылки закрыты.'); closeSheet(); } catch (e) { toast(e && e.message ? e.message : 'Не получилось. Попробуйте ещё раз.'); }
+  });
+}
+$('cityGuestBtn').addEventListener('click', openGuestInvite);
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
@@ -3803,7 +3968,7 @@ function frame(nowPerf) {
   skyDome.position.copy(camera.position);
   slowAcc += dt;
   if (slowAcc > 0.4) {
-    slowAcc = 0; musicBtn(); updateSeating(); renderPlace(false); updateSky(now); paintWall();
+    slowAcc = 0; musicBtn(); paintGuestBtn(); updateSeating(); renderPlace(false); updateSky(now); paintWall();
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
   }
@@ -3814,7 +3979,7 @@ function frame(nowPerf) {
 let hiddenTimer = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    hiddenTimer = setTimeout(() => { if (room.api && !DEMO) { room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; closeVoice(); } }, 60000);
+    hiddenTimer = setTimeout(() => { if (room.api && LIVE) { room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; closeVoice(); } }, 60000);
   } else {
     clearTimeout(hiddenTimer);
     last = performance.now();
@@ -3828,4 +3993,4 @@ updateSky(Date.now());
 applyCam();
 requestAnimationFrame(frame);
 window.__officeStarted = true;
-if (DEMO) startDemo(); else startReal();
+if (GUEST) startGuest(); else if (DEMO) startDemo(); else startReal();

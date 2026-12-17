@@ -67,17 +67,19 @@ function usageView(a, rec) {
 
 // ---------- кто в каком звонке ----------
 // scope «b:<boardId>» — созвон проекта; «c:<callId>» — звонок 1 на 1 (или группа, выросшая из него)
-async function resolveScope(db, uid, scope) {
+async function resolveScope(db, uid, scope, guest) {
   const m = /^(b|c):([A-Za-z0-9_-]{1,128})$/.exec(String(scope || ''));
   if (!m) throw err('invalid-argument', 'Некорректный звонок.');
   if (m[1] === 'b') {
     const board = await db.get(`boards/${m[2]}`);
     if (!board) throw err('not-found', 'Проект не найден.');
-    if (board.owner !== uid && !(board.members || []).includes(uid)) throw err('permission-denied', 'Созвон доступен только участникам проекта.');
+    const isGuest = !!(guest && guest.uid === uid && guest.board === m[2]);
+    if (!isGuest && board.owner !== uid && !(board.members || []).includes(uid)) throw err('permission-denied', 'Созвон доступен только участникам проекта.');
     return { scope: `b:${m[2]}`, team: board.owner, board, boardId: m[2] };
   }
   const call = await db.get(`calls/${m[2]}`);
   if (!call) throw err('not-found', 'Звонок не найден.');
+  if (guest) throw err('permission-denied', 'Гостю это недоступно.');
   if (!(call.members || []).includes(uid)) throw err('permission-denied', 'Это не ваш звонок.');
   return { scope: `c:${m[2]}`, team: call.team || call.from, call, callId: m[2] };
 }
@@ -173,7 +175,7 @@ async function rtc(ctx, method, path, body) {
 async function callSfu(ctx) {
   const { uid, db, data, env } = ctx;
   if (!sfuReady(env)) throw err('failed-precondition', 'Групповые звонки ещё не подключены.');
-  const s = await resolveScope(db, uid, data.scope);
+  const s = await resolveScope(db, uid, data.scope, ctx.guest);
   const op = String(data.op || '');
   const now = Date.now();
   if (op === 'new') {
@@ -248,7 +250,7 @@ const TICK_MS = 55 * 1000; // браузеры отмечаются раз в м
  */
 async function callBeat(ctx) {
   const { uid, db, data } = ctx;
-  const s = await resolveScope(db, uid, data.scope);
+  const s = await resolveScope(db, uid, data.scope, ctx.guest);
   const now = Date.now();
   const billing = await db.get(`billing/${s.team}`).catch(() => null);
   const a = videoAllowance(billing, now);

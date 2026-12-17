@@ -6,6 +6,7 @@
 // =====================================================================
 import { FirestoreRest, ApiError } from './firestore.js';
 import { verifyIdToken } from './auth.js';
+import { guestJoin, guestPass, isGuestToken, GUEST_OPS } from './guests.js';
 import { HANDLERS } from './handlers.js';
 import { handleOAuth } from './oauth.js';
 import { handleMcp } from './mcp.js';
@@ -117,6 +118,15 @@ export async function handle(request, env, deps = {}) {
 
   const name = url.pathname.replace(/^\/+|\/+$/g, '');
   if (name === 'upload') return handleUpload(request, env, deps, origin, url);
+  // вход гостя по ссылке приглашения: без аккаунта
+  if (name === 'guest/join') {
+    try {
+      let body = {};
+      try { body = await request.json(); } catch (e) { body = {}; }
+      const data = body && typeof body.data === 'object' && body.data !== null ? body.data : {};
+      return json({ result: await guestJoin(getDb(env, deps), data) }, 200, origin);
+    } catch (e) { return errorResponse(e, 'guest/join', origin); }
+  }
   const handler = Object.prototype.hasOwnProperty.call(HANDLERS, name) ? HANDLERS[name] : null;
   if (!handler) return json({ error: { status: 'not-found', message: 'Неизвестная операция.' } }, 404, origin);
 
@@ -126,9 +136,16 @@ export async function handle(request, env, deps = {}) {
     const data = body && typeof body.data === 'object' && body.data !== null ? body.data : {};
     const projectId = env.FIREBASE_PROJECT_ID || 'blocko-pro';
     const bearer = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const db = getDb(env, deps);
+    // гость офиса: только голос и видео в комнате своего проекта
+    if (isGuestToken(bearer)) {
+      if (!GUEST_OPS.has(name)) throw new ApiError('permission-denied', 'Гостю это недоступно.');
+      const pass = await guestPass(db, bearer);
+      const result = await handler({ uid: pass.uid, token: { uid: pass.uid, name: pass.name }, guest: pass, data, db, env, fetch: deps.fetch, origin: url.origin });
+      return json({ result: result === undefined ? null : result }, 200, origin);
+    }
     const verify = deps.verifyIdToken || verifyIdToken;
     const token = await verify(bearer, projectId, deps.fetch);
-    const db = getDb(env, deps);
     // Заблокированный пользователь не может ничего делать на сервере
     if (name !== 'adminModerate' && await db.get(`banned/${token.uid}`)) throw new ApiError('permission-denied', 'Аккаунт заблокирован.');
     const result = await handler({ uid: token.uid, token, data, db, env, fetch: deps.fetch, origin: url.origin });
