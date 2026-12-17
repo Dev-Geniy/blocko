@@ -243,6 +243,70 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     wall(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, true);
   }
 
+  // ---------- навигация на полу: наклейки-стрелки на развилках и синяя линия главного прохода ----------
+  {
+    const trw = (v, args) => { let t = window.BlockoI18n ? window.BlockoI18n.t(v) : v; (args || []).forEach((a, k) => { t = t.replace(`{${k}}`, a); }); return t; };
+    const TONE = { blue: '#2563eb', teal: '#0f766e', navy: '#1e3a8a', amber: '#b45309' };
+    const WF = Office.wayfinding(plan);
+    for (const sg of WF.signs) {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 224;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = TONE[sg.tone] || TONE.blue; roundRect(ctx, 6, 6, 1012, 212, 40); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 8; roundRect(ctx, 18, 18, 988, 188, 32); ctx.stroke();
+      // стрелка вперёд (вправо по наклейке = по направлению)
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(60, 82); ctx.lineTo(130, 82); ctx.lineTo(130, 46); ctx.lineTo(200, 112); ctx.lineTo(130, 178); ctx.lineTo(130, 142); ctx.lineTo(60, 142); ctx.closePath(); ctx.fill();
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      let fs = 76; const txt = trw(sg.text, sg.args);
+      do { ctx.font = `800 ${fs}px Inter, system-ui, sans-serif`; fs -= 4; } while (ctx.measureText(txt).width > 770 && fs > 34);
+      ctx.fillText(txt, 228, 116);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; textures.push(t);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.66), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+      m.rotation.x = -Math.PI / 2;
+      const holder = new THREE.Group(); holder.add(m);
+      holder.position.set(sg.x, 0.04, sg.z); holder.rotation.y = Math.atan2(-sg.dz, sg.dx);
+      holder.userData.zone = 'open'; m.renderOrder = 1;
+      g.add(holder);
+    }
+    // линия на полу: синяя лента вдоль главного прохода
+    const tapeM = mat(0x3b82f6, { roughness: 0.6, emissive: 0x1d4ed8, emissiveIntensity: 0.25 });
+    for (let k = 1; k < WF.tape.length; k++) {
+      const a = WF.tape[k - 1], b = WF.tape[k], len = Math.hypot(b.x - a.x, b.z - a.z);
+      if (len < 0.1) continue;
+      const strip = box(Math.abs(b.x - a.x) > 0.01 ? len : 0.1, 0.004, Math.abs(b.x - a.x) > 0.01 ? 0.1 : len, tapeM, (a.x + b.x) / 2, 0.034, (a.z + b.z) / 2, { cast: false });
+      strip.userData.zone = 'open'; g.add(strip);
+    }
+    // схема этажа «Вы здесь» на шахте лифта, как в бизнес-центрах
+    const PW = 1024, PH = Math.round(PW * D / W) + 120;
+    const pc = document.createElement('canvas'); pc.width = PW; pc.height = PH;
+    const px = pc.getContext('2d');
+    const sx = (v) => ((v + W / 2) / W) * PW, sz = (v) => 110 + ((v + D / 2) / D) * (PH - 120);
+    px.fillStyle = '#0f172a'; px.fillRect(0, 0, PW, PH);
+    px.fillStyle = '#ffffff'; px.font = '800 52px Inter, system-ui, sans-serif'; px.textBaseline = 'middle'; px.fillText(trw('Схема этажа'), 30, 56);
+    px.fillStyle = '#94a3b8'; px.font = '500 30px Inter, system-ui, sans-serif'; px.textAlign = 'right'; px.fillText(`${Office.floorLabel(idx)} · ${name}`.slice(0, 40), PW - 30, 58); px.textAlign = 'left';
+    const rr = (r, fill, label, size = 26) => {
+      const x1 = sx(r.x1), z1 = sz(r.z1), w = sx(r.x2) - x1, h = sz(r.z2) - z1;
+      px.fillStyle = fill; px.fillRect(x1 + 1, z1 + 1, w - 2, h - 2);
+      if (!label) return;
+      px.fillStyle = '#ffffff'; px.font = `700 ${size}px Inter, system-ui, sans-serif`; px.textAlign = 'center';
+      let t = label; while (px.measureText(t).width > w - 6 && t.length > 2) t = t.slice(0, -2) + '…';
+      px.fillText(t, x1 + w / 2, z1 + h / 2); px.textAlign = 'left';
+    };
+    rr({ x1: -W / 2, z1: -D / 2, x2: W / 2, z2: D / 2 }, '#334155');
+    rr(plan.meeting, '#0f766e', trw('Переговорная'));
+    rr(plan.hall, '#1e293b', trw('Зал презентаций'));
+    rr(plan.chill, '#b45309', trw('Чилл-зона'));
+    rr(plan.work, '#475569', trw('Свободная зона'));
+    for (const c of plan.cabins) rr(c.rect, c.boss ? '#1e3a8a' : '#2563eb', c.boss ? trw('Директор') : String(c.no), c.boss ? 26 : 30);
+    rr(core, '#64748b', trw('Лифт'), 22);
+    const yx = sx(core.exit.x), yz = sz(core.exit.z);
+    px.fillStyle = '#ef4444'; px.beginPath(); px.arc(yx, yz, 16, 0, Math.PI * 2); px.fill();
+    px.fillStyle = '#fecaca'; px.font = '800 28px Inter, system-ui, sans-serif'; px.fillText(trw('Вы здесь'), yx + 24, yz + 2);
+    const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; pt.anisotropy = 8; textures.push(pt);
+    const bw0 = core.x2 - core.x1 - 0.4, bh0 = bw0 * PH / PW;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(bw0, bh0), new THREE.MeshBasicMaterial({ map: pt }));
+    board.position.set(core.cx, Math.max(1.0 + bh0 / 2, 1.75), core.z2 + 0.03); g.add(board);
+  }
+
   // ---------- стеклянные перегородки, двери с табличками ----------
   const gm = glassMat();
   const frame = mat(0x334155, { metalness: 0.4, roughness: 0.4 });

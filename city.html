@@ -92,6 +92,7 @@
   <div id="cityGoal" class="city-hud hidden fixed left-1/2 -translate-x-1/2 top-[4.25rem] z-30 max-w-[92vw] items-center gap-2 pl-2 pr-3 py-1.5 rounded-full bg-blue-600 text-white text-sm font-medium shadow-lg shadow-blue-600/30">
     <span class="shrink-0 w-6 h-6 rounded-full bg-white/20 flex items-center justify-center"><i data-lucide="flag" class="w-3.5 h-3.5"></i></span>
     <span id="cityGoalText" class="truncate"></span>
+    <button id="cityGoalX" type="button" class="hidden shrink-0 -mr-1 w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 items-center justify-center pointer-events-auto" title="Убрать маршрут" aria-label="Убрать маршрут"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
   </div>
 
   <!-- Как ходить: показываем при первом входе, потом — по кнопке «?» -->
@@ -129,6 +130,7 @@
   <nav id="cityNav" class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
     <button id="cityHelpBtn" type="button" class="city-btn pointer-events-auto" title="Как ходить и что делать" aria-label="Как ходить и что делать"><i data-lucide="circle-help" class="w-5 h-5"></i></button>
     <button id="cityMic" type="button" class="city-btn pointer-events-auto" title="Микрофон выключен. Нажмите — включить, или держите V и говорите" aria-label="Микрофон"><i data-lucide="mic-off" class="w-5 h-5"></i></button>
+    <button id="cityRoute" type="button" class="city-btn pointer-events-auto hidden" title="Куда идти: маршрут стрелками на полу" aria-label="Маршрут"><i data-lucide="navigation" class="w-5 h-5"></i></button>
     <button id="cityVideo" type="button" class="city-btn pointer-events-auto" title="Включить камеру: в переговорной — квадратик на экране комнаты, в других местах — голограмма над головой" aria-label="Камера"><i data-lucide="video-off" class="w-5 h-5"></i></button>
     <button id="cityMusic" type="button" class="city-btn pointer-events-auto hidden" title="Музыка в чилл-зоне: выключить" aria-label="Музыка в чилл-зоне"><i data-lucide="music" class="w-5 h-5"></i></button>
     <button id="cityCam" type="button" class="city-btn pointer-events-auto" title="Камера от 3-го или 1-го лица (C)"><i data-lucide="user-round" class="w-5 h-5"></i></button>

@@ -251,3 +251,40 @@ test('в кабинете руководителя гости садятся в 
   for (const { k } of guests) assert.equal(O.pickChair(p.chairs, k, new Set(), { cab: 2 }), k);
   assert.ok(guests.some((x) => x.c.part === 'desk'), 'кресла перед столом');
 });
+
+test('наклейки на полу: в проходах, не в кабинетах и комнатах; номера кабинетов по проходам', () => {
+  for (const n of [1, 3, 9, 16, 40, 100]) {
+    const p = O.officePlan(n);
+    const w = O.wayfinding(p);
+    const ex = p.W / 2 - 0.4, ez = p.D / 2 - 0.4;
+    for (const s of w.signs) {
+      assert.ok(Math.abs(s.x) < ex - 0.5 && Math.abs(s.z) < ez - 0.5, `наклейка на этаже (${n})`);
+      assert.equal(O.zoneOf(p, s.x, s.z), 'open', `наклейка в проходе: ${s.text} (${n})`);
+      assert.ok(Math.abs(Math.hypot(s.dx, s.dz) - 1) < 1e-9, 'стрелка — единичный вектор');
+    }
+    // каждый кабинет, кроме директора, упомянут на какой-нибудь наклейке
+    const named = new Set();
+    for (const s of w.signs) if (/^Кабинет/.test(s.text)) { const [a, b] = [s.args[0], s.args[s.args.length - 1]]; for (let k = a; k <= b; k++) named.add(k); }
+    for (const c of p.cabins.slice(1)) assert.ok(named.has(c.no), `кабинет ${c.no} есть на указателях (${n})`);
+    assert.ok(w.signs.some((s) => s.text === 'Директор'));
+  }
+  assert.deepStrictEqual(O.cabLabel([5, 3, 4]), { text: 'Кабинеты {0}–{1}', args: [3, 5] });
+  assert.deepStrictEqual(O.cabLabel([7]), { text: 'Кабинет {0}', args: [7] });
+});
+
+test('GPS: из любого кабинета и свободной зоны — по проходам, через двери, не сквозь стены', () => {
+  for (const n of [3, 9, 27, 60]) {
+    const p = O.officePlan(n);
+    const G = O.navGraph(p);
+    const walls = [...p.glass.map((s) => segRect(s, 0.02)), ...p.solid.map((s) => segRect(s, 0.1)), ...p.spines.map((s) => ({ x1: s.x - 0.12, z1: s.z1, x2: s.x + 0.12, z2: s.z2 }))];
+    const meet = { x: p.meetingTable.x + 2.2, z: p.meetingTable.z };
+    const starts = [...p.desks.map((d) => d.seat), { x: (p.work.x1 + p.work.x2) / 2, z: (p.work.z1 + p.work.z2) / 2 }, O.liftCore(p.W, p.D).exit];
+    const goals = [meet, ...p.desks.map((d) => d.seat)];
+    for (const a of starts) for (const b of goals) {
+      const r = O.navRoute(p, a, b, G);
+      assert.deepStrictEqual([r[0].x, r[0].z], [a.x, a.z]);
+      assert.deepStrictEqual([r[r.length - 1].x, r[r.length - 1].z], [b.x, b.z]);
+      for (let k = 1; k < r.length; k++) for (const w of walls) assert.ok(!segHitsRect(r[k - 1], r[k], w), `путь не сквозь стену (${n})`);
+    }
+  }
+});

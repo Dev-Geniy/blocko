@@ -393,6 +393,121 @@
     return pts;
   }
 
+  /** Номера подряд — «Кабинеты 3–5», один — «Кабинет 3»: шаблон и аргументы (переводится при рисовании) */
+  function cabLabel(nums) {
+    const a = nums.slice().sort((x, y) => x - y);
+    if (!a.length) return null;
+    if (a.length === 1) return { text: 'Кабинет {0}', args: [a[0]] };
+    return { text: 'Кабинеты {0}–{1}', args: [a[0], a[a.length - 1]] };
+  }
+
+  /**
+   * Навигация на полу, как в настоящих офисах: наклейки-стрелки на развилках и синяя линия главного прохода.
+   * sign: { x, z, dx, dz — куда показывает стрелка, text, args, tone } (координаты от центра этажа).
+   */
+  function wayfinding(plan) {
+    const core = liftCore(plan.W, plan.D);
+    const nz = plan.northZ, signs = [];
+    const add = (x, z, dx, dz, lab, tone = 'blue') => { if (lab) signs.push({ x, z, dx, dz, text: lab.text, args: lab.args || [], tone }); };
+    const L = (text) => ({ text, args: [] });
+    // у лифта: куда идти
+    add(plan.aisleX, nz + 1.6, 0, 1, L('Переговорная · Зал презентаций'));
+    add(core.exit.x + 2.6, nz - 0.55, 1, 0, L('Кабинеты · Директор · Чилл-зона'));
+    // двери переговорной и зала
+    const dm = plan.doors.meeting, dh = plan.doors.hall;
+    add(plan.hall.x2 + 1.5, (dm.z1 + dm.z2) / 2, -1, 0, L('Переговорная'), 'teal');
+    add(plan.hall.x2 + 1.5, (dh.z1 + dh.z2) / 2, -1, 0, L('Зал презентаций'), 'teal');
+    // кабинеты у южных окон
+    for (const c of plan.cabins.filter((q) => q.of)) add((c.door.x1 + c.door.x2) / 2, c.door.z - 1.6, 0, 1, cabLabel([c.no]));
+    // проходы вдоль блоков: каждая наклейка — номера кабинетов, чьи двери выходят в этот проход
+    const lanes = new Map(); // x прохода → номера
+    for (const c of plan.cabins) {
+      if (c.boss || c.of) continue;
+      const lx = Math.round((c.door.x + c.dir * 1.0) * 100) / 100;
+      const k = [...lanes.keys()].find((x) => Math.abs(x - lx) < 2.5);
+      const key = k != null ? k : lx;
+      if (!lanes.has(key)) lanes.set(key, []);
+      lanes.get(key).push(c.no);
+    }
+    for (const [lx, nums] of lanes) add(lx, nz + 1.6, 0, 1, cabLabel(nums));
+    // коридор к директору и в чилл-зону
+    const d0 = plan.cabins[0].door;
+    add(plan.corridorX, nz + 3.2, 0, 1, L('Директор · Чилл-зона'));
+    add(d0.x - 1.1, (d0.z1 + d0.z2) / 2, 1, 0, L('Директор'), 'navy');
+    add(plan.corridorX, plan.chill.z1 + 2.4, 1, 0, L('Чилл-зона'), 'amber');
+    // линия главного прохода: от лифта вдоль дальней стены и вниз по коридору до чилл-зоны
+    const tape = [{ x: core.exit.x + 0.9, z: nz }, { x: plan.corridorX, z: nz }, { x: plan.corridorX, z: plan.chill.z1 + 1.2 }];
+    return { signs, tape };
+  }
+
+  /**
+   * GPS по этажу: граф проходов из путей ко всем кабинетам, переговорной, залу, чилл-зоне и экрану.
+   * navRoute(plan, from, to) — ломаная от from до to по проходам (координаты от центра этажа).
+   */
+  function navGraph(plan) {
+    const core = liftCore(plan.W, plan.D);
+    const nz = plan.northZ;
+    const paths = plan.cabins.map((c) => cabinRoute(plan, c.i));
+    const roomPath = (d, inside) => [core.exit, { x: plan.aisleX, z: nz }, { x: plan.aisleX, z: (d.z1 + d.z2) / 2 }, { x: d.x - 1.0, z: (d.z1 + d.z2) / 2 }, inside];
+    const mt = plan.meetingTable;
+    paths.push(roomPath(plan.doors.meeting, { x: mt.x + 2.2, z: mt.z }));
+    paths.push(roomPath(plan.doors.hall, { x: (plan.hall.x1 + plan.hall.x2) / 2, z: plan.doors.hall.z2 + 2 }));
+    const ch = plan.chill;
+    paths.push([core.exit, { x: plan.corridorX, z: nz }, { x: plan.corridorX, z: ch.z1 + 3 }, { x: (ch.x1 + ch.x2) / 2, z: ch.z1 + 3 }, { x: (ch.x1 + ch.x2) / 2, z: (ch.z1 + ch.z2) / 2 }]);
+    paths.push([core.exit, { x: plan.screenX, z: nz }, { x: plan.screenX, z: (plan.work.z1 + plan.work.z2) / 2 }]);
+    const nodes = [], edges = new Map();
+    const idOf = (p) => {
+      let k = nodes.findIndex((q) => Math.abs(q.x - p.x) < 0.05 && Math.abs(q.z - p.z) < 0.05);
+      if (k < 0) { k = nodes.length; nodes.push({ x: p.x, z: p.z }); edges.set(k, new Map()); }
+      return k;
+    };
+    const link = (a, b) => { if (a === b) return; const d = Math.hypot(nodes[a].x - nodes[b].x, nodes[a].z - nodes[b].z); edges.get(a).set(b, d); edges.get(b).set(a, d); };
+    for (const path of paths) for (let k = 1; k < path.length; k++) link(idOf(path[k - 1]), idOf(path[k]));
+    // точки на проходе у дальней стены — одна линия: соседние соединены
+    const line = nodes.map((q, k) => ({ q, k })).filter((o) => Math.abs(o.q.z - nz) < 0.05).sort((a, b) => a.q.x - b.q.x);
+    for (let k = 1; k < line.length; k++) link(line[k - 1].k, line[k].k);
+    // свободная зона — открытое место без стен: по ней можно идти напрямую между любыми точками
+    const free = { x1: plan.hall.x2 + 0.6, z1: nz - 0.05, x2: plan.westFront - 0.3, z2: plan.ofZ1 - 0.6 };
+    // и над блоками кабинетов — до коридора к директору
+    const top = plan.spines.length ? Math.min(...plan.spines.map((sp) => sp.z1)) - 0.6 : plan.ofZ1 - 0.6;
+    const above = { x1: free.x1, z1: nz - 0.05, x2: plan.stripX - 0.3, z2: top };
+    for (const r of [free, above]) {
+      const inR = nodes.map((q, k) => ({ q, k })).filter((o) => o.q.x >= r.x1 && o.q.x <= r.x2 && o.q.z >= r.z1 && o.q.z <= r.z2);
+      for (let i = 0; i < inR.length; i++) for (let j = i + 1; j < inR.length; j++) link(inR[i].k, inR[j].k);
+    }
+    return { nodes, edges, free, above };
+  }
+  function navRoute(plan, from, to, graph) {
+    const G = graph || navGraph(plan);
+    // ближайшая точка графа — в той же зоне (из кабинета — через его дверь, а не сквозь стекло)
+    const near = (p) => {
+      const z = zoneOf(plan, p.x, p.z);
+      let best = -1, bd = Infinity;
+      for (const pass of [true, false]) {
+        G.nodes.forEach((q, k) => { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd && (!pass || zoneOf(plan, q.x, q.z) === z)) { bd = d; best = k; } });
+        if (best >= 0) break;
+      }
+      return best;
+    };
+    const a = near(from), b = near(to);
+    const dist = new Map([[a, 0]]), prev = new Map(), done = new Set();
+    while (true) {
+      let u = -1, best = Infinity;
+      for (const [k, d] of dist) if (!done.has(k) && d < best) { best = d; u = k; }
+      if (u < 0 || u === b) break;
+      done.add(u);
+      for (const [v, w] of G.edges.get(u)) if (best + w < (dist.has(v) ? dist.get(v) : Infinity)) { dist.set(v, best + w); prev.set(v, u); }
+    }
+    const ids = [];
+    for (let u = b; u != null; u = prev.get(u)) { ids.unshift(u); if (u === a) break; }
+    if (ids[0] !== a) return [from, to];
+    const out = [{ x: from.x, z: from.z }, ...ids.map((k) => G.nodes[k])];
+    out.push({ x: to.x, z: to.z });
+    // лишние точки рядом: «шаг назад» к узлу, если уже стоишь дальше по пути
+    if (out.length > 2 && Math.hypot(out[0].x - out[2].x, out[0].z - out[2].z) < Math.hypot(out[1].x - out[2].x, out[1].z - out[2].z)) out.splice(1, 1);
+    return out.filter((p, k) => !k || Math.hypot(p.x - out[k - 1].x, p.z - out[k - 1].z) > 0.05);
+  }
+
   /**
    * Кто в каком кабинете: руководитель — в кабинете 0, дальше редакторы, потом зрители, по имени.
    * Кабинетов столько, сколько мест; кому не хватило — кабинета нет (сидит в чилл-зоне).
@@ -559,7 +674,7 @@
     toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
-    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel,
+    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel, wayfinding, navGraph, navRoute, cabLabel,
     commuteOf, commutePath, pathLength, pathAt,
   };
 });

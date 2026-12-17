@@ -3738,7 +3738,7 @@ function openGuestWelcome(j) {
   const row = (icon, text) => `<li class="flex gap-3"><span class="flex-none w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></span><span class="text-sm text-gray-600 dark:text-gray-300 pt-1.5">${text}</span></li>`;
   const walk = coarse ? tr('Джойстик слева внизу — идти, пальцем по экрану — осмотреться.') : tr('WASD или стрелки — идти, мышью — осмотреться.');
   openSheet(`${tr('Добро пожаловать в офис')} «${j.title}»`, `<div class="grid gap-4">
-    <p class="text-sm">${esc(tr('Вас пригласил(а)'))} <b>${esc(j.host)}</b>. ${esc(tr('Синий флажок вверху покажет дорогу в переговорную.'))}</p>
+    <p class="text-sm">${esc(tr('Вас пригласил(а)'))} <b>${esc(j.host)}</b>. ${esc(tr('Куда идти, покажут стрелки на полу, как в навигаторе. Маршрут можно сменить кнопкой со стрелкой внизу.'))}</p>
     <ul class="grid gap-3">
       ${row('footprints', esc(walk))}
       ${row('mic', esc(tr('Микрофон — кнопка справа внизу, или держите V, пока говорите. В переговорной все слышат всех.')))}
@@ -3746,9 +3746,13 @@ function openGuestWelcome(j) {
       ${row('info', esc(tr('В кабинетах и на компьютерах — пример данных, чтобы показать, как работает Blocko Office. Настоящие данные проекта видят только сотрудники.')))}
     </ul>
     <div class="rounded-xl bg-blue-50 dark:bg-blue-950/40 p-3 text-sm">${esc(tr('Понравилось? Такой же офис можно сделать для своей команды — кнопка «Создать свой офис» вверху.'))}</div>
-    <button type="button" id="guestGo" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">${esc(tr('Понятно, идём'))}</button>
+    <div class="grid sm:grid-cols-2 gap-2">
+      <button type="button" id="guestGoHost" class="h-11 rounded-xl bg-blue-600 text-white font-semibold truncate px-3">${esc(tr('Идти к'))} ${esc(j.host)}</button>
+      <button type="button" id="guestGo" class="h-11 rounded-xl border border-blue-600 text-blue-700 dark:text-blue-300 font-semibold">${esc(tr('В переговорную'))}</button>
+    </div>
   </div>`);
-  $('guestGo').addEventListener('click', closeSheet);
+  $('guestGo').addEventListener('click', () => { const t = routeTargets().find((x) => x.icon === 'users'); if (t) startRoute(t); else closeSheet(); });
+  $('guestGoHost').addEventListener('click', () => { const t = routeTargets().find((x) => x.follow === j.hostUid); if (t) startRoute(t); else closeSheet(); });
 }
 
 // ---------- руководитель: пригласить гостя на этаж ----------
@@ -3916,9 +3920,117 @@ const beacon = new THREE.Group();
   scene.add(beacon);
 }
 
+// ---------- GPS: стрелки на полу от вас до цели по проходам этажа ----------
+const GPS = { mesh: null, graph: null, plan: null, key: '', pts: null, at: 0 };
+{
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.18, 0.2); sh.lineTo(0.06, 0.2); sh.lineTo(0.3, 0); sh.lineTo(0.06, -0.2); sh.lineTo(-0.18, -0.2); sh.lineTo(0.06, 0); sh.closePath();
+  const geo = new THREE.ShapeGeometry(sh); geo.rotateX(-Math.PI / 2);
+  GPS.mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }), 220);
+  GPS.mesh.frustumCulled = false; GPS.mesh.renderOrder = 4; GPS.mesh.visible = false;
+  scene.add(GPS.mesh);
+}
+const gpsM4 = new THREE.Matrix4(), gpsQ = new THREE.Quaternion(), gpsY = new THREE.Vector3(0, 1, 0), gpsV = new THREE.Vector3(), gpsS = new THREE.Vector3(1, 1, 1);
+function gpsPath(g) {
+  const r = S.office;
+  if (r && S.room === r && g.level === S.level && r.plan) {
+    if (GPS.plan !== r.plan) { GPS.plan = r.plan; GPS.graph = Office.navGraph(r.plan); }
+    return Office.navRoute(r.plan, { x: S.pos.x - r.x, z: S.pos.z - r.z }, { x: g.pt.x - r.x, z: g.pt.z - r.z }, GPS.graph).map((q) => ({ x: q.x + r.x, z: q.z + r.z }));
+  }
+  if (g.level === S.level) return [{ x: S.pos.x, z: S.pos.z }, g.pt];
+  return null;
+}
+function updateGps(t, g) {
+  const m = GPS.mesh;
+  if (!g || S.atPc) { m.visible = false; return; }
+  const now = performance.now();
+  const key = `${g.pt.x.toFixed(1)},${g.pt.z.toFixed(1)},${g.level},${S.level}`;
+  if (key !== GPS.key || now - GPS.at > 400) { GPS.key = key; GPS.at = now; GPS.pts = gpsPath(g); }
+  const pts = GPS.pts;
+  if (!pts || pts.length < 2) { m.visible = false; return; }
+  const y = floorAt(S.level) + 0.05;
+  const step = 0.9, phase = (t * 1.1) % step;
+  let n = 0, walked = 0;
+  const total = pts.reduce((a, q, k) => (k ? a + Math.hypot(q.x - pts[k - 1].x, q.z - pts[k - 1].z) : 0), 0);
+  for (let k = 1; k < pts.length && n < 220; k++) {
+    const a = pts[k - 1], b = pts[k], len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len < 1e-3) continue;
+    gpsQ.setFromAxisAngle(gpsY, Math.atan2(-(b.z - a.z), b.x - a.x));
+    // первая стрелка — в метре от вас, последние полметра до цели свободны
+    let d = Math.ceil((walked + 0.0001 - phase) / step) * step + phase - walked;
+    for (; d < len && n < 220; d += step) {
+      const along = walked + d;
+      if (along < 0.9 || along > total - 0.6) continue;
+      gpsV.set(a.x + (b.x - a.x) * (d / len), y, a.z + (b.z - a.z) * (d / len));
+      m.setMatrixAt(n++, gpsM4.compose(gpsV, gpsQ, gpsS));
+    }
+    walked += len;
+  }
+  m.count = n; m.instanceMatrix.needsUpdate = true; m.visible = n > 0;
+}
+
+/** Куда идти: переговорная, зал, чилл-зона, директор, свой кабинет, коллеги — маршрут стрелками на полу */
+function routeTargets() {
+  const r = S.office;
+  if (!r || !r.plan) return [];
+  const P = r.plan, at = (x, z) => ({ x: r.x + x, z: r.z + z });
+  const list = [];
+  if (GUEST && S.guest) {
+    const hu = S.guest.hostUid, hc = S.cabOf && S.cabOf.has(hu) ? S.cabOf.get(hu) : 0;
+    list.push({ icon: 'user-round', label: `${tr('К пригласившему')}: ${S.guest.host}`, follow: hu, pt: r.desks[hc] ? r.desks[hc].seat : at(P.cabins[0].rect.x1 + 2, P.cabins[0].cz), text: `${tr('Идём к')} ${S.guest.host}` });
+  }
+  list.push({ icon: 'users', label: tr('Переговорная'), pt: at(P.meetingTable.x + 2.2, P.meetingTable.z), text: tr('Маршрут в переговорную') });
+  list.push({ icon: 'presentation', label: tr('Зал презентаций'), pt: at((P.hall.x1 + P.hall.x2) / 2, P.doors.hall.z2 + 2), text: tr('Маршрут в зал презентаций') });
+  list.push({ icon: 'coffee', label: tr('Чилл-зона'), pt: at((P.chill.x1 + P.chill.x2) / 2, (P.chill.z1 + P.chill.z2) / 2), text: tr('Маршрут в чилл-зону') });
+  list.push({ icon: 'monitor', label: tr('Большой экран проекта'), pt: r.screenSpot, text: tr('Маршрут к большому экрану') });
+  if (!GUEST) {
+    const mine = myCab();
+    if (mine >= 0 && r.desks[mine]) list.push({ icon: 'door-open', label: tr('Мой кабинет'), pt: r.desks[mine].seat, text: tr('Маршрут в ваш кабинет') });
+    for (const uid of membersSorted()) {
+      if (uid === S.uid || !S.cabOf || !S.cabOf.has(uid)) continue;
+      const i = S.cabOf.get(uid), nm = personName(uid);
+      const no = i === 0 ? tr('Директор') : tr('Кабинет {0}').replace('{0}', String(P.cabins[i] ? P.cabins[i].no : i));
+      list.push({ icon: 'user-round', label: `${nm} · ${no}`, follow: uid, pt: r.desks[i] ? r.desks[i].seat : null, text: `${tr('Идём к')} ${nm}` });
+    }
+  }
+  return list.filter((x) => x.pt);
+}
+function startRoute(tg) {
+  const r = S.office;
+  if (!r) return;
+  S.invite = { pt: tg.pt, home: tg.pt, follow: tg.follow || null, level: r.level, text: tg.text, until: Date.now() + 30 * 60000 };
+  closeSheet();
+  toast(tr('Идите по стрелкам на полу'));
+}
+function openRouteMenu() {
+  const list = routeTargets();
+  if (!list.length) { toast(tr('Маршрут строится на этаже офиса')); return; }
+  openSheet(tr('Куда идти'), `<div class="grid gap-2">
+    ${list.map((x, k) => `<button type="button" data-route="${k}" class="flex items-center gap-3 rounded-xl px-3 h-12 text-left bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700"><i data-lucide="${x.icon}" class="w-5 h-5 text-blue-600"></i><span class="flex-1 truncate font-semibold">${esc(x.label)}</span><i data-lucide="navigation" class="w-4 h-4 opacity-50"></i></button>`).join('')}
+    ${S.invite ? `<button type="button" id="routeOff" class="h-11 rounded-xl border border-gray-200 dark:border-gray-700 font-semibold">${esc(tr('Убрать маршрут'))}</button>` : ''}
+  </div>`);
+  document.querySelectorAll('[data-route]').forEach((b) => b.addEventListener('click', () => startRoute(list[Number(b.dataset.route)])));
+  const off = $('routeOff');
+  if (off) off.addEventListener('click', () => { S.invite = null; closeSheet(); });
+}
+$('cityRoute').addEventListener('click', openRouteMenu);
+$('cityGoalX').addEventListener('click', (e) => { e.stopPropagation(); S.invite = null; });
+function paintRouteBtn() {
+  const on = !!S.room && S.room === S.office && !S.atPc;
+  const b = $('cityRoute');
+  if (b.classList.contains('hidden') === !on) return;
+  b.classList.toggle('hidden', !on);
+}
+
 /** Следующий шаг новичка: ресепшен → офис → свободный стол. Освоился — подсказок больше нет */
 function goalNow() {
   const inv = S.invite;
+  if (inv && inv.follow) {
+    // идём к человеку: пока он на этаже — к нему самому, иначе к его кабинету
+    const pp = S.people.get(inv.follow), r = S.office;
+    if (pp && pp.mesh.visible && r && Math.abs(pp.mesh.position.y - r.y) < 1) inv.pt = { x: pp.mesh.position.x, z: pp.mesh.position.z };
+    else if (inv.home) inv.pt = inv.home;
+  }
   if (inv && S.me && !S.atPc) {
     if (Date.now() > inv.until) S.invite = null;
     else if (S.room === S.office && S.level === inv.level) {
@@ -3950,6 +4062,9 @@ function updateGoal(t) {
   const chip = $('cityGoal');
   chip.classList.toggle('hidden', !g || placeOpen || netOpen);
   if (g && $('cityGoalText').textContent !== g.text) $('cityGoalText').textContent = g.text;
+  const gx = $('cityGoalX');
+  if (gx) { const on = !!(g && g === S.invite); gx.classList.toggle('hidden', !on); gx.classList.toggle('flex', on); }
+  updateGps(t, g); // стрелки на полу видны и при открытой подсказке места
   beacon.visible = !!g && g.level === S.level && !placeOpen;
   if (beacon.visible) {
     beacon.position.set(g.pt.x, floorAt(g.level), g.pt.z);
@@ -3995,7 +4110,7 @@ function frame(nowPerf) {
   skyDome.position.copy(camera.position);
   slowAcc += dt;
   if (slowAcc > 0.4) {
-    slowAcc = 0; musicBtn(); paintGuestBtn();
+    slowAcc = 0; musicBtn(); paintGuestBtn(); paintRouteBtn();
     // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
     if (now - lastSent > 2500) { lastSent = now; sendPos(); }
     updateSeating(); renderPlace(false); updateSky(now); paintWall();
