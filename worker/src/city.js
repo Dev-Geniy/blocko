@@ -234,7 +234,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     session.lastPos = 0;
     const players = peerList(session, pass.uid);
     return [
-      { to: 'self', msg: { t: 'welcome', guest: true, standups: {}, you: pass.uid, name: pass.name, look: null, econ: null, owners: {}, players, homes: {}, prefs: {} } },
+      { to: 'self', msg: { t: 'welcome', guest: true, standups: {}, you: pass.uid, name: pass.name, look: null, econ: null, owners: {}, players, homes: {}, prefs: {}, ...(state.seats ? { seats: state.seats } : {}) } },
       { to: 'others', msg: { t: 'join', id: pass.uid, name: pass.name, look: null, guest: true } },
     ];
   }
@@ -285,6 +285,15 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (!look) return err('bad', 'Не получилось сохранить внешность.');
       session.look = look; // у гостя внешность живёт, пока он в офисе
       return [{ to: 'all', msg: { t: 'look', id: uid, look } }];
+    }
+
+    // сколько мест в офисе: говорят сотрудники (они читают тариф владельца), гости строят этаж точно так же
+    if (msg.t === 'seats') {
+      const n = Number(msg.n);
+      if (!Number.isInteger(n) || n < 1 || n > 100 || n === state.seats) return [];
+      state.seats = n;
+      await save();
+      return [{ to: 'others', msg: { t: 'seats', n } }];
     }
 
     if (msg.t === 'pos') {

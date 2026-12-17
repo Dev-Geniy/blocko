@@ -237,6 +237,15 @@ test('камера сразу после показа не глушит пока
   assert.equal(again.find((o) => o.to === 'others').msg.at, T0);
 });
 
+test('число мест: говорят сотрудники, гость получает его при входе и при изменении', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const out = await r.send(a.s, { t: 'seats', n: 13 });
+  assert.deepEqual(out.find((o) => o.to === 'others').msg, { t: 'seats', n: 13 });
+  assert.deepEqual(await r.send(a.s, { t: 'seats', n: 13 }), [], 'то же число — тишина');
+  assert.deepEqual(await r.send(a.s, { t: 'seats', n: 500 }), [], 'мусор не принимаем');
+});
+
 test('планёрка: начинает любой, ведёт ведущий или руководитель, итоги видят все, новые получают при входе', async () => {
   const r = setupRoom();
   const a = await r.join('u1');
@@ -523,6 +532,7 @@ test('гость по ссылке: входит в свой офис, види�
   r.passes['gp_' + 'c'.repeat(32)] = { board: 'b1', uid: 'g_old', name: 'Y', exp: T0 - 1, epoch: 0 };
   const a = await r.join('u1');
   await r.send(a.s, { t: 'standup', room: 'meeting', st: { order: ['u1'], cur: 0, dur: 60 } });
+  await r.send(a.s, { t: 'seats', n: 13 }); // сотрудник сказал, сколько мест
   const g = {};
   r.sessions.push(g);
   const out = await r.logic.onMessage(g, JSON.stringify({ t: 'hello', token: G }));
@@ -530,6 +540,7 @@ test('гость по ссылке: входит в свой офис, види�
   assert.equal(w.guest, true);
   assert.equal(w.you, 'g_guest1');
   assert.deepEqual(w.standups, {}); // внутренняя планёрка гостю не видна
+  assert.equal(w.seats, 13, 'гость строит офис на столько же мест');
   assert.equal(w.players.find((p) => p.id === 'u1').name, 'Аня');
   assert.deepEqual(out.find((o) => o.to === 'others').msg, { t: 'join', id: 'g_guest1', name: 'Клиент Иван', look: null, guest: true });
   // участник видит гостя по имени
@@ -537,7 +548,7 @@ test('гость по ссылке: входит в свой офис, види�
   assert.equal(self(b.out).find((m) => m.t === 'welcome').players.find((p) => p.id === 'g_guest1').guest, true);
   // гостю можно: ходить, камера; нельзя: задачи, стук, планёрка, покупки
   assert.equal((await r.send(g, { t: 'face', room: 'meeting', sid: 'abcdef1234567890', on: true })).find((o) => o.to === 'others').msg.on, true);
-  for (const t of ['task', 'knock', 'standup', 'buy', 'urgent', 'rec', 'name']) assert.equal(self(await r.send(g, { t }))[0].code, 'guest');
+  for (const t of ['task', 'knock', 'standup', 'buy', 'urgent', 'rec', 'name', 'seats']) assert.equal(self(await r.send(g, { t }))[0].code, 'guest');
   // чужой офис и закончившийся визит
   const x = {};
   assert.equal(self(await r.logic.onMessage(x, JSON.stringify({ t: 'hello', token: 'gp_' + 'b'.repeat(32) })))[0].code, 'denied');
