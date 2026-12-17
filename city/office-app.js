@@ -1366,7 +1366,7 @@ function lookEditorHtml(look, group) {
   return rows.map(([part, i]) => `
     <div class="mt-3 first:mt-0">
       <div class="text-xs text-gray-500 mb-1.5">${esc(part.name)}: <span class="font-medium text-gray-800 dark:text-gray-200">${esc(part.options[look[i]].name)}</span></div>
-      <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (o.color
+      <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (i === 1 && !Look.hairOk(look[Look.BODY], k) ? '' : o.color
     ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${look[i] === k}" class="${part.colorOf !== undefined ? 'w-7 h-7' : 'w-8 h-8'} rounded-full border-2 transition ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:${o.color}"></button>`
     : `<button type="button" data-part="${i}" data-opt="${k}" aria-pressed="${look[i] === k}" class="h-8 px-2.5 rounded-lg text-sm transition ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">${esc(o.name)}</button>`)).join('')}</div>
     </div>`).join('');
@@ -1685,6 +1685,7 @@ $('cityMeBtn').addEventListener('click', () => {
     const b = ev.target.closest('[data-part]');
     if (!b) return;
     draft[Number(b.dataset.part)] = Number(b.dataset.opt);
+    Look.fitHair(draft); // сменили пол — причёска подстроится
     redraw();
   });
   $('cityLookRandom').addEventListener('click', () => {

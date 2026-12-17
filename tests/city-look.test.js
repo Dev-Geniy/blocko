@@ -96,3 +96,21 @@ test('случайная внешность допустима и без лиш�
     assert.deepStrictEqual(L.normLook(r, 'x'), r);
   }
 });
+
+test('причёски по полу: у мужчин только ёжик и без волос, у женщин без кудрей, взъерошенных и укладки', () => {
+  const L = require('../city/city-look.js');
+  const ids = L.PARTS[1].options.map((o) => o.id);
+  for (let i = 0; i < 300; i++) {
+    const d = L.describe(L.defaultLook('u' + i));
+    if (d.body === 'm') assert.ok(['buzz', 'bald'].includes(d.hair), d.hair);
+    else assert.ok(!['curly', 'messy', 'quiff'].includes(d.hair), d.hair);
+    const r = L.normLook(L.randomLook(), 'x');
+    assert.ok(L.hairOk(r[L.BODY], r[1]));
+  }
+  const look = L.defaultLook('z');
+  look[L.BODY] = 1; look[1] = ids.indexOf('curly');
+  assert.equal(L.describe(look).hair, 'long');
+  look[1] = ids.indexOf('quiff'); assert.equal(L.describe(look).hair, 'short');
+  look[L.BODY] = 0; look[1] = ids.indexOf('long'); assert.equal(L.describe(look).hair, 'buzz');
+  look[1] = ids.indexOf('bald'); assert.equal(L.describe(look).hair, 'bald');
+});
