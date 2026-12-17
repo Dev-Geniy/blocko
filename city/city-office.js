@@ -324,21 +324,24 @@
     const screenZ = -D / 2 + 0.5;
     const screenRow = Math.min(work.z2 - 1, screenZ + 6.5);
     for (const dx of [-3.3, -1.1, 1.1, 3.3]) seat('screen', screenX + dx, screenRow, Math.PI, 'armchair');
-    // чилл-зона: релакс-экран на южной стене кабинета директора, обеденный стол, два уголка с диваном, игровые столики у окон
+    // чилл-зона: релакс-экран на южной стене кабинета директора, лаунж-уголки с диванами, игровые столики у окон
     const cw = cx2 - cx1;
     const kitchen = { x: cx1 + 3.0, z: chillZ1 + 0.35, x1: cx1 + 0.4, rot: 0, onWall: true };
     const relax = { x: kitchen.x1 + 2.9, z: kitchen.z - 0.42 + 0.08, w: 2.85, h: 1.6, y: 1.2 };
-    relax.spot = { x: relax.x, z: relax.z + 3.2 };
-    const dining = { x: cx1 + 2.4, z: chillZ1 + 3.6, w: 1.6, d: 0.9 };
-    tables.push(dining);
-    for (const dx of [-0.4, 0.4]) { seat('chill', dining.x + dx, dining.z - 0.75, 0, 'chair'); seat('chill', dining.x + dx, dining.z + 0.75, Math.PI, 'chair'); }
-    const sofas = [], armchairs = [];
-    const lx = cx2 - 2.0;
-    for (const z0 of [chillZ1 + 0.6, chillZ1 + 6.2]) {
-      sofas.push({ x: lx, z: z0, rot: 0, len: 2.6 });
-      tables.push({ x: lx, z: z0 + 1.45, w: 1.2, d: 0.6 });
-      armchairs.push({ x: lx - 0.95, z: z0 + 2.9, rot: Math.PI }, { x: lx + 0.95, z: z0 + 2.9, rot: Math.PI });
-    }
+    relax.spot = { x: relax.x, z: relax.z + 2.6 };
+    // лаунж-уголки «компанией»: деревянный столик, два дивана друг напротив друга по бокам, кресла с торцов.
+    // Первый — перед экраном: с его стороны кресла нет, экран видно с обоих диванов
+    const sofas = [], armchairs = [], lounges = [];
+    const lxc = (cx1 + cx2) / 2;
+    const podZ = [4.6, 10.6, 16.6].map((k) => chillZ1 + k).filter((z) => z + 2.5 < chillZ2 - 3.4);
+    podZ.forEach((z, k) => {
+      const lg = { x: lxc, z, w: 0.85, d: 1.5, open: k === 0 };
+      lounges.push(lg);
+      tables.push({ x: lg.x, z: lg.z, w: lg.w, d: lg.d });
+      sofas.push({ x: lxc - 1.3, z, rot: Math.PI / 2, len: 2.4 }, { x: lxc + 1.3, z, rot: -Math.PI / 2, len: 2.4 });
+      if (!lg.open) armchairs.push({ x: lxc, z: z - 1.95, rot: 0 });
+      armchairs.push({ x: lxc, z: z + 1.95, rot: Math.PI });
+    });
     for (const sf of sofas) for (const p of sofaSpots(sf.x, sf.z, sf.rot, sf.len)) seat('chill', p.x, p.z, p.rot, 'sofa');
     for (const a of armchairs) for (const p of sofaSpots(a.x, a.z, a.rot, 1.0)) seat('chill', p.x, p.z, p.rot, 'armchair');
     // игровые столики: ряд у южных окон; два пуфа друг напротив друга (сторона 0 — дальше от окон)
@@ -365,7 +368,7 @@
 
     return {
       W, D, size, desks, cabins, spines, blocks, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
-      sofas, armchairs, cabSofa, plasma, bossRoom, solid, dining, kitchen, relax, games, hallScreen, meetingTable: mt,
+      sofas, armchairs, lounges, cabSofa, plasma, bossRoom, solid, kitchen, relax, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },

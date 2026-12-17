@@ -969,15 +969,17 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   for (const cw of cabWall) drawWorld(cw.i);
 
-  // чилл-зона в центре у проходов: кухня спиной к экрану, обеденный стол, два уголка с диваном, игровые столики у окон
+  // чилл-зона: релакс-экран, лаунж-уголки с диванами «компанией», игровые столики у окон
   const ch = plan.chill;
   const lounge = [];
-  plan.sofas.forEach((sf, k) => {
-    lounge.push([F.rug(3.6, 3.8, k ? 0xd6d3d1 : 0xcbd5e1), sf.x, sf.z + 1.6, 0, false], [F.sofa(k ? 0x475569 : 0x2563eb, sf.len), sf.x, sf.z, sf.rot, false], [F.coffeeTable(1.2, 0.6), sf.x, sf.z + 1.45], [F.floorLamp(), sf.x + sf.len / 2 + 0.4, sf.z]);
+  // лаунж-уголки: ковёр, столик из ореха, диваны друг напротив друга, кресла с торцов, торшер и растение
+  const podColors = [0x2563eb, 0x0f766e, 0x7c3aed];
+  (plan.lounges || []).forEach((lg, k) => {
+    lounge.push([F.rug(4.4, 5.4, [0xcbd5e1, 0xd6d3d1, 0xe2e8f0][k % 3]), lg.x, lg.z, 0, false], [F.loungeTable(lg.w, lg.d), lg.x, lg.z]);
+    lounge.push([F.floorLamp(), lg.x - 1.9, lg.z + 1.55], [F.plant(1.4), lg.x + 1.95, lg.z - 1.55]);
   });
-  for (const a of plan.armchairs) lounge.push([F.armchair(T.accent), a.x, a.z, a.rot, false]);
-  const dn = plan.dining;
-  lounge.push([F.table(dn.w, dn.d), dn.x, dn.z]);
+  plan.sofas.forEach((sf, k) => lounge.push([F.sofa(podColors[Math.floor(k / 2) % 3], sf.len), sf.x, sf.z, sf.rot, false]));
+  for (const a of plan.armchairs) lounge.push([F.armchair(0xf59e0b), a.x, a.z, a.rot, false]);
   const kz = plan.kitchen.z;
   const kx = plan.kitchen.x1;
   // вместо кухни — релакс-экран на стенке, под ним низкая тумба, по бокам растения
