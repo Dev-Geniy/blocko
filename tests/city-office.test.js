@@ -20,17 +20,18 @@ test('фасад: минимум 8 этажей, лишние сдаются в 
   assert.equal(O.facade(Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, name: `В${i}` }))).length, 11);
 });
 
-test('мест в офисе: руководитель + места тарифа (бесплатно 1+2), не больше 40', () => {
+test('мест в офисе: руководитель + места тарифа (бесплатно 1+2), не больше 100', () => {
   assert.equal(O.seatsFor(null), 3);
   assert.equal(O.seatsFor({ editorsLimit: 2 }), 3);
   assert.equal(O.seatsFor({ editorsLimit: 7 }), 8);
-  assert.equal(O.seatsFor({ editorsLimit: 500 }), 40);
+  assert.equal(O.seatsFor({ editorsLimit: 70 }), 71);
+  assert.equal(O.seatsFor({ editorsLimit: 500 }), 100);
   assert.equal(O.seatsFor({ editorsLimit: 'x' }), 3);
 });
 
 const inRect = (pt, r, m = 0) => pt.x > r.x1 + m && pt.x < r.x2 - m && pt.z > r.z1 + m && pt.z < r.z2 - m;
 const hitsSeg = (pt, s, m) => pt.x > Math.min(s.x1, s.x2) - m && pt.x < Math.max(s.x1, s.x2) + m && pt.z > Math.min(s.z1, s.z2) - m && pt.z < Math.max(s.z1, s.z2) + m;
-const SIZES = [1, 3, 8, 17, 25, 40];
+const SIZES = [1, 3, 8, 17, 25, 40, 70, 100];
 
 test('план офиса: стол на каждое место, у каждого — в своём кабинете, первый — руководителя', () => {
   for (const n of SIZES) {
@@ -54,12 +55,13 @@ test('офис просторный: этаж не меньше прежнего
     assert.ok(p.W * p.D >= prev, `больше людей — не меньше этаж (${n})`);
     prev = p.W * p.D;
     // перед экраном свободно: открытая зона не занята кабинетами
-    for (const c of p.cabins) assert.ok(c.rect.x1 >= p.work.x2, `кабинеты не в открытой зоне (${n})`);
+    const ov = (a, b) => a.x1 < b.x2 && b.x1 < a.x2 && a.z1 < b.z2 && b.z1 < a.z2;
+    for (const c of p.cabins) assert.ok(!ov(c.rect, p.work), `кабинеты не в открытой зоне (${n})`);
   }
 });
 
 test('план офиса: переговорная, зал презентаций, кабинеты, чилл-зона у кухни и стена команды у лифта', () => {
-  for (const n of [3, 8, 40]) {
+  for (const n of [3, 8, 40, 100]) {
     const p = O.officePlan(n);
     const core = O.liftCore(p.W, p.D);
     const floor = { x1: -p.W / 2, z1: -p.D / 2, x2: p.W / 2, z2: p.D / 2 };
@@ -87,9 +89,9 @@ test('план офиса: переговорная, зал презентаци
       const mid = d.axis === 'x' ? { x: d.x, z: d.z } : { x: d.x, z: (d.z1 + d.z2) / 2 };
       for (const s of p.glass) assert.ok(!hitsSeg(mid, s, 0.3), `проём ${k} не закрыт стеклом`);
     }
-    // путь в кабинет руководителя проходит через его дверь (в торце коридора у окон)
+    // путь в кабинет директора проходит через его дверь (в западной стене, из коридора)
     const r = O.cabinRoute(p, 0), d = p.doors.cabinet;
-    assert.ok(r.some((q) => q.x > d.x1 && q.x < d.x2 && Math.abs(q.z - d.z) < 1.3), 'через дверь кабинета');
+    assert.ok(r.some((q, k) => k && r[k - 1].x < d.x && q.x > d.x && q.z > d.z1 && q.z < d.z2), 'через дверь кабинета');
   }
 });
 
