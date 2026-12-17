@@ -81,6 +81,21 @@ async function access(ctx, boardIdRaw, mode = 'read') {
   return { boardId, board, role, db: ctx.db, local: false };
 }
 
+/** Ответственные: участник по id или имени → личная метка tag_user_<uid> */
+function assigneeTags(board, list) {
+  if (list == null) return [];
+  if (!Array.isArray(list)) throw err('invalid-argument', 'assignees: список имён или id участников.');
+  const users = board.users || {};
+  const ids = new Set([board.owner, ...(board.members || [])].filter(Boolean));
+  return list.slice(0, 10).map((v) => {
+    const q = String(v || '').trim();
+    if (ids.has(q)) return `tag_user_${q}`;
+    const found = [...ids].filter((id) => String((users[id] || {}).name || '').trim().toLowerCase() === q.toLowerCase());
+    if (found.length !== 1) throw err('invalid-argument', found.length ? `Несколько участников с именем «${q}»: укажите id.` : `В проекте нет участника «${q}».`);
+    return `tag_user_${found[0]}`;
+  });
+}
+
 function author(board, uid) {
   const u = (board.users || {})[uid] || {};
   return { id: uid, name: u.name || 'User', avatar: u.avatar || null, customAvatar: u.customAvatar || null, badgeStatus: u.badgeStatus || 'none', badgeConfig: u.badgeConfig || null };
@@ -234,6 +249,7 @@ export const TOOLS = [
         board: { id: boardId, title: board.title || '', role, url: `https://blocko.cloud/board.html?b=${boardId}` },
         spaces: spacesOf(board).map((s) => (s.type === 'crm' ? { id: s.id, name: s.name, type: 'crm' } : { id: s.id, name: s.name })),
         tags: (board.tags || []).map((t) => t.name),
+        people: [...new Set([board.owner, ...(board.members || [])].filter(Boolean))].map((id) => ({ id, name: ((board.users || {})[id] || {}).name || 'Участник', role: id === board.owner ? 'owner' : ((board.users || {})[id] || {}).role || 'viewer' })),
         columns: cols.map((c) => ({
           id: c.id, name: c.name, color: c.color || 'default', space_id: c.spaceId,
           cards: cards.filter((x) => String(x.columnId) === c.id && (a.include_archived === true || !x.archived))
@@ -456,6 +472,7 @@ export const TOOLS = [
       repeat: { type: 'string', enum: REPEATS, description: 'повтор (task): daily, weekdays — по будням, weekly — в день недели срока, monthly — в число срока. Когда задачу переносят в «Готово», появляется следующая' },
       columns: { type: 'array', items: { type: 'string' }, description: 'заголовки столбцов (table)' },
       rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'строки (table)' },
+      assignees: { type: 'array', items: { type: 'string' }, description: 'ответственные (task): имена участников или их id из get_board' },
       url: STR('адрес (link)'), target_date: STR('дата и время окончания (timer)'), options: { type: 'array', items: { type: 'string' }, description: 'варианты (poll)' },
     }, ['board_id', 'column_id', 'title']),
     async run(ctx, a) {
@@ -474,6 +491,8 @@ export const TOOLS = [
           image: null, imageThumb: null, youtubeRaw: null, youtubeEmbed: null, dueDate: dateStr(a.due_date) || '',
           priority: choice(a.priority, PRIORITIES, 'Приоритет') || 'normal', storyPoints: null, checklist: checklistIn(a.checklist) || [],
         });
+        const people = assigneeTags(board, a.assignees);
+        if (people.length) card.tags = [...new Set([...card.tags, ...people])];
         const rf = repeatFields(a.repeat, card.dueDate);
         if (rf.repeat) Object.assign(card, rf, card.dueDate ? {} : { dueDate: Repeat.first(rf.repeat, todayKyiv()) },
           !card.dueDate && rf.repeat === 'monthly' ? { repeatDay: Number(todayKyiv().slice(8, 10)) } : {});

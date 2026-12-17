@@ -262,6 +262,13 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
   assert.equal(t.g.read('boards/b1').officeScreen.video, 'dQw4w9WgXcQ');
 
+  const gbp = await tool(t, tk, 'get_board', { board_id: 'b1' });
+  assert.ok(gbp.data.people.some((p) => p.id === 'u1' && p.role === 'owner'));
+  const asg = await tool(t, tk, 'create_card', { board_id: 'b1', column_id: '100', title: 'Отчёт', assignees: ['u1'] });
+  assert.deepEqual(t.g.read(`boards/b1/cards/${asg.data.card_id}`).tags, ['tag_user_u1']);
+  const asgBad = await tool(t, tk, 'create_card', { board_id: 'b1', column_id: '100', title: 'X', assignees: ['Нет такого'] });
+  assert.equal(asgBad.isError, true);
+
   const col = await tool(t, tk, 'create_column', { board_id: 'b1', name: 'Банки', space_id: sp.data.space_id, color: 'blue' });
   const cols = t.g.read('boards/b1').columns;
   const made = cols.find((c) => String(c.id) === col.data.column_id);

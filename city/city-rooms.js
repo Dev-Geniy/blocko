@@ -928,6 +928,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   return {
     setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
+    doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     setScreen, setScreenHole, screenMesh: screen, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
