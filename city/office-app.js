@@ -1270,6 +1270,8 @@ function send(msg) {
 function onRoom(m) {
   if (m.t === 'welcome') {
     S.prefs = m.prefs || { noUrgent: false };
+    if (m.seats) seatsFromRoom(m.seats);
+    setTimeout(tellSeats, 500); // сотрудник: напомнить комнате число мест
     if (m.name) { S.name = m.name; }
     // Внешность: на сервере — главная; если там ещё пусто, а в браузере выбрана — отправим
     if (Array.isArray(m.look)) applyMyLook(m.look);
@@ -1299,6 +1301,7 @@ function onRoom(m) {
   }
   if (m.t === 'err') { toast(m.text || 'Не получилось.'); }
   if (m.t === 'knock') onKnock(m);
+  if (m.t === 'seats') seatsFromRoom(m.n);
   if (m.t === 'knockAns') onKnockAns(m);
   if (m.t === 'knockSent') toast(m.kind === 'knock' ? 'Постучали. Ждём ответа…' : m.kind === 'meet' ? 'Позвали в переговорную. Ждём ответа…' : 'Позвали к вам в кабинет. Ждём ответа…');
   if (m.t === 'task') onTaskPing(m);
@@ -3215,6 +3218,21 @@ function demoCards() {
 }
 
 /** Места тарифа владельца проекта: руководитель + места команды */
+/** Сотрудник сообщает комнате, сколько мест в офисе: гость не видит тариф и строит этаж по этому числу */
+function tellSeats() {
+  if (GUEST || DEMO || !S.seatsKnown || !room.api || !S.live) return;
+  room.api.send({ t: 'seats', n: S.seats });
+}
+/** Гость: этаж такой же, как у сотрудников */
+function seatsFromRoom(n) {
+  if (!GUEST || !Number.isInteger(n) || n < 1) return;
+  S.seatsFromRoom = true;
+  if (n === S.seats) return;
+  S.seats = n; buildOffice();
+  // этаж перестроился: точка «в переговорную» — по новому плану
+  const r = S.office;
+  if (S.invite && S.invite.meet && r && r.plan && r.plan.meetingTable) S.invite.pt = { x: r.x + r.plan.meetingTable.x, z: r.z + r.plan.meetingTable.z + 2.2 };
+}
 async function loadSeats(board) {
   if (DEMO) return 6;
   // гость: места владельца пришли с сервера при входе — офис тот же, что видят сотрудники
@@ -3734,7 +3752,12 @@ function enterBoard(boardId, board, { up } = {}) {
   // Кнопка «Начать день» в офисе — для этого проекта (в демо её нет)
   if (WD && !DEMO) WD.bindBoard(boardId);
   if (!DEMO && games()) { gamesUi.close(); gamesUi.listen(); }
-  loadSeats(board).then((n) => { if (S.boardId === boardId && n !== S.seats) { S.seats = n; buildOffice(); } });
+  loadSeats(board).then((n) => {
+    if (S.boardId !== boardId) return;
+    S.seatsKnown = !GUEST;
+    if (n !== S.seats && !(GUEST && S.seatsFromRoom)) { S.seats = n; buildOffice(); }
+    tellSeats();
+  });
   if (!DEMO) {
     try {
       const list = JSON.parse(localStorage.getItem(BOARDS_KEY) || '[]').filter((x) => typeof x === 'string' && x !== boardId);
@@ -3865,7 +3888,7 @@ function enterAsGuest(j) {
   // куда идти: в переговорную, где обычно встречают гостей
   const r = S.office;
   if (r && r.plan && r.plan.meetingTable) {
-    S.invite = { pt: { x: r.x + r.plan.meetingTable.x, z: r.z + r.plan.meetingTable.z + 2.2 }, level: r.level, text: tr('Переговорная — здесь вас встретят'), until: Date.now() + 30 * 60 * 1000 };
+    S.invite = { meet: true, pt: { x: r.x + r.plan.meetingTable.x, z: r.z + r.plan.meetingTable.z + 2.2 }, level: r.level, text: tr('Переговорная — здесь вас встретят'), until: Date.now() + 30 * 60 * 1000 };
   }
   $('cityDemo').textContent = tr('Гость · пример данных');
   $('cityDemo').title = tr('Задачи и данные в кабинетах — пример для показа. Данные проекта видят только сотрудники.');
