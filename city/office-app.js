@@ -967,7 +967,12 @@ function nearPlace() {
     }
     // переговорная и зал: показ на экране комнаты и запись — с любого места в комнате
     const shr = r === S.office && BSH ? BSH.roomOfZone(S.zone) : null;
-    if (shr) { const rc = r.plan[shr]; offer({ type: 'show', room: shr, key: `sh${shr}${showKey()}` }, { x: r.x + (rc.x1 + rc.x2) / 2, z: r.z + (rc.z1 + rc.z2) / 2 }, Math.hypot(rc.x2 - rc.x1, rc.z2 - rc.z1) + 2); }
+    // В комнате одно меню: стул рядом — кнопка «Сесть» в нём же, а не отдельное меню поверх
+    if (shr) {
+      let chair = null, cd = 1.3;
+      if (!S.sitting) for (const c of r.chairs) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < cd && r.zoneOf(c.x, c.z) === shr) { cd = d; chair = c; } }
+      return { type: 'show', room: shr, chair, key: `sh${shr}${chair ? chair.i : ''}${showKey()}` };
+    }
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
   } else {
@@ -1090,7 +1095,7 @@ function placeActions(type, near = {}) {
       break;
     }
     case 'show': {
-      showActions(acts, (n, t) => { name = n; note = t; });
+      showActions(acts, (n, t) => { name = n; note = t; }, near.chair);
       break;
     }
     case 'team': {
@@ -1848,27 +1853,47 @@ function refreshShowWin(room) {
   if (el && src) { el.srcObject = src; el.play().catch(() => {}); }
 }
 /** Действия у экрана комнаты */
-function showActions(acts, set) {
+/** Переговорная и зал: одно меню на всю комнату — «Вывести на экран», «Сесть» (если рядом стул) и «Ещё» */
+function showActions(acts, set, chair) {
   const rm = showRoom();
   const cur = BSH.current(allShows(), rm);
   const me = S.uid || 'me';
-  if (S.myShow) {
-    set(`Вы показываете ${BSH.KINDS[S.myShow.kind]}`, 'Видят все в комнате. Можно ходить и работать — показ идёт, пока вы его не остановите.');
-    acts.push(act('Остановить показ', () => stopShow(), { main: true }));
-    acts.push(act('Смотреть в окне', () => openShowWin(rm)));
-  } else if (cur && cur.uid !== me) {
-    set(`Показывает ${personName(cur.uid)}`, 'Нажмите на экран комнаты или «Смотреть в окне» — картинка откроется крупно.');
-    acts.push(act('Смотреть в окне', () => openShowWin(rm), { main: true }));
-    acts.push(act('Показать свой экран', () => startShow('screen')));
-    if (isBoss()) acts.push(act('Остановить показ', () => { room.api && room.api.send({ t: 'showStop', room: rm }); }));
-  } else {
-    set(`Экран: ${SHOW_ROOM_NAME[rm]}`, 'Все в комнате слышат друг друга. Включите камеру или покажите экран — увидят все в комнате.');
-    acts.push(act('Показать экран', () => startShow('screen'), { main: true }));
-  }
-  acts.push(S.myFace ? act('Выключить камеру', () => stopFace()) : act('Включить камеру', () => startFace()));
+  let note = 'Все в комнате слышат друг друга. «Вывести на экран» — ваш экран, окно с презентацией или камера.';
+  if (S.myShow) note = `Вы показываете ${tr(BSH.KINDS[S.myShow.kind])}. Видят все в комнате.`;
+  else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.`;
+  else if (S.myFace) note = 'Ваша камера на экране: когда вы говорите, вы крупно.';
+  set(SHOW_ROOM_NAME[rm], note);
+  acts.push(act('Вывести на экран', () => openScreenMenu(rm), { main: true }));
+  if (chair) acts.push(act('Сесть', () => sitChair(chair)));
+  const jm = !S.sitting && joinableMeet();
+  if (jm && (jm.room === 'hall' ? 'hall' : 'meeting') === rm) acts.push(act('К созвону', () => joinMeet(jm.id)));
+  acts.push(act('Ещё', () => openRoomMore(rm)));
+}
+/** Что вывести на экран комнаты: экран или окно, камера; остановить; смотреть крупно */
+function openScreenMenu(rm) {
+  const cur = BSH.current(allShows(), rm);
+  const me = S.uid || 'me';
+  const opt = (id, icon, title, sub, danger) => `<button type="button" data-sm="${id}" class="w-full flex items-center gap-3 rounded-2xl border ${danger ? 'border-red-200 dark:border-red-900 text-red-600' : 'border-gray-200 dark:border-gray-700'} px-3 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800">
+    <span class="flex-none w-10 h-10 rounded-xl ${danger ? 'bg-red-50 dark:bg-red-950/40' : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600'} flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></span>
+    <span class="min-w-0"><span class="block font-semibold">${title}</span><span class="block text-sm text-gray-500">${sub}</span></span></button>`;
+  const list = [];
+  if (S.myShow) list.push(opt('stop', 'square', 'Остановить показ', 'Экран комнаты снова свободен', true));
+  else list.push(opt('screen', 'monitor-up', 'Экран или окно с презентацией', cur && cur.uid !== me ? `Сейчас показывает ${esc(personName(cur.uid))} — ваш показ сменит его` : 'Презентация, сайт, документ — выберите, что показать'));
+  list.push(S.myFace ? opt('camOff', 'video-off', 'Выключить камеру', 'Ваше лицо уйдёт с экрана', true) : opt('cam', 'video', 'Камера', 'Когда вы говорите — вы крупно на экране'));
+  if (cur && cur.uid !== me) list.push(opt('watch', 'maximize-2', 'Смотреть крупно', 'Открыть показ в окне'));
+  if (cur && cur.uid !== me && isBoss()) list.push(opt('stopAll', 'square', 'Остановить чужой показ', 'Только для руководителя', true));
+  openSheet('Вывести на экран', `<div class="grid gap-2">${list.join('')}</div>`);
+  const run = { stop: () => stopShow(), screen: () => startShow('screen'), cam: () => startFace(), camOff: () => stopFace(), watch: () => openShowWin(rm), stopAll: () => { room.api && room.api.send({ t: 'showStop', room: rm }); } };
+  $('citySheetBody').querySelectorAll('[data-sm]').forEach((b) => b.addEventListener('click', () => { closeSheet(); run[b.dataset.sm](); }));
+}
+/** Ещё: планёрка, запись, подсказка — редкие действия не мешают главным */
+function openRoomMore(rm) {
+  const acts = [];
   standupActions(acts, rm);
   recActions(acts, rm);
   acts.push(act('Как здесь всё устроено', () => openRoomHelp(rm)));
+  openSheet(SHOW_ROOM_NAME[rm], `<div class="grid gap-2">${acts.map((a, i) => `<button type="button" data-more="${i}" class="h-11 rounded-xl ${i === 0 ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800'} font-semibold">${esc(tr(a.label))}</button>`).join('')}</div>`);
+  $('citySheetBody').querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { closeSheet(); acts[Number(b.dataset.more)].onClick(); }));
 }
 const showKey = () => [...allShows().entries()].map(([u, v]) => `${u}${v.room}${v.kind}${v.at}`).join(',') + recKey() + faceKey() + Object.entries(S.standups || {}).map(([k, v]) => `${k}${v.cur}${v.ended ? 'e' : ''}`).join(',');
 // ---------- переговоры: камеры участников, на экране комнаты — тот, кто говорит ----------
@@ -2117,17 +2142,17 @@ function openRoomHelp(rm) {
   const ol = (items) => `<ol class="text-sm text-gray-600 dark:text-gray-300 mt-1 grid gap-1 list-decimal pl-5">${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
   openSheet(rm === 'hall' ? 'Зал презентаций: как здесь работать' : 'Переговорная: как здесь работать', `<div class="grid gap-4">
     ${sec('phone', 'Разговор, как по телефону', p('В комнате все слышат всех, без очереди и таймера. Микрофон — кнопка справа внизу, или держите V, пока говорите. Снаружи через стекло вас почти не слышно.'))}
-    ${sec('video', 'Камера', p('«Включить камеру» у экрана комнаты: крупно на экране тот, кто говорит, остальные камеры — полоской снизу.'))}
-    ${sec('monitor-up', 'Показ экрана или презентации', p('«Показать экран» — ваш экран или окно с презентацией на экране комнаты, говорящий — окошком в углу. Нажмите на экран комнаты — картинка откроется крупно.'))}
+    ${sec('video', 'Камера', p('«Вывести на экран» → «Камера»: крупно на экране тот, кто говорит, остальные камеры — полоской снизу.'))}
+    ${sec('monitor-up', 'Показ экрана или презентации', p('«Вывести на экран» → «Экран или окно с презентацией»: увидят все в комнате, говорящий — окошком в углу. Нажмите на экран комнаты — картинка откроется крупно.'))}
     ${GUEST ? '' : sec('timer', 'Как провести планёрку', ol([
-      'Подойдите к столу или экрану и нажмите «Начать планёрку».',
+      'В меню комнаты нажмите «Ещё» → «Начать планёрку».',
       'Отметьте, кто выступает (по умолчанию все, кто сейчас в комнате), и выберите время на человека: 1, 2, 3 или 5 минут.',
       'Вверху у всех в комнате появится плашка: кто говорит, сколько осталось и кто следующий. Время вышло — таймер красный.',
       'Выступающий закончил — жмёт «Я закончил», слово переходит дальше. Ведущий или директор может нажать «Следующий» или «Завершить планёрку».',
       '«Мои итоги» — что сделано, что сегодня, что мешает. Пункты «сегодня» станут задачами, итог планёрки уйдёт в чат проекта.',
     ]))}
-    ${sec('circle-dot', 'Запись', p('Записать может любой — у всех вверху появится плашка «Идёт запись» и кто пишет. «Не согласен» — ваш голос не попадёт в запись. Отменить запись у всех может только директор.'))}
-    <p class="text-xs text-gray-500">Открыть эту подсказку снова — кнопка «Как здесь всё устроено» у экрана комнаты.</p>
+    ${sec('circle-dot', 'Запись', p('«Ещё» → «Записать». Записать может любой — у всех вверху появится плашка «Идёт запись» и кто пишет. «Не согласен» — ваш голос не попадёт в запись. Отменить запись у всех может только директор.'))}
+    <p class="text-xs text-gray-500">Открыть эту подсказку снова — «Ещё» → «Как здесь всё устроено».</p>
     <button type="button" id="roomHelpOk" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Понятно</button>
   </div>`);
   icons();
