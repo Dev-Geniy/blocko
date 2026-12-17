@@ -1799,6 +1799,7 @@ function liftOut(e) { return { x: e.x + 1.2, z: e.z }; }
 
 /** Первый раз на этаже проекта: маршрут стрелками до своего кабинета (табличка светится зелёным) */
 function guideToMyCabin() {
+  if (TOUR.on || !tourSeen()) return; // экскурсия сама предложит дорогу в кабинет
   if (GUEST || DEMO || !S.boardId || S.invite || S.room !== S.office || S.cabGuided === S.boardId) return;
   const key = `blocko_cab_seen_${S.boardId}`;
   try { if (localStorage.getItem(key)) return; } catch (e) { return; }
@@ -4062,8 +4063,7 @@ function showHelp() {
       [`${key('1')}–${key('5')}`, 'шторки: чат, онлайн, задачи команды, мои задачи, встречи'],
       [`${key('N')}${key('B')}${key('K')}${key('P')}`, 'заметки, закладки, календарь, слайды'],
       [key('Пробел'), 'спрятать всё и курсор, ещё раз — вернуть']];
-  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[6.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
-    + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';
+  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[6.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('');
   $('cityHelp').classList.remove('hidden');
   icons();
   $('cityHelpOk').focus();
@@ -4077,7 +4077,201 @@ $('cityHelpOk').addEventListener('click', closeHelp);
 $('cityHelp').addEventListener('click', (e) => { if (e.target === $('cityHelp')) closeHelp(); });
 $('cityHelpBtn').addEventListener('click', showHelp);
 $('cityHelpSound').addEventListener('click', openSoundCheck);
+$('cityHelpTour').addEventListener('click', () => {
+  if (!S.office || S.room !== S.office) { closeHelp(); toast(tr('Экскурсия начнётся на этаже офиса: поднимитесь на лифте.')); try { localStorage.removeItem(TOUR_KEY); } catch (e) { /* ок */ } return; }
+  startTour();
+});
 $('cityAudioUnlock').addEventListener('click', () => { if (voice) voice.resume(); });
+// ---------- экскурсия при первом входе: камера облетает этаж, под каждым местом — короткая карточка ----------
+const TOUR_KEY = 'blocko_office_tour';
+const TOUR = { on: false, i: 0, list: [], w: 0, t: 1, from: null, to: null, focus: new THREE.Vector3(), basePos: new THREE.Vector3(), baseAt: new THREE.Vector3() };
+const tourV = { p: new THREE.Vector3(), a: new THREE.Vector3(), q: new THREE.Vector3() };
+const tourSeen = () => { try { return localStorage.getItem(TOUR_KEY) === '1'; } catch (e) { return true; } };
+/** Места экскурсии в координатах этажа: на что смотреть (at), откуда (cam), куда вести стрелками (walk) */
+function tourStops() {
+  const r = S.office;
+  if (!r || !r.plan) return [];
+  const P = r.plan, mid = (b) => ({ x: (b.x1 + b.x2) / 2, z: (b.z1 + b.z2) / 2 });
+  const list = [];
+  const mine = GUEST ? -1 : myCab();
+  const d = mine >= 0 ? P.desks[mine] : null;
+  if (d) {
+    const c = mid({ x1: -P.W / 2, x2: P.W / 2, z1: -P.D / 2, z2: P.D / 2 });
+    const vx = c.x - d.dx, vz = c.z - d.dz, n = Math.hypot(vx, vz) || 1;
+    list.push({ icon: 'door-open', title: mine === 0 ? 'Ваш кабинет директора' : 'Ваш кабинет',
+      text: 'Табличка с вашим именем светится зелёным. Сядьте за компьютер — клавиша E или кнопка внизу — и откроется ваша доска. Кабинет можно обустроить: свет, стены, картина.',
+      at: { x: d.dx, y: 0.9, z: d.dz }, cam: { x: d.dx + vx / n * 3.4, y: 6.2, z: d.dz + vz / n * 3.4 }, walk: P.desks[mine].seat });
+  }
+  const sx = P.screenX, bz = P.backWall.z;
+  list.push({ icon: 'monitor', title: 'Большой экран проекта', text: 'Задачи команды по колонкам — видно, что в работе. Подойдите ближе, чтобы открыть доску.',
+    at: { x: sx, y: 2.0, z: bz }, cam: { x: sx + 1.5, y: 2.6, z: bz + 7.5 }, walk: { x: sx, z: bz + 2.2 } });
+  const tw = P.teamWall, tx = (tw.x1 + tw.x2) / 2;
+  list.push({ icon: 'users', title: 'Стена команды', text: 'Кто на месте, кто на созвоне, у кого срочные задачи. Отсюда же — встречи и кто сейчас онлайн.',
+    at: { x: tx, y: 2.0, z: tw.z }, cam: { x: tx, y: 3.4, z: tw.z - 6.5 }, walk: { x: tx, z: tw.z - 2.2 } });
+  const mt = P.meetingTable, m = P.meeting;
+  list.push({ icon: 'video', title: 'Переговорная', text: 'Здесь все слышат всех. У экрана можно включить камеру или показать свой экран, записать встречу — с согласия всех.',
+    at: { x: mt.x, y: 0.9, z: m.z1 + 1 }, zoneAt: mt, cam: { x: mt.x + 3, y: 3.4, z: m.z2 - 0.6 }, walk: { x: mt.x + 2.2, z: mt.z } });
+  const h = P.hall, hc = mid(h);
+  list.push({ icon: 'presentation', title: 'Зал презентаций', text: 'Для планёрок и выступлений: сцена, большой экран и кресла для всей команды.',
+    at: { x: P.hallScreen.x, y: 1.6, z: P.hallScreen.z }, zoneAt: hc, cam: { x: hc.x + 2, y: 3.6, z: 2 * hc.z - P.hallScreen.z + (P.hallScreen.z > hc.z ? 0.8 : -0.8) }, walk: { x: hc.x, z: P.doors.hall.z2 + 2 } });
+  const ch = P.chill, cc = mid(ch);
+  list.push({ icon: 'sofa', title: 'Чилл-зона', text: 'Диваны, экран с YouTube и музыка. За игровыми столиками — шахматы и другие игры вдвоём или с ИИ.',
+    at: { x: cc.x - 1, y: 0.6, z: ch.z1 + 3 }, cam: { x: ch.x2 - 0.5, y: 3.4, z: ch.z1 + 13 }, walk: cc });
+  if (P.plasma && mine !== 0) {
+    const pl = P.plasma;
+    list.push({ icon: 'tv', title: 'Кабинет руководителя', text: 'Плазма с итогами проекта. Постучите в дверь, если нужно поговорить.',
+      at: { x: pl.x, y: 1.6, z: pl.z }, cam: { x: pl.x + 1.2, y: 2.4, z: pl.z - 6 }, walk: pl.spot });
+  }
+  const e = { x: r.elevator.x - r.x, z: r.elevator.z - r.z };
+  list.push({ icon: 'arrow-up-down', title: 'Лифт', text: 'Лобби и этажи других проектов: у каждого проекта свой этаж.',
+    at: { x: e.x, y: 1.4, z: e.z }, cam: { x: e.x + 5, y: 3.2, z: e.z + 4 }, walk: e });
+  return list;
+}
+/** Порядок как у навигатора: каждый раз — ближайшее место по проходам от предыдущего, начиная с героя */
+function tourOrder(list) {
+  const r = S.office;
+  const graph = Office.navGraph(r.plan);
+  const len = (a, b) => { try { const pts = Office.navRoute(r.plan, a, b, graph); let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k].x - pts[k - 1].x, pts[k].z - pts[k - 1].z); return L || Math.hypot(a.x - b.x, a.z - b.z); } catch (e) { return Math.hypot(a.x - b.x, a.z - b.z); } };
+  let at = { x: S.pos.x - r.x, z: S.pos.z - r.z };
+  const rest = list.slice(), out = [];
+  if (rest[0] && rest[0].icon === 'door-open') out.push(rest.shift()); // свой кабинет — первым
+  if (out.length) at = out[0].walk;
+  while (rest.length) {
+    let bi = 0, bl = Infinity;
+    rest.forEach((x, k) => { const L = len(at, x.walk); if (L < bl) { bl = L; bi = k; } });
+    const x = rest.splice(bi, 1)[0];
+    out.push(x); at = x.walk;
+  }
+  return out;
+}
+function startTour() {
+  const r = S.office;
+  if (!r || !r.plan || S.room !== r || TOUR.on) return;
+  if (S.atPc) closePc();
+  closeSheet();
+  if (!$('cityHelp').classList.contains('hidden')) closeHelp();
+  const stops = tourOrder(tourStops());
+  const W = r.plan.W, D = r.plan.D;
+  // начало и конец: этаж сверху, потом — снова к герою
+  const intro = { icon: 'building-2', title: `${tr('Добро пожаловать в офис')} «${officeName()}»`, text: 'Минута — и покажем, что где. Стрелками на полу проведём к любому месту.',
+    at: { x: 0, y: 0, z: -2 }, cam: { x: W / 2 - 4, y: 17, z: D / 2 + 6 }, intro: true };
+  const me = { x: S.pos.x - r.x, z: S.pos.z - r.z };
+  const outro = { icon: 'sparkles', title: 'Готово! Это вы', text: 'Шапка сверху: чат, кто онлайн, задачи и встречи. Кнопка со стрелкой внизу строит маршрут, «?» — подсказка по клавишам.',
+    at: { x: me.x, y: 1.4, z: me.z }, cam: { x: me.x + 3.2, y: 3.4, z: me.z + 4.4 }, outro: true, walk: stops[0] && stops[0].icon === 'door-open' ? stops[0].walk : null };
+  TOUR.list = [intro, ...stops, outro];
+  TOUR.on = true; TOUR.i = -1;
+  S.invite = null;
+  tourGo(0);
+  stepDone('tour');
+}
+function tourPose(st) {
+  const r = S.office;
+  return { pos: new THREE.Vector3(r.x + st.cam.x, r.y + st.cam.y, r.z + st.cam.z), at: new THREE.Vector3(r.x + st.at.x, r.y + st.at.y, r.z + st.at.z) };
+}
+function tourGo(i) {
+  if (i >= TOUR.list.length) { endTour(); return; }
+  const cur = new THREE.Vector3(); camera.getWorldDirection(cur);
+  TOUR.from = TOUR.i < 0 ? { pos: camera.position.clone(), at: camera.position.clone().addScaledVector(cur, 6) } : tourPose(TOUR.list[TOUR.i]);
+  TOUR.i = i;
+  TOUR.to = tourPose(TOUR.list[i]);
+  TOUR.t = REDUCED ? 1 : 0;
+  TOUR.focus.copy(TOUR.to.at);
+  // показать комнату целиком, а не её силуэт: обычно видна только зона героя
+  const r = S.office, st = TOUR.list[i];
+  if (r && r.setZone) { const zp = st.zoneAt || st.at; r.setZone(st.intro || st.outro ? '' : r.zoneOf(r.x + zp.x, r.z + zp.z)); }
+  $('cityPlace').style.visibility = 'hidden';
+  paintTour();
+}
+function endTour(walk) {
+  if (!TOUR.on) return;
+  TOUR.on = false;
+  $('cityTour').classList.add('hidden');
+  $('cityPlace').style.visibility = '';
+  S.zone = null; // зона героя вернётся на следующем кадре
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* ок */ }
+  const r = S.office;
+  if (walk && r) {
+    S.invite = { pt: { x: r.x + walk.x, z: r.z + walk.z }, home: { x: r.x + walk.x, z: r.z + walk.z }, level: r.level, text: tr('Идите по стрелкам на полу'), until: Date.now() + 30 * 60000 };
+    toast(tr('Идите по стрелкам на полу'));
+  }
+  canvas.focus();
+}
+function paintTour() {
+  const st = TOUR.list[TOUR.i], n = TOUR.list.length;
+  const last = TOUR.i === n - 1;
+  const dots = TOUR.list.map((x, k) => `<span class="h-1.5 rounded-full transition-all ${k === TOUR.i ? 'w-5 bg-white' : 'w-1.5 bg-white/40'}"></span>`).join('');
+  const walk = st.walk && !st.intro;
+  $('cityTour').innerHTML = `
+    <div class="flex items-start gap-3">
+      <span class="flex-none w-10 h-10 rounded-xl bg-blue-500/90 text-white flex items-center justify-center shadow-lg shadow-blue-600/40"><i data-lucide="${st.icon}" class="w-5 h-5"></i></span>
+      <div class="min-w-0 flex-1">
+        <div class="font-semibold text-[15px] leading-tight">${esc(tr(st.title))}</div>
+        <p class="mt-1.5 text-sm text-white/80 leading-snug">${esc(tr(st.text))}</p>
+      </div>
+      <button type="button" data-tour="skip" class="flex-none -mr-1 -mt-1 w-8 h-8 rounded-lg text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center" title="${esc(tr('Пропустить экскурсию'))}" aria-label="${esc(tr('Пропустить экскурсию'))}"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="mt-3.5 flex items-center gap-2">
+      <div class="flex items-center gap-1 mr-auto" aria-label="${TOUR.i + 1} / ${n}">${dots}</div>
+      ${walk ? `<button type="button" data-tour="walk" class="whitespace-nowrap h-9 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-sm font-semibold flex items-center gap-1.5"><i data-lucide="navigation" class="w-4 h-4"></i>${esc(tr(last ? 'В мой кабинет' : 'Идти сюда'))}</button>` : ''}
+      <button type="button" data-tour="next" class="whitespace-nowrap h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-sm font-semibold">${esc(tr(last ? 'Начать работу' : 'Продолжить'))}</button>
+    </div>`;
+  $('cityTour').classList.remove('hidden');
+  $('cityTour').style.opacity = '0';
+  icons();
+  $('cityTour').querySelector('[data-tour="next"]').focus({ preventScroll: true });
+}
+$('cityTour').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tour]');
+  if (!b) return;
+  const st = TOUR.list[TOUR.i];
+  if (b.dataset.tour === 'next') tourGo(TOUR.i + 1);
+  else if (b.dataset.tour === 'walk') endTour(st.walk);
+  else endTour();
+});
+addEventListener('keydown', (e) => {
+  if (!TOUR.on) return;
+  if (e.code === 'Escape') { endTour(); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (e.code === 'Enter' || e.code === 'ArrowRight' || e.code === 'Space') { if (TOUR.t >= 1) tourGo(TOUR.i + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (/^(Key[WASDEC]|Arrow)/.test(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+const easeTour = (k) => k * k * (3 - 2 * k);
+/** Камера экскурсии поверх обычной: плавно уходит к месту, дугой над этажом, и так же возвращается к герою */
+function tourCam() {
+  // по часам, а не по кадрам: на слабом устройстве пролёт не растягивается
+  const nowP = performance.now(), dt = Math.min(0.25, (nowP - (TOUR.last || nowP)) / 1000);
+  TOUR.last = nowP;
+  const want = TOUR.on ? 1 : 0;
+  if (want === 0 && TOUR.w <= 0) return;
+  TOUR.w += Math.sign(want - TOUR.w) * Math.min(Math.abs(want - TOUR.w), REDUCED ? 1 : dt / 0.9);
+  if (!TOUR.to) return;
+  if (TOUR.t < 1) TOUR.t = Math.min(1, TOUR.t + dt / 1.7);
+  const k = easeTour(TOUR.t);
+  tourV.p.lerpVectors(TOUR.from.pos, TOUR.to.pos, k);
+  tourV.p.y += Math.sin(Math.PI * k) * Math.min(4, TOUR.from.pos.distanceTo(TOUR.to.pos) * 0.15); // дуга: пролёт над стенами
+  tourV.a.lerpVectors(TOUR.from.at, TOUR.to.at, k);
+  const w = easeTour(TOUR.w);
+  camera.getWorldDirection(tourV.q);
+  TOUR.basePos.copy(camera.position); TOUR.baseAt.copy(camera.position).addScaledVector(tourV.q, 6);
+  camera.position.lerpVectors(TOUR.basePos, tourV.p, w);
+  camera.lookAt(TOUR.baseAt.lerp(tourV.a, w));
+  // карточка — под местом, на которое смотрим; появляется, когда камера долетела
+  const card = $('cityTour');
+  if (!TOUR.on) return;
+  const vw = innerWidth, vh = innerHeight, cw = card.offsetWidth, chh = card.offsetHeight, bot = coarse ? 150 : 84; // снизу — кнопки и панель
+  tourV.q.copy(TOUR.focus).project(camera);
+  let x = (tourV.q.x + 1) / 2 * vw - cw / 2, y = (1 - tourV.q.y) / 2 * vh + 28;
+  if (TOUR.list[TOUR.i].intro || tourV.q.z > 1) { x = (vw - cw) / 2; y = vh - chh - bot - 12; }
+  if (y + chh > vh - bot) y = Math.max(72, (1 - tourV.q.y) / 2 * vh - chh - 28);
+  x = Math.max(12, Math.min(vw - cw - 12, x)); y = Math.max(72, Math.min(vh - chh - bot, y));
+  card.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  card.style.opacity = String(Math.max(0, (TOUR.t - 0.75) / 0.25) * Math.min(1, TOUR.w * 1.5));
+}
+/** Первый раз на этаже: после подсказки по клавишам сама начинается экскурсия */
+function maybeTour() {
+  if (TOUR.on || GUEST || tourSeen() || !S.office || S.room !== S.office || S.atPc || S.editing || S.sitting) return;
+  if (!$('cityHelp').classList.contains('hidden') || ($('citySheet') && !$('citySheet').classList.contains('hidden'))) return;
+  startTour();
+}
 function maybeHelp() {
   let seen = false;
   try { seen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* ок */ }
@@ -4280,6 +4474,7 @@ function frame(nowPerf) {
   updateDoors(dt);
   updateVoice(dt);
   updateCamera(dt);
+  tourCam();
   updateScreenVideo();
   updateStages(dt);
   updateHolos(t);
@@ -4291,7 +4486,7 @@ function frame(nowPerf) {
     slowAcc = 0; musicBtn(); paintGuestBtn(); paintRouteBtn();
     // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
     if (now - lastSent > 2500) { lastSent = now; sendPos(); }
-    updateSeating(); renderPlace(false); updateSky(now); paintWall(); zoneStatus(now); guideToMyCabin();
+    updateSeating(); renderPlace(false); updateSky(now); paintWall(); zoneStatus(now); maybeTour(); guideToMyCabin();
     if (S.myFace || S.faces.size || S.faceView.size) { syncFaces(); syncStage(); }
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
