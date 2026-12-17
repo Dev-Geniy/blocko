@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <script src="/i18n.js?v=6"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Свой офис для команды — Blocko Office</title>
+  <meta name="description" content="3D-офис для команды: голос рядом, переговорная с экраном и камерами, кабинет у каждого, задачи на стенах. Создайте свой бесплатно.">
+  <meta name="theme-color" content="#0f172a">
+  <meta property="og:title" content="Blocko Office — свой офис для команды">
+  <meta property="og:description" content="Команда в одном офисе, даже если все в разных городах.">
+  <meta property="og:image" content="assets/office/overview.webp">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="ui.css">
+  <script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
+  <script src="consent.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    .glow { background: radial-gradient(60% 60% at 50% 0%, rgba(37, 99, 235, .35), transparent 70%); }
+    .shot { aspect-ratio: 16 / 9; object-fit: cover; }
+    @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    .rise { animation: rise .6s cubic-bezier(.2, .8, .2, 1) both; }
+    @media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-[100dvh]">
+  <div class="glow fixed inset-x-0 top-0 h-[36rem] pointer-events-none" aria-hidden="true"></div>
+  <header class="relative max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <a href="index.html" class="flex items-center gap-2 font-bold"><span class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="layers" class="w-5 h-5"></i></span><span>Blocko Office</span></a>
+    <a href="index.html" class="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-semibold flex items-center">Войти</a>
+  </header>
+
+  <main class="relative">
+    <!-- первый экран -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 pt-8 sm:pt-14 pb-10 grid lg:grid-cols-2 gap-10 items-center">
+      <div class="rise">
+        <p id="visitNote" class="hidden mb-4 inline-flex items-center gap-2 rounded-full bg-emerald-500/15 text-emerald-300 px-3 py-1.5 text-sm font-medium"><i data-lucide="check-circle-2" class="w-4 h-4"></i><span id="visitText"></span></p>
+        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">Свой офис для вашей команды</h1>
+        <p class="mt-5 text-lg text-gray-300 leading-relaxed">Команда рядом, даже если все в разных городах. Заходите утром, видите, кто на месте, и говорите голосом — как в настоящем офисе.</p>
+        <div class="mt-8 flex flex-col sm:flex-row gap-3">
+          <a id="ctaTop" href="index.html" class="h-14 px-7 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-base shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2"><i data-lucide="sparkles" class="w-5 h-5"></i><span>Создать свой офис</span></a>
+          <a href="city.html?demo=1" class="h-14 px-6 rounded-2xl bg-white/10 hover:bg-white/15 font-semibold flex items-center justify-center gap-2"><i data-lucide="play" class="w-5 h-5"></i><span>Погулять по демо</span></a>
+        </div>
+        <p class="mt-4 text-sm text-gray-400">Бесплатно для старта. Вход через Google, без карты.</p>
+      </div>
+      <figure class="rise" style="animation-delay:.12s">
+        <img src="assets/office/overview.webp" width="1280" height="720" alt="Этаж офиса Blocko сверху: кабинеты, переговорная, зал и чилл-зона" class="shot w-full rounded-3xl border border-white/10 shadow-2xl shadow-blue-900/40">
+      </figure>
+    </section>
+
+    <!-- что внутри -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Что внутри</h2>
+      <div class="mt-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="audio-lines" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Голос рядом</h3><p class="mt-1.5 text-sm text-gray-400">Подошли к коллеге — и говорите. Слышат те, кто рядом, без звонков и ссылок.</p></div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="presentation" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Переговорная и зал</h3><p class="mt-1.5 text-sm text-gray-400">Экран, камеры, показ своего экрана и запись встречи с согласия всех.</p></div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="door-open" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Кабинет у каждого</h3><p class="mt-1.5 text-sm text-gray-400">Табличка с именем и статусом, свой свет, стены и картина.</p></div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="square-kanban" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Задачи на стенах</h3><p class="mt-1.5 text-sm text-gray-400">Доски, CRM, чат и встречи Blocko прямо в офисе: сели за компьютер — и работаете.</p></div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="user-plus" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Гости по ссылке</h3><p class="mt-1.5 text-sm text-gray-400">Клиент или партнёр заходит без регистрации и видит пример данных, а не ваши.</p></div>
+        <div class="rounded-2xl bg-white/5 border border-white/10 p-5"><i data-lucide="sofa" class="w-6 h-6 text-blue-400"></i><h3 class="mt-3 font-semibold">Чилл-зона</h3><p class="mt-1.5 text-sm text-gray-400">Диваны, экран с YouTube и настольные игры — вдвоём или с ИИ.</p></div>
+      </div>
+    </section>
+
+    <!-- кадры -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+      <div class="grid md:grid-cols-3 gap-4">
+        <figure><img src="assets/office/meeting.webp" loading="lazy" width="1280" height="720" alt="Переговорная с овальным столом и экраном" class="shot w-full rounded-2xl border border-white/10"><figcaption class="mt-2 text-sm text-gray-400">Переговорная</figcaption></figure>
+        <figure><img src="assets/office/hall.webp" loading="lazy" width="1280" height="720" alt="Зал презентаций с креслами" class="shot w-full rounded-2xl border border-white/10"><figcaption class="mt-2 text-sm text-gray-400">Зал презентаций</figcaption></figure>
+        <figure><img src="assets/office/chill.webp" loading="lazy" width="1280" height="720" alt="Чилл-зона с диванами и экраном" class="shot w-full rounded-2xl border border-white/10"><figcaption class="mt-2 text-sm text-gray-400">Чилл-зона</figcaption></figure>
+      </div>
+    </section>
+
+    <!-- как начать -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+      <h2 class="text-2xl sm:text-3xl font-bold tracking-tight">Офис за три минуты</h2>
+      <ol class="mt-8 grid md:grid-cols-3 gap-4">
+        <li class="rounded-2xl bg-white/5 border border-white/10 p-5"><span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center">1</span><h3 class="mt-3 font-semibold">Войдите через Google</h3><p class="mt-1.5 text-sm text-gray-400">Без анкет и карты.</p></li>
+        <li class="rounded-2xl bg-white/5 border border-white/10 p-5"><span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center">2</span><h3 class="mt-3 font-semibold">Создайте проект</h3><p class="mt-1.5 text-sm text-gray-400">Пригласите команду ссылкой: у каждого появится свой кабинет.</p></li>
+        <li class="rounded-2xl bg-white/5 border border-white/10 p-5"><span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center">3</span><h3 class="mt-3 font-semibold">Откройте офис</h3><p class="mt-1.5 text-sm text-gray-400">Пункт «Blocko Office» в меню Blocko. У каждого проекта свой этаж.</p></li>
+      </ol>
+      <div class="mt-10 rounded-3xl bg-gradient-to-br from-blue-600 to-indigo-700 p-7 sm:p-10 flex flex-col md:flex-row md:items-center gap-6 justify-between">
+        <div><h2 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Соберите команду в одном офисе</h2><p class="mt-2 text-blue-100">Начните бесплатно, места для команды добавите, когда понадобятся.</p></div>
+        <a id="ctaBottom" href="index.html" class="shrink-0 h-14 px-7 rounded-2xl bg-white text-blue-700 font-semibold flex items-center justify-center gap-2"><i data-lucide="sparkles" class="w-5 h-5"></i><span>Создать свой офис</span></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 sm:px-6 py-10 text-sm text-gray-500 flex flex-wrap gap-x-6 gap-y-2">
+    <span>© Blocko</span>
+    <a href="privacy.html" class="hover:text-gray-300">Конфиденциальность</a>
+    <a href="terms.html" class="hover:text-gray-300">Условия</a>
+    <a href="cookies.html" class="hover:text-gray-300">Cookies</a>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+  const tr = (s) => (window.BlockoI18n && window.BlockoI18n.t ? window.BlockoI18n.t(s) : s);
+  const params = new URLSearchParams(location.search);
+  const from = params.get('from') === 'guest' ? 'guest' : 'site';
+  // откуда пришли: на главной это попадёт в источник регистрации (signups)
+  const signup = `index.html?utm_source=blocko_office&utm_medium=${from}&utm_campaign=office_start`;
+  ['ctaTop', 'ctaBottom'].forEach((id) => { document.getElementById(id).href = signup; });
+  // гость только что был в чужом офисе: поблагодарить и назвать его
+  try {
+    const v = JSON.parse(localStorage.getItem('blocko_guest_visit') || 'null');
+    if (v && typeof v.title === 'string' && Date.now() - (v.at || 0) < 30 * 864e5) {
+      const t = document.getElementById('visitText');
+      const title = v.title.slice(0, 60), host = String(v.host || '').slice(0, 40);
+      t.textContent = tr(host ? `Вы были в офисе «${title}» у ${host}` : `Вы были в офисе «${title}»`);
+      document.getElementById('visitNote').classList.remove('hidden');
+    }
+  } catch (e) { /* приватный режим */ }
+  if (window.lucide) lucide.createIcons();
+})();
+</script>
+</body>
+</html>
