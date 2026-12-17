@@ -30,14 +30,14 @@ test('кабинетов столько, сколько куплено мест:
   }
 });
 
-test('кабинет сотрудника не маленький и чуть меньше кабинета руководителя', () => {
+test('кабинет сотрудника не маленький и меньше кабинета руководителя (тот больше по просьбе)', () => {
   for (const n of [2, 9, 20, 40]) {
     const p = O.officePlan(n);
     const boss = area(p.cabins[0].rect);
     for (const c of p.cabins.slice(1)) {
       const a = area(c.rect);
       assert.ok(a >= 30, `сотрудник ≥ 30 м² (${n}: ${a})`);
-      assert.ok(a < boss && a >= boss * 0.48, `меньше руководителя (${n})`);
+      assert.ok(a < boss && a >= boss * 0.4, `меньше руководителя (${n})`);
       assert.ok(Math.min(c.rect.x2 - c.rect.x1, c.rect.z2 - c.rect.z1) >= 5.4, 'не узкий');
     }
   }
@@ -126,7 +126,7 @@ test('у каждого кабинета стеклянная дверь со с
   }
 });
 
-test('стол сотрудника — в его кабинете, лицом к сплошной стене', () => {
+test('стол сотрудника — в его кабинете, лицом к сплошной стене; руководитель — спиной к стене, лицом к двери', () => {
   for (const n of [1, 5, 12, 33, 40]) {
     const p = O.officePlan(n);
     p.desks.forEach((d, i) => {
@@ -137,6 +137,12 @@ test('стол сотрудника — в его кабинете, лицом �
       assert.ok(inside(d.seat, c.rect, 0.4), 'место у стола внутри кабинета');
       // сидящий смотрит на стену: направление взгляда из места к столу
       const look = { x: Math.sin(d.face), z: Math.cos(d.face) };
+      if (c.boss) {
+        assert.ok(Math.abs(look.x - 1) < 1e-6 && Math.abs(look.z) < 1e-6, 'руководитель смотрит в комнату');
+        assert.ok(d.seat.x - c.wallX > 0.8 && d.seat.x < d.dx - 1, 'сидит между стеной и столом');
+        assert.ok(c.door.x1 > d.dx, 'дверь впереди');
+        return;
+      }
       const toWall = c.side === 'w' ? 1 : -1;
       assert.ok(Math.abs(look.x - toWall) < 1e-6 && Math.abs(look.z) < 1e-6, 'лицом к стене');
       assert.ok((d.dx - d.seat.x) * toWall > 1, 'стол между сидящим и стеной');
@@ -210,17 +216,40 @@ test('кресло в кабинете — только для хозяина к
   assert.equal(O.pickChair(chairs, 2, new Set([2])), -1, 'в чужой кабинет не пересаживают');
 });
 
-test('плазма в кабинете руководителя: внутри, напротив дивана, не мешает двери, столу и пути', () => {
+test('кабинет руководителя: стенды слева от стола, диван дальше у окна, библиотека напротив, плазма на южной стене напротив дивана', () => {
   for (const n of ALL) {
     const p = O.officePlan(n);
-    const c = p.cabins[0], pl = p.plasma, d = p.door || c.door;
-    const stand = { x1: pl.x - pl.stand.w / 2, x2: pl.x + pl.stand.w / 2, z1: pl.z - pl.stand.d / 2, z2: pl.z + pl.stand.d / 2 };
-    assert.ok(inside({ x: stand.x1, z: stand.z1 }, c.rect) && inside({ x: stand.x2, z: stand.z2 }, c.rect), `в кабинете (${n})`);
-    assert.ok(stand.x2 < d.x1 - 0.3, 'дверь свободна');
-    assert.ok(!overlap(stand, p.desks[0].box), 'не на столе');
-    assert.ok(pl.z > p.cabSofa.z + 4, 'напротив дивана, далеко');
+    const c = p.cabins[0], pl = p.plasma, d = c.door, b = p.bossRoom, desk = p.desks[0];
+    const R = (cx, cz, w, dd) => ({ x1: cx - w / 2, x2: cx + w / 2, z1: cz - dd / 2, z2: cz + dd / 2 });
+    const inR = (r) => inside({ x: r.x1, z: r.z1 }, c.rect) && inside({ x: r.x2, z: r.z2 }, c.rect);
+    // стенды: по левую руку (к северу от стола), в ряд, не налезают друг на друга и на столик
+    const st = b.stands.map((s) => R(s.x, s.z, s.w, s.d));
+    st.forEach((r, k) => { assert.ok(inR(r), `стенд в кабинете (${n})`); assert.ok(r.z2 < desk.box.z1 - 1, 'стенд слева от стола'); if (k) assert.ok(!overlap(r, st[k - 1]), 'стенды не налезают'); });
+    assert.ok(Math.abs(b.stands[0].x - desk.seat.x) < 0.5, 'первый стенд у стола');
+    const sideT = R(b.sideTable.x, b.sideTable.z, b.sideTable.w, b.sideTable.d);
+    for (const r of st) assert.ok(!overlap(r, sideT), 'столик не на стенде');
+    // диван: после стендов, у окна; шкафы напротив стола
+    assert.ok(p.cabSofa.x - p.cabSofa.len / 2 > st[2].x2, 'диван после стендов');
+    assert.ok(p.cabSofa.x + p.cabSofa.len / 2 < b.shelves[0].x - 0.3, 'диван не в шкафу');
+    for (const sh of b.shelves) assert.ok(inR(R(sh.x, sh.z, 0.4, sh.w)), 'шкаф в кабинете');
+    assert.ok(b.shelves.some((sh) => Math.abs(sh.z - desk.dz) < 0.01), 'библиотека напротив стола');
+    // плазма на стене, до двери, напротив дивана
+    assert.ok(pl.wall && pl.x + pl.w / 2 < d.x1, 'плазма до двери');
+    assert.ok(Math.abs(pl.x - p.cabSofa.x) < 1.2, 'плазма напротив дивана');
     assert.ok(inside(pl.spot, c.rect, 0.3), 'откуда смотреть — в кабинете');
+    assert.ok(b.workWall.x2 < pl.x - pl.w / 2 && b.workWall.x2 - b.workWall.x1 > 3, 'место для календаря, задач и часов');
+    for (const g of b.guests) assert.ok(g.x > desk.box.x2 + 0.6, 'кресло гостя перед столом');
+    assert.ok(p.solid.length === 1, 'сплошная южная стена у руководителя');
     const route = O.cabinRoute(p, 0);
-    for (let k = 1; k < route.length; k++) assert.ok(!segHitsRect(route[k - 1], route[k], stand, 0.25), `путь к столу мимо тумбы (${n})`);
+    const blocks = [desk.box, sideT, ...st, ...b.shelves.map((sh) => R(sh.x, sh.z, 0.4, sh.w))];
+    for (let k = 1; k < route.length; k++) for (const r of blocks) assert.ok(!segHitsRect(route[k - 1], route[k], r, 0.25), `путь к столу свободен (${n})`);
   }
+});
+
+test('в кабинете руководителя гости садятся в кресла у стола и в уголке, но не за его стол', () => {
+  const p = O.officePlan(5);
+  const guests = p.chairs.map((c, k) => ({ c, k })).filter((x) => x.c.zone === 'cabinet' && x.c.guest);
+  assert.ok(guests.length >= 4, 'кресла у стола и диван');
+  for (const { k } of guests) assert.equal(O.pickChair(p.chairs, k, new Set(), { cab: 2 }), k);
+  assert.ok(guests.some((x) => x.c.part === 'desk'), 'кресла перед столом');
 });

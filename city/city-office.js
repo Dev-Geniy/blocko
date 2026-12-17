@@ -109,7 +109,10 @@
    * Не хватает места — этаж растёт: сначала вглубь, потом появляется вторая стена.
    * Размеры в метрах: w — вдоль стены, d — от стены до стекла с дверью.
    */
-  const CAB = { w: 6.0, d: 6.0, bossW: 8.0, door: 1.7, front: 3.4, between: 3.6, corridor: 2.4, strip: 10.1, walk: 1.8 };
+  const CAB = { w: 6.0, d: 6.0, bossW: 9.2, door: 1.7, front: 3.4, between: 3.6, corridor: 2.4, strip: 10.1, walk: 1.8 };
+  // кабинет руководителя: стол от сплошной стены (x) и от северного окна (z)
+  const BOSS = { deskX: 2.4, deskZ: 4.9 };
+  const c0x = (c) => c.wallX + 0.135; // лицо сплошной стены внутри углового кабинета
   const GROW = [
     { W: 44, D: 36, spines: 1 }, { W: 44, D: 42, spines: 1 }, { W: 44, D: 48, spines: 1 }, { W: 44, D: 54, spines: 1 },
     { W: 56, D: 48, spines: 2 }, { W: 56, D: 56, spines: 2 }, { W: 56, D: 64, spines: 2 }, { W: 56, D: 64, spines: 2, cw: 5.6 },
@@ -184,7 +187,7 @@
 
     // кабинеты: столько, сколько мест
     const slots = officeSlots(size).slice(0, n);
-    const glass = [];
+    const glass = [], solid = [];
     const vseg = (x, za, zb) => ({ x1: x, z1: za, x2: x, z2: zb });
     const hseg = (z, xa, xb) => ({ x1: xa, z1: z, x2: xb, z2: z });
     const cabins = slots.map((s, i) => {
@@ -196,7 +199,9 @@
         const rect = { x1: sp.x, z1: s.z1, x2: ex, z2: s.z2 };
         const door = { axis: 'x', z: s.z2, x1: front + (ex - front - CAB.door) / 2, x2: front + (ex - front + CAB.door) / 2 };
         door.x = (door.x1 + door.x2) / 2; door.z1 = door.z2 = s.z2; // для старых расчётов: середина двери
-        glass.push(hseg(s.z2, sp.x, door.x1), hseg(s.z2, door.x2, ex));
+        // южная стена до двери — сплошная: на ней рабочие вещи руководителя; за дверью — стекло
+        glass.push(hseg(s.z2, door.x2, ex));
+        solid.push(hseg(s.z2, sp.x, door.x1));
         return { i, boss: true, spine: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2, corner: true };
       }
       const front = sp.x + dir * CAB.d;
@@ -213,11 +218,12 @@
     }
 
     // столы: у стены, человек сидит лицом к стене (на ней календарь, задачи, листочки, часы, картина)
+    // руководитель — наоборот: спиной к стене, лицом к комнате и двери, перед столом кресла для посетителей
     const desks = cabins.map((c) => {
       const w = c.boss ? DESK.bossW : DESK.w;
-      const dx = c.wallX + c.dir * 1.4, dz = c.boss ? c.rect.z1 + 4.6 : c.cz;
-      const face = c.dir < 0 ? Math.PI / 2 : -Math.PI / 2; // куда смотрит сидящий (как rotation.y человека)
-      const seat = { x: dx + c.dir * DESK.seat, z: dz };
+      const dx = c.wallX + c.dir * (c.boss ? BOSS.deskX : 1.4), dz = c.boss ? c.rect.z1 + BOSS.deskZ : c.cz;
+      const face = c.boss ? Math.PI / 2 : c.dir < 0 ? Math.PI / 2 : -Math.PI / 2; // куда смотрит сидящий (как rotation.y человека)
+      const seat = { x: dx + (c.boss ? -1 : c.dir) * DESK.seat, z: dz };
       const box = { x1: dx - 0.55, z1: dz - w / 2, x2: dx + 0.55, z2: dz + w / 2 };
       return { dx, dz, rot: face - Math.PI, face, seat, box, w, boss: !!c.boss, cab: c.i };
     });
@@ -266,14 +272,35 @@
     // ряды по 5 кресел — по числу мест в команде (ряд на каждые 5), четвёртый — если зал глубокий
     const hallRows = [6.2, 8.4, 10.6, 12.8].filter((dz) => dz <= ez - splitZ - 1.6).slice(0, Math.max(1, Math.ceil(n / 5)));
     for (const dz of hallRows) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
-    // кабинет руководителя: диван для разговора у северного окна (сесть может только руководитель)
+    // кабинет руководителя (угловой, 8,4 × 9,2 м), руководитель сидит лицом к комнате и двери:
+    //  - за спиной — большой логотип с названием проекта;
+    //  - по левую руку (у северного окна) — три стенда аналитики на ножках, дальше приставной столик и диван для приёма;
+    //  - напротив (у восточного окна) — библиотека из трёх книжных шкафов;
+    //  - по правую руку (южная стена до двери, сплошная) — плазма напротив дивана, ближе к столу — календарь, задачи,
+    //    листочки и часы руководителя;
+    //  - перед столом — два кресла для посетителей.
+    // Сесть на диван и в кресла гостей может любой (guest), за стол — только руководитель.
     const cb = cabinet;
-    const cabSofa = { x: (cb.x1 + cb.x2) / 2 + 0.6, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
-    for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0 });
+    const bd = desks[0];
+    const guests = [];
+    for (const dz of [-0.75, 0.75]) { guests.push({ x: bd.dx + 1.6, z: bd.dz + dz, rot: -Math.PI / 2 }); seat('cabinet', bd.dx + 1.6, bd.dz + dz, -Math.PI / 2, 'armchair', { cab: 0, guest: true, part: 'desk' }); }
+    // стенды: лицом в комнату (на юг), первый — у стола
+    const stands = [0.95, 2.3, 3.65].map((dx) => ({ x: cb.x1 + dx, z: cb.z1 + 1.3, w: 1.2, h: 0.8, y: 1.35, d: 0.4, rot: 0 }));
+    const sideTable = { x: cb.x1 + 4.55, z: cb.z1 + 0.75, w: 0.5, d: 0.5 };
+    tables.push(sideTable);
+    const cabSofa = { x: cb.x1 + 5.95, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
+    for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
     tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
-    // плазма напротив дивана: на тумбе у стеклянной стены с дверью, экраном к дивану (на север)
-    const plasma = { x: cabSofa.x - 0.5, z: cb.z2 - 0.32, w: 2.4, h: 1.35, rot: Math.PI, stand: { w: 2.6, d: 0.45 } };
-    plasma.spot = { x: plasma.x, z: plasma.z - 2.2 };
+    const shelves = [-2.3, 0, 2.3].map((o) => ({ x: cb.x2 - 0.3, z: bd.dz + o, w: 1.6 }));
+    // плазма на южной стене напротив дивана (у самой двери места нет — чуть левее)
+    const door0 = cabins[0].door;
+    const plasma = { x: Math.min(cabSofa.x, door0.x1 - 1.35), z: cb.z2 - 0.3, w: 2.4, h: 1.35, rot: Math.PI, y: 1.65, wall: true };
+    plasma.spot = { x: plasma.x, z: plasma.z - 2.4 };
+    // логотип за спиной руководителя
+    const logoWall = { x: c0x(cabins[0]), z: bd.dz, w: 4.6, h: 2.2, y: 1.95 };
+    // личные вещи руководителя — на южной стене от угла до плазмы
+    const workWall = { z: cb.z2 - 0.28, x1: cb.x1, x2: plasma.x - plasma.w / 2 - 0.15 };
+    const bossRoom = { guests, stands, sideTable, shelves, logoWall, workWall };
     // перед большим экраном: ряд кресел, чтобы смотреть доску вместе
     const screenX = (roomsX + 1.6 + westFront) / 2;
     const screenZ = -D / 2 + 0.5;
@@ -318,7 +345,7 @@
 
     return {
       W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
-      sofas, armchairs, cabSofa, plasma, dining, kitchen, games, hallScreen, meetingTable: mt,
+      sofas, armchairs, cabSofa, plasma, bossRoom, solid, dining, kitchen, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },
@@ -380,7 +407,7 @@
    */
   function pickChair(chairs, want, taken, { cabinet = false, cab = cabinet ? 0 : -1 } = {}) {
     const w = chairs[want];
-    const mineCab = (c) => c.zone !== 'cabinet' || (c.cab || 0) === cab;
+    const mineCab = (c) => c.zone !== 'cabinet' || !!c.guest || (c.cab || 0) === cab; // кресла гостей — для всех
     if (!w || !mineCab(w)) return -1; // в чужом кабинете не садятся
     const ok = (k) => !taken.has(k) && mineCab(chairs[k]);
     if (ok(want)) return want;

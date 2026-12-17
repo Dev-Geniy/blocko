@@ -102,10 +102,7 @@ test('кресла и стулья: везде, где можно сесть, н
     for (const c of p.chairs) {
       assert.ok(inRect(c, p[c.zone], 0.3), `кресло в своей зоне (${c.zone}, ${n})`);
       for (const s of p.glass) assert.ok(!hitsSeg(c, s, 0.35), `кресло не в стекле (${n})`);
-      for (const d of p.desks) {
-        const half = (d.boss ? O.DESK.bossW : O.DESK.w) / 2;
-        assert.ok(!(Math.abs(c.x - d.dx) < half + 0.3 && Math.abs(c.z - d.dz) < O.DESK.d / 2 + 0.3), `кресло не на столе (${n})`);
-      }
+      for (const d of p.desks) assert.ok(!(c.x > d.box.x1 - 0.3 && c.x < d.box.x2 + 0.3 && c.z > d.box.z1 - 0.3 && c.z < d.box.z2 + 0.3), `кресло не на столе (${n})`);
       for (const t of p.tables) assert.ok(!(Math.abs(c.x - t.x) < t.w / 2 + 0.3 && Math.abs(c.z - t.z) < t.d / 2 + 0.3), `кресло не на столе (${n})`);
     }
     // два кресла не в одной точке
