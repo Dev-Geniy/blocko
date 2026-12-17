@@ -120,8 +120,15 @@
     pull(list) {
       return this.q.run(async () => {
         if (this.closed) return { got: [], failed: [] };
+        // уже забранная дорожка: отдаём её ещё раз (её ждёт новый зритель, например экран после квадратика камеры)
+        const again = [];
+        (list || []).forEach((t) => {
+          const r = t && this.remote.get(`${t.sessionId}/${t.trackName}`);
+          if (r && r.track && r.track.readyState === 'live') again.push(r);
+        });
+        again.forEach((r) => this.onRemoteTrack(r));
         const want = (list || []).filter((t) => t && t.sessionId && t.trackName && !this.remote.has(`${t.sessionId}/${t.trackName}`));
-        if (!want.length) return { got: [], failed: [] };
+        if (!want.length) return { got: again.map((r) => `${r.sessionId}/${r.trackName}`), failed: [] };
         const res = await this.call('pull', { tracks: want.map((t) => ({ sessionId: t.sessionId, trackName: t.trackName })) });
         const got = [];
         (res.tracks || []).forEach((t) => {
