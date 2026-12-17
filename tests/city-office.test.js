@@ -71,10 +71,16 @@ test('план офиса: переговорная, зал презентаци
     }
     assert.ok((p.chill.x2 - p.chill.x1) * (p.chill.z2 - p.chill.z1) >= 150, 'чилл-зона большая');
     assert.ok(p.kitchen.z > p.chill.z1 && p.kitchen.z < p.chill.z2, 'кухня в чилл-зоне');
-    // релакс-экран на стенке у северного края чилл-зоны, лицом в зону; перед ним видно обеденный стол
+    // релакс-экран на стенке у северного края чилл-зоны, лицом в зону; перед ним лаунж-уголок без кресла со стороны экрана
     const rx = p.relax;
     assert.ok(rx.x - rx.w / 2 >= p.chill.x1 && rx.x + rx.w / 2 <= p.chill.x2, 'экран по ширине в чилл-зоне');
-    assert.ok(rx.spot.z > rx.z && rx.spot.z < p.dining.z, 'место для просмотра перед экраном, до стола');
+    assert.ok(rx.spot.z > rx.z && rx.spot.z < p.lounges[0].z - 1.2, 'место для просмотра перед экраном, до уголка');
+    assert.ok(p.lounges.length >= 2 && p.lounges[0].open, 'два-три уголка, первый открыт к экрану');
+    for (const lg of p.lounges) {
+      assert.ok(inRect(lg, p.chill, 2.2), 'уголок в чилл-зоне');
+      const n = p.chairs.filter((c) => c.zone === 'chill' && Math.abs(c.x - lg.x) < 2 && Math.abs(c.z - lg.z) < 2.3).length;
+      assert.ok(n >= (lg.open ? 7 : 8), `садятся компанией (${n})`);
+    }
     // стена команды рядом с выходом из лифта
     const tw = p.teamWall;
     assert.ok(Math.abs(tw.z - core.exit.z) < 8 && tw.x2 > core.exit.x);
@@ -292,7 +298,7 @@ test('игровые столики в чилл-зоне: пуф напроти�
       assert.ok(Math.abs(a.x - b.x) < 0.01 && Math.abs(Math.abs(a.z - b.z) - 1.6) < 0.01);
       assert.ok(Math.abs(Math.abs(a.rot - b.rot) - Math.PI) < 0.01);
       assert.ok(Math.abs(g.z - p.kitchen.z) > 2.6, 'до кухни проход');
-      assert.ok(Math.abs(g.z - p.dining.z) > 2.6, 'до обеденного стола проход');
+      for (const lg of p.lounges) assert.ok(Math.abs(g.z - lg.z) > 3.4, 'до уголка проход');
       assert.ok(p.tables.includes(g), 'столик — препятствие');
     });
   }

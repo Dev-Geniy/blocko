@@ -62,6 +62,15 @@ export function coffeeTable(w = 1.1, d = 0.6) {
   return item(w, d, softBlock(w, 0.05, d, mat(C.woodDark, { roughness: 0.5 }), 0, 0.36, 0, { r: 0.02 }), ...legs4(w, d, 0.36, mat(C.dark)));
 }
 
+/** Столик для лаунжа: толстая столешница из ореха со скруглением, тумба-основание, w — по x, d — по z */
+export function loungeTable(w = 0.85, d = 1.5) {
+  const walnut = mat(0x6b4226, { roughness: 0.45 });
+  return item(w, d,
+    softBlock(w, 0.07, d, walnut, 0, 0.36, 0, { r: 0.03 }),
+    softBlock(w - 0.25, 0.3, d - 0.4, mat(0x3f2a1a, { roughness: 0.6 }), 0, 0.06, 0, { r: 0.03 }),
+    box(w - 0.3, 0.012, d - 0.5, mat(0x1f2937, { roughness: 0.8 }), 0, 0.436, 0, { cast: false }));
+}
+
 export function rug(w, d, color = 0xd4c4a8) {
   const r = box(w, 0.02, d, mat(color, { roughness: 1 }), 0, 0.012, 0, { cast: false });
   const g = item(0, 0, r);
