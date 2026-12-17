@@ -1849,23 +1849,25 @@ const canSetScreen = () => {
   const b = S.board || {};
   return !!S.uid && (b.owner === S.uid || ((b.users || {})[S.uid] || {}).role === 'editor');
 };
+/** Экран в мире молчит, пока он сам открыт в окне или окно большое */
+const fullHides = (which) => !!(S.fullOn && (S.fullOn.big || S.fullOn.which === which));
 function updateScreenVideo() {
   const r = S.office;
   const sc = screenCfg();
-  const on = !!(r && r.screenMesh && sc.mode === 'video' && S.room === r && S.zone === 'open' && !S.atPc && !S.editing && !document.hidden && !S.fullOn
+  const on = !!(r && r.screenMesh && sc.mode === 'video' && S.room === r && S.zone === 'open' && !S.atPc && !S.editing && !document.hidden && !fullHides('hall')
     && Math.hypot(S.pos.x - r.screenSpot.x, S.pos.z - r.screenSpot.z) < 20);
   if (on) { VIDEO.show(r.screenMesh, Dr().ytEmbed(sc.video), r.screenPx, r.screenSize); VIDEO.render(camera); }
   else if (VIDEO.on) VIDEO.hide();
   if (r && r.setScreenHole && r.holeOn !== on) { r.holeOn = on; r.setScreenHole(on); }
   // плазма: видео играет, пока герой в кабинете руководителя
   const pc = plasmaCfg();
-  const pOn = !!(r && r.plasmaMesh && pc.mode === 'video' && S.room === r && S.zone === 'c0' && !S.atPc && !S.editing && !document.hidden && !S.fullOn);
+  const pOn = !!(r && r.plasmaMesh && pc.mode === 'video' && S.room === r && S.zone === 'c0' && !S.atPc && !S.editing && !document.hidden && !fullHides('boss'));
   if (pOn) { PLASMA.show(r.plasmaMesh, Dr().ytEmbed(pc.video), r.plasmaPx, r.plasmaSize); PLASMA.render(camera); }
   else if (PLASMA.on) PLASMA.hide();
   if (r && r.setPlasmaHole && r.plasmaHole !== pOn) { r.plasmaHole = pOn; r.setPlasmaHole(pOn); }
   // релакс-экран: играет, пока герой в чилл-зоне
   const rc = relaxCfg();
-  const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !S.fullOn
+  const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
     && Math.hypot(S.pos.x - r.relaxSpot.x, S.pos.z - r.relaxSpot.z) < 16);
   if (rOn) { RELAX.show(r.relaxMesh, Dr().ytEmbed(rc.video), r.relaxPx, r.relaxSize); RELAX.render(camera); }
   else if (RELAX.on) RELAX.hide();
@@ -2029,6 +2031,33 @@ function openLogoSetup() {
 }
 
 // ---------- во весь экран: большой экран или плазма. Видео — со звуком и кнопками YouTube ----------
+// ---------- экран «во весь экран»: большое окно поверх затемнённого офиса или маленькое окно поверх офиса ----------
+// Большое окно — как окна аналитики и планера на доске: офис вокруг затемнён и не двигается.
+// Потянули за угол и уменьшили — затемнение уходит, можно ходить, а видео играет дальше в окошке.
+const FULL_KEY = 'blocko.office.fullWin';
+const FULL_TITLE = { hall: 'Большой экран', boss: 'Плазма', chill: 'Релакс-видео' };
+function fullSaved() { try { return JSON.parse(localStorage.getItem(FULL_KEY) || 'null'); } catch (e) { return null; } }
+function fullSave(b) { try { localStorage.setItem(FULL_KEY, JSON.stringify(b)); } catch (e) { /* ок */ } }
+/** Рамка большого окна: почти весь экран с полями */
+function fullBig() {
+  const W = window.innerWidth, H = window.innerHeight, m = W < 640 ? 8 : Math.round(Math.min(W, H) * 0.04);
+  return { x: m, y: m, w: W - m * 2, h: H - m * 2 };
+}
+/** Маленькое окно по умолчанию: справа снизу, 16 : 9 */
+function fullSmall() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const w = Math.min(W - 24, Math.max(280, Math.round(W * 0.32))), h = Math.round(w * 9 / 16) + 44;
+  return { x: W - w - 16, y: H - h - 96, w, h };
+}
+const fullClamp = (b) => {
+  const W = window.innerWidth, H = window.innerHeight;
+  const w = Math.max(240, Math.min(W, b.w)), h = Math.max(180, Math.min(H, b.h));
+  return { w, h, x: Math.max(0, Math.min(W - w, b.x)), y: Math.max(0, Math.min(H - h, b.y)) };
+};
+/** Большое ли окно: занимает почти весь экран — тогда офис вокруг затемнён */
+const fullIsBig = (b) => b.w >= window.innerWidth * 0.75 && b.h >= window.innerHeight * 0.7;
+
+const canSetFor = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
 function openFull(which) {
   const r = S.office;
   if (!r) return;
@@ -2036,28 +2065,121 @@ function openFull(which) {
   const sc = demoImg(which) ? { mode: 'banner', image: demoImg(which) } : cfgOf(which);
   const el = document.createElement('div');
   el.id = 'cityFull';
-  el.className = 'city-full';
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
+  el.className = 'city-full is-big';
+  el.innerHTML = '<div class="city-full-win" role="dialog"></div>';
+  const win = el.firstElementChild;
+  win.setAttribute('aria-label', which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
   let inner;
-  if (sc.mode === 'video') inner = `<iframe src="${esc(Dr().ytEmbed(sc.video).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', ''))}" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
+  if (sc.mode === 'video') {
+    const src = Dr().ytEmbed(sc.video).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', '') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    inner = `<iframe src="${esc(src)}" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  } else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
   else inner = '<canvas aria-label="Доска проекта"></canvas>';
-  el.innerHTML = `${inner}<div class="city-full-bar">
-    ${canSetFor(which) ? '<button type="button" data-full="setup"><i data-lucide="settings-2"></i><span>Что показывать</span></button>' : ''}
-    <button type="button" data-full="exit" aria-label="Закрыть"><i data-lucide="minimize-2"></i><span>Свернуть</span></button></div>`;
+  const b = (id, icon, label, title) => `<button type="button" data-full="${id}" title="${title || label}" aria-label="${title || label}"><i data-lucide="${icon}"></i>${label ? `<span>${label}</span>` : ''}</button>`;
+  win.innerHTML = `<div class="city-full-head" data-full="drag">
+      <span class="city-full-title">${FULL_TITLE[which] || ''}</span>
+      ${sc.mode === 'video' ? b('pause', 'pause', '', 'Пауза') : ''}
+      ${canSetFor(which) ? b('setup', 'settings-2', 'Что показывать') : ''}
+      ${b('size', 'minimize-2', '', 'Уменьшить окно')}
+      ${b('exit', 'x', '', 'Закрыть')}
+    </div>
+    <div class="city-full-body">${inner}<div class="city-full-shield"></div></div>
+    <span class="city-full-grip" data-grip="nw"></span><span class="city-full-grip" data-grip="ne"></span><span class="city-full-grip" data-grip="sw"></span><span class="city-full-grip" data-grip="se"><i data-lucide="move-diagonal-2"></i></span>`;
   document.body.appendChild(el);
-  S.fullOn = { which, mode: sc.mode, el };
+  const fr = win.querySelector('iframe');
+  // подписка на состояние плеера (пауза, игра)
+  if (fr) fr.addEventListener('load', () => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'cityFull', channel: 'widget' }), '*'); } catch (e) { /* ок */ } });
+  S.fullOn = { which, mode: sc.mode, el, win, big: true, playing: true };
   if (window.lucide) window.lucide.createIcons({ nodes: [el] });
-  el.querySelector('[data-full=exit]').addEventListener('click', closeFull);
-  const st = el.querySelector('[data-full=setup]');
+  fullPlace(fullBig());
+  win.querySelector('[data-full=exit]').addEventListener('click', closeFull);
+  win.querySelector('[data-full=size]').addEventListener('click', () => {
+    const f = S.fullOn; if (!f) return;
+    if (f.big) { const s = fullSaved(); fullPlace(fullClamp(s && !fullIsBig(s) ? s : fullSmall())); } else fullPlace(fullBig());
+  });
+  const st = win.querySelector('[data-full=setup]');
   if (st) st.addEventListener('click', () => { closeFull(); if (which === 'chill') openRelaxSetup(); else openScreenSetup(which); });
+  const ps = win.querySelector('[data-full=pause]');
+  if (ps) ps.addEventListener('click', () => fullPlay(!S.fullOn.playing));
+  // перетащить за шапку, растянуть за угол; пока тянем, видео не перехватывает мышь
+  const drag = (e, how) => {
+    if (e.button > 0 || (e.target.closest('button') && how === 'move')) return;
+    e.preventDefault();
+    const f = S.fullOn; if (!f) return;
+    const start = { x: e.clientX, y: e.clientY, b: { ...f.box } };
+    el.classList.add('is-drag');
+    const move = (ev) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y, o = start.b;
+      let n;
+      if (how === 'move') n = { ...o, x: o.x + dx, y: o.y + dy };
+      else {
+        n = { ...o };
+        if (how.includes('e')) n.w = o.w + dx;
+        if (how.includes('s')) n.h = o.h + dy;
+        if (how.includes('w')) { n.w = o.w - dx; n.x = o.x + o.w - Math.max(240, n.w); }
+        if (how.includes('n')) { n.h = o.h - dy; n.y = o.y + o.h - Math.max(180, n.h); }
+      }
+      fullPlace(fullClamp(n), true);
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      el.classList.remove('is-drag');
+      const f2 = S.fullOn; if (!f2) return;
+      if (!f2.big) fullSave(f2.box);
+      refreshFull();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  win.querySelector('[data-full=drag]').addEventListener('pointerdown', (e) => drag(e, 'move'));
+  win.querySelector('[data-full=drag]').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) win.querySelector('[data-full=size]').click(); });
+  win.querySelectorAll('[data-grip]').forEach((g) => g.addEventListener('pointerdown', (e) => drag(e, g.dataset.grip)));
+  // клик по затемнению вокруг большого окна — закрыть
+  el.addEventListener('pointerdown', (e) => { if (e.target === el && S.fullOn && S.fullOn.big) closeFull(); });
   refreshFull();
-  // настоящий полноэкранный режим, где браузер умеет; иначе — окно на всю вкладку
-  if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-  else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
 }
-const canSetFor = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
+/** Поставить окно в рамку b; большое — с затемнением, маленькое — офис вокруг живой */
+function fullPlace(b, live) {
+  const f = S.fullOn; if (!f) return;
+  f.box = b;
+  Object.assign(f.win.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+  const big = fullIsBig(b);
+  if (big !== f.big) {
+    f.big = big;
+    f.el.classList.toggle('is-big', big);
+    const sz = f.win.querySelector('[data-full=size]');
+    sz.title = big ? 'Уменьшить окно' : 'Развернуть';
+    sz.setAttribute('aria-label', sz.title);
+    sz.innerHTML = `<i data-lucide="${big ? 'minimize-2' : 'maximize-2'}"></i>`;
+    if (window.lucide) window.lucide.createIcons({ nodes: [sz] });
+    if (!big) { keys.clear(); toast('Окно уменьшено: можно ходить по офису, видео играет дальше.'); }
+  }
+  if (!live) refreshFull();
+}
+/** Пауза и продолжение ролика YouTube в окне (команды плееру через postMessage) */
+function fullPlay(on) {
+  const f = S.fullOn; if (!f) return;
+  const fr = f.win.querySelector('iframe');
+  if (fr && fr.contentWindow) fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: on ? 'playVideo' : 'pauseVideo', args: [] }), '*');
+  fullPlayIcon(on);
+}
+function fullPlayIcon(on) {
+  const f = S.fullOn; if (!f) return;
+  f.playing = on;
+  const ps = f.win.querySelector('[data-full=pause]');
+  if (!ps || ps.dataset.on === String(on)) return;
+  ps.dataset.on = String(on);
+  ps.title = on ? 'Пауза' : 'Продолжить'; ps.setAttribute('aria-label', ps.title);
+  ps.innerHTML = `<i data-lucide="${on ? 'pause' : 'play'}"></i>`;
+  if (window.lucide) window.lucide.createIcons({ nodes: [ps] });
+}
+// плеер сообщает, играет ли ролик: кнопка не врёт, если паузу нажали прямо в видео
+window.addEventListener('message', (e) => {
+  const f = S.fullOn;
+  if (!f || f.mode !== 'video' || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+  const st = d && d.event === 'infoDelivery' && d.info ? d.info.playerState : d && d.event === 'onStateChange' ? d.info : undefined;
+  if (st === 1) fullPlayIcon(true); else if (st === 2 || st === 0) fullPlayIcon(false);
+});
 /** Что крутить на релакс-экране: готовые ролики или своя ссылка. Меняют владелец и редакторы */
 function openRelaxSetup() {
   const cur = relaxCfg().video;
@@ -2099,25 +2221,25 @@ function closeFull() {
   const f = S.fullOn;
   if (!f) return;
   S.fullOn = null;
-  if (document.fullscreenElement === f.el && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   f.el.remove();
 }
-/** Доска во весь экран рисуется заново при каждом изменении задач */
+/** Доска в окне рисуется заново при каждом изменении задач и при смене размера окна */
 function refreshFull() {
   const f = S.fullOn, r = S.office;
   if (!f || f.mode !== 'board' || !r || !r.paintBoardOn) return;
   const cv = f.el.querySelector('canvas');
   if (!cv) return;
-  // холст постоянной ширины: на любом экране доска выглядит одинаково крупно
-  cv.width = 1600; cv.height = Math.round(1600 * Math.max(0.3, Math.min(1.5, window.innerHeight / Math.max(1, window.innerWidth))));
+  const body = f.win.querySelector('.city-full-body');
+  const bw = Math.max(1, body.clientWidth), bh = Math.max(1, body.clientHeight);
+  // холст постоянной ширины: в любом окне доска выглядит одинаково крупно
+  cv.width = 1600; cv.height = Math.round(1600 * Math.max(0.3, Math.min(1.5, bh / bw)));
   const tabId = f.which === 'boss' ? (S.tabs[0] ? S.tabs[0].id : 'default') : (S.tabs[S.screenTab] ? S.tabs[S.screenTab].id : 'default');
   const columns = ((S.board && S.board.columns) || []).filter((c) => String(c.spaceId || 'default') === tabId);
   r.paintBoardOn(cv, columns, S.cards);
 }
-document.addEventListener('fullscreenchange', () => { if (S.fullOn && !document.fullscreenElement && S.fullOn.el.isConnected && S.fullOn.wasFull) closeFull(); else if (S.fullOn && document.fullscreenElement) S.fullOn.wasFull = true; });
-window.addEventListener('resize', () => refreshFull());
-// пока открыт экран во весь экран, клавиши не двигают героя; Esc — свернуть
-document.addEventListener('keydown', (e) => { if (!S.fullOn) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeFull(); } }, true);
+window.addEventListener('resize', () => { const f = S.fullOn; if (!f) return; fullPlace(f.big ? fullBig() : fullClamp(f.box)); });
+// пока окно большое, клавиши не двигают героя, Esc — закрыть; маленькое окно клавиши не трогает
+document.addEventListener('keydown', (e) => { if (!S.fullOn || !S.fullOn.big) return; e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeFull(); } }, true);
 
 /** Задачи проекта: большой экран (только просмотр) и шторки «Задачи команды», «Мои задачи». Слушаем, пока открыт проект */
 function watchScreen(on) {
