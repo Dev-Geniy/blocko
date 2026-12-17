@@ -291,3 +291,19 @@ test('GPS: из любого кабинета и свободной зоны —
     }
   }
 });
+
+test('при любом числе мест каждый кабинет закрыт со всех сторон: стена, стекло с дверью, перегородки или окно', () => {
+  const near = (a, b) => Math.abs(a - b) < 0.05;
+  for (let n = 1; n <= 40; n++) {
+    const p = O.officePlan(n);
+    const ez = p.D / 2 - 0.4;
+    for (const c of p.cabins) {
+      if (c.boss || c.of) continue;
+      const hs = (z) => p.glass.concat(p.solid).some((g) => near(g.z1, z) && near(g.z2, z) && Math.abs(Math.abs(g.x2 - g.x1) - Math.abs(c.rect.x2 - c.rect.x1)) < 0.1 && near(Math.min(g.x1, g.x2), c.rect.x1));
+      assert.ok(hs(c.rect.z1), `северная перегородка кабинета ${c.no} (${n} мест)`);
+      assert.ok(c.rect.z2 > ez - 0.2 || hs(c.rect.z2), `южная перегородка кабинета ${c.no} (${n} мест)`);
+      const sp = p.spines.find((s) => near(s.x, c.wallX));
+      assert.ok(sp && sp.z1 <= c.rect.z1 + 0.05 && sp.z2 >= c.rect.z2 - 0.05, `сплошная стена кабинета ${c.no} (${n} мест)`);
+    }
+  }
+});
