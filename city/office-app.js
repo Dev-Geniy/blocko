@@ -546,9 +546,9 @@ function updateZone() {
   sendPos();
   // вышел из комнаты, где писал, — запись останавливается; экран комнаты смотрим только внутри
   if (S.myRec && S.myRec.room !== z) { stopRec(); toast('Вы вышли из комнаты — запись остановлена и сохранена.'); }
-  if (S.myFace && S.myFace.room !== z) stopFace(true);
+  if (S.myFace) S.myFace.room = BSH ? BSH.roomOfZone(z) : null;
   if (BSH && BSH.roomOfZone(z) && S.room === S.office) maybeRoomHelp(z);
-  if (BSH) { syncShows(); paintRec(); paintStandup(); }
+  if (BSH) { syncShows(); paintRec(); }
 }
 const zoneTag = () => `${netLevel(S.level)}:${S.zone || 'lobby'}`.slice(0, 24);
 function sendPos() {
@@ -1246,9 +1246,8 @@ function onRoom(m) {
     if (S.myShow && voice && voice.sid()) room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid: voice.sid() });
     if (S.myRec) room.api.send({ t: 'rec', room: S.myRec.room, on: true });
     if (S.myFace && voice && voice.sid()) room.api.send({ t: 'face', room: S.myFace.room, sid: voice.sid(), on: true });
-    S.standups = m.standups || {};
     sendPos(); // сразу сказать, где я: иначе меня не видно, пока не пошевелюсь
-    syncShows(); paintRec(); paintStandup();
+    syncShows(); paintRec();
     if (voice) voice.reannounce();
     renderPlace(true);
   }
@@ -1273,7 +1272,6 @@ function onRoom(m) {
   if (m.t === 'hear' && m.id !== S.uid) S.heardBy.set(m.id, new Set(Array.isArray(m.ids) ? m.ids : []));
   if (m.t === 'show' || m.t === 'showStop') onShowMsg(m);
   if (m.t === 'rec' || m.t === 'recNo' || m.t === 'recStop') onRecMsg(m);
-  if (m.t === 'standup' || m.t === 'standupNote') onStandupMsg(m);
   if (m.t === 'face') onFaceMsg(m);
   if (m.t === 'gameNo' && games() && !gamesUi.declined(m)) toast(`${m.name || personName(m.from)} ${tr('сел(а) за ваш столик, но выбрал(а) игру с ИИ.')}`);
   if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.walk = null; p.target = m; }
@@ -1661,6 +1659,7 @@ $('cityMeBtn').addEventListener('click', () => {
 
 $('cityCam').addEventListener('click', toggleCam);
 $('cityMic').addEventListener('click', toggleMic);
+$('cityVideo').addEventListener('click', toggleFace);
 // Музыка в чилл-зоне: кнопка видна, только когда её слышно
 function musicBtn() {
   const b = $('cityMusic'); if (!b) return;
@@ -1886,74 +1885,77 @@ function refreshShowWin(room) {
   const src = stageOn(room) ? stageStream(room) : v && v.video ? v.video.srcObject : null;
   if (el && src) { el.srcObject = src; el.play().catch(() => {}); }
 }
-/** Действия у экрана комнаты */
-/** Переговорная и зал: одно меню на всю комнату — «Вывести на экран», «Сесть» (если рядом стул) и «Ещё» */
+/** Переговорная и зал: «Показать экран» (или «Остановить показ»), «Сесть», «Ещё». Камера и микрофон — кнопками внизу */
 function showActions(acts, set, chair) {
   const rm = showRoom();
   const cur = BSH.current(allShows(), rm);
   const me = S.uid || 'me';
-  let note = 'Все в комнате слышат друг друга. «Вывести на экран» — ваш экран, окно с презентацией или камера.';
-  if (S.myShow) note = `Вы показываете ${tr(BSH.KINDS[S.myShow.kind])}. Видят все в комнате.`;
-  else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.`;
-  else if (S.myFace) note = 'Ваша камера на экране: когда вы говорите, вы крупно.';
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  let note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Показать презентацию — «Показать экран».';
+  if (!canShare) note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Экран показывают с компьютера.';
+  if (S.myShow) note = 'Вы показываете экран. Видят все в комнате.';
+  else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.${canShare ? ' Ваш показ сменит этот.' : ''}`;
   set(SHOW_ROOM_NAME[rm], note);
-  acts.push(act('Вывести на экран', () => openScreenMenu(rm), { main: true }));
-  if (chair) acts.push(act('Сесть', () => sitChair(chair)));
+  if (S.myShow) acts.push(act('Остановить показ', () => stopShow(), { main: true }));
+  else if (canShare) acts.push(act('Показать экран', () => startShow('screen'), { main: true }));
+  if (chair) acts.push(act('Сесть', () => sitChair(chair), { main: !acts.length }));
   const jm = !S.sitting && joinableMeet();
   if (jm && (jm.room === 'hall' ? 'hall' : 'meeting') === rm) acts.push(act('К созвону', () => joinMeet(jm.id)));
   acts.push(act('Ещё', () => openRoomMore(rm)));
 }
-/** Что вывести на экран комнаты: экран или окно, камера; остановить; смотреть крупно */
-function openScreenMenu(rm) {
-  const cur = BSH.current(allShows(), rm);
-  const me = S.uid || 'me';
-  const opt = (id, icon, title, sub, danger) => `<button type="button" data-sm="${id}" class="w-full flex items-center gap-3 rounded-2xl border ${danger ? 'border-red-200 dark:border-red-900 text-red-600' : 'border-gray-200 dark:border-gray-700'} px-3 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800">
-    <span class="flex-none w-10 h-10 rounded-xl ${danger ? 'bg-red-50 dark:bg-red-950/40' : 'bg-blue-50 dark:bg-blue-950/40 text-blue-600'} flex items-center justify-center"><i data-lucide="${icon}" class="w-5 h-5"></i></span>
-    <span class="min-w-0"><span class="block font-semibold">${title}</span><span class="block text-sm text-gray-500">${sub}</span></span></button>`;
-  const list = [];
-  if (S.myShow) list.push(opt('stop', 'square', 'Остановить показ', 'Экран комнаты снова свободен', true));
-  else list.push(opt('screen', 'monitor-up', 'Экран или окно с презентацией', cur && cur.uid !== me ? `Сейчас показывает ${esc(personName(cur.uid))} — ваш показ сменит его` : 'Презентация, сайт, документ — выберите, что показать'));
-  list.push(S.myFace ? opt('camOff', 'video-off', 'Выключить камеру', 'Ваше лицо уйдёт с экрана', true) : opt('cam', 'video', 'Камера', 'Когда вы говорите — вы крупно на экране'));
-  if (cur && cur.uid !== me) list.push(opt('watch', 'maximize-2', 'Смотреть крупно', 'Открыть показ в окне'));
-  if (cur && cur.uid !== me && isBoss()) list.push(opt('stopAll', 'square', 'Остановить чужой показ', 'Только для руководителя', true));
-  openSheet('Вывести на экран', `<div class="grid gap-2">${list.join('')}</div>`);
-  const run = { stop: () => stopShow(), screen: () => startShow('screen'), cam: () => startFace(), camOff: () => stopFace(), watch: () => openShowWin(rm), stopAll: () => { room.api && room.api.send({ t: 'showStop', room: rm }); } };
-  $('citySheetBody').querySelectorAll('[data-sm]').forEach((b) => b.addEventListener('click', () => { closeSheet(); run[b.dataset.sm](); }));
-}
-/** Ещё: планёрка, запись, подсказка — редкие действия не мешают главным */
+/** Ещё: смотреть крупно, запись, проверка звука, подсказка — редкие действия не мешают главным */
 function openRoomMore(rm) {
   const acts = [];
-  standupActions(acts, rm);
+  const cur = BSH.current(allShows(), rm);
+  const me = S.uid || 'me';
+  if (stageOn(rm) || (cur && cur.uid !== me)) acts.push(act('Смотреть крупно', () => openShowWin(rm)));
   recActions(acts, rm);
+  if (cur && cur.uid !== me && isBoss()) acts.push(act('Остановить чужой показ', () => { room.api && room.api.send({ t: 'showStop', room: rm }); }));
+  acts.push(act('Проверка звука', openSoundCheck));
   acts.push(act('Как здесь всё устроено', () => openRoomHelp(rm)));
   openSheet(SHOW_ROOM_NAME[rm], `<div class="grid gap-2">${acts.map((a, i) => `<button type="button" data-more="${i}" class="h-11 rounded-xl ${i === 0 ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800'} font-semibold">${esc(tr(a.label))}</button>`).join('')}</div>`);
   $('citySheetBody').querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { closeSheet(); acts[Number(b.dataset.more)].onClick(); }));
 }
-const showKey = () => [...allShows().entries()].map(([u, v]) => `${u}${v.room}${v.kind}${v.at}`).join(',') + recKey() + faceKey() + Object.entries(S.standups || {}).map(([k, v]) => `${k}${v.cur}${v.ended ? 'e' : ''}`).join(',');
+const showKey = () => [...allShows().entries()].map(([u, v]) => `${u}${v.room}${v.kind}${v.at}`).join(',') + recKey() + faceKey();
 // ---------- переговоры: камеры участников, на экране комнаты — тот, кто говорит ----------
 // Без таймера и очереди: все в комнате слышат всех, как по телефону. Камера у каждого своя (дорожка «cam»),
 // на экране крупно говорящий, остальные камеры — полоской снизу; при показе экрана говорящий — окошком в углу.
 S.faces = new Map(); // uid → { room, sid, at } — у кого включена камера
 S.myFace = null; // { room, stream, track, at, beat }
-S.faceView = new Map(); // uid → { key, video, pull }
+S.faceView = new Map(); // uid → { key, video, pull, mode: 'stage'|'holo' }
 S.speak = {}; // room → { uid, since, at }
 S.stage = {}; // room → { canvas, ctx, on, stream }
+S.holos = new Map(); // uid → { mesh, frame, tex, video } — голограмма над головой
 const faceKey = () => `|f${[...S.faces.keys()].join(',')}${S.myFace ? 'm' : ''}`;
+const HOLO_SEE = 16; // голограмму коллеги видно с 16 м (дальше камеру не забираем — бережём минуты и сеть)
+/** Где сейчас человек: этаж, комната переговоров или зал (по месту, а не по сообщению) */
+function faceSpot(uid) {
+  const me = S.uid || 'me';
+  if (uid === me) return { x: S.pos.x, z: S.pos.z, lv: S.level > 0 ? 1 : 0, room: showRoom(), mesh: S.me };
+  const p = S.people.get(uid);
+  if (!p || !p.live || !p.target) return null;
+  const lv = localLevel(p.target.l) > 0 ? 1 : 0;
+  const z = S.office && S.room === S.office && lv ? S.office.zoneOf(p.target.x, p.target.z) : '';
+  return { x: p.target.x, z: p.target.z, lv, room: BSH && z ? BSH.roomOfZone(z) : null, mesh: p.mesh };
+}
+/** Одна кнопка «Камера»: в переговорной и зале — квадратик на экране комнаты, в других местах — голограмма над головой */
+function toggleFace() { if (S.myFace) stopFace(); else startFace(); }
 async function startFace() {
-  const rk = showRoom();
-  if (!rk) { toast('Камеру включают в переговорной или в зале презентаций.'); return; }
   const md = navigator.mediaDevices;
   if (!md || !md.getUserMedia) { toast('Этот браузер не даёт камеру.'); return; }
   if (LIVE && !voice) { toast('Камера подключится, когда вы войдёте в офис проекта.'); return; }
   let stream;
-  try { stream = await md.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20 } }, audio: false }); } catch (e) {
-    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) { toast('Камера не включилась: разрешите её в настройках сайта.'); return; }
-    toast('Камера не включилась.'); return;
+  try { stream = await md.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20 }, facingMode: 'user' }, audio: false }); } catch (e) {
+    const why = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied' : e && (e.name === 'NotReadableError' || e.name === 'AbortError') ? 'busy' : 'other';
+    toast(why === 'denied' ? 'Камера не включилась: разрешите её в настройках сайта.' : why === 'busy' ? 'Камера занята другой программой. Закройте её и включите снова.' : 'Камера не включилась.');
+    if (why !== 'other') openSoundCheck();
+    return;
   }
   const track = stream.getVideoTracks()[0];
   if (!track) return;
   if (S.myFace) stopFace(true);
   const at = Date.now();
+  const rk = showRoom();
   S.myFace = { room: rk, stream, track, at };
   track.addEventListener('ended', () => { if (S.myFace && S.myFace.track === track) stopFace(); });
   try {
@@ -1964,14 +1966,18 @@ async function startFace() {
       faceBeat();
     }
   } catch (e) { toast(e && e.message ? e.message : 'Камера не подключилась. Попробуйте ещё раз.'); stopFace(true); return; }
-  toast('Камера включена: когда вы говорите, вы крупно на экране комнаты.');
-  syncShows(); renderPlace(true);
+  // камера без голоса — странно: включаем и микрофон
+  const micToo = LIVE && voice && voice.mode() === 'off';
+  if (micToo) voice.setMode('on');
+  const where = rk ? 'вы на экране комнаты' : 'над вами голограмма — её видят те, кто рядом';
+  toast(micToo ? `Камера и микрофон включены: ${where}.` : `Камера включена: ${where}.`);
+  syncShows(); renderPlace(true); paintVideoBtn();
 }
 function faceBeat() {
   const my = S.myFace;
   if (!my || !LIVE || !window.BlockoAPI) return;
   if (S.myShow) return; // минуты уже считает показ
-  const people = 1 + [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === my.room).length;
+  const people = 1 + [...S.faceView.values()].filter((v) => v.pull).length;
   window.BlockoAPI.call('callBeat', { scope: `b:${S.boardId}`, video: true, people, tick: true }).then((u) => {
     if (u && u.over && S.myFace === my) { toast('Минуты видео у команды закончились. Камера выключена.'); stopFace(); }
   }).catch(() => {});
@@ -1984,39 +1990,136 @@ function stopFace(quiet) {
   my.stream.getTracks().forEach((t) => t.stop());
   if (LIVE && voice) { voice.publishTrack('cam', null).catch(() => {}); room.api && room.api.send({ t: 'face', room: my.room, on: false }); }
   if (!quiet) toast('Камера выключена.');
-  syncShows(); renderPlace(true);
+  syncShows(); renderPlace(true); paintVideoBtn();
+}
+function paintVideoBtn() {
+  const b = $('cityVideo');
+  if (!b) return;
+  b.classList.toggle('is-on', !!S.myFace);
+  b.title = S.myFace ? 'Камера включена: в переговорной — на экране комнаты, в других местах — голограмма над головой. Нажмите — выключить' : 'Включить камеру: в переговорной — квадратик на экране комнаты, в других местах — голограмма над головой';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = `<i data-lucide="${S.myFace ? 'video' : 'video-off'}" class="w-5 h-5"></i>`;
+  icons();
 }
 function onFaceMsg(m) {
   if (m.on && m.sid) S.faces.set(m.id, { room: m.room, sid: m.sid, at: m.at || Date.now() }); else S.faces.delete(m.id);
   syncShows(); renderPlace(true);
 }
-/** Камеры коллег: забираем, только когда мы в той же комнате */
+/** Чьи камеры забирать: в моей комнате переговоров — на экран, рядом в других местах — голограммой */
 function syncFaces() {
-  const here = showRoom();
   const me = S.uid || 'me';
-  const want = new Map();
-  if (S.myFace && S.myFace.room === here) want.set(me, `me:${S.myFace.at}`);
-  if (here && voice) for (const [uid, f] of S.faces) if (f.room === here && uid !== me) want.set(uid, `${f.sid}:${f.at}`);
+  const mine = faceSpot(me);
+  const here = mine ? mine.room : null;
+  const want = new Map(); // uid → { key, mode }
+  if (S.myFace) want.set(me, { key: `me:${S.myFace.at}`, mode: here ? 'stage' : 'holo' });
+  if (voice || !LIVE) {
+    for (const [uid, f] of S.faces) {
+      if (uid === me) continue;
+      const sp = faceSpot(uid);
+      if (!sp || !mine) continue;
+      if (here && sp.room === here) { want.set(uid, { key: `${f.sid}:${f.at}`, mode: 'stage' }); continue; }
+      if (sp.room && sp.room !== here) continue; // за стеклом переговорной — видно на её экране, не голограммой
+      if (sp.lv !== mine.lv || here) continue; // я в переговорной — смотрю на экран комнаты
+      if (Math.hypot(sp.x - mine.x, sp.z - mine.z) > HOLO_SEE) continue;
+      if (!sp.mesh || !sp.mesh.visible) continue;
+      want.set(uid, { key: `${f.sid}:${f.at}`, mode: 'holo' });
+    }
+  }
   for (const [uid, fv] of S.faceView) {
-    if (want.get(uid) === fv.key) continue;
+    const w = want.get(uid);
+    if (w && w.key === fv.key) { fv.mode = w.mode; continue; }
     if (fv.pull && voice) voice.releaseTrack(fv.pull.sid, uid, 'cam');
     if (fv.video) { fv.video.srcObject = null; fv.video.remove(); }
     S.faceView.delete(uid);
   }
-  for (const [uid, key] of want) {
+  for (const [uid, w] of want) {
     if (S.faceView.has(uid)) continue;
     const video = document.createElement('video');
     video.muted = true; video.playsInline = true; video.autoplay = true;
+    video.setAttribute('playsinline', '');
     video.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
     document.body.appendChild(video);
-    const fv = { key, video, pull: null };
+    const fv = { key: w.key, video, pull: null, mode: w.mode };
     S.faceView.set(uid, fv);
     const play = (stream) => { video.srcObject = stream; video.play().catch(() => {}); };
     if (uid === me) play(S.myFace.stream);
     else {
       const f = S.faces.get(uid);
+      if (!voice) continue;
       fv.pull = { sid: f.sid };
       voice.pullTrack(f.sid, uid, 'cam', (track) => { if (S.faceView.get(uid) === fv) play(new MediaStream([track])); }).catch(() => {});
+    }
+  }
+  syncHolos();
+}
+// ---------- голограмма над головой: полупрозрачное окно с камерой, как в фантастике ----------
+const HOLO_W = 1.2, HOLO_H = 0.68, HOLO_Y = 3.42; // центр окна: над именем и значком статуса
+const HOLO_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const HOLO_FS = `uniform sampler2D map; uniform float time; uniform float ready; uniform float mirror; uniform vec4 crop; varying vec2 vUv;
+void main(){
+  vec2 uv = vUv; if (mirror > 0.5) uv.x = 1.0 - uv.x;
+  uv = crop.xy + uv * crop.zw;
+  vec3 c = ready > 0.5 ? texture2D(map, uv).rgb : vec3(0.05, 0.25, 0.32);
+  vec3 tint = mix(c, c * vec3(0.72, 1.05, 1.18) + vec3(0.0, 0.04, 0.07), 0.5);
+  float scan = 0.86 + 0.14 * sin(vUv.y * 220.0 - time * 7.0);
+  float band = smoothstep(0.0, 0.02, abs(fract(vUv.y - time * 0.18) - 0.5) - 0.47);
+  float e = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+  float edge = 1.0 - smoothstep(0.0, 0.025, e);
+  float flick = 0.95 + 0.05 * sin(time * 31.0);
+  vec3 col = (tint * scan + vec3(0.15, 0.6, 0.7) * band * 0.25) * flick + vec3(0.35, 0.95, 1.0) * edge;
+  gl_FragColor = vec4(col, mix(0.8, 0.95, edge));
+}`;
+function makeHolo(uid, video) {
+  const tex = new THREE.VideoTexture(video);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: tex }, time: { value: 0 }, ready: { value: 0 }, mirror: { value: uid === (S.uid || 'me') ? 1 : 0 }, crop: { value: new THREE.Vector4(0, 0, 1, 1) } },
+    vertexShader: HOLO_VS, fragmentShader: HOLO_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(HOLO_W, HOLO_H), mat);
+  mesh.renderOrder = 5;
+  // луч от головы к окну
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(HOLO_W * 0.3, HOLO_Y - HOLO_H / 2 - 2.05, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x5eead4, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  beam.rotation.x = Math.PI; // вершина — у головы
+  scene.add(mesh); scene.add(beam);
+  return { mesh, beam, tex, mat, video };
+}
+function dropHolo(uid) {
+  const h = S.holos.get(uid);
+  if (!h) return;
+  scene.remove(h.mesh); scene.remove(h.beam);
+  h.tex.dispose(); h.mat.dispose(); h.mesh.geometry.dispose(); h.beam.geometry.dispose(); h.beam.material.dispose();
+  S.holos.delete(uid);
+}
+function syncHolos() {
+  for (const uid of [...S.holos.keys()]) {
+    const fv = S.faceView.get(uid);
+    if (!fv || fv.mode !== 'holo' || S.holos.get(uid).video !== fv.video) dropHolo(uid);
+  }
+  for (const [uid, fv] of S.faceView) if (fv.mode === 'holo' && !S.holos.has(uid)) S.holos.set(uid, makeHolo(uid, fv.video));
+}
+function updateHolos(t) {
+  if (!S.holos.size) return;
+  const me = S.uid || 'me';
+  for (const [uid, h] of S.holos) {
+    const sp = faceSpot(uid);
+    const m = sp && sp.mesh;
+    const show = !!(m && m.visible); // от 1-го лица себя не видно — и своей голограммы тоже
+    h.mesh.visible = show; h.beam.visible = show;
+    if (!show) continue;
+    const base = m.position;
+    h.mesh.position.set(base.x, base.y + HOLO_Y, base.z);
+    h.mesh.quaternion.copy(camera.quaternion);
+    const bh = h.beam.geometry.parameters.height;
+    h.beam.position.set(base.x, base.y + 2.05 + bh / 2, base.z);
+    const v = h.video, u = h.mat.uniforms;
+    u.time.value = t;
+    u.ready.value = v.videoWidth ? 1 : 0;
+    if (v.videoWidth) {
+      // вписать камеру в окно 16:9 с обрезкой (у телефона камера бывает вертикальной)
+      const va = v.videoWidth / v.videoHeight, pa = HOLO_W / HOLO_H;
+      if (va > pa) { const w = pa / va; u.crop.value.set((1 - w) / 2, 0, w, 1); } else { const hh = va / pa; u.crop.value.set(0, (1 - hh) / 2, 1, hh); }
     }
   }
 }
@@ -2175,17 +2278,11 @@ function openRoomHelp(rm) {
   const p = (t) => `<p class="text-sm text-gray-600 dark:text-gray-300 mt-0.5">${t}</p>`;
   const ol = (items) => `<ol class="text-sm text-gray-600 dark:text-gray-300 mt-1 grid gap-1 list-decimal pl-5">${items.map((x) => `<li>${x}</li>`).join('')}</ol>`;
   openSheet(rm === 'hall' ? 'Зал презентаций: как здесь работать' : 'Переговорная: как здесь работать', `<div class="grid gap-4">
-    ${sec('phone', 'Разговор, как по телефону', p('В комнате все слышат всех, без очереди и таймера. Микрофон — кнопка справа внизу, или держите V, пока говорите. Снаружи через стекло вас почти не слышно.'))}
-    ${sec('video', 'Камера', p('«Вывести на экран» → «Камера»: крупно на экране тот, кто говорит, остальные камеры — полоской снизу.'))}
-    ${sec('monitor-up', 'Показ экрана или презентации', p('«Вывести на экран» → «Экран или окно с презентацией»: увидят все в комнате, говорящий — окошком в углу. Нажмите на экран комнаты — картинка откроется крупно.'))}
-    ${GUEST ? '' : sec('timer', 'Как провести планёрку', ol([
-      'В меню комнаты нажмите «Ещё» → «Начать планёрку».',
-      'Отметьте, кто выступает (по умолчанию все, кто сейчас в комнате), и выберите время на человека: 1, 2, 3 или 5 минут.',
-      'Вверху у всех в комнате появится плашка: кто говорит, сколько осталось и кто следующий. Время вышло — таймер красный.',
-      'Выступающий закончил — жмёт «Я закончил», слово переходит дальше. Ведущий или директор может нажать «Следующий» или «Завершить планёрку».',
-      '«Мои итоги» — что сделано, что сегодня, что мешает. Пункты «сегодня» станут задачами, итог планёрки уйдёт в чат проекта.',
-    ]))}
-    ${sec('circle-dot', 'Запись', p('«Ещё» → «Записать». Записать может любой — у всех вверху появится плашка «Идёт запись» и кто пишет. «Не согласен» — ваш голос не попадёт в запись. Отменить запись у всех может только директор.'))}
+    ${sec('phone', 'Разговор', p('В комнате все слышат всех, из любого угла. Микрофон — кнопка внизу, или держите V, пока говорите. Снаружи через стекло вас почти не слышно.'))}
+    ${sec('video', 'Камера', p('Кнопка камеры внизу. Камеры всех, кто в комнате, — квадратиками на экране комнаты; кто говорит — в зелёной рамке. Включили камеру — микрофон включится сам.'))}
+    ${sec('monitor-up', 'Показ экрана или презентации', p('«Показать экран» — выберите окно с презентацией или весь экран. Картинка крупно, камеры — столбиком справа. Показать может любой: ваш показ сменит прежний.'))}
+    ${sec('circle-dot', 'Запись', p('«Ещё» → «Записать». У всех вверху появится плашка «Идёт запись». «Не согласен» — ваш голос не попадёт в запись. Отменить запись у всех может только директор.'))}
+    ${sec('audio-lines', 'Кого-то не слышно?', p('«Ещё» → «Проверка звука»: там видно, кто кого слышит, и что поправить в настройках телефона или компьютера.'))}
     <p class="text-xs text-gray-500">Открыть эту подсказку снова — «Ещё» → «Как здесь всё устроено».</p>
     <button type="button" id="roomHelpOk" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Понятно</button>
   </div>`);
@@ -2351,146 +2448,6 @@ function openRecInfo() {
   const b1 = $('recNoBtn'); if (b1) b1.addEventListener('click', () => { setRefuse(rm, !iRefuse(rm)); closeSheet(); });
   const b2 = $('recMine'); if (b2) b2.addEventListener('click', () => { stopRec(); closeSheet(); });
   const b3 = $('recAll'); if (b3) b3.addEventListener('click', () => { room.api && room.api.send({ t: 'recStop', room: rm }); closeSheet(); });
-}
-
-// ---------- планёрка в один клик (этап 12): по очереди, у каждого своё время, итог в чат и задачи на сегодня ----------
-S.standups = {}; // room → { host, order, cur, dur, at, ended, notes }
-let standupTimer = null;
-const liveStandup = (rm) => { const st = S.standups[rm]; return BSH.standupLive(st, Date.now()) ? st : null; };
-function standupSend(rm, st) {
-  if (!LIVE || !room.api) { onStandupMsg({ t: 'standup', room: rm, by: S.uid || 'me', st: { host: (liveStandup(rm) || {}).host || S.uid || 'me', notes: (liveStandup(rm) || {}).notes || {}, ...st, at: Date.now(), ended: !!st.ended || st.cur >= st.order.length } }); return; }
-  room.api.send({ t: 'standup', room: rm, st });
-}
-function onStandupMsg(m) {
-  const me = S.uid || 'me';
-  if (m.t === 'standup') {
-    const was = S.standups[m.room];
-    const prevUid = was && !was.ended ? was.order[was.cur] : null;
-    S.standups[m.room] = m.st;
-    const here = S.zone === m.room;
-    if (m.st.ended) {
-      if (was && !was.ended && here) toast(m.by === me ? 'Планёрка завершена. Итог — в чате проекта.' : 'Планёрка завершена. Итог — в чате проекта.');
-      if (m.by === me && was && !was.ended) postStandup(m.st);
-    } else {
-      const uid = m.st.order[m.st.cur];
-      if (!was || was.ended) { if (here && m.by !== me) toast(`${personName(m.by)} начал(а) планёрку. Ваши итоги — кнопкой «Мои итоги».`); }
-      if (uid === me && prevUid !== me && here) toast('Ваша очередь говорить. Микрофон — кнопкой или держите V.');
-    }
-  }
-  if (m.t === 'standupNote') {
-    const st = S.standups[m.room];
-    if (st) st.notes = { ...(st.notes || {}), [m.id]: m.note };
-  }
-  paintStandup(); renderPlace(true);
-}
-function standupActions(acts, rm) {
-  if (GUEST) return;
-  const st = liveStandup(rm);
-  const me = S.uid || 'me';
-  if (!st) { acts.push(act('Начать планёрку', () => openStandupStart(rm))); return; }
-  const t = BSH.standupTurn(st, Date.now());
-  if (t && t.uid === me) acts.push(act('Я закончил', () => standupSend(rm, { order: st.order, cur: st.cur + 1, dur: st.dur })));
-  acts.push(act('Мои итоги', () => openStandupNote(rm)));
-  if (st.host === me || isBoss()) {
-    acts.push(act('Следующий', () => standupSend(rm, { order: st.order, cur: st.cur + 1, dur: st.dur })));
-    acts.push(act('Завершить планёрку', () => standupSend(rm, { order: st.order, cur: st.order.length, dur: st.dur, ended: true })));
-  }
-}
-/** Начать: кто выступает (все, кто сейчас в комнате) и сколько минут на человека */
-function openStandupStart(rm) {
-  const me = S.uid || 'me';
-  const here = [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === rm).map((p) => p.uid);
-  const people = BSH.standupOrder(here, me);
-  const row = (u) => `<label class="flex items-center gap-3 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 h-11"><input type="checkbox" name="suWho" value="${esc(u)}" checked class="accent-blue-600 w-4 h-4" /><span class="flex-1 truncate font-medium">${esc(u === me ? 'Вы (ведущий)' : personName(u))}</span></label>`;
-  const dur = (d) => `<label class="flex-1"><input type="radio" name="suDur" value="${d}" class="peer sr-only" ${d === 120 ? 'checked' : ''} /><span class="flex items-center justify-center h-10 rounded-xl border border-gray-200 dark:border-gray-700 font-semibold peer-checked:border-blue-500 peer-checked:bg-blue-50 dark:peer-checked:bg-blue-950/40 cursor-pointer">${d / 60} ${esc(tr('мин'))}</span></label>`;
-  openSheet('Планёрка', `<form id="suForm" class="grid gap-3">
-    <p class="text-sm text-gray-500">Каждый по очереди рассказывает: что сделал, что делает сегодня и что мешает. Вверху у всех в комнате — кто говорит и сколько осталось времени.</p>
-    <div class="text-sm font-semibold">Время на человека</div>
-    <div class="flex gap-2">${BSH.DURS.map(dur).join('')}</div>
-    <div class="text-sm font-semibold">Выступают${here.length ? '' : ' (пока в комнате только вы — остальные могут подойти)'}</div>
-    <div class="grid gap-2">${people.map(row).join('')}</div>
-    <p class="text-xs text-gray-500">Итоги каждый пишет сам — кнопкой «Мои итоги». Пункты «на сегодня» станут задачами в «Задачах команды на сегодня», а после планёрки итог уйдёт в чат проекта.</p>
-    <button type="submit" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Начать планёрку</button>
-  </form>`);
-  $('suForm').addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    const order = [...$('suForm').querySelectorAll('input[name=suWho]:checked')].map((i) => i.value);
-    if (!order.length) { toast('Отметьте, кто выступает.'); return; }
-    const d = Number(($('suForm').querySelector('input[name=suDur]:checked') || {}).value) || 120;
-    closeSheet();
-    standupSend(rm, { order, cur: 0, dur: d });
-  });
-}
-/** Мои итоги: сделал, сегодня (каждая строка — задача на сегодня), мешает */
-function openStandupNote(rm) {
-  const st = liveStandup(rm);
-  if (!st) return;
-  const me = S.uid || 'me';
-  const n = BSH.normNote((st.notes || {})[me]);
-  const ta = (id, label, v, ph) => `<label class="grid gap-1"><span class="text-sm font-semibold">${label}</span><textarea id="${id}" rows="3" maxlength="${BSH.NOTE_MAX}" class="w-full rounded-xl bg-gray-100 dark:bg-gray-800 p-3 outline-none focus:ring-4 focus:ring-blue-500/20" placeholder="${ph}">${esc(v)}</textarea></label>`;
-  openSheet('Мои итоги', `<form id="suNote" class="grid gap-3">
-    ${ta('suDid', 'Что сделано', n.did, 'Коротко, что закрыли с прошлой планёрки')}
-    ${ta('suToday', 'Что сегодня', n.today, 'Каждый пункт с новой строки')}
-    <label class="flex items-center gap-2 text-sm"><input id="suTasks" type="checkbox" checked class="accent-blue-600 w-4 h-4" /><span>Добавить пункты «сегодня» в мои задачи на сегодня</span></label>
-    ${ta('suBlock', 'Что мешает', n.block, 'Если ничего — оставьте пустым')}
-    <button type="submit" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить итоги</button>
-  </form>`);
-  $('suNote').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const note = BSH.normNote({ did: $('suDid').value, today: $('suToday').value, block: $('suBlock').value });
-    const makeTasks = $('suTasks').checked;
-    closeSheet();
-    if (DEMO || !room.api) onStandupMsg({ t: 'standupNote', room: rm, id: me, note });
-    else room.api.send({ t: 'standupNote', room: rm, note });
-    let made = 0;
-    if (makeTasks) {
-      const before = BSH.todayLines(n.today);
-      const lines = BSH.todayLines(note.today).filter((l) => !before.includes(l)); // повторно не создаём
-      const main = S.tabs[0] ? S.tabs[0].id : 'default';
-      const col = ((S.board && S.board.columns) || []).find((c) => !c.archived && String(c.spaceId || 'default') === main);
-      if (col) {
-        const day = Dr().dayKey(new Date());
-        for (const title of lines) { try { await createTask(me, { title, description: '', columnId: col.id, dueDate: day }); made++; } catch (e) { /* дальше */ } }
-      }
-    }
-    toast(made ? `Итоги сохранены, задач на сегодня: ${made}.` : 'Итоги сохранены.');
-  });
-}
-/** Итог в чат проекта — отправляет тот, кто завершил планёрку */
-function postStandup(st) {
-  const day = new Date().toLocaleDateString((window.BlockoI18n && window.BlockoI18n.locale) || 'ru-RU', { day: 'numeric', month: 'long' });
-  const text = BSH.standupSummary(st, (u) => (u === (S.uid || 'me') ? (S.name || personName(u)) : personName(u)), day);
-  if (DEMO) { toast('В демо итог не отправляется в чат.'); return; }
-  postChat(text).catch(() => toast('Итог не ушёл в чат. Проверьте интернет.'));
-}
-/** Плашка вверху у всех в комнате: кто говорит, сколько осталось, кто следующий */
-function paintStandup() {
-  const rm = S.room === S.office && BSH ? BSH.roomOfZone(S.zone) : null;
-  const st = rm ? liveStandup(rm) : null;
-  let el = $('cityStandup');
-  if (!st) { if (el) el.remove(); clearInterval(standupTimer); standupTimer = null; return; }
-  if (!el) {
-    el = document.createElement('div');
-    el.id = 'cityStandup'; el.className = 'city-standup';
-    el.innerHTML = '<span class="city-standup-ico" aria-hidden="true"></span><span class="city-standup-text"></span><span class="city-standup-time"></span><button type="button" data-su="note"></button><button type="button" data-su="next"></button>';
-    el.querySelector('[data-su=note]').addEventListener('click', () => { const r2 = BSH.roomOfZone(S.zone); if (r2) openStandupNote(r2); });
-    el.querySelector('[data-su=next]').addEventListener('click', () => { const r2 = BSH.roomOfZone(S.zone); const s2 = r2 && liveStandup(r2); if (s2) standupSend(r2, { order: s2.order, cur: s2.cur + 1, dur: s2.dur }); });
-    document.body.appendChild(el);
-  }
-  if (!standupTimer) standupTimer = setInterval(paintStandup, 1000);
-  const me = S.uid || 'me';
-  const t = BSH.standupTurn(st, Date.now());
-  const who = (u) => (u === me ? tr('вы') : personName(u));
-  el.querySelector('.city-standup-text').textContent = `${tr('Планёрка')} ${t.idx + 1}/${t.n} · ${tr('говорит')} ${who(t.uid)}${t.next ? ` · ${tr('дальше')} ${who(t.next)}` : ''}`;
-  const tm = el.querySelector('.city-standup-time');
-  tm.textContent = BSH.mmss(t.left);
-  el.classList.toggle('is-over', t.over);
-  el.classList.toggle('is-mine', t.uid === me);
-  el.querySelector('[data-su=note]').textContent = tr('Мои итоги');
-  const nx = el.querySelector('[data-su=next]');
-  const canNext = t.uid === me || st.host === me || isBoss();
-  nx.hidden = !canNext;
-  nx.textContent = t.uid === me ? tr('Я закончил') : tr('Следующий');
 }
 
 // ---------- игры чилл-зоны (этап 7): окно игры — city/games-ui.js, правила и ИИ — city/games-logic.js ----------
@@ -4033,6 +3990,7 @@ function frame(nowPerf) {
   updateCamera(dt);
   updateScreenVideo();
   updateStages(dt);
+  updateHolos(t);
   updateRoomLight(dt);
   updateGoal(t);
   skyDome.position.copy(camera.position);
@@ -4042,6 +4000,7 @@ function frame(nowPerf) {
     // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
     if (now - lastSent > 2500) { lastSent = now; sendPos(); }
     updateSeating(); renderPlace(false); updateSky(now); paintWall();
+    if (S.myFace || S.faces.size || S.faceView.size) { syncFaces(); syncStage(); }
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
   }
@@ -4052,11 +4011,22 @@ function frame(nowPerf) {
 let hiddenTimer = null;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    hiddenTimer = setTimeout(() => { if (room.api && LIVE) { room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; closeVoice(); } }, 60000);
+    hiddenTimer = setTimeout(() => {
+      if (room.api && LIVE) {
+        // запомнить микрофон: вернулись — включим как было (раньше он молча оставался выключенным)
+        S.resumeMic = voice ? voice.mode() : 'off';
+        stopFace(true);
+        room.api.close(); setNet('off', 'Офис на паузе, пока вкладка скрыта.'); S.paused = true; closeVoice();
+      }
+    }, 60000);
   } else {
     clearTimeout(hiddenTimer);
     last = performance.now();
-    if (S.paused && room.api) { S.paused = false; makeVoice(); room.api.open(); }
+    if (S.paused && room.api) {
+      S.paused = false; makeVoice(); room.api.open();
+      if (voice && S.resumeMic && S.resumeMic !== 'off') { voice.setMode(S.resumeMic); toast('Вы снова в офисе: микрофон включён.'); }
+      S.resumeMic = null;
+    }
     pollPresence();
   }
 });
