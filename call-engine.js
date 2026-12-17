@@ -141,6 +141,19 @@
       });
     }
 
+    /** Перестать забирать одну дорожку участника (например, его экран), не трогая остальные */
+    dropTrack(sessionId, trackName) {
+      return this.q.run(async () => {
+        const key = `${sessionId}/${trackName}`;
+        const r = this.remote.get(key);
+        if (!r) return;
+        this.remote.delete(key);
+        this.byMid.delete(r.mid);
+        if (this.closed) return;
+        try { await this.call('close', { tracks: [{ mid: r.mid }], force: true }); } catch (e) { /* дорожка и так закроется */ }
+      });
+    }
+
     close() {
       this.closed = true;
       if (this.pc) { try { this.pc.close(); } catch (e) { /* ignore */ } }

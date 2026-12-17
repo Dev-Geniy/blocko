@@ -32,6 +32,11 @@ const finite = (v) => Number.isFinite(Number(v));
 const VOICE_SID = /^[A-Za-z0-9_-]{8,128}$/;
 const VOICE_GAP = 200;
 const voiceOf = (msg) => ({ sid: typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null, mic: msg.mic === true });
+// Показ в переговорной и зале (экран или камера) и запись планёрки: кто что делает в какой комнате
+const SHOW_ROOMS = ['meeting', 'hall'];
+const SHOW_KINDS = ['screen', 'cam'];
+const SHOW_GAP = 500;
+const roomOfMsg = (v) => (SHOW_ROOMS.includes(v) ? v : null);
 
 /**
  * Логика комнаты без Cloudflare: её проверяют тесты.
@@ -216,7 +221,8 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     player(token.uid);
     const players = peers()
       .filter((p) => p !== session && p.uid && p.uid !== token.uid)
-      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null, ...(p.voice ? { voice: p.voice } : {}) }));
+      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null, ...(p.voice ? { voice: p.voice } : {}),
+        ...(p.show ? { show: p.show } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
     const homes = {};
     for (const [id, p] of Object.entries(state.players)) {
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
@@ -268,9 +274,37 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       return [{ to: 'others', msg: { t: 'voice', id: uid, ...session.voice } }];
     }
 
+    // показ: { room, kind: 'screen'|'cam'|'' (выключил), sid } — у всех, новые узнают из welcome
+    if (msg.t === 'show' || msg.t === 'rec' || msg.t === 'recNo') {
+      const t = now();
+      if (t - (session.lastShow || 0) < SHOW_GAP) return err('slow', 'Подождите секунду.');
+      session.lastShow = t;
+      const room = roomOfMsg(msg.room);
+      if (msg.t === 'show') {
+        const kind = SHOW_KINDS.includes(msg.kind) ? msg.kind : '';
+        const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
+        session.show = kind && room && sid ? { room, kind, sid, at: t } : null;
+        return [{ to: 'others', msg: { t: 'show', id: uid, ...(session.show || { room, kind: '', sid: null, at: t }) } }];
+      }
+      // запись: включил или выключил; recNo — «не согласен»: мой голос не пишут
+      const on = msg.on === true && !!room;
+      if (msg.t === 'rec') session.rec = on ? { room, at: t } : null;
+      else session.recNo = on ? { room, at: t } : null;
+      return [{ to: 'all', msg: { t: msg.t, id: uid, room, on, at: t } }];
+    }
+
     await loadState();
     await loadWork(false);
     const out = [];
+
+    // руководитель останавливает показ или запись у всех в комнате
+    if (msg.t === 'showStop' || msg.t === 'recStop') {
+      const b = work.board || {};
+      if (b.owner !== uid) return err('denied', 'Остановить может только руководитель проекта.');
+      const room = roomOfMsg(msg.room);
+      if (!room) return err('bad', 'Непонятная комната.');
+      return [{ to: 'all', msg: { t: msg.t, room, by: uid } }];
+    }
 
     if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
 

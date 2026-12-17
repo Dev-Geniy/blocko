@@ -85,6 +85,7 @@
     let mode = 'off', held = false, quiet = false;
     let mic = null; // MediaStreamTrack
     let lastAnnounce = '';
+    const waits = new Map(); // «sid/trackName» → (track) => …: дорожки показа, которые мы забрали
     let failUntil = 0, lastErr = ''; // не подключилось — пробуем снова не раньше чем через 30 с
     const box = document.createElement('div');
     box.hidden = true;
@@ -109,6 +110,12 @@
       if (!opening) {
         const s = new Engine.SfuSession(opts.scope, opts.uid, {
           onRemoteTrack: (r) => {
+            // экран или камера коллеги (показ в переговорной) — тому, кто ждёт эту дорожку
+            if (!/-mic$/.test(r.trackName)) {
+              const w = waits.get(`${r.sessionId}/${r.trackName}`);
+              if (w) w(r.track);
+              return;
+            }
             for (const [, p] of peers) {
               if (p.sid !== r.sessionId) continue;
               if (!p.audio) {
@@ -247,7 +254,36 @@
     /** Комната переподключилась: сказать ещё раз, где мой голос */
     function reannounce() { lastAnnounce = ''; if (sfu) announce(); }
 
-    return { supported, setMode, hold, setQuiet, setPeer, removePeer, update, resume, reannounce, close, state, mode: () => mode };
+    // ---------- показ в переговорной: свои дорожки экрана и камеры, чужие — по запросу ----------
+    /** Отправить экран или камеру (track = null — выключить) */
+    async function publishTrack(kind, track) {
+      const s = await session();
+      if (!s) throw new Error(lastErr || 'Соединение с сервером звонков не открылось. Попробуйте чуть позже.');
+      await s.publish(kind, track);
+      return s.sid;
+    }
+    /** Забрать экран или камеру коллеги: onTrack(track) зовётся, когда дорожка пришла */
+    async function pullTrack(sid, uid, kind, onTrack) {
+      const s = await session();
+      if (!s) throw new Error(lastErr || 'Соединение с сервером звонков не открылось.');
+      const name = `${uid}-${kind}`;
+      waits.set(`${sid}/${name}`, onTrack);
+      await s.pull([{ sessionId: sid, trackName: name }]);
+    }
+    function releaseTrack(sid, uid, kind) {
+      const name = `${uid}-${kind}`;
+      waits.delete(`${sid}/${name}`);
+      if (sfu && sfu.dropTrack) sfu.dropTrack(sid, name).catch(() => {});
+    }
+    /** Для записи: голоса, которые сейчас слышно (uid → MediaStream), и мой микрофон */
+    function voices() {
+      const out = new Map();
+      for (const [uid, p] of peers) if (p.audio && p.audio.srcObject && p.gain > 0.01) out.set(uid, p.audio.srcObject);
+      return out;
+    }
+    const micTrack = () => (mic && mic.readyState === 'live' && talking() ? mic : null);
+
+    return { publishTrack, pullTrack, releaseTrack, voices, micTrack, sid: () => (sfu ? sfu.sid : null), supported, setMode, hold, setQuiet, setPeer, removePeer, update, resume, reannounce, close, state, mode: () => mode };
   }
 
   return Object.assign(api, { create });
