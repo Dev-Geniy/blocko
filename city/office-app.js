@@ -3216,6 +3216,8 @@ function demoCards() {
 /** Места тарифа владельца проекта: руководитель + места команды */
 async function loadSeats(board) {
   if (DEMO) return 6;
+  // гость: места владельца пришли с сервера при входе — офис тот же, что видят сотрудники
+  if (GUEST && S.guest) return Office.seatsFor(typeof S.guest.editorsLimit === 'number' ? { editorsLimit: S.guest.editorsLimit } : null);
   try {
     const snap = await db.collection('billing').doc(board.owner).get();
     return Office.seatsFor(snap.exists ? snap.data() : null);
@@ -3724,7 +3726,7 @@ function enterBoard(boardId, board, { up } = {}) {
   const bi = S.boards.findIndex((b) => b.id === boardId);
   if (bi >= 0) S.boards[bi] = { id: boardId, data: board };
   tower.setFloors(Office.towerFloors(S.boards, boardId));
-  S.seats = Office.seatsFor(null);
+  S.seats = GUEST && S.guest ? Office.seatsFor(typeof S.guest.editorsLimit === 'number' ? { editorsLimit: S.guest.editorsLimit } : null) : Office.seatsFor(null);
   buildOffice();
   watchScreen(true);
   if (goUp) goOffice(); else if (wasUp) goLobby();

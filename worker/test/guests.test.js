@@ -29,6 +29,9 @@ test('приглашает только руководитель; гость в�
   assert.match(r.token, /^gp_/);
   assert.match(r.uid, /^g_/);
   assert.deepEqual([r.boardId, r.title, r.host, r.hostUid, r.name], ['b1', 'Агентство', 'Евгений', 'u1', 'Иван b Петров /b']);
+  assert.equal(r.editorsLimit, null, 'без тарифа — бесплатные места');
+  t.g.put('billing/u1', { editorsLimit: 19 });
+  assert.equal((await join({ code: inv.code, name: 'Олег' })).body.result.editorsLimit, 19, 'гость строит офис по местам владельца');
   assert.equal((await join({ code: 'x'.repeat(24) })).body.error.status, 'not-found');
   assert.equal((await join({ code: 'плохо' })).body.error.status, 'invalid-argument');
 });

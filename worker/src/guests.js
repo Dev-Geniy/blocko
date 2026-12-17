@@ -77,7 +77,10 @@ export async function guestJoin(db, data, now = Date.now()) {
   await db.set(`guest_passes/${token}`, { board: inv.board, uid, name, at: now, exp, epoch: Number(inv.epoch) || 0, code });
   const users = board.users || {};
   const host = String((users[board.owner] && users[board.owner].name) || 'Руководитель').slice(0, 80);
-  return { token, uid, boardId: inv.board, name, title: String(board.title || 'Проект').slice(0, 120), host, hostUid: board.owner, exp };
+  // офис гость строит по тем же местам, что и сотрудники (тариф владельца гостю не прочитать)
+  const bill = await db.get(`billing/${board.owner}`).catch(() => null);
+  const editorsLimit = bill && typeof bill.editorsLimit === 'number' ? bill.editorsLimit : null;
+  return { token, uid, boardId: inv.board, name, title: String(board.title || 'Проект').slice(0, 120), host, hostUid: board.owner, exp, editorsLimit };
 }
 
 export const isGuestToken = (t) => PASS_RE.test(String(t || ''));
