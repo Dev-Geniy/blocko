@@ -3870,12 +3870,16 @@ async function startGuest() {
       btn.disabled = false;
       $('guestErr').textContent = tr(e.message);
       $('guestErr').classList.remove('hidden');
+      // ссылка закрыта или устарела: предложить свой офис
+      if (!$('guestLand')) $('guestErr').insertAdjacentHTML('afterend', `<a id="guestLand" href="${GUEST_LANDING}" class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center">${esc(tr('Создать свой офис'))}</a>`);
     }
   });
 }
 function enterAsGuest(j) {
   S.guest = j;
   S.guestToken = j.token;
+  // для лендинга «Создать свой офис»: в чьём офисе были
+  try { localStorage.setItem('blocko_guest_visit', JSON.stringify({ title: j.title, host: j.host, at: Date.now() })); } catch (e) { /* ок */ }
   S.uid = j.uid;
   S.name = j.name;
   if (window.BlockoAPI && window.BlockoAPI.setGuest) window.BlockoAPI.setGuest(j.token);
