@@ -73,18 +73,29 @@ export function tv(w = 1.6) {
   return item(w, 0.42, block(w, 0.5, 0.42, mat(C.woodDark)), scr, box(w - 0.04, 0.89, 0.04, mat(C.black), 0, 1.05, -0.04));
 }
 
+/** Открытый стеллаж: задняя стенка, бока, полки, на полках книги корешками наружу (front — к +z) */
 export function bookshelf(w = 1.2) {
-  const parts = [block(w, 1.9, 0.35, mat(C.woodLight))];
-  const colors = [0x2563eb, 0xdc2626, 0x16a34a, 0xeab308, 0x7c3aed, 0x0ea5e9];
-  for (let s = 0; s < 4; s++) {
-    let x = -w / 2 + 0.1;
-    for (let k = 0; x < w / 2 - 0.15; k++) {
-      const bw = 0.06 + ((k * 7 + s * 3) % 4) * 0.015;
-      parts.push(block(bw, 0.3 - ((k + s) % 3) * 0.04, 0.24, mat(colors[(k + s) % colors.length]), x + bw / 2, 0.12 + s * 0.45, 0.04));
-      x += bw + 0.01;
+  const H = 1.9, D = 0.35, t = 0.035, wood = mat(C.woodLight), back = mat(C.woodDark);
+  const parts = [
+    block(w, H, t, back, 0, 0, -D / 2 + t / 2),
+    block(t, H, D, wood, -w / 2 + t / 2, 0, 0), block(t, H, D, wood, w / 2 - t / 2, 0, 0),
+    block(w, t, D, wood, 0, H - t, 0), block(w, 0.08, D, wood, 0, 0, 0),
+  ];
+  const levels = [0.08, 0.52, 0.96, 1.4];
+  for (const y of levels.slice(1)) parts.push(block(w - t * 2, t, D - t, wood, 0, y - t, t / 2));
+  const colors = [0x2563eb, 0xdc2626, 0x16a34a, 0xeab308, 0x7c3aed, 0x0ea5e9, 0xf97316, 0x334155];
+  levels.forEach((y0, s) => {
+    let x = -w / 2 + t + 0.03;
+    for (let k = 0; x < w / 2 - t - 0.12; k++) {
+      // в каждом ряду — промежуток: стопка лежит или стоит статуэтка
+      if ((k + s) % 9 === 6) { parts.push(block(0.16, 0.05, 0.2, mat(colors[(k + 2) % colors.length]), x + 0.08, y0, 0.02), block(0.16, 0.05, 0.2, mat(colors[(k + 5) % colors.length]), x + 0.08, y0 + 0.05, 0.02)); x += 0.2; continue; }
+      const bw = 0.045 + ((k * 7 + s * 3) % 4) * 0.012;
+      const bh = 0.36 - ((k + s) % 3) * 0.05;
+      parts.push(block(bw, bh, 0.24, mat(colors[(k * 3 + s) % colors.length], { roughness: 0.8 }), x + bw / 2, y0, 0.03));
+      x += bw + 0.008;
     }
-  }
-  return item(w, 0.35, ...parts);
+  });
+  return item(w, D, ...parts);
 }
 
 export function chair(color = C.woodDark) {
