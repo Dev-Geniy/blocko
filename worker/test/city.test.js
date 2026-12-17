@@ -477,8 +477,29 @@ test('камеры в разговоре: у каждого своя, новые
   const off = await r.send(a.s, { t: 'face', room: 'meeting', on: false });
   assert.equal(off.find((o) => o.to === 'others').msg.on, false);
   r.clock.now += 1000;
-  const bad = await r.send(b.s, { t: 'face', room: 'кухня', sid: 'bbbbbb1234567890', on: true });
-  assert.equal(bad.find((o) => o.to === 'others').msg.on, false);
+  // вне переговорной камера тоже работает: голограмма над головой (комнаты нет)
+  const out = await r.send(b.s, { t: 'face', room: 'кухня', sid: 'bbbbbb1234567890', on: true });
+  const m = out.find((o) => o.to === 'others').msg;
+  assert.equal(m.on, true);
+  assert.equal(m.room, null);
+});
+
+test('голос: «микрофон включён» сразу после «подключился» не теряется; кто кого слышит — видят все', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  await r.join('u2');
+  await r.send(a.s, { t: 'voice', sid: 'abcdef1234567890', mic: false });
+  r.clock.now += 20; // меньше VOICE_GAP
+  const on = await r.send(a.s, { t: 'voice', sid: 'abcdef1234567890', mic: true });
+  assert.deepEqual(on.find((o) => o.to === 'others').msg, { t: 'voice', id: 'u1', sid: 'abcdef1234567890', mic: true });
+  r.clock.now += 20;
+  assert.deepEqual(await r.send(a.s, { t: 'voice', sid: 'abcdef1234567890', mic: true }), []); // повтор того же — не рассылаем
+  const c = await r.join('u3');
+  assert.equal(self(c.out).find((x) => x.t === 'welcome').players.find((p) => p.id === 'u1').voice.mic, true);
+  r.clock.now += 2000;
+  const h = await r.send(c.s, { t: 'hear', ids: ['u1', 'bad id <x>'] });
+  assert.deepEqual(h.find((o) => o.to === 'others').msg, { t: 'hear', id: 'u3', ids: ['u1'] });
+  assert.deepEqual(await r.send(c.s, { t: 'hear', ids: [] }), []); // не чаще раза в секунду
 });
 
 test('гость по ссылке: входит в свой офис, видит людей, говорит и показывает; остальное ему недоступно', async () => {

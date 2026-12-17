@@ -12,6 +12,18 @@
   'use strict';
 
   const SFU_ICE = [{ urls: 'stun:stun.cloudflare.com:3478' }];
+  // TURN Cloudflare (через наш сервер, callIce): без него в сетях, где закрыт UDP (офисный Wi-Fi,
+  // часть мобильных сетей), соединение со звуком не открывалось — человека «не слышно».
+  let iceCache = null;
+  async function sfuIce() {
+    if (iceCache && iceCache.until > Date.now()) return iceCache.list;
+    try {
+      const r = await Promise.race([api().call('callIce', {}), new Promise((res) => setTimeout(() => res(null), 4000))]);
+      const list = r && Array.isArray(r.iceServers) && r.iceServers.length ? r.iceServers : null;
+      if (list) { iceCache = { list, until: Date.now() + 3600 * 1000 }; return list; }
+    } catch (e) { /* без TURN: только STUN */ }
+    return SFU_ICE;
+  }
   const api = () => global.BlockoAPI;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -45,13 +57,16 @@
       this.onState = opts.onState || (() => {});
       this.closed = false;
       this.RTC = opts.RTCPeerConnection || global.RTCPeerConnection;
+      this.opts = opts;
     }
 
     call(op, extra) { return api().call('callSfu', { scope: this.scope, op, sessionId: this.sid, ...extra }); }
 
     async open() {
       if (!this.RTC) throw Object.assign(new Error('Браузер не поддерживает звонки'), { code: 'no-webrtc' });
-      this.pc = new this.RTC({ iceServers: SFU_ICE, bundlePolicy: 'max-bundle' });
+      const ice = this.opts.iceServers || (this.RTC === global.RTCPeerConnection ? await sfuIce() : SFU_ICE);
+      if (this.closed) throw new Error('closed');
+      this.pc = new this.RTC({ iceServers: ice, bundlePolicy: 'max-bundle' });
       this.pc.ontrack = (e) => {
         const mid = e.transceiver && e.transceiver.mid;
         const key = this.byMid.get(mid);
@@ -98,12 +113,12 @@
     /** Есть ли уже канал для этой дорожки (тогда включение — без сервера) */
     has(kind) { return this.local.has(kind); }
 
-    /** Забрать дорожки других участников: [{ sessionId, trackName }] */
+    /** Забрать дорожки других участников: [{ sessionId, trackName }] → { got, failed } (failed — сервер не нашёл, можно повторить) */
     pull(list) {
       return this.q.run(async () => {
-        if (this.closed) return;
+        if (this.closed) return { got: [], failed: [] };
         const want = (list || []).filter((t) => t && t.sessionId && t.trackName && !this.remote.has(`${t.sessionId}/${t.trackName}`));
-        if (!want.length) return;
+        if (!want.length) return { got: [], failed: [] };
         const res = await this.call('pull', { tracks: want.map((t) => ({ sessionId: t.sessionId, trackName: t.trackName })) });
         const got = [];
         (res.tracks || []).forEach((t) => {
@@ -123,7 +138,30 @@
           const tr = r && this.pending.get(r.mid);
           if (tr) { this.pending.delete(r.mid); r.track = tr; this.onRemoteTrack(r); }
         });
+        const failed = want.filter((t) => !got.includes(`${t.sessionId}/${t.trackName}`));
+        return { got, failed };
       });
+    }
+
+    /** Состояние для проверки звука: соединение, тип пути (напрямую / через TURN), сколько пришло звука от каждого */
+    async stats() {
+      const out = { state: this.pc ? this.pc.connectionState : 'closed', path: '', inbound: {} };
+      if (!this.pc || !this.pc.getStats) return out;
+      try {
+        const rep = await this.pc.getStats();
+        const cands = {};
+        let pair = null;
+        rep.forEach((x) => {
+          if (x.type === 'local-candidate') cands[x.id] = x.candidateType;
+          if (x.type === 'candidate-pair' && (x.nominated || x.selected) && x.state === 'succeeded') pair = x;
+          if (x.type === 'inbound-rtp' && x.kind === 'audio' && x.mid != null) {
+            const key = this.byMid.get(String(x.mid));
+            if (key) out.inbound[key] = { bytes: x.bytesReceived || 0, level: x.audioLevel || 0 };
+          }
+        });
+        if (pair) out.path = cands[pair.localCandidateId] || '';
+      } catch (e) { /* без подробностей */ }
+      return out;
     }
 
     /** Участник ушёл: закрываем его дорожки у себя */
