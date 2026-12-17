@@ -408,3 +408,16 @@
 .city-rec-no { font-weight: 500; opacity: 0.8; }
 @keyframes cityRecPulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .city-rec-dot { animation: none; } }
+/* планёрка (этап 12): кто говорит и сколько осталось — под значком записи */
+.city-standup { position: fixed; top: calc(env(safe-area-inset-top) + 106px); left: 50%; transform: translateX(-50%); z-index: 70; display: inline-flex; align-items: center; gap: 8px;
+  max-width: calc(100vw - 24px); min-height: 40px; padding: 4px 6px 4px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: #fff;
+  background: rgb(15 23 42 / 0.86); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.14); }
+.city-standup-ico { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; }
+.city-standup.is-mine .city-standup-ico { background: #22c55e; }
+.city-standup-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.city-standup-time { flex: none; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; background: rgb(255 255 255 / 0.12); }
+.city-standup.is-over .city-standup-time { background: #dc2626; }
+.city-standup button { flex: none; height: 32px; padding: 0 12px; border-radius: 999px; font-weight: 600; background: rgb(255 255 255 / 0.14); color: #fff; }
+.city-standup button:hover { background: rgb(255 255 255 / 0.24); }
+.city-standup button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+@media (max-width: 560px) { .city-standup-text { max-width: 42vw; } }

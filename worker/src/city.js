@@ -37,6 +37,11 @@ const SHOW_ROOMS = ['meeting', 'hall'];
 const SHOW_KINDS = ['screen', 'cam'];
 const SHOW_GAP = 500;
 const roomOfMsg = (v) => (SHOW_ROOMS.includes(v) ? v : null);
+// Планёрка: очередь выступающих с таймером; помним в комнате, пока она жива (новые видят её при входе)
+const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const STANDUP_STALE = 3 * 3600 * 1000;
+const NOTE_MAX = 400;
+const cutNote = (v) => String(v || '').replace(/\r/g, '').trim().slice(0, NOTE_MAX);
 
 /**
  * Логика комнаты без Cloudflare: её проверяют тесты.
@@ -55,6 +60,12 @@ const TASK_DAY = 60; // уведомлений о новых задачах от
 
 export function createCityLogic({ boardId, store, db, verify, now = () => Date.now(), peers = () => [], notify = async () => false }) {
   let state = null;
+  const standups = {}; // room → { host, order, cur, dur, at, ended, notes }
+  const liveStandups = () => {
+    const out = {};
+    for (const [room, st] of Object.entries(standups)) if (st && !st.ended && now() - st.at < STANDUP_STALE) out[room] = st;
+    return out;
+  };
   let work = null; // { at, byUid: {uid: {amount, tasks}}, board }
 
   async function loadState() {
@@ -228,7 +239,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
     }
     return [
-      { to: 'self', msg: { t: 'welcome', you: token.uid, name: session.name, look: player(token.uid).look || null, econ: econView(token.uid), owners: state.owners, players, homes, prefs: prefsOf(token.uid) } },
+      { to: 'self', msg: { t: 'welcome', standups: liveStandups(), you: token.uid, name: session.name, look: player(token.uid).look || null, econ: econView(token.uid), owners: state.owners, players, homes, prefs: prefsOf(token.uid) } },
       { to: 'others', msg: { t: 'join', id: token.uid, name: session.name, look: player(token.uid).look || null } },
     ];
   }
@@ -296,6 +307,40 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     await loadState();
     await loadWork(false);
     const out = [];
+
+    // планёрка: начать, следующий, завершить. Начать может любой, если сейчас её нет; менять — ведущий или руководитель
+    if (msg.t === 'standup') {
+      const room = roomOfMsg(msg.room);
+      if (!room) return err('bad', 'Планёрку проводят в переговорной или зале.');
+      const v = msg.st && typeof msg.st === 'object' ? msg.st : {};
+      const cur = standups[room];
+      const alive = cur && !cur.ended && now() - cur.at < STANDUP_STALE;
+      const boss = (work.board || {}).owner === uid;
+      if (alive && cur.host !== uid && !boss) return err('denied', 'Планёрку ведёт другой человек.');
+      const order = (Array.isArray(v.order) ? v.order : []).filter((x) => typeof x === 'string' && UID_RE.test(x)).slice(0, 30);
+      if (!order.length) return err('bad', 'Некому выступать.');
+      const st = {
+        host: alive ? cur.host : uid,
+        order: [...new Set(order)],
+        cur: Math.max(0, Math.min(order.length, Math.floor(Number(v.cur) || 0))),
+        dur: Math.max(30, Math.min(900, Math.floor(Number(v.dur) || 120))),
+        at: now(),
+        ended: v.ended === true,
+        notes: alive ? cur.notes : {},
+      };
+      if (st.cur >= st.order.length) st.ended = true;
+      standups[room] = st;
+      return [{ to: 'all', msg: { t: 'standup', room, by: uid, st } }];
+    }
+    if (msg.t === 'standupNote') {
+      const room = roomOfMsg(msg.room);
+      const cur = room && standups[room];
+      if (!cur || cur.ended) return err('bad', 'Планёрка уже закончилась.');
+      const n = msg.note && typeof msg.note === 'object' ? msg.note : {};
+      const note = { did: cutNote(n.did), today: cutNote(n.today), block: cutNote(n.block) };
+      cur.notes = { ...cur.notes, [uid]: note };
+      return [{ to: 'all', msg: { t: 'standupNote', room, id: uid, note } }];
+    }
 
     // руководитель останавливает показ или запись у всех в комнате
     if (msg.t === 'showStop' || msg.t === 'recStop') {

@@ -223,6 +223,28 @@ test('показ в переговорной и запись: видят все,
   assert.equal((await r.send(a.s, { t: 'showStop', room: 'meeting' })).find((o) => o.to === 'all').msg.t, 'showStop');
 });
 
+test('планёрка: начинает любой, ведёт ведущий или руководитель, итоги видят все, новые получают при входе', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  const st = await r.send(b.s, { t: 'standup', room: 'meeting', st: { order: ['u2', 'u1', 'u2', 'bad id!'], cur: 0, dur: 5 } });
+  const m = st.find((o) => o.to === 'all').msg;
+  assert.deepEqual([m.st.host, m.st.order, m.st.dur, m.st.ended], ['u2', ['u2', 'u1'], 30, false]);
+  const c = await r.join('u3');
+  assert.equal(self(c.out).find((x) => x.t === 'welcome').standups.meeting.host, 'u2');
+  // u3 не ведущий и не руководитель
+  assert.equal(self(await r.send(c.s, { t: 'standup', room: 'meeting', st: { order: ['u3'], cur: 0 } }))[0].code, 'denied');
+  const note = await r.send(a.s, { t: 'standupNote', room: 'meeting', note: { did: 'x'.repeat(500), today: 'Отчёт', block: '' } });
+  assert.equal(note.find((o) => o.to === 'all').msg.note.did.length, 400);
+  // руководитель (u1) завершает
+  const end = await r.send(a.s, { t: 'standup', room: 'meeting', st: { order: ['u2', 'u1'], cur: 2 } });
+  const e = end.find((o) => o.to === 'all').msg.st;
+  assert.equal(e.ended, true);
+  assert.equal(e.notes.u1.today, 'Отчёт');
+  const d = await r.join('u3');
+  assert.deepEqual(self(d.out).find((x) => x.t === 'welcome').standups, {});
+});
+
 test('имя в городе меняется, длинное обрезается', async () => {
   const r = setupRoom();
   const a = await r.join('u1');
