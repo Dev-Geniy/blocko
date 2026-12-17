@@ -15,7 +15,7 @@ const CHORDS = [
 const BASS = [45, 38, 41, 40];
 const BASS_STEPS = [0, 3, 7, 10, 14];
 const HAT_STEPS = [2, 6, 10, 14];
-const MAX_VOL = 0.32;
+const MAX_VOL = 0.16; // тихий фон: не мешает разговорам в чилл-зоне
 
 export function createChillMusic() {
   let ctx = null, master = null, filter = null, noise = null;

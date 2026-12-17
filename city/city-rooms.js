@@ -415,9 +415,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   });
 
   /** Мягкий пуф: через него можно пройти, как через стулья */
+  // круглый: сидя на нём, герой поворачивается стрелками
+  const poufGeo = new THREE.CylinderGeometry(0.27, 0.25, 0.36, 28), poufTop = new THREE.SphereGeometry(0.27, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   function pouf(color) {
     const p = new THREE.Group();
-    p.add(softBlock(0.5, 0.42, 0.5, mat(color, { roughness: 1 }), 0, 0.21, 0, { r: 0.12 }));
+    const m = mat(color, { roughness: 1 });
+    const body = new THREE.Mesh(poufGeo, m); body.position.y = 0.18; body.castShadow = true; p.add(body);
+    const top = new THREE.Mesh(poufTop, m); top.scale.y = 0.25; top.position.y = 0.36; top.castShadow = true; p.add(top);
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.012, 6, 28), mat(0xffffff, { roughness: 0.8, transparent: true, opacity: 0.35 }));
+    seam.rotation.x = Math.PI / 2; seam.position.y = 0.36; p.add(seam);
     return p;
   }
   // ---------- сиденья: ставятся без столкновений, через них можно пройти ----------
@@ -805,9 +811,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   lounge.push([F.table(dn.w, dn.d), dn.x, dn.z]);
   const kz = plan.kitchen.z;
   const kx = plan.kitchen.x1;
-  // кухня стоит спиной к экрану (лицом в чилл-зону)
-  lounge.push([F.fridge(), kx + 0.4, kz + 0.05, 0], [F.kitchen(2.4), kx + 2.2, kz, 0], [F.kitchen(2.4), kx + 4.6, kz, 0]);
-  lounge.push([F.plant(1.8), ch.x1 + 0.4, ch.z2 - 0.4], [F.plant(1.6), ch.x2 - 0.4, ch.z2 - 0.4], [F.plant(1.6), kx + 6.4, kz]);
+  // вместо кухни — релакс-экран на стенке, под ним низкая тумба, по бокам растения
+  lounge.push([F.plant(1.8), ch.x1 + 0.4, ch.z2 - 0.4], [F.plant(1.6), ch.x2 - 0.4, ch.z2 - 0.4], [F.plant(1.6), kx + 0.4, kz], [F.plant(1.6), kx + 5.4, kz]);
   put(lounge);
   // кофе-точка между стенами с кабинетами (когда стен две): стойка у окна и два стула
   if (plan.coffee) { const cf = plan.coffee; put([[F.kitchen(cf.w), cf.x, cf.z, Math.PI]]); }
@@ -831,10 +836,39 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.add(block(kw, 2.6, 0.14, mat(0xe7e5e4), kcx, 0, kwz));
   g.add(block(kw + 0.02, 0.1, 0.16, mat(T.accent), kcx, 2.6, kwz));
   wall(kcx, kwz, kw, 0.3, true);
-  const chillSign = textPlane('Чилл-зона и кухня', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
+  const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
   chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
-  const chillSign2 = textPlane('Чилл-зона и кухня', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
+  const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
   chillSign2.position.set(kcx, 2.3, kwz + 0.08); g.add(chillSign2);
+
+  // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
+  const rx = plan.relax;
+  const rxCanvas = document.createElement('canvas'); rxCanvas.width = 1280; rxCanvas.height = 720;
+  const rxTex = new THREE.CanvasTexture(rxCanvas); rxTex.colorSpace = THREE.SRGBColorSpace; rxTex.anisotropy = 4;
+  textures.push(rxTex);
+  const rxMat = new THREE.MeshBasicMaterial({ map: rxTex });
+  {
+    const ctx = rxCanvas.getContext('2d');
+    const trr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+    const gr = ctx.createLinearGradient(0, 0, 1280, 720); gr.addColorStop(0, '#0f766e'); gr.addColorStop(1, '#1e1b4b');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, 1280, 720);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.font = '700 60px Inter, system-ui, sans-serif'; ctx.fillText(trr('Релакс-видео'), 640, 330);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '500 32px Inter, system-ui, sans-serif'; ctx.fillText(trr('Играет, пока вы в чилл-зоне'), 640, 400);
+    rxTex.needsUpdate = true;
+  }
+  const rxDark = mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 });
+  g.add(box(rx.w + 0.08, rx.h + 0.08, 0.05, rxDark, rx.x, rx.y, rx.z + 0.02));
+  const rxScreen = new THREE.Mesh(new THREE.PlaneGeometry(rx.w, rx.h), rxMat);
+  rxScreen.position.set(rx.x, rx.y, rx.z + 0.05);
+  rxScreen.userData.hit = { kind: 'relax' };
+  g.add(rxScreen); wallHits.push(rxScreen);
+  // низкая тумба под экраном
+  const rxOak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
+  g.add(block(3.0, 0.42, 0.38, rxOak, rx.x, 0, rx.z + 0.22));
+  g.add(block(3.02, 0.03, 0.4, mat(0x27272a), rx.x, 0.42, rx.z + 0.22));
+  wall(rx.x, rx.z + 0.22, 3.0, 0.38);
+  function setRelaxHole(on) { rxScreen.material = on ? holeMat : rxMat; }
 
   // растения: по углам зоны перед экраном и вдоль окон над входом (проход вдоль окон свободен)
   const wk = plan.work;
@@ -1211,6 +1245,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     setScreen, setScreenHole, screenMesh: screen,
+    setRelaxHole, relaxMesh: rxScreen, relaxPx: { w: rxCanvas.width, h: rxCanvas.height }, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
     setPlasma, setPlasmaHole, drawLogo, drawStats, statCanvases: statK.map((k) => k.c), paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,

@@ -267,6 +267,10 @@ test('проекты, вкладки и колонки', async () => {
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', screen: 'boss', mode: 'banner', image_url: 'https://x.com/a.png' });
   assert.deepEqual(t.g.read('boards/b1').bossScreen, { mode: 'banner', image: 'https://x.com/a.png', video: '' });
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
+  // релакс-экран в чилл-зоне: только видео
+  await tool(t, tk, 'set_office_screen', { board_id: 'b1', screen: 'chill', mode: 'video', youtube_url: 'https://youtu.be/jfKfPfyJRdk' });
+  assert.deepEqual(t.g.read('boards/b1').chillScreen, { mode: 'video', video: 'jfKfPfyJRdk' });
+  assert.equal((await tool(t, tk, 'set_office_screen', { board_id: 'b1', screen: 'chill', mode: 'banner', image_url: 'https://x.com/a.png' })).isError, true);
 
   const sc = await tool(t, tk, 'schedule_call', { board_id: 'b1', title: 'Планёрка', date: '2099-01-05', time: '09:30', repeat: 'weekdays' });
   assert.ok(sc.data.call_id);

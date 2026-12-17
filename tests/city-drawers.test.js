@@ -198,6 +198,10 @@ test('большой экран: ссылка YouTube и безопасные н
   assert.deepStrictEqual(D.normScreen(null), { mode: 'board', image: '', video: '' });
   assert.deepStrictEqual(D.normScreen({ mode: 'video', video: 'https://youtu.be/dQw4w9WgXcQ' }), { mode: 'video', image: '', video: 'dQw4w9WgXcQ' });
   assert.strictEqual(D.normScreen({ mode: 'banner', image: 'http://x.com/a.png' }).mode, 'board');
+  // релакс-экран: свой ролик или лофи-радио по умолчанию
+  assert.strictEqual(D.relaxVideo(null), D.RELAX_VIDEOS[0].id);
+  assert.strictEqual(D.relaxVideo({ video: 'https://youtu.be/dQw4w9WgXcQ' }), 'dQw4w9WgXcQ');
+  assert.strictEqual(D.relaxVideo({ video: 'javascript:1' }), D.RELAX_VIDEOS[0].id);
   assert.strictEqual(D.normScreen({ mode: 'banner', image: 'https://i.ibb.co/a.png' }).mode, 'banner');
   assert.strictEqual(D.normScreen({ mode: 'banner', image: 'https://x.com/a.png"onerror=1' }).mode, 'board');
   assert.ok(D.ytEmbed('dQw4w9WgXcQ').includes('loop=1&playlist=dQw4w9WgXcQ'));

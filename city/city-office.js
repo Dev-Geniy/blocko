@@ -306,9 +306,12 @@
     const screenZ = -D / 2 + 0.5;
     const screenRow = Math.min(work.z2 - 1, screenZ + 6.5);
     for (const dx of [-3.3, -1.1, 1.1, 3.3]) seat('screen', screenX + dx, screenRow, Math.PI, 'armchair');
-    // чилл-зона: кухня у северного края (спиной к экрану), обеденный стол, два уголка с диваном, игровые столики у окон
+    // чилл-зона: у северного края стенка с релакс-экраном (вместо кухни), обеденный стол, два уголка с диваном, игровые столики у окон
     const cw = cx2 - cx1;
     const kitchen = { x: cx1 + 3.0, z: chillZ1 + 0.35, x1: cx1 + 0.4, rot: 0 };
+    // экран на стенке лицом в чилл-зону; смотреть удобно от обеденного стола
+    const relax = { x: kitchen.x1 + 2.9, z: kitchen.z - 0.42 + 0.08, w: 2.85, h: 1.6, y: 1.2 };
+    relax.spot = { x: relax.x, z: relax.z + 3.2 };
     const dining = { x: cx1 + 2.6, z: chillZ1 + 3.6, w: 1.6, d: 0.9 };
     tables.push(dining);
     for (const dx of [-0.4, 0.4]) { seat('chill', dining.x + dx, dining.z - 0.75, 0, 'chair'); seat('chill', dining.x + dx, dining.z + 0.75, Math.PI, 'chair'); }
@@ -345,7 +348,7 @@
 
     return {
       W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
-      sofas, armchairs, cabSofa, plasma, bossRoom, solid, dining, kitchen, games, hallScreen, meetingTable: mt,
+      sofas, armchairs, cabSofa, plasma, bossRoom, solid, dining, kitchen, relax, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },
