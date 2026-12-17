@@ -864,7 +864,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const liners = plan.cabins.map((c) => {
     if (c.boss && plan.bossRoom) {
       // у руководителя облицовка — на стене с рабочими вещами и стендами
-      const ww = plan.bossRoom.workWall, len = ww.x2 - ww.x1 - 0.06;
+      const ww = plan.bossRoom.linerWall || plan.bossRoom.workWall, len = ww.x2 - ww.x1 - 0.06;
       const o = box(len, 3.15, 0.012, plainWall, (ww.x1 + ww.x2) / 2, 1.6, ww.z + 0.016, { cast: false });
       g.add(o); return o;
     }
@@ -1136,18 +1136,30 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // строится лицом к +z и поворачивается: rot — куда смотрит экран
   const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
   const plG = new THREE.Group(); plG.position.set(pl.x, 0, pl.z); plG.rotation.y = pl.rot; g.add(plG);
-  // на стене (wall) — тонкий кронштейн и подсветка за экраном; иначе — тумба
-  const plY = pl.wall ? pl.y : 0.88 + pl.h / 2;
+  // на стене (wall) — тонкий кронштейн; иначе — низкая тумба из ореха, плазма стоит на ней на ножках
+  const sd = pl.stand || { w: 1.6, d: 0.45, h: 0.5 };
+  const plY = pl.wall ? pl.y : sd.h + 0.1 + pl.h / 2;
+  const tvZ = pl.wall ? 0 : -sd.d / 2 + 0.12; // экран ближе к стене, перед ним — место на тумбе
   if (pl.wall) {
     plG.add(box(0.5, 0.3, 0.04, standM, 0, plY, -0.02));
   } else {
-    plG.add(box(pl.stand.w, 0.5, pl.stand.d, oak, 0, 0.25, 0));
-    plG.add(box(0.5, 0.05, 0.25, standM, 0, 0.525, 0));
-    plG.add(box(0.08, 0.35, 0.06, standM, 0, 0.7, -0.02));
+    const lift = 0.08; // тумба на тонких ножках, «парит» над полом
+    plG.add(box(sd.w, sd.h - lift, sd.d, oak, 0, lift + (sd.h - lift) / 2, 0));
+    plG.add(box(sd.w + 0.02, 0.03, sd.d + 0.02, mat(0x1c1917, { roughness: 0.35 }), 0, sd.h + 0.015, 0)); // столешница
+    const front = sd.d / 2 + 0.004, seam = mat(0x2b1a10, { roughness: 0.6 });
+    for (const k of [-1, 0, 1]) plG.add(box(0.012, sd.h - lift - 0.08, 0.01, seam, k * sd.w / 4, lift + (sd.h - lift) / 2, front)); // фасады
+    plG.add(box(sd.w - 0.1, 0.012, 0.01, mat(0x9a7b4f, { metalness: 0.6, roughness: 0.3 }), 0, sd.h - 0.07, front)); // латунная планка
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) plG.add(box(0.04, lift, 0.04, standM, sx * (sd.w / 2 - 0.12), lift / 2, sz * (sd.d / 2 - 0.08)));
+    // ножки плазмы и саундбар
+    for (const sx of [-1, 1]) plG.add(box(0.06, 0.1, 0.18, standM, sx * (pl.w / 2 - 0.35), sd.h + 0.08, tvZ));
+    plG.add(box(Math.min(1.4, pl.w * 0.45), 0.07, 0.1, mat(0x18181b, { roughness: 0.5 }), 0, sd.h + 0.065, tvZ + 0.2));
+    // мягкая подсветка за экраном
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(pl.w + 0.5, pl.h + 0.4), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.12, depthWrite: false }));
+    glow.position.set(0, plY, tvZ - 0.06); plG.add(glow);
   }
-  plG.add(box(pl.w + 0.08, pl.h + 0.08, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), 0, plY, 0.02));
+  plG.add(box(pl.w + 0.06, pl.h + 0.06, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), 0, plY, tvZ + 0.02));
   const plScreen = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h), plMat);
-  plScreen.position.set(0, plY, 0.05);
+  plScreen.position.set(0, plY, tvZ + 0.05);
   plScreen.userData.hit = { kind: 'plasma', cab: 0 };
   plG.add(plScreen); wallHits.push(plScreen);
   if (!pl.wall) { const plTurned = Math.abs(Math.sin(pl.rot)) > 0.5; wall(pl.x, pl.z, plTurned ? pl.stand.d : pl.stand.w, plTurned ? pl.stand.w : pl.stand.d); }
