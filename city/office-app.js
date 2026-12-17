@@ -1089,7 +1089,7 @@ function renderPlace(force) {
   const { name, note, acts } = placeActions(near.type, near);
   $('cityPlaceName').textContent = name;
   $('cityPlaceNote').textContent = note;
-  $('cityPlaceIcon').innerHTML = `<i data-lucide="${PLACE_ICON[near.type] || 'building-2'}" class="w-5 h-5"></i>`;
+  $('cityPlaceIcon').innerHTML = `<i data-lucide="${PLACE_ICON[near.type] || 'building-2'}" class="w-4 h-4"></i>`;
   const wrap = $('cityPlaceActions');
   wrap.textContent = '';
   for (const a of acts) {
@@ -2139,17 +2139,17 @@ function askCard(html, buttons, ms = 45000) {
   if (!box) {
     box = document.createElement('div');
     box.id = 'cityAsk';
-    box.className = 'city-hud fixed z-50 left-1/2 -translate-x-1/2 top-20 w-[min(92vw,380px)] rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200 dark:border-gray-800 shadow-2xl p-4';
+    box.className = 'city-hud fixed z-50 left-1/2 -translate-x-1/2 top-20 w-[min(92vw,360px)] rounded-2xl backdrop-blur-xl backdrop-saturate-150 border border-white/50 dark:border-white/10 shadow-xl px-3 py-2.5';
     box.setAttribute('role', 'alertdialog');
     document.body.appendChild(box);
   }
-  box.innerHTML = `<div class="text-sm">${html}</div><div class="mt-3 flex gap-2"></div>`;
+  box.innerHTML = `<div class="text-sm leading-snug">${html}</div><div class="city-chips mt-2"></div>`;
   const row = box.lastElementChild;
   const close = () => { box.classList.add('hidden'); clearTimeout(S.askTimer); };
   buttons.forEach((b, k) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'city-act flex-1' + (k === 0 ? ' is-main' : '');
+    el.className = 'city-act' + (k === 0 ? ' is-main' : '');
     el.innerHTML = `<span>${esc(b.label)}</span>`;
     el.addEventListener('click', () => { close(); b.onClick(); });
     row.appendChild(el);
