@@ -163,9 +163,10 @@ function voiceGains() {
   const myLv = S.level > 0 ? 1 : 0;
   const myRoom = roomOf(myLv, S.pos.x, S.pos.z);
   for (const p of S.people.values()) {
-    if (!p.live || !p.mesh.visible) continue;
-    const lv = (p.lv || 0) > 0 ? 1 : 0;
-    const x = p.mesh.position.x, z = p.mesh.position.z;
+    // слышно по месту, а не по тому, видно ли человека: из-за стекла или угла — тоже
+    if (!p.live || !p.target) continue;
+    const lv = localLevel(p.target.l) > 0 ? 1 : 0;
+    const x = p.target.x, z = p.target.z;
     gains.set(p.uid, BV.gain({ d: Math.hypot(x - S.pos.x, z - S.pos.z), levelA: myLv, levelB: lv, roomA: myRoom, roomB: roomOf(lv, x, z) }));
   }
   return gains;
@@ -1209,6 +1210,7 @@ function onRoom(m) {
     if (S.myRec) room.api.send({ t: 'rec', room: S.myRec.room, on: true });
     if (S.myFace && voice && voice.sid()) room.api.send({ t: 'face', room: S.myFace.room, sid: voice.sid(), on: true });
     S.standups = m.standups || {};
+    sendPos(); // сразу сказать, где я: иначе меня не видно, пока не пошевелюсь
     syncShows(); paintRec(); paintStandup();
     if (voice) voice.reannounce();
     renderPlace(true);
@@ -3968,7 +3970,10 @@ function frame(nowPerf) {
   skyDome.position.copy(camera.position);
   slowAcc += dt;
   if (slowAcc > 0.4) {
-    slowAcc = 0; musicBtn(); paintGuestBtn(); updateSeating(); renderPlace(false); updateSky(now); paintWall();
+    slowAcc = 0; musicBtn(); paintGuestBtn();
+    // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
+    if (now - lastSent > 2500) { lastSent = now; sendPos(); }
+    updateSeating(); renderPlace(false); updateSky(now); paintWall();
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
   }

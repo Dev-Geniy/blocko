@@ -407,23 +407,28 @@ test('комната: длинный токен входа (больше 2000 з
   assert.equal(ws.sent[0].t, 'welcome');
 });
 
-test('зоны офиса: шаги внутри зоны — только соседям по зоне, смена зоны — всем и снимок новой зоны себе', async () => {
+test('место героя видят все и всегда: частое сообщение запоминается, смена зоны не теряется', async () => {
   const r = setupRoom();
   const a = await r.join('u1');
   const b = await r.join('u2');
   await r.send(b.s, { t: 'pos', x: 9, z: 9, r: 0, m: 'sit', l: 1, g: '1:c3' });
   r.clock.now += 120;
-  // u1 входит в кабинет 3: все узнают, а сам получает, кто там уже есть
-  const enter = await r.send(a.s, { t: 'pos', x: 8, z: 8, r: 0, m: 'walk', l: 1, g: '1:c3' });
-  assert.equal(enter.find((o) => o.to === 'others').msg.g, '1:c3');
-  assert.deepEqual(enter.filter((o) => o.to === 'self').map((o) => o.msg.id), ['u2']);
-  r.clock.now += 120;
-  // дальше внутри зоны — только для этой зоны
-  const step = await r.send(a.s, { t: 'pos', x: 8.5, z: 8, r: 0, m: 'walk', l: 1, g: '1:c3' });
-  assert.deepEqual(step.map((o) => [o.to, o.g]), [['zone', '1:c3']]);
-  r.clock.now += 120;
+  // шаги в своей зоне — всем (видно сквозь стёкла, слышно рядом)
+  const step = await r.send(a.s, { t: 'pos', x: 8, z: 8, r: 0, m: 'walk', l: 1, g: '1:open' });
+  assert.deepEqual(step.map((o) => o.to), ['others']);
+  // сразу следом (раньше 50 мс): остановился в той же зоне — не рассылаем, но запоминаем
+  r.clock.now += 10;
+  assert.deepEqual(await r.send(a.s, { t: 'pos', x: 8.4, z: 8, r: 0, m: 'walk', l: 1, g: '1:open' }), []);
+  // сразу следом, но зашёл в кабинет — рассылаем всегда
+  r.clock.now += 10;
+  const enter = await r.send(a.s, { t: 'pos', x: 8.6, z: 8, r: 0, m: 'walk', l: 1, g: '1:c3' });
+  assert.equal(enter[0].msg.g, '1:c3');
+  // новый человек видит последнее место, а не устаревшее
+  const c = await r.join('u3');
+  const me = self(c.out).find((m) => m.t === 'welcome').players.find((p) => p.id === 'u1');
+  assert.deepEqual([me.pos.x, me.pos.z], [8.6, 8]);
   const bad = await r.send(a.s, { t: 'pos', x: 1, z: 1, r: 0, m: 'walk', g: '<script>' });
-  assert.equal(bad[0].to, 'others', 'непонятная зона — как раньше, всем');
+  assert.equal(bad[0].to, 'others');
 });
 
 test('стук в кабинет, приглашения и новая задача из офиса', async () => {

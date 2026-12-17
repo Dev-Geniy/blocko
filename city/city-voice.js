@@ -20,8 +20,8 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
 
-  const FULL = 2.5; // ближе — слышно полностью
-  const HEAR = 12; // дальше — не слышно
+  const FULL = 5; // ближе — слышно полностью
+  const HEAR = 24; // дальше — не слышно (в общем пространстве)
   const GLASS = 0.2; // стекло переговорной и зала
   const MAX_PULL = 8; // слушаем не больше 8 самых громких
   const ROOMS = ['meeting', 'hall', 'cabinet'];
@@ -32,7 +32,7 @@
     if (d <= FULL) return 1;
     if (d >= HEAR) return 0;
     const t = (d - FULL) / (HEAR - FULL);
-    return (1 - t) * (1 - t);
+    return 1 - t * t * (3 - 2 * t); // плавно: долго почти полностью, у края — тише
   }
 
   /**
