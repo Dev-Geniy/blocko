@@ -105,19 +105,19 @@
   </div>
 
   <!-- Подсказка рядом с местом в офисе -->
-  <div id="cityPlace" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 w-[min(92vw,26rem)] rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-2xl p-4">
-    <div class="flex items-start gap-3">
-      <span id="cityPlaceIcon" class="shrink-0 w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="store" class="w-5 h-5"></i></span>
+  <div id="cityPlace" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-5 w-[min(94vw,30rem)] rounded-2xl bg-white/55 dark:bg-gray-900/55 backdrop-blur-xl backdrop-saturate-150 border border-white/50 dark:border-white/10 shadow-xl px-3 py-2.5">
+    <div class="flex items-start gap-2.5">
+      <span id="cityPlaceIcon" class="shrink-0 w-8 h-8 rounded-lg bg-blue-600/10 dark:bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i data-lucide="store" class="w-4 h-4"></i></span>
       <div class="min-w-0 flex-1">
-        <div id="cityPlaceName" class="font-semibold leading-tight"></div>
-        <div id="cityPlaceNote" class="text-xs text-gray-500 dark:text-gray-400 mt-0.5"></div>
+        <div id="cityPlaceName" class="text-sm font-semibold leading-tight truncate"></div>
+        <div id="cityPlaceNote" class="city-place-note text-xs text-gray-700 dark:text-gray-300 leading-snug mt-0.5"></div>
       </div>
-      <button id="cityPlaceHide" type="button" class="shrink-0 -mr-1 -mt-1 h-8 px-2 rounded-lg text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-1" title="Скрыть подсказку (Esc), вернуть: Esc ещё раз" aria-label="Скрыть подсказку"><span class="city-kbd hidden sm:inline-flex" aria-hidden="true">Esc</span><i data-lucide="x" class="w-4 h-4"></i></button>
+      <button id="cityPlaceHide" type="button" class="shrink-0 -mr-1 -mt-0.5 h-7 px-1.5 rounded-lg text-xs text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/10 flex items-center gap-1" title="Скрыть подсказку (Esc), вернуть: Esc ещё раз" aria-label="Скрыть подсказку"><span class="city-kbd city-kbd-sm hidden sm:inline-flex" aria-hidden="true">Esc</span><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
-    <div id="cityPlaceActions" class="mt-3 grid gap-2"></div>
+    <div id="cityPlaceActions" class="city-chips mt-2"></div>
   </div>
   <!-- Спрятанная подсказка: вернуть кнопкой или Esc, выполнить клавишей E -->
-  <button id="cityPlaceMini" type="button" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 items-center gap-2 h-10 pl-3 pr-2 rounded-full bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl border border-gray-200/80 dark:border-gray-800 shadow-lg text-sm font-medium" title="Показать подсказку (Esc)"><span id="cityPlaceMiniName"></span><span class="city-kbd" aria-hidden="true">E</span></button>
+  <button id="cityPlaceMini" type="button" class="city-hud hidden fixed z-30 left-1/2 -translate-x-1/2 bottom-24 sm:bottom-6 items-center gap-2 h-10 pl-3 pr-2 rounded-full bg-white/55 dark:bg-gray-900/55 backdrop-blur-xl border border-white/50 dark:border-white/10 shadow-lg text-sm font-medium" title="Показать подсказку (Esc)"><span id="cityPlaceMiniName"></span><span class="city-kbd" aria-hidden="true">E</span></button>
 
   <!-- Нижняя панель -->
   <nav id="cityNav" class="city-hud fixed bottom-0 right-0 z-30 flex items-end gap-2 p-3 pointer-events-none">
