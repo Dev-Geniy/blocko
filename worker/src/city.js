@@ -381,6 +381,17 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       return [{ to: 'all', msg: { t: msg.t, room, by: uid } }];
     }
 
+    // подсел к ожидающему за игровым столиком, но выбрал ИИ: сказать ожидающему
+    if (msg.t === 'gameNo') {
+      const to = typeof msg.to === 'string' && UID_RE.test(msg.to) ? msg.to : '';
+      if (!to || to === uid) return err('bad', 'Некому сказать.');
+      const t = now();
+      if (t - (session.lastGameNo || 0) < 3000) return [];
+      session.lastGameNo = t;
+      const table = Math.max(0, Math.min(9, Math.floor(Number(msg.table) || 0)));
+      return [{ to, msg: { t: 'gameNo', from: uid, name: displayName(uid), table } }];
+    }
+
     if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
 
     if (msg.t === 'urgent') return urgent(uid, msg);
