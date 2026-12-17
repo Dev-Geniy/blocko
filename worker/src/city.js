@@ -41,6 +41,11 @@ const voiceOf = (msg) => ({ sid: typeof msg.sid === 'string' && VOICE_SID.test(m
 const URGENT_GAP = 60 * 60 * 1000; // одному человеку — не чаще раза в час
 const URGENT_DAY = 10; // от одного человека — не больше 10 в день
 const URGENT_MAX = 500;
+// Стук в кабинет и приглашения: knock — стучу, meet — зову в переговорную, come — зову к себе
+const KNOCK_KINDS = ['knock', 'meet', 'come'];
+const KNOCK_ANS = ['in', 'later', 'go'];
+const KNOCK_GAP = 15 * 1000; // одному и тому же — не чаще раза в 15 секунд
+const TASK_DAY = 60; // уведомлений о новых задачах от одного человека в день
 
 export function createCityLogic({ boardId, store, db, verify, now = () => Date.now(), peers = () => [], notify = async () => false }) {
   let state = null;
@@ -120,6 +125,59 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
   }
 
   const err = (code, text) => [{ to: 'self', msg: { t: 'err', code, text } }];
+  const memberOf = (id) => { const b = work.board || {}; return !!id && (id === b.owner || (b.members || []).includes(id)); };
+  const online = (id) => peers().some((p) => p.uid === id);
+
+  /** Постучать в кабинет, позвать в переговорную или к себе: живое сообщение коллеге в офисе */
+  function knock(uid, msg) {
+    const to = String(msg.to || '');
+    const kind = KNOCK_KINDS.includes(msg.kind) ? msg.kind : 'knock';
+    if (!to || to === uid || !memberOf(to)) return err('bad', 'Этого человека нет в проекте.');
+    if (!online(to)) return err('away', 'Коллеги сейчас нет в офисе. Напишите ему в чат.');
+    const k = state.knocks || (state.knocks = {});
+    const t = now(), pair = `${uid}>${to}:${kind}`;
+    if (k[pair] && t - k[pair] < KNOCK_GAP) return err('often', 'Вы только что звали. Подождите ответа.');
+    k[pair] = t;
+    for (const key of Object.keys(k)) if (t - k[key] >= KNOCK_GAP) delete k[key];
+    return [
+      { to, msg: { t: 'knock', from: uid, name: displayName(uid), kind } },
+      { to: 'self', msg: { t: 'knockSent', to, kind } },
+    ];
+  }
+
+  function knockAns(uid, msg) {
+    const to = String(msg.to || '');
+    const kind = KNOCK_KINDS.includes(msg.kind) ? msg.kind : 'knock';
+    const ans = KNOCK_ANS.includes(msg.ans) ? msg.ans : 'later';
+    if (!to || to === uid || !memberOf(to)) return err('bad', 'Этого человека нет в проекте.');
+    return [{ to, msg: { t: 'knockAns', from: uid, name: displayName(uid), kind, ans } }];
+  }
+
+  /** Новая задача из офиса: исполнитель в офисе — видит сразу, нет — получает в Telegram */
+  async function taskPing(uid, msg) {
+    const to = String(msg.to || '');
+    const title = String(msg.title || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const cardId = typeof msg.card === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(msg.card) ? msg.card : '';
+    if (!to || to === uid || !memberOf(to)) return err('bad', 'Этого человека нет в проекте.');
+    if (!title) return [];
+    const d = state.taskDays || (state.taskDays = {});
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const mine = d[uid] && d[uid].d === day ? d[uid] : { d: day, n: 0 };
+    if (mine.n >= TASK_DAY) return [];
+    d[uid] = { d: day, n: mine.n + 1 };
+    for (const key of Object.keys(d)) if (d[key].d !== day) delete d[key];
+    await save();
+    const ping = { t: 'task', from: uid, name: displayName(uid), title, card: cardId };
+    if (online(to)) return [{ to, msg: ping }, { to: 'self', msg: { t: 'taskSent', to, live: true } }];
+    const b = work.board || {};
+    const ok = await notify(to, {
+      title: `Новая задача от ${displayName(uid)} · ${String(b.title || 'Blocko').slice(0, 80)}`,
+      body: title,
+      url: `board.html?b=${encodeURIComponent(boardId)}${cardId ? `&c=${encodeURIComponent(cardId)}` : ''}`,
+      button: 'Открыть задачу',
+    }).catch(() => false);
+    return [{ to: 'self', msg: { t: 'taskSent', to, live: false, tg: !!ok } }];
+  }
   const econMsg = (uid) => ({ t: 'econ', econ: econView(uid) });
 
   function charge(uid, price) {
@@ -216,6 +274,9 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
 
     if (msg.t === 'urgent') return urgent(uid, msg);
+    if (msg.t === 'knock') return knock(uid, msg);
+    if (msg.t === 'knockAns') return knockAns(uid, msg);
+    if (msg.t === 'task') return taskPing(uid, msg);
 
     if (msg.t === 'urgentOff') {
       player(uid).noUrgent = !!msg.off;

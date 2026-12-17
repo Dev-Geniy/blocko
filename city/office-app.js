@@ -102,7 +102,7 @@ const S = {
   cam: 'third', me: null, pos: { x: 0, z: 0 }, rot: 0, moving: false,
   people: new Map(), // uid → {name, status, mesh, live, target, pres, walk}
   presLoaded: false,
-  office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0,
+  office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0, letIn: {}, letGuests: {}, invite: null,
   placeKey: '', placeHidden: '', prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
   level: 0, // 0 — площадь и лобби, дальше — этаж офиса текущего проекта (у каждого проекта свой)
@@ -684,7 +684,19 @@ function plateState(uid, now) {
 function doorLocked(i, uid) {
   const owner = S.cabUid && S.cabUid[i];
   if (!owner || owner === uid) return false;
-  return plateState(owner, Date.now()) === 'dnd';
+  const now = Date.now();
+  // хозяин сказал «Войдите»: у гостя и у хозяина дверь открыта 2 минуты
+  if (owner === S.uid ? (S.letGuests[uid] || 0) > now : uid === S.uid && (S.letIn[owner] || 0) > now) return false;
+  return plateState(owner, now) === 'dnd' || ownerInside(owner, i);
+}
+/** Хозяин у себя в кабинете: тогда дверь закрыта и в неё стучат */
+function ownerInside(owner, i) {
+  if (owner === S.uid) return S.zone === `c${i}`;
+  const p = S.people.get(owner);
+  if (!p || !p.live) return false;
+  const g = p.target && typeof p.target.g === 'string' ? p.target.g.split(':')[1] : '';
+  if (g) return g === `c${i}`;
+  return !!(S.office && S.office.zoneOf && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === `c${i}`);
 }
 /** Владелец проекта: ему стол и кабинет руководителя (в демо это вы) */
 const isBoss = () => !!(S.board && S.uid && S.board.owner === S.uid);
@@ -868,7 +880,7 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users' };
+const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users' };
 
 /** Что рядом с героем: ближайшее из мест и коллег (у каждого места свой радиус) */
 function nearPlace() {
@@ -894,6 +906,8 @@ function nearPlace() {
     offer({ type: 'lift', key: 'office' }, r.elevator, 3);
     offer({ type: 'screen', key: `s${S.screenTab}` }, r.screenSpot, 3.2);
     for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}` }, d.seat, 1.9);
+    // закрытая дверь чужого кабинета: постучать
+    if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
@@ -991,6 +1005,7 @@ function placeActions(type, near = {}) {
       note = mine ? 'Ваш кабинет. На компьютере — настоящая доска проекта. Календарь, задачи, листочки и часы на стене открываются нажатием.' : 'Кабинет пока свободен: можно поработать здесь. На компьютере — настоящая доска проекта.';
       acts.push(act('Сесть за компьютер', () => sitAt(d), { main: true, disabled: d.busy && !mine }));
       if (mine && owner) acts.push(act('Обустроить кабинет', openCabinetSetup));
+      if (owner && !mine && canAssign()) acts.push(act('Поставить задачу', () => openNewTask(owner)));
       // Стол руководителя: экран команды — кто в работе, над чем, отчёты за день (workday.js)
       if (d.boss && WD && !DEMO && S.board && S.board.owner === S.uid) acts.push(act('Экран команды', () => WD.openTeam(S.boardId, 'now')));
       break;
@@ -1012,11 +1027,26 @@ function placeActions(type, near = {}) {
       if (drawers) acts.push(act('Кто в сети', () => { if (!drawers.state().open.includes('online')) drawers.toggleList('online'); }, { main: true }));
       break;
     }
+    case 'door': {
+      const owner = S.cabUid ? S.cabUid[near.cab] : '';
+      const q = S.people.get(owner);
+      const who = q ? q.name : 'Коллега';
+      const dnd = plateState(owner, Date.now()) === 'dnd';
+      name = `Кабинет: ${who}`;
+      note = dnd ? `${who} просит не беспокоить. Лучше написать — ответит, когда освободится.` : `${who} у себя, дверь закрыта. Постучите — откроет или ответит «чуть позже».`;
+      if (!dnd) acts.push(act('Постучать', () => knockTo(owner, 'knock'), { main: true }));
+      acts.push(act('Написать', () => openMessage(owner), { main: dnd }));
+      if (canAssign()) acts.push(act('Поставить задачу', () => openNewTask(owner)));
+      break;
+    }
     case 'person': {
       const q = S.people.get(near.uid);
       name = q ? q.name : 'Коллега';
       note = q ? statusLine(q) : '';
       acts.push(act('Написать', () => openMessage(near.uid), { main: true }));
+      if (S.room) acts.push(act('Позвать в переговорную', () => knockTo(near.uid, 'meet')));
+      if (S.room && myCab() >= 0) acts.push(act('Зайти ко мне', () => knockTo(near.uid, 'come')));
+      if (canAssign()) acts.push(act('Поставить задачу', () => openNewTask(near.uid)));
       if (canCall()) acts.push(act('Позвонить', () => callPerson(near.uid)));
       if (S.room && !DEMO && games()) acts.push(act('Позвать играть', () => inviteToPlay(near.uid)));
       break;
@@ -1093,6 +1123,11 @@ function onRoom(m) {
     renderPlace(true);
   }
   if (m.t === 'err') { toast(m.text || 'Не получилось.'); }
+  if (m.t === 'knock') onKnock(m);
+  if (m.t === 'knockAns') onKnockAns(m);
+  if (m.t === 'knockSent') toast(m.kind === 'knock' ? 'Постучали. Ждём ответа…' : m.kind === 'meet' ? 'Позвали в переговорную. Ждём ответа…' : 'Позвали к вам в кабинет. Ждём ответа…');
+  if (m.t === 'task') onTaskPing(m);
+  if (m.t === 'taskSent') toast(m.live ? 'Задача поставлена, коллега увидел её в офисе.' : m.tg ? 'Задача поставлена, уведомление ушло в Telegram.' : 'Задача поставлена. Коллега увидит её в «Моих задачах».');
   if (m.t === 'urgentOk') { closeSheet(); toast(`Срочное для ${S.pendingUrgent || 'коллеги'} ушло в Telegram.`); }
   if (m.t === 'prefs') { S.prefs = { noUrgent: !!m.noUrgent }; toast(m.noUrgent ? 'Срочные сообщения из офиса выключены.' : 'Срочные сообщения из офиса включены.'); }
   if (m.t === 'join') {
@@ -1890,6 +1925,185 @@ async function sendDm(other, text) {
   return true;
 }
 
+// ---------- стук в кабинет, приглашения, задачи из офиса ----------
+const canAssign = () => {
+  if (DEMO) return true;
+  const b = S.board || {};
+  return !!S.uid && (b.owner === S.uid || ((b.users || {})[S.uid] || {}).role === 'editor');
+};
+const personName = (uid) => { const p = S.people.get(uid); return (p && p.name) || ((((S.board || {}).users || {})[uid] || {}).name) || 'Коллега'; };
+
+function knockTo(uid, kind) {
+  if (DEMO) { demoKnock(uid, kind); return; }
+  send({ t: 'knock', to: uid, kind });
+}
+function demoKnock(uid, kind) {
+  toast(kind === 'knock' ? 'Постучали. Ждём ответа…' : 'Позвали. Ждём ответа…');
+  setTimeout(() => onKnockAns({ from: uid, name: personName(uid), kind, ans: kind === 'knock' ? 'in' : 'go' }), 1800);
+}
+
+/** Тук-тук: короткий звук, чтобы стук заметили и с выключенным экраном офиса */
+function knockSound() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = S.knockCtx || (S.knockCtx = new AC());
+    if (ctx.state === 'suspended') ctx.resume();
+    [0, 0.18].forEach((dt) => {
+      const t = ctx.currentTime + dt, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.08);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.15);
+    });
+  } catch (e) { /* без звука */ }
+}
+
+/** Карточка сверху: кто стучит или зовёт, и две кнопки ответа */
+function askCard(html, buttons, ms = 45000) {
+  let box = $('cityAsk');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'cityAsk';
+    box.className = 'city-hud fixed z-50 left-1/2 -translate-x-1/2 top-20 w-[min(92vw,380px)] rounded-2xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-xl border border-gray-200 dark:border-gray-800 shadow-2xl p-4';
+    box.setAttribute('role', 'alertdialog');
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<div class="text-sm">${html}</div><div class="mt-3 flex gap-2"></div>`;
+  const row = box.lastElementChild;
+  const close = () => { box.classList.add('hidden'); clearTimeout(S.askTimer); };
+  buttons.forEach((b, k) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'city-act flex-1' + (k === 0 ? ' is-main' : '');
+    el.innerHTML = `<span>${esc(b.label)}</span>`;
+    el.addEventListener('click', () => { close(); b.onClick(); });
+    row.appendChild(el);
+  });
+  box.classList.remove('hidden');
+  clearTimeout(S.askTimer);
+  S.askTimer = setTimeout(close, ms);
+  icons();
+}
+
+function onKnock(m) {
+  knockSound();
+  const who = esc(m.name || personName(m.from));
+  const answer = (ans) => {
+    if (ans === 'in') S.letGuests[m.from] = Date.now() + 120000;
+    if (ans === 'go') goInvite(m.from, m.kind, m.name);
+    send({ t: 'knockAns', to: m.from, kind: m.kind, ans });
+  };
+  if (m.kind === 'knock') {
+    askCard(`<b>${who}</b> стучит в ваш кабинет.`, [{ label: 'Войдите', onClick: () => answer('in') }, { label: 'Чуть позже', onClick: () => answer('later') }]);
+  } else {
+    askCard(m.kind === 'meet' ? `<b>${who}</b> зовёт вас в переговорную.` : `<b>${who}</b> зовёт вас к себе в кабинет.`,
+      [{ label: 'Иду', onClick: () => answer('go') }, { label: 'Чуть позже', onClick: () => answer('later') }]);
+  }
+}
+
+function onKnockAns(m) {
+  const who = m.name || personName(m.from);
+  if (m.ans === 'later') { toast(`${who}: «Чуть позже». Можно написать сообщение.`); return; }
+  if (m.kind === 'knock') {
+    S.letIn[m.from] = Date.now() + 120000;
+    knockSound();
+    toast(`${who}: «Войдите». Дверь открыта.`);
+  } else toast(m.kind === 'meet' ? `${who} идёт в переговорную.` : `${who} идёт к вам.`);
+  renderPlace(true);
+}
+
+/** Согласился прийти: стрелка ведёт в переговорную или к кабинету коллеги */
+function goInvite(from, kind, name) {
+  const r = S.office;
+  if (!r) return;
+  let pt = null, text = '';
+  if (kind === 'meet') {
+    const mt = r.plan.meeting;
+    pt = { x: r.x + (mt.x1 + mt.x2) / 2, z: r.z + (mt.z1 + mt.z2) / 2 };
+    text = 'Вас ждут в переговорной';
+  } else {
+    const i = S.cabOf && S.cabOf.has(from) ? S.cabOf.get(from) : -1;
+    const ds = i >= 0 && r.doorSpots ? r.doorSpots.find((d) => d.i === i) : null;
+    if (ds) { pt = { x: ds.x, z: ds.z }; S.letIn[from] = Date.now() + 5 * 60000; }
+    text = `Вас ждёт ${name || personName(from)} в своём кабинете`;
+  }
+  if (!pt) return;
+  S.invite = { pt, level: r.level, text, until: Date.now() + 5 * 60000 };
+}
+
+function onTaskPing(m) {
+  knockSound();
+  askCard(`<b>${esc(m.name || personName(m.from))}</b> поставил(а) вам задачу:<br><span class="font-semibold">«${esc(m.title)}»</span>`,
+    [{ label: 'Открыть', onClick: () => openPc(`board.html?b=${encodeURIComponent(S.boardId)}${m.card ? `&c=${encodeURIComponent(m.card)}` : ''}`) }, { label: 'Позже', onClick: () => {} }], 60000);
+  if (drawers) drawers.refresh('cards');
+}
+
+/** Новая задача из офиса: ответственный уже выбран (тот, к кому подошли) */
+function openNewTask(uid) {
+  const who = personName(uid);
+  const tab = S.tabs[S.screenTab] || S.tabs[0];
+  const cols = ((S.board && S.board.columns) || []).filter((c) => !c.archived && (S.board.spaces || []).find((sp) => sp.id === String(c.spaceId || 'default') && sp.type === 'crm') == null);
+  const sorted = tab ? [...cols.filter((c) => String(c.spaceId || 'default') === tab.id), ...cols.filter((c) => String(c.spaceId || 'default') !== tab.id)] : cols;
+  if (!sorted.length) { toast('В проекте пока нет колонок. Создайте колонку на доске.'); return; }
+  const spaceName = (c) => { const sp = (S.board.spaces || []).find((x) => x.id === String(c.spaceId || 'default')); return sp && sp.name ? `${sp.name} · ` : ''; };
+  openSheet(`Новая задача · ${who}`, `<form id="ntForm" class="grid gap-3">
+    <input id="ntTitle" maxlength="300" required placeholder="Что сделать" class="w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+    <textarea id="ntDesc" rows="3" maxlength="5000" placeholder="Подробности (необязательно)" class="w-full rounded-xl bg-gray-100 dark:bg-gray-800 p-3 outline-none focus:ring-4 focus:ring-blue-500/20"></textarea>
+    <div class="grid grid-cols-2 gap-2">
+      <label class="text-xs text-gray-500">Колонка<select id="ntCol" class="mt-1 w-full h-10 rounded-lg bg-gray-100 dark:bg-gray-800 px-2 text-sm text-gray-900 dark:text-gray-100">${sorted.map((c) => `<option value="${esc(String(c.id))}">${esc(spaceName(c) + (c.name || 'Колонка'))}</option>`).join('')}</select></label>
+      <label class="text-xs text-gray-500">Срок<input id="ntDue" type="date" class="mt-1 w-full h-10 rounded-lg bg-gray-100 dark:bg-gray-800 px-2 text-sm text-gray-900 dark:text-gray-100" /></label>
+    </div>
+    <label class="flex items-center gap-2 text-sm"><input id="ntChat" type="checkbox" checked class="accent-blue-600" /> Написать в чат проекта</label>
+    <p class="text-xs text-gray-500">Ответственный: <b>${esc(who)}</b>. Коллега в офисе — увидит сразу, нет — получит уведомление в Telegram и чат.</p>
+    <button id="ntSave" type="submit" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">Поставить задачу</button>
+  </form>`);
+  $('ntTitle').focus();
+  $('ntForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const title = $('ntTitle').value.replace(/\s+/g, ' ').trim();
+    if (!title) return;
+    const btn = $('ntSave'); btn.disabled = true;
+    try {
+      const cardId = await createTask(uid, { title, description: $('ntDesc').value.trim(), columnId: $('ntCol').value, dueDate: $('ntDue').value || '' });
+      if ($('ntChat').checked) postTaskToChat(uid, title).catch(() => {});
+      closeSheet();
+      if (DEMO) toast(`Задача для ${who} поставлена.`);
+      else send({ t: 'task', to: uid, title, card: cardId });
+    } catch (e) {
+      btn.disabled = false;
+      toast(e && e.code === 'permission-denied' ? 'Нет прав ставить задачи в этом проекте.' : 'Задача не сохранилась. Проверьте интернет.');
+    }
+  });
+}
+
+async function createTask(uid, t) {
+  const col = ((S.board && S.board.columns) || []).find((c) => String(c.id) === String(t.columnId));
+  const columnId = col ? col.id : t.columnId;
+  const cardId = `card_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+  const me = ((S.board || {}).users || {})[S.uid] || {};
+  const order = (S.cards || []).filter((c) => String(c.columnId) === String(columnId)).length;
+  const card = {
+    title: t.title, description: t.description, tags: [`tag_user_${uid}`], dueDate: t.dueDate, priority: 'normal',
+    author: { id: S.uid, name: me.name || S.name || 'Участник', avatar: me.avatar || null, customAvatar: me.customAvatar || null, badgeStatus: me.badgeStatus || 'none', badgeConfig: me.badgeConfig || null }, archived: false, columnId, order, comments: [], checklist: [],
+    image: null, imageThumb: null, youtubeRaw: null, youtubeEmbed: null, storyPoints: null, createdAt: new Date().toISOString(), via: 'office',
+  };
+  if (DEMO) { S.cards = [...(S.cards || []), { id: cardId, ...card }]; drawScreen(); if (drawers) drawers.refresh('cards'); return cardId; }
+  await db.collection('boards').doc(S.boardId).collection('cards').doc(cardId).set({ ...card, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  return cardId;
+}
+
+async function postTaskToChat(uid, title) {
+  if (DEMO || !S.boardId) return;
+  const users = (S.board && S.board.users) || {};
+  const u = users[S.uid] || {};
+  const who = personName(uid);
+  await db.collection('boards').doc(S.boardId).collection('chat').doc().set({
+    text: `@${who} новая задача: «${title}»`,
+    user: { id: S.uid, name: u.name || S.name || 'Участник', avatar: u.avatar || null, customAvatar: u.customAvatar || null, badgeStatus: u.badgeStatus || null, badgeConfig: u.badgeConfig || null },
+    likes: [], clientTs: Date.now(), mentions: [uid],
+    timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
 function openMessage(uid) {
   const p = S.people.get(uid);
   if (!p) return;
@@ -2104,7 +2318,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { onRoom, openNewTask, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -2204,6 +2418,14 @@ const beacon = new THREE.Group();
 
 /** Следующий шаг новичка: ресепшен → офис → свободный стол. Освоился — подсказок больше нет */
 function goalNow() {
+  const inv = S.invite;
+  if (inv && S.me && !S.atPc) {
+    if (Date.now() > inv.until) S.invite = null;
+    else if (S.room === S.office && S.level === inv.level) {
+      if (Math.hypot(S.pos.x - inv.pt.x, S.pos.z - inv.pt.z) < 2.2) S.invite = null;
+      else return inv;
+    } else return { pt: S.room ? S.room.elevator : tower.elevator, level: S.level, text: `${inv.text}: сначала на лифте в офис` };
+  }
   if (S.atPc || !S.me || (steps.office && steps.desk)) return null;
   if (!S.room) {
     if (!steps.office) return { pt: tower.reception, level: 0, text: 'Подойдите к ресепшену: оттуда лифт в офис команды' };

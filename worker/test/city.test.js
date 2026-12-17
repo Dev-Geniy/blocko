@@ -376,3 +376,34 @@ test('зоны офиса: шаги внутри зоны — только со�
   const bad = await r.send(a.s, { t: 'pos', x: 1, z: 1, r: 0, m: 'walk', g: '<script>' });
   assert.equal(bad[0].to, 'others', 'непонятная зона — как раньше, всем');
 });
+
+test('стук в кабинет, приглашения и новая задача из офиса', async () => {
+  const r = setupRoom();
+  const a = (await r.join('u1')).s;
+  const b = (await r.join('u2')).s;
+  const out = await r.send(a, { t: 'knock', to: 'u2', kind: 'knock' });
+  const toB = out.find((o) => o.to === 'u2');
+  assert.deepEqual(toB.msg, { t: 'knock', from: 'u1', name: toB.msg.name, kind: 'knock' });
+  assert.equal(self(out)[0].t, 'knockSent');
+  // сразу ещё раз — рано
+  assert.equal(self(await r.send(a, { t: 'knock', to: 'u2', kind: 'knock' }))[0].code, 'often');
+  // позвать в переговорную — другой вид, можно
+  assert.equal((await r.send(a, { t: 'knock', to: 'u2', kind: 'meet' })).find((o) => o.to === 'u2').msg.kind, 'meet');
+  r.clock.now += 16000;
+  assert.ok((await r.send(a, { t: 'knock', to: 'u2' })).find((o) => o.to === 'u2'));
+  // u3 не в офисе, чужого нет в проекте
+  assert.equal(self(await r.send(a, { t: 'knock', to: 'u3' }))[0].code, 'away');
+  assert.equal(self(await r.send(a, { t: 'knock', to: 'zz' }))[0].code, 'bad');
+  // ответ
+  const ans = await r.send(b, { t: 'knockAns', to: 'u1', kind: 'knock', ans: 'in' });
+  assert.equal(ans[0].to, 'u1');
+  assert.equal(ans[0].msg.ans, 'in');
+  // задача: в офисе — живое уведомление, нет — Telegram
+  const live = await r.send(a, { t: 'task', to: 'u2', title: 'Сделать отчёт', card: 'card_1' });
+  assert.equal(live.find((o) => o.to === 'u2').msg.title, 'Сделать отчёт');
+  assert.equal(r.sent.length, 0);
+  const off = await r.send(b, { t: 'task', to: 'u3', title: 'Позвонить', card: 'card_2' });
+  assert.equal(self(off)[0].live, false);
+  assert.equal(r.sent[0].uid, 'u3');
+  assert.ok(r.sent[0].url.includes('c=card_2'));
+});
