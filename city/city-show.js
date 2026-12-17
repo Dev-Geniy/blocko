@@ -143,27 +143,44 @@
    * Презентация — на весь экран, говорящий — окошком в углу. Без презентации: говорящий крупно, остальные камеры — полоской снизу.
    */
   function stageLayout({ W, H, present, speaker, faces }) {
-    const list = [...new Set(faces || [])];
+    // камеры — квадратиками, все одинаковые; говорящий — с зелёной рамкой и первым
+    let list = [...new Set(faces || [])];
+    if (speaker && list.includes(speaker)) list = [speaker, ...list.filter((u) => u !== speaker)];
     const out = [];
-    const m = Math.round(H * 0.025);
-    if (present) {
-      out.push({ kind: 'present', x: 0, y: 0, w: W, h: H });
-      const pip = speaker || list[0]; // никто не говорит — в углу первая камера
-      if (pip) {
-        const w = Math.round(W * 0.24), h = Math.round(w * 9 / 16);
-        out.push({ kind: 'person', uid: pip, x: W - w - m, y: H - h - m, w, h, talk: pip === speaker });
+    const m = Math.round(H * 0.02);
+    const grid = (ids, x0, y0, w0, h0) => {
+      const n = ids.length;
+      if (!n) return;
+      const cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+      const rows = Math.ceil(n / cols);
+      // плитка 16:9, вписанная в ячейку
+      let tw = (w0 - m * (cols + 1)) / cols, th = tw * 9 / 16;
+      const maxH = (h0 - m * (rows + 1)) / rows;
+      if (th > maxH) { th = maxH; tw = th * 16 / 9; }
+      tw = Math.floor(tw); th = Math.floor(th);
+      const gh = rows * th + (rows - 1) * m;
+      let y = Math.round(y0 + (h0 - gh) / 2);
+      for (let r = 0; r < rows; r++) {
+        const row = ids.slice(r * cols, r * cols + cols);
+        const gw = row.length * tw + (row.length - 1) * m;
+        let x = Math.round(x0 + (w0 - gw) / 2);
+        for (const u of row) { out.push({ kind: 'person', uid: u, x, y, w: tw, h: th, talk: u === speaker }); x += tw + m; }
+        y += th + m;
       }
+    };
+    if (present) {
+      // показ экрана крупно, камеры — столбиком справа (до 4)
+      const side = list.slice(0, 4);
+      if (!side.length) { out.push({ kind: 'present', x: 0, y: 0, w: W, h: H }); return out; }
+      const sw = Math.round(W * 0.22);
+      out.push({ kind: 'present', x: 0, y: 0, w: W - sw - m * 2, h: H });
+      const th = Math.min(Math.floor(sw * 9 / 16), Math.floor((H - m * (side.length + 1)) / side.length));
+      const tw = Math.floor(th * 16 / 9);
+      let y = Math.round((H - (side.length * th + (side.length - 1) * m)) / 2);
+      for (const u of side) { out.push({ kind: 'person', uid: u, x: W - tw - m, y, w: tw, h: th, talk: u === speaker }); y += th + m; }
       return out;
     }
-    const main = speaker || list[0];
-    if (!main) return out;
-    const rest = list.filter((u) => u !== main).slice(0, 5);
-    if (!rest.length) { out.push({ kind: 'person', uid: main, x: 0, y: 0, w: W, h: H, talk: main === speaker }); return out; }
-    const th = Math.round(H * 0.22), tw = Math.round(th * 16 / 9);
-    out.push({ kind: 'person', uid: main, x: 0, y: 0, w: W, h: H - th - m * 2, talk: main === speaker });
-    const total = rest.length * tw + (rest.length - 1) * m;
-    let x = Math.round((W - total) / 2);
-    for (const u of rest) { out.push({ kind: 'person', uid: u, x, y: H - th - m, w: tw, h: th, talk: false }); x += tw + m; }
+    grid(list.slice(0, 16), 0, 0, W, H);
     return out;
   }
 

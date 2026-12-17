@@ -65,21 +65,27 @@ test('разговор: кто говорит и раскладка экрана
   // все молчат — последний говоривший остаётся
   assert.equal(B.pickSpeaker({}, st, 9000).uid, 'b');
   assert.equal(B.pickSpeaker({}, null, 9000), null);
-  // презентация и говорящий в углу
+  // презентация крупно, камеры столбиком справа
   let L = B.stageLayout({ W: 1280, H: 720, present: true, speaker: 'a', faces: ['a', 'b'] });
-  assert.deepEqual(L.map((t) => t.kind), ['present', 'person']);
-  assert.ok(L[1].x + L[1].w <= 1280 && L[1].y + L[1].h <= 720);
-  // без презентации: говорящий крупно, остальные полоской
+  assert.deepEqual(L.map((t) => t.kind), ['present', 'person', 'person']);
+  assert.ok(L[0].x + L[0].w <= L[1].x, 'показ не закрывает камеры');
+  for (const t of L) assert.ok(t.x >= 0 && t.x + t.w <= 1280 && t.y >= 0 && t.y + t.h <= 720);
+  // без презентации: все камеры квадратиками одного размера, говорящий первый и с рамкой
   L = B.stageLayout({ W: 1280, H: 720, present: false, speaker: 'b', faces: ['a', 'b', 'c'] });
   assert.equal(L[0].uid, 'b'); assert.equal(L[0].talk, true);
   assert.deepEqual(L.slice(1).map((t) => t.uid), ['a', 'c']);
-  for (const t of L) assert.ok(t.x >= 0 && t.x + t.w <= 1280 && t.y + t.h <= 720);
+  assert.ok(L.every((t) => t.w === L[0].w && t.h === L[0].h));
+  for (const t of L) assert.ok(t.x >= 0 && t.x + t.w <= 1280 && t.y >= 0 && t.y + t.h <= 720);
+  // плитки не перекрываются, даже когда камер много
+  L = B.stageLayout({ W: 1280, H: 720, present: false, speaker: null, faces: Array.from({ length: 10 }, (_, i) => `u${i}`) });
+  assert.equal(L.length, 10);
+  for (const a of L) for (const b of L) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y);
   assert.deepEqual(B.stageLayout({ W: 1280, H: 720, present: false, speaker: null, faces: [] }), []);
   const f = B.fitRect(1920, 1080, { x: 0, y: 0, w: 100, h: 100 }, true);
   assert.ok(f.w >= 100 && f.h >= 100);
 });
 
-test('разговор: при показе без говорящего в углу первая камера', () => {
+test('разговор: при показе без говорящего справа первая камера', () => {
   const B = require('../city/city-show.js');
   const L = B.stageLayout({ W: 1280, H: 720, present: true, speaker: null, faces: ['x'] });
   assert.equal(L[1].uid, 'x'); assert.equal(L[1].talk, false);
