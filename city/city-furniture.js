@@ -171,6 +171,18 @@ export function floorLamp() {
   return g;
 }
 
+/** Приставной круглый столик с настольной лампой (у дивана в кабинете руководителя) */
+export function sideTable() {
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.04, 20), mat(C.woodDark, { roughness: 0.4 }));
+  top.position.y = 0.58; top.castShadow = true;
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.56, 8), mat(C.dark)); leg.position.y = 0.28;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.03, 16), mat(C.dark)); foot.position.y = 0.015;
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.18, 14, 1, true), glowMat()); shade.position.set(0.05, 0.92, -0.04);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), mat(0xb08d57, { metalness: 0.7, roughness: 0.3 })); stem.position.set(0.05, 0.74, -0.04);
+  const book = block(0.18, 0.04, 0.24, mat(0x7c2d12), -0.08, 0.6, 0.06);
+  return item(0.52, 0.52, top, leg, foot, shade, stem, book);
+}
+
 export function workDesk(w = 1.4) {
   const lid = box(0.5, 0.34, 0.02, screenMat(), 0, 0.95, -0.1);
   lid.rotation.x = -0.25;

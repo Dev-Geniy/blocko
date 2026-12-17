@@ -225,6 +225,14 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     g.add(block(0.26, 0.1, len, mat(T.accent), sp.x, GH + 0.1, cz));
     wall(sp.x, cz, 0.3, len, true);
   }
+  // сплошные стены (у руководителя — южная до двери): толщина внутрь кабинета, на ней висят вещи
+  const walnut = texMat('wood', 2, 0x5b3a26, { roughness: 0.55 });
+  for (const s of plan.solid || []) {
+    const len = s.x2 - s.x1, cx = (s.x1 + s.x2) / 2;
+    g.add(block(len, GH + 0.2, 0.26, mat(T.wall), cx, 0, s.z1 - 0.13));
+    g.add(block(len + 0.02, 0.1, 0.28, mat(T.accent), cx, GH + 0.1, s.z1 - 0.13));
+    wall(cx, s.z1 - 0.13, len, 0.3, true);
+  }
   for (const s of plan.glass) {
     const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1);
     if (len < 0.05) continue;
@@ -419,6 +427,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (c.kind === 'office') o = officeChair(0x334155);
     else if (c.kind === 'armchair' && c.zone === 'hall') o = F.armchair(0x1d4ed8);
     else if (c.kind === 'armchair' && c.zone === 'screen') o = F.armchair(0x64748b);
+    else if (c.kind === 'armchair' && c.zone === 'cabinet') o = F.armchair(c.part === 'desk' ? 0x4a2c1d : 0x1f2937); // кожа: у стола — коньячная
     else if (c.kind === 'chair') o = F.chair();
     else if (c.kind === 'pouf') o = pouf(c.side ? 0xf59e0b : 0x14b8a6);
     if (!o) continue; // диваны и кресла чилл-зоны ставятся целиком ниже
@@ -443,10 +452,14 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   put([[F.workDesk(0.9), hs.x + hs.w / 2 + 0.8, hs.z - 1.8, Math.PI], [F.plant(1.8), plan.hall.x1 + 0.6, hs.z - 0.2], [F.plant(1.8), plan.hall.x2 - 0.6, hs.z - 0.2], [F.plant(1.5), plan.hall.x1 + 0.6, plan.hall.z1 + 0.7]]);
 
   // кабинет руководителя: диван и столик для разговора, книжный шкаф, растения
-  const cb = plan.cabinet, cs = plan.cabSofa;
+  // кабинет руководителя: свой стиль — орех, тёмная кожа, ковёр под столом и в уголке для приёма
+  const cb = plan.cabinet, cs = plan.cabSofa, BR = plan.bossRoom, bdk = plan.desks[0];
   put([
-    [F.rug(3.4, 2.2, 0x94a3b8), cs.x, cs.z + 1.1, 0, false], [F.sofa(0x1f2937, cs.len), cs.x, cs.z, cs.rot, false], [F.coffeeTable(1.2, 0.6), cs.x, cs.z + 1.35],
-    [F.bookshelf(1.6), cb.x2 - 0.3, cb.z1 + 4.6, -Math.PI / 2], [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.5), cb.x2 - 0.6, cb.z2 - 0.6], [F.floorLamp(), cb.x1 + 0.5, cb.z1 + 0.5],
+    [F.rug(3.4, 4.6, 0x334155), bdk.dx + 0.7, bdk.dz, 0, false],
+    [F.rug(3.6, 3.6, 0x94a3b8), cs.x, cs.z + 1.5, 0, false], [F.sofa(0x1f2937, cs.len), cs.x, cs.z, cs.rot, false], [F.coffeeTable(1.2, 0.6), cs.x, cs.z + 1.35],
+    [F.sideTable(), BR.sideTable.x, BR.sideTable.z],
+    ...BR.shelves.map((sh) => [F.bookshelf(sh.w), sh.x, sh.z, -Math.PI / 2]),
+    [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z2 + 0.9],
   ]);
   // кабинеты сотрудников: растение и торшер в углу у окна
   for (const c of plan.cabins) if (!c.boss) {
@@ -635,36 +648,51 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const genM = { board: basic(gen.board), stick: basic(gen.stick), clock: basic(gen.clock), cal: basic(gen.cal) };
   const wallHits = [];
   const frameM = mat(0x3f3f46, { roughness: 0.6 });
+  // У сотрудников вещи на сплошной стене перед столом; у руководителя — на южной стене у двери (слева от него),
+  // потому что он сидит спиной к стене с логотипом. Картины у руководителя нет: вместо неё стенды с цифрами.
   const cabWall = plan.cabins.map((c) => {
-    const off = c.boss ? 2.4 : 1.85;
+    const ww = c.boss && plan.bossRoom ? plan.bossRoom.workWall : null;
+    const off = 1.85;
     const wx = c.wallX + c.dir * 0.135;
-    const item = (kind, w, h, m, cz, yy) => {
+    const item = (kind, w, h, m, along, yy) => {
       const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-      o.rotation.y = c.dir * Math.PI / 2; o.position.set(wx, yy, cz);
+      if (ww) { o.rotation.y = Math.PI; o.position.set(along, yy, ww.z + 0.005); }
+      else { o.rotation.y = c.dir * Math.PI / 2; o.position.set(wx, yy, along); }
       o.userData.hit = { kind, cab: c.i };
       g.add(o); wallHits.push(o); return o;
     };
+    // где что висит: вдоль стены (z у сотрудника, x у руководителя)
+    const P = ww
+      ? { pic: ww.x1 + 1.2, tasks: ww.x1 + 1.2, cal: ww.x1 + 2.65, stickY: 1.05 }
+      : { pic: c.cz - off, tasks: c.cz, cal: c.cz + off, stickY: 1.25 };
     // картина в рамке
-    const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, c.cz - off, { cast: false }); g.add(fr);
+    if (!ww) { const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, P.pic, { cast: false }); g.add(fr); }
     const picMat = new THREE.MeshBasicMaterial({ map: presetTex(CabK ? CabK.DEF.pic : 'sea') });
-    const pic = item('picture', 1.2, 0.8, picMat, c.cz - off, 2.17);
-    pic.position.x = c.wallX + c.dir * 0.165;
+    const pic = item('picture', 1.2, 0.8, picMat, P.pic, 2.17);
+    if (ww) { pic.visible = false; wallHits.splice(wallHits.indexOf(pic), 1); } else pic.position.x = c.wallX + c.dir * 0.165;
     // настенные часы с городами: над календарём, рисуются по настройкам хозяина кабинета
-    const world = item('worldclock', 1.5, 0.6, new THREE.MeshBasicMaterial({ transparent: true }), c.cz + off, 2.72);
+    const world = ww ? item('worldclock', 1.2, 0.48, new THREE.MeshBasicMaterial({ transparent: true }), P.cal, 2.7)
+      : item('worldclock', 1.5, 0.6, new THREE.MeshBasicMaterial({ transparent: true }), P.cal, 2.72);
     world.visible = false;
     return {
       i: c.i,
       world, worldK: null, worldKey: '',
-      board: item('tasks', 1.6, 0.95, genM.board, c.cz, 2.05),
-      clock: item('clock', 0.62, 0.34, genM.clock, c.cz, 2.78),
-      cal: item('calendar', 0.8, 1.0, genM.cal, c.cz + off, 1.9),
-      stick: item('stickers', 1.04, 0.9, genM.stick, c.cz - off, 1.25),
+      board: item('tasks', 1.6, 0.95, genM.board, P.tasks, 2.05),
+      clock: item('clock', 0.62, 0.34, genM.clock, P.tasks, 2.78),
+      cal: item('calendar', 0.8, 1.0, genM.cal, P.cal, 1.9),
+      stick: item('stickers', 1.04, 0.9, genM.stick, P.pic, P.stickY),
       pic, picMat, picKey: '',
     };
   });
   // «Обустроить кабинет»: облицовка сплошной стены, плафон, мебель (один источник света — в своём кабинете)
   const plainWall = mat(0xffffff);
   const liners = plan.cabins.map((c) => {
+    if (c.boss && plan.bossRoom) {
+      // у руководителя облицовка — на стене с рабочими вещами и стендами
+      const ww = plan.bossRoom.workWall, len = ww.x2 - ww.x1 - 0.06;
+      const o = box(len, 3.15, 0.012, plainWall, (ww.x1 + ww.x2) / 2, 1.6, ww.z + 0.016, { cast: false });
+      g.add(o); return o;
+    }
     const len = c.rect.z2 - c.rect.z1 - 0.06;
     const o = box(0.012, 3.15, len, plainWall, c.wallX + c.dir * 0.126, 1.6, (c.rect.z1 + c.rect.z2) / 2, { cast: false });
     g.add(o); return o;
@@ -900,16 +928,24 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const plTex = new THREE.CanvasTexture(plCanvas); plTex.colorSpace = THREE.SRGBColorSpace; plTex.anisotropy = 4;
   textures.push(plTex);
   const plMat = new THREE.MeshBasicMaterial({ map: plTex });
-  const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x8a5a36, { roughness: 0.45 });
-  g.add(box(pl.stand.w, 0.5, pl.stand.d, oak, pl.x, 0.25, pl.z));
-  g.add(box(0.5, 0.05, 0.25, standM, pl.x, 0.525, pl.z));
-  g.add(box(0.08, 0.35, 0.06, standM, pl.x, 0.7, pl.z + 0.02));
-  g.add(box(pl.w + 0.08, pl.h + 0.08, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), pl.x, 0.88 + pl.h / 2, pl.z));
+  // строится лицом к +z и поворачивается: rot — куда смотрит экран
+  const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
+  const plG = new THREE.Group(); plG.position.set(pl.x, 0, pl.z); plG.rotation.y = pl.rot; g.add(plG);
+  // на стене (wall) — тонкий кронштейн и подсветка за экраном; иначе — тумба
+  const plY = pl.wall ? pl.y : 0.88 + pl.h / 2;
+  if (pl.wall) {
+    plG.add(box(0.5, 0.3, 0.04, standM, 0, plY, -0.02));
+  } else {
+    plG.add(box(pl.stand.w, 0.5, pl.stand.d, oak, 0, 0.25, 0));
+    plG.add(box(0.5, 0.05, 0.25, standM, 0, 0.525, 0));
+    plG.add(box(0.08, 0.35, 0.06, standM, 0, 0.7, -0.02));
+  }
+  plG.add(box(pl.w + 0.08, pl.h + 0.08, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), 0, plY, 0.02));
   const plScreen = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h), plMat);
-  plScreen.rotation.y = pl.rot; plScreen.position.set(pl.x, 0.88 + pl.h / 2, pl.z - 0.03);
+  plScreen.position.set(0, plY, 0.05);
   plScreen.userData.hit = { kind: 'plasma', cab: 0 };
-  g.add(plScreen); wallHits.push(plScreen);
-  wall(pl.x, pl.z, pl.stand.w, pl.stand.d);
+  plG.add(plScreen); wallHits.push(plScreen);
+  if (!pl.wall) { const plTurned = Math.abs(Math.sin(pl.rot)) > 0.5; wall(pl.x, pl.z, plTurned ? pl.stand.d : pl.stand.w, plTurned ? pl.stand.w : pl.stand.d); }
   let plBannerUrl = '', plBannerImg = null;
   function plCover(img) {
     const ctx = plCanvas.getContext('2d');
@@ -945,6 +981,146 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     else paintTasks(plCanvas, plTex, cfg.columns || [], cfg.cards || []);
   }
   function setPlasmaHole(on) { plScreen.material = on ? holeMat : plMat; }
+
+  // ---------- кабинет руководителя: логотип за спиной и стенды с цифрами проекта ----------
+  const BR2 = plan.bossRoom;
+  const bossCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; textures.push(t); return { c, t, ctx: c.getContext('2d') }; };
+  const BF = 'Inter, system-ui, sans-serif';
+  const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+  // стена за спиной: ореховые панели с подсветкой и большой логотип
+  const lw = BR2.logoWall;
+  const cab0 = plan.cabins[0];
+  const panelLen = cab0.rect.z2 - cab0.rect.z1 - 0.1;
+  g.add(box(0.03, 3.0, panelLen, walnut, lw.x + 0.005, 1.5, (cab0.rect.z1 + cab0.rect.z2) / 2, { cast: false }));
+  for (let k = 1; k < 8; k++) g.add(box(0.012, 3.0, 0.03, mat(0x3f2718), lw.x + 0.025, 1.5, cab0.rect.z1 + (panelLen * k) / 8, { cast: false }));
+  const glowStrip = box(0.02, 0.03, lw.w + 0.6, new THREE.MeshBasicMaterial({ color: 0xffe2b0 }), lw.x + 0.03, lw.y + lw.h / 2 + 0.25, lw.z, { cast: false });
+  g.add(glowStrip);
+  const logoK = bossCanvas(1600, 760);
+  const logoMesh = new THREE.Mesh(new THREE.PlaneGeometry(lw.w, lw.w * 760 / 1600), new THREE.MeshBasicMaterial({ map: logoK.t, transparent: true }));
+  logoMesh.rotation.y = Math.PI / 2; logoMesh.position.set(lw.x + 0.04, lw.y, lw.z);
+  logoMesh.userData.hit = { kind: 'logo', cab: 0 };
+  g.add(logoMesh); wallHits.push(logoMesh);
+  let logoKey = '', logoImg = null, logoWant = '', logoFaceNow = null;
+  /** face: { name, mark, img } из BlockoBossWall.logoFace. Своя картинка грузится один раз, до загрузки — знак */
+  function drawLogo(face) {
+    logoFaceNow = face;
+    const ready = !!(face.img && logoImg && logoImg.dataset.src === face.img);
+    const key = JSON.stringify(face) + ready;
+    if (key === logoKey) return;
+    logoKey = key;
+    const { ctx, c } = logoK;
+    ctx.clearRect(0, 0, c.width, c.height);
+    const S = 420, mx = c.width / 2 - S / 2, my = 40;
+    if (face.img && !ready && logoWant !== face.img) {
+      logoWant = face.img;
+      const im = new Image(); im.crossOrigin = 'anonymous'; im.dataset.src = face.img;
+      im.onload = () => { if (logoWant !== im.dataset.src) return; logoImg = im; if (logoFaceNow) drawLogo(logoFaceNow); };
+      im.src = face.img;
+    }
+    if (ready) {
+      const k = Math.min(S / logoImg.width, S / logoImg.height);
+      ctx.drawImage(logoImg, c.width / 2 - logoImg.width * k / 2, my + S / 2 - logoImg.height * k / 2, logoImg.width * k, logoImg.height * k);
+    } else {
+      // знак: латунная рамка, тёмно-синий квадрат, буквы проекта
+      const gr = ctx.createLinearGradient(mx, my, mx + S, my + S); gr.addColorStop(0, '#1e3a8a'); gr.addColorStop(1, '#0f172a');
+      ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(mx - 10, my - 10, S + 20, S + 20, 96); ctx.fill();
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.fill();
+      ctx.fillStyle = '#f5e6c4'; ctx.font = `800 ${face.mark.length > 1 ? 200 : 240}px ${BF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(face.mark, c.width / 2, my + S / 2 + 10);
+    }
+    ctx.fillStyle = '#f5e6c4'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    let fs = 150;
+    ctx.font = `700 ${fs}px ${BF}`;
+    while (fs > 60 && ctx.measureText(face.name).width > c.width - 80) { fs -= 6; ctx.font = `700 ${fs}px ${BF}`; }
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 12;
+    ctx.fillText(cut(ctx, face.name, c.width - 60), c.width / 2, my + S + 60 + fs * 0.8);
+    ctx.shadowBlur = 0;
+    logoK.t.needsUpdate = true;
+  }
+  // стенды аналитики на ножках: по левую руку от руководителя, лицом в комнату
+  const steel = mat(0x27272a, { roughness: 0.4, metalness: 0.6 });
+  const statK = BR2.stands.map((st, k) => {
+    const sg = new THREE.Group(); sg.position.set(st.x, 0, st.z); sg.rotation.y = st.rot; g.add(sg);
+    sg.add(box(st.w * 0.7, 0.03, st.d, steel, 0, 0.015, 0));
+    for (const sx of [-1, 1]) sg.add(box(0.04, st.y + st.h / 2, 0.04, steel, sx * (st.w / 2 - 0.12), (st.y + st.h / 2) / 2, -0.02));
+    sg.add(box(st.w + 0.06, st.h + 0.06, 0.04, mat(0x1c1917, { roughness: 0.4, metalness: 0.3 }), 0, st.y, 0.01));
+    const K = bossCanvas(720, 480);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(st.w, st.h), new THREE.MeshBasicMaterial({ map: K.t }));
+    m.position.set(0, st.y, 0.035);
+    m.userData.hit = { kind: 'stat', cab: 0, k };
+    sg.add(m); wallHits.push(m);
+    wall(st.x, st.z, st.w, st.d);
+    return K;
+  });
+  const STAT_TITLE = ['Сводка', 'Команда', 'План недели'];
+  function statFrame(K, k) {
+    const { ctx, c } = K;
+    const gr = ctx.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#111827');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#d4b06a'; ctx.fillRect(32, 34, 8, 34);
+    ctx.fillStyle = '#f8fafc'; ctx.font = `700 32px ${BF}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(tr(STAT_TITLE[k]), 54, 52);
+    return ctx;
+  }
+  let statKey = '';
+  /** f — из BlockoBossWall.faces: summary, team, plan */
+  function drawStats(f) {
+    const key = JSON.stringify(f);
+    if (key === statKey) return;
+    statKey = key;
+    const W = 720;
+    const big = (ctx, n, label, x, y, col) => {
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = col; ctx.font = `800 64px ${BF}`; ctx.fillText(String(n), x, y);
+      const w = ctx.measureText(String(n)).width;
+      ctx.fillStyle = '#94a3b8'; ctx.font = `500 22px ${BF}`; ctx.fillText(cut(ctx, tr(label), (x > 100 ? W - x : 640) - w - 20), x + w + 12, y - 6);
+    };
+    // 1. сводка: в работе и выполнено; специалисты; просрочено
+    {
+      const ctx = statFrame(statK[0], 0), sm = f.summary;
+      big(ctx, sm.doing, 'в работе', 36, 170, '#60a5fa');
+      big(ctx, sm.doneWeek, 'выполнено за 7 дней', 370, 170, '#4ade80');
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(36, 200, W - 72, 2);
+      big(ctx, sm.people, `${tr('специалистов в работе из')} ${sm.team}`, 36, 290, '#f8fafc');
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(36, 320, W - 72, 2);
+      big(ctx, sm.overdue, sm.overdue ? 'задач просрочено' : 'просроченных задач нет', 36, 410, sm.overdue ? '#f87171' : '#94a3b8');
+      statK[0].t.needsUpdate = true;
+    }
+    // 2. команда: имя и направление; в работе; выполнено за неделю (в срок %)
+    {
+      const ctx = statFrame(statK[1], 1);
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#64748b'; ctx.font = `500 18px ${BF}`; ctx.textAlign = 'right';
+      ctx.fillText(tr('в работе'), 470, 100); ctx.fillText(tr('сделано · в срок'), W - 32, 100);
+      if (!f.team.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 24px ${BF}`; ctx.textAlign = 'left'; ctx.fillText(tr('Назначьте задачи людям —'), 36, 180); ctx.fillText(tr('здесь появится их работа.'), 36, 218); }
+      f.team.forEach((p, i) => {
+        const y = 146 + i * 56;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#e2e8f0'; ctx.font = `600 24px ${BF}`; ctx.fillText(cut(ctx, p.name, 250), 36, y - (p.area ? 9 : 0));
+        if (p.area) { ctx.fillStyle = '#d4b06a'; ctx.font = `500 16px ${BF}`; ctx.fillText(cut(ctx, p.area, 250), 36, y + 15); }
+        ctx.textAlign = 'right';
+        ctx.fillStyle = p.doing ? '#60a5fa' : '#475569'; ctx.font = `700 28px ${BF}`; ctx.fillText(String(p.doing), 470, y);
+        ctx.fillStyle = p.done ? '#4ade80' : '#475569'; ctx.fillText(String(p.done), W - 120, y);
+        ctx.fillStyle = p.onTime == null ? '#475569' : p.onTime >= 80 ? '#4ade80' : p.onTime >= 50 ? '#facc15' : '#f87171';
+        ctx.font = `600 22px ${BF}`; ctx.fillText(p.onTime == null ? '—' : `${p.onTime}%`, W - 32, y);
+        if (i < f.team.length - 1) { ctx.fillStyle = '#1e293b'; ctx.fillRect(36, y + 27, W - 72, 1); }
+      });
+      statK[1].t.needsUpdate = true;
+    }
+    // 3. план недели: пункты с точками (пишет руководитель)
+    {
+      const ctx = statFrame(statK[2], 2);
+      const lines = (window.BlockoBossWall ? window.BlockoBossWall.planLines(f.plan.text) : []).slice(0, 6);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      if (!lines.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 24px ${BF}`; ctx.fillText(tr('Плана пока нет.'), 36, 140); ctx.fillText(tr('Руководитель пишет его здесь.'), 36, 178); }
+      lines.forEach((l, i) => {
+        const y = 118 + i * 56;
+        ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.arc(46, y, 7, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e2e8f0'; ctx.font = `500 26px ${BF}`; ctx.fillText(cut(ctx, l, W - 100), 66, y);
+      });
+      statK[2].t.needsUpdate = true;
+    }
+  }
 
   // ---------- зоны: что рисовать, когда герой в кабинете, переговорной, зале или в общем пространстве ----------
   // Стены, стекло, пол и всё большое — каркас, его видно всегда. Мебель и вещи — по зонам.
@@ -1035,7 +1211,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     setScreen, setScreenHole, screenMesh: screen,
-    setPlasma, setPlasmaHole, paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
+    setPlasma, setPlasmaHole, drawLogo, drawStats, statCanvases: statK.map((k) => k.c), paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
     elevator: { x: x + core.exit.x, z: z + core.exit.z },

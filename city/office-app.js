@@ -639,6 +639,8 @@ function wallTap(h) {
   if (!h) return;
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.kind === 'plasma') { openFull('boss'); return; }
+  if (h.kind === 'stat') { openStat(h.k); return; }
+  if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
     toast(h.kind === 'picture' ? 'Эту картину выбрал хозяин кабинета.' : h.kind === 'worldclock' ? 'Эти часы настроил хозяин кабинета. Свои часы с городами можно выбрать в «Обустроить кабинет».' : 'Это кабинет коллеги. В вашем кабинете на стене ваши задачи, заметки и рабочий день.');
     return;
@@ -1055,7 +1057,8 @@ function placeActions(type, near = {}) {
       const c = near.chair;
       if (c.game != null && games()) { gameActions(c, acts, (n, t) => { name = n; note = t; }); break; }
       name = ZONE_NAME[c.zone] || 'Кресло';
-      if (c.zone === 'cabinet' && (c.cab || 0) !== myCab()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
+      if (c.zone === 'cabinet' && !c.guest && (c.cab || 0) !== myCab()) { note = 'Это кабинет руководителя проекта, сесть здесь может только он.'; break; }
+      if (c.zone === 'cabinet' && c.guest) name = c.part === 'desk' ? 'Кресло для посетителя' : 'Диван для гостей';
       const taken = takenChairs();
       note = taken.has(c.i) ? 'Место занято. Сядете на ближайшее свободное рядом.' : 'Свободное место. Через кресла можно проходить, сесть — на любое.';
       acts.push(act('Сесть', () => sitChair(c), { main: true }));
@@ -1927,10 +1930,81 @@ function drawScreen() {
     r.setPlasma(pc.mode === 'board' ? { mode: 'board', columns: ((S.board && S.board.columns) || []).filter((c) => String(c.spaceId || 'default') === (main ? main.id : 'default')), cards: S.cards } : pc);
   }
   refreshFull();
+  drawBoss();
   const sc = demoImg('hall') ? { mode: 'banner', image: demoImg('hall') } : screenCfg();
   if (sc.mode !== 'board' && r.setScreen) { r.setScreen(sc); return; }
   if (r.setScreen) r.setScreen({ mode: 'board' });
   r.drawBoard(columns, S.cards);
+}
+
+// ---------- кабинет руководителя: логотип за спиной и стенды аналитики ----------
+const BW = () => window.BlockoBossWall;
+function drawBoss() {
+  const r = S.office;
+  if (!r || !r.drawStats || !BW() || !S.board) return;
+  r.drawLogo(BW().logoFace(S.board));
+  r.drawStats(BW().faces({ board: S.board, cards: S.cards }));
+}
+const STAT_HELP = [
+  '«В работе» — задачи в колонках вроде «В работе». «Выполнено» — карточки, попавшие в «Готово» за последние 7 дней. Специалисты — у кого сейчас есть задачи в работе. Просрочено — срок прошёл, а задача не в «Готово».',
+  'У каждого: направление (самый частый тег его задач), сколько задач в работе, сколько сделано за 7 дней и какая доля из них — в срок. Задачи и специальности у всех разные, поэтому сравнивайте человека с ним самим неделю к неделе.',
+];
+/** Стенд крупно; «План недели» руководитель пишет прямо здесь */
+function openStat(k) {
+  const r = S.office;
+  if (!r || !r.statCanvases) return;
+  if (k === 2 && canSetPlasma()) { openPlanSetup(); return; }
+  const img = r.statCanvases[k].toDataURL('image/png');
+  openSheet(['Сводка', 'Команда', 'План недели'][k] || 'Стенд', `<img alt="Стенд аналитики" class="w-full rounded-xl" src="${img}" />
+    <p class="mt-3 text-xs text-gray-500">${k === 2 ? 'План недели пишет руководитель проекта.' : STAT_HELP[k]}</p>`);
+}
+function openPlanSetup() {
+  const cur = BW() ? BW().normPlan(S.board && S.board.weekPlan) : { text: '' };
+  openSheet('План недели', `<form id="wpForm" class="grid gap-2">
+    <textarea id="wpText" rows="7" maxlength="${BW() ? BW().PLAN_MAX : 600}" placeholder="Каждый пункт с новой строки" class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 text-sm">${esc(cur.text)}</textarea>
+    <p class="text-xs text-gray-500">Виден только на стенде в вашем кабинете. На стенде помещается шесть пунктов.</p>
+    <button type="submit" class="mt-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
+  </form>`);
+  $('wpForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const text = $('wpText').value.trim().slice(0, BW() ? BW().PLAN_MAX : 600);
+    const me = (((S.board && S.board.users) || {})[S.uid] || {}).name || '';
+    S.board.weekPlan = { text, by: me, at: Date.now() };
+    drawBoss(); closeSheet(); toast('План недели на стенде.');
+    if (DEMO || !S.boardId) return;
+    try { await db.collection('boards').doc(S.boardId).update({ weekPlan: { text, by: me, at: firebase.firestore.FieldValue.serverTimestamp() }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+    catch (e) { toast('Не получилось сохранить план. Проверьте интернет.'); }
+  });
+}
+/** Логотип за спиной руководителя: своя картинка или знак с буквами проекта */
+function openLogoSetup() {
+  const face = BW().logoFace(S.board);
+  openSheet('Логотип в кабинете', `<form id="lgForm" class="grid gap-3">
+    <p class="text-sm text-gray-600 dark:text-gray-300">За спиной руководителя — логотип и название проекта «${esc(face.name)}». Без своей картинки — знак с буквами «${esc(face.mark)}».</p>
+    <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 w-fit"><i data-lucide="upload" class="w-4 h-4"></i><span id="lgName">${face.img ? 'Заменить логотип' : 'Загрузить логотип'}</span><input id="lgFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" /></label>
+    <p class="text-xs text-gray-500">Лучше квадратная картинка PNG с прозрачным фоном.</p>
+    <p id="lgErr" class="hidden text-sm text-red-600"></p>
+    <div class="flex gap-2"><button id="lgSave" type="submit" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>${face.img ? '<button id="lgReset" type="button" class="h-11 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">Знак с буквами</button>' : ''}</div>
+  </form>`);
+  const save = async (url) => {
+    S.board.bossLogo = url; drawBoss(); closeSheet();
+    if (DEMO || !S.boardId) return;
+    try { await db.collection('boards').doc(S.boardId).update({ bossLogo: url, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+    catch (e) { toast('Не получилось сохранить логотип.'); }
+  };
+  $('lgFile').addEventListener('change', () => { const f = $('lgFile').files[0]; if (f) $('lgName').textContent = f.name.slice(0, 40); });
+  if ($('lgReset')) $('lgReset').addEventListener('click', () => save(''));
+  $('lgForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = $('lgFile').files[0], err = $('lgErr');
+    if (!f) { closeSheet(); return; }
+    if (f.size > 8 * 1024 * 1024) { err.textContent = 'Картинка больше 8 МБ.'; err.classList.remove('hidden'); return; }
+    const btn = $('lgSave'); btn.disabled = true; btn.textContent = 'Загружаем…';
+    try {
+      if (DEMO || !window.BlockoBilling) { closeSheet(); toast('В демо логотип не сохраняется.'); return; }
+      await save((await window.BlockoBilling.uploadImage(f, { kind: 'background', boardId: S.boardId })).url);
+    } catch (e) { btn.disabled = false; btn.textContent = 'Сохранить'; err.textContent = e && e.message ? e.message : 'Не получилось загрузить картинку.'; err.classList.remove('hidden'); }
+  });
 }
 
 // ---------- во весь экран: большой экран или плазма. Видео — со звуком и кнопками YouTube ----------
@@ -2000,9 +2074,12 @@ function watchScreen(on) {
     // настройка большого экрана меняется у всех сразу
     const offBoard = db.collection('boards').doc(boardId).onSnapshot((d) => {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
-      const v = d.data().officeScreen || null, pv = d.data().bossScreen || null;
-      if (JSON.stringify(v) === JSON.stringify(S.board.officeScreen || null) && JSON.stringify(pv) === JSON.stringify(S.board.bossScreen || null)) return;
-      S.board.officeScreen = v; S.board.bossScreen = pv; drawScreen(); renderPlace(true);
+      // экраны, план недели и логотип меняются у всех сразу
+      const dd = d.data();
+      const keys = ['officeScreen', 'bossScreen', 'weekPlan', 'bossLogo', 'title', 'tags'];
+      if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
+      for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
+      drawScreen(); renderPlace(true);
     }, () => {});
     S.cardsUnsub = db.collection('boards').doc(boardId).collection('cards').onSnapshot((snap) => {
       if (boardId !== S.boardId) return;
@@ -2024,7 +2101,11 @@ function watchScreen(on) {
 function demoCards() {
   const titles = ['Сверстать лендинг', 'Созвон с клиентом', 'Обновить прайс', 'Пост в Telegram', 'Отчёт за неделю', 'Проверить оплату', 'Макет баннера', 'Ответить на отзывы'];
   const cols = ((S.board && S.board.columns) || []).map((c) => c.id);
-  return titles.map((t, i) => ({ id: `d${i}`, title: t, columnId: cols[i % Math.max(1, cols.length)], order: i }));
+  // в демо у задач есть исполнители, направления и сроки — стенды в кабинете руководителя не пустые
+  const who = ['demo0', 'demo1', 'demo2', 'demo0', 'demo3', 'demo1', 'demo2', 'demo3'];
+  const area = ['tg_design', 'tg_sales', 'tg_mk', 'tg_design', 'tg_sales', 'tg_sales', 'tg_design', 'tg_mk'];
+  const day = (k) => { const d = new Date(Date.now() + k * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  return titles.map((t, i) => ({ id: `d${i}`, title: t, columnId: cols[i % Math.max(1, cols.length)], order: i, tags: [`tag_user_${who[i]}`, area[i]], dueDate: day([-2, 1, -1, 3, 2, -3, 0, -1][i]), updatedAt: Date.now() - i * 9 * 3600000 }));
 }
 
 /** Места тарифа владельца проекта: руководитель + места команды */
@@ -2610,7 +2691,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { cam, onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
@@ -2621,6 +2702,8 @@ function startDemo() {
     title: 'Демо-проект', owner: 'me', members: Object.keys(users), users,
     spaces: [{ id: 'default', name: 'Главная' }, { id: 'mk', name: 'Маркетинг' }],
     columns: [{ id: 'todo', name: 'Сделать' }, { id: 'doing', name: 'В работе' }, { id: 'done', name: 'Готово' }, { id: 'mk1', name: 'Идеи', spaceId: 'mk' }, { id: 'mk2', name: 'Опубликовано', spaceId: 'mk' }],
+    tags: [{ id: 'tg_design', name: 'Дизайн' }, { id: 'tg_sales', name: 'Продажи' }, { id: 'tg_mk', name: 'Маркетинг' }],
+    weekPlan: { text: 'Запустить новый лендинг\nДва созвона с клиентами в день\nНанять дизайнера\nОтчёт для инвестора к пятнице', by: 'Вы' },
   };
   // Ещё два проекта — свои этажи: видно табло и лифт между этажами
   const agency = {

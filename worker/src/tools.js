@@ -476,6 +476,21 @@ export const TOOLS = [
     },
   },
   {
+    name: 'set_week_plan', title: 'План недели в кабинете руководителя', readOnly: false,
+    description: 'Записать «План недели» на стенд в кабинете руководителя в Blocko Office: каждый пункт с новой строки, до 600 знаков. Меняет только владелец проекта. Пустой текст убирает план.',
+    inputSchema: S({ board_id: BOARD, text: STR('пункты плана, каждый с новой строки') }, ['board_id', 'text']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'План недели есть только у облачных проектов.');
+      if (board.owner !== uid) throw err('permission-denied', 'План недели пишет только владелец проекта.');
+      const text = String(a.text || '').replace(/\r/g, '').trim().slice(0, 600);
+      const by = String(((board.users || {})[uid] || {}).name || '').slice(0, 60);
+      await db.update(`boards/${boardId}`, { weekPlan: { text, by, at: Date.now() }, updatedAt: FV.serverTimestamp() });
+      return { ok: true, lines: text ? text.split('\n').filter((l) => l.trim()).length : 0 };
+    },
+  },
+  {
     name: 'create_column', title: 'Создать колонку', readOnly: false,
     description: 'Новая колонка в конце вкладки.',
     inputSchema: S({ board_id: BOARD, name: STR('название'), space_id: STR('id вкладки, по умолчанию «Главная»'), color: { type: 'string', enum: COLORS } }, ['board_id', 'name']),
