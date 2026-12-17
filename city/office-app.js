@@ -759,7 +759,7 @@ function paintPlates() {
     if (!uid) { r.drawPlate(d.i, '', 'away'); return; }
     const u = (b.users || {})[uid] || {};
     const name = uid === S.uid ? (u.name || S.name || 'Вы') : (u.name || 'Участник');
-    r.drawPlate(d.i, name, plateState(uid, now));
+    r.drawPlate(d.i, name, plateState(uid, now), uid === S.uid && !GUEST);
   });
 }
 function plateState(uid, now) {
@@ -1796,6 +1796,19 @@ function teleport(pt) {
 /** Лифт: выходим у кабины, лицом в этаж */
 function liftOut(e) { return { x: e.x + 1.2, z: e.z }; }
 
+/** Первый раз на этаже проекта: маршрут стрелками до своего кабинета (табличка светится зелёным) */
+function guideToMyCabin() {
+  if (GUEST || DEMO || !S.boardId || S.invite || S.room !== S.office || S.cabGuided === S.boardId) return;
+  const key = `blocko_cab_seen_${S.boardId}`;
+  try { if (localStorage.getItem(key)) return; } catch (e) { return; }
+  const r = S.office, i = myCab();
+  if (!r || i < 0 || !r.desks[i]) return;
+  S.cabGuided = S.boardId;
+  try { localStorage.setItem(key, '1'); } catch (e) { /* ок */ }
+  const no = r.plan.cabins[i] ? r.plan.cabins[i].no : i;
+  S.invite = { pt: r.desks[i].seat, home: r.desks[i].seat, level: r.level, text: i === 0 ? tr('Ваш кабинет директора') : `${tr('Ваш кабинет')} ${no}`, until: Date.now() + 30 * 60000 };
+  toast(tr('Стрелки на полу ведут в ваш кабинет. Его табличка светится зелёным.'));
+}
 function goOffice(quiet) {
   const r = S.office;
   if (!r) return;
@@ -4273,7 +4286,7 @@ function frame(nowPerf) {
     slowAcc = 0; musicBtn(); paintGuestBtn(); paintRouteBtn();
     // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
     if (now - lastSent > 2500) { lastSent = now; sendPos(); }
-    updateSeating(); renderPlace(false); updateSky(now); paintWall(); zoneStatus(now);
+    updateSeating(); renderPlace(false); updateSky(now); paintWall(); zoneStatus(now); guideToMyCabin();
     if (S.myFace || S.faces.size || S.faceView.size) { syncFaces(); syncStage(); }
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }

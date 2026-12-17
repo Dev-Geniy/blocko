@@ -235,6 +235,12 @@
       glass.push({ x1: sp.x, z1: s.z1, x2: front, z2: s.z1 }); // перегородка с северной стороны
       return { i, no: i, boss: false, spine: spineOf.get(s.spine), block: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2 };
     });
+    // южная перегородка: у кабинета, под которым на той же стороне нет соседа (и это не окно), — иначе он открыт с юга
+    for (const c of cabins) {
+      if (c.boss || c.of || c.rect.z2 > ez - 0.2) continue;
+      const below = cabins.some((o) => o !== c && !o.boss && !o.of && o.block === c.block && o.side === c.side && Math.abs(o.rect.z1 - c.rect.z2) < 0.05);
+      if (!below) glass.push({ x1: c.wallX, z1: c.rect.z2, x2: c.wallX + c.dir * CAB.d, z2: c.rect.z2 });
+    }
 
     // столы: у стены, человек сидит лицом к стене (на ней календарь, задачи, листочки, часы, картина)
     // директор — наоборот: спиной к стене с логотипом, лицом к комнате, перед столом кресла для посетителей

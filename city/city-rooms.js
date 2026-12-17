@@ -386,7 +386,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt }));
     plateM.rotation.y = out * Math.PI / 2;
     plateM.position.set(d.x + out * 0.08, GH - 0.3, cz); g.add(plateM);
-    return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, slide: d.slide || 1, canvas: pc, tex: pt, plate: { name: '', st: '' } };
+    return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, slide: d.slide || 1, canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: -out * 0.006, z: 0 } };
   });
   function xDoor(c) {
     const d = c.door, len = d.x2 - d.x1, cx = (d.x1 + d.x2) / 2;
@@ -407,14 +407,22 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (xo < 0) plateM.rotation.y = Math.PI;
     plateM.position.set(cx, GH - 0.3, d.z + xo * 0.08); g.add(plateM); // табличка смотрит в проход
     // створка уезжает на запад, к стеклу между кабинетами
-    return { i: c.i, c, leaf, r, cz: d.z, cx, len, open: 0, base: cx, axis: 'x', canvas: pc, tex: pt, plate: { name: '', st: '' } };
+    return { i: c.i, c, leaf, r, cz: d.z, cx, len, open: 0, base: cx, axis: 'x', canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: 0, z: -xo * 0.006 } };
   }
   /** Табличка на двери: имя хозяина и статус лампочкой (зелёный — свободен, красный — не беспокоить, серый — нет на месте) */
-  function drawPlate(dd, name, st) {
-    if (dd.plate.name === name && dd.plate.st === st) return;
-    dd.plate = { name, st };
+  function drawPlate(dd, name, st, mine = false) {
+    if (dd.plate.name === name && dd.plate.st === st && dd.plate.mine === mine) return;
+    dd.plate = { name, st, mine };
+    // свой кабинет: табличка светится зелёным ореолом, видно издалека
+    if (mine && !dd.glow) {
+      dd.glow = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.62), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+      dd.glow.rotation.copy(dd.plateM.rotation);
+      dd.glow.position.set(dd.plateM.position.x + dd.back.x, dd.plateM.position.y, dd.plateM.position.z + dd.back.z);
+      g.add(dd.glow);
+    }
+    if (dd.glow) dd.glow.visible = mine;
     const ctx = dd.canvas.getContext('2d');
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 512, 96);
+    ctx.fillStyle = mine ? '#dcfce7' : '#ffffff'; ctx.fillRect(0, 0, 512, 96);
     ctx.fillStyle = dd.c.boss ? '#1e3a8a' : '#334155'; ctx.fillRect(0, 0, 10, 96);
     const lamp = { free: '#22c55e', busy: '#f59e0b', dnd: '#ef4444', away: '#a1a1aa' }[st] || '#a1a1aa';
     ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(462, 48, 22, 0, Math.PI * 2); ctx.fill();
@@ -428,7 +436,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '700 38px Inter, system-ui, sans-serif';
     const role = dd.c.boss ? trp('Директор') : trp('Кабинет {0}').replace('{0}', badge);
     ctx.fillText(cut(ctx, name || role, 330), 100, name ? 36 : 48);
-    if (name) { ctx.fillStyle = '#64748b'; ctx.font = '500 24px Inter, system-ui, sans-serif'; ctx.fillText(dd.c.boss ? trp('директор') : role, 100, 74); }
+    if (name) { ctx.fillStyle = mine ? '#15803d' : '#64748b'; ctx.font = `${mine ? 700 : 500} 24px Inter, system-ui, sans-serif`; ctx.fillText(mine ? trp('Ваш кабинет') : dd.c.boss ? trp('директор') : role, 100, 74); }
+    if (mine) { ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 504, 88); }
     dd.tex.needsUpdate = true;
   }
   cabDoors.forEach((dd) => drawPlate(dd, '', 'away'));
@@ -437,7 +446,9 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
    * locked(i, uid) — дверь закрыта для этого человека (хозяин просил не беспокоить).
    */
   function updateDoors(dt, people, locked) {
+    const pulse = 0.35 + 0.25 * Math.sin(performance.now() / 380);
     for (const dd of cabDoors) {
+      if (dd.glow && dd.glow.visible) dd.glow.material.opacity = pulse;
       const d = dd.c.door, dx = x + (dd.axis === 'x' ? dd.cx : d.x), dz = z + dd.cz;
       const want = people.some((p) => Math.hypot(p.x - dx, p.z - dz) < 2.2 && !(locked && locked(dd.i, p.uid))) ? 1 : 0;
       if (dd.open !== want) dd.open = want > dd.open ? Math.min(1, dd.open + dt * 2.6) : Math.max(0, dd.open - dt * 1.8);
@@ -1451,7 +1462,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     // путь от лифта к столу в кабинете i (координаты сцены)
     cabinRoute: (i) => Office.cabinRoute(plan, i).map((q) => ({ x: x + q.x, z: z + q.z })),
     cabins: plan.cabins.map((c) => ({ i: c.i, boss: c.boss, rect: { x1: x + c.rect.x1, z1: z + c.rect.z1, x2: x + c.rect.x2, z2: z + c.rect.z2 } })),
-    drawBoard, drawTeam, updateDoors, drawPlate: (i, name, st) => cabDoors[i] && drawPlate(cabDoors[i], name, st),
+    drawBoard, drawTeam, updateDoors, drawPlate: (i, name, st, mine) => cabDoors[i] && drawPlate(cabDoors[i], name, st, !!mine),
     // вещи на стене кабинетов: что нажали (raycast) и чем их заполнить
     wallHits, setMine, drawMine, tickWall, setPicture, setLook,
     setVisible(on) { g.visible = !!on; },
