@@ -166,6 +166,8 @@
             }
             emit();
           },
+          // описание соединения разошлось с сервером: открываем соединение заново (голос, показ, камера вернутся сами)
+          onBroken: () => { if (s === sfu) setTimeout(() => { if (s === sfu && !closed) reset(); }, 0); },
           onState: (st) => {
             if (s !== sfu) return;
             if (st === 'connected') { net = 'ok'; stallAt = 0; }
@@ -174,7 +176,7 @@
             emit();
           },
         });
-        opening = s.open().then(() => { if (closed) { s.close(); return null; } sfu = s; announce(); return s; })
+        opening = s.open().then(() => { if (closed) { s.close(); return null; } sfu = s; announce(); if (opts.onSession) setTimeout(() => { if (sfu === s) opts.onSession(s.sid); }, 0); return s; })
           .catch((e) => {
             opening = null;
             failUntil = Date.now() + 30000;
@@ -390,8 +392,17 @@
       const name = `${uid}-${kind}`;
       waits.set(`${sid}/${name}`, onTrack);
       // дорожку могли ещё не довезти до сервера — несколько попыток
-      for (let i = 0; i < 4; i++) {
-        const res = await s.pull([{ sessionId: sid, trackName: name }]);
+      let cur = s;
+      for (let i = 0; i < 5; i++) {
+        let res = null;
+        try { res = await cur.pull([{ sessionId: sid, trackName: name }]); } catch (e) {
+          // соединение пересоздаётся — подождём новое и попробуем ещё раз
+          if (!cur.broken) throw e;
+          await new Promise((r) => setTimeout(r, 800));
+          cur = await session();
+          if (!cur) throw e;
+          continue;
+        }
         if (!res || !res.failed || !res.failed.length) return;
         if (!waits.has(`${sid}/${name}`)) return;
         await new Promise((r) => setTimeout(r, 1500));

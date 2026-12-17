@@ -151,8 +151,22 @@ function makeVoice() {
     onState: paintMic,
     // микрофон не дали или он занят — сразу окно проверки с инструкцией под устройство
     onError: (text, why) => { toast(text); if (why && why !== 'other') openSoundCheck(); },
+    // соединение открылось заново (сбой сети или описания) — свой показ и камеру отправляем в новое
+    onSession: (sid) => republishMedia(sid),
   });
   paintMic(voice.state());
+}
+/** Новое соединение с сервером звонков: показ экрана и камера уходят в него, остальные узнают новый адрес */
+async function republishMedia(sid) {
+  if (!voice) return;
+  const my = S.myShow;
+  if (my && my.sid && my.sid !== sid) {
+    try { const ns = await voice.publishTrack(my.kind, my.track); if (S.myShow === my) { my.sid = ns; room.api && room.api.send({ t: 'show', room: my.room, kind: my.kind, sid: ns }); } } catch (e) { /* попробуем при следующем соединении */ }
+  }
+  const f = S.myFace;
+  if (f && f.sid && f.sid !== sid) {
+    try { const ns = await voice.publishTrack('cam', f.track); if (S.myFace === f) { f.sid = ns; room.api && room.api.send({ t: 'face', room: f.room, sid: ns, on: true }); } } catch (e) { /* позже */ }
+  }
 }
 // ---------- проверка звука: city/sound-check.js ----------
 S.heardBy = new Map(); // uid → Set: от кого у коллеги реально идёт звук
@@ -1786,6 +1800,7 @@ async function startShow(kind) {
   try {
     if (LIVE) {
       const sid = await voice.publishTrack(kind, track);
+      S.myShow.sid = sid;
       room.api && room.api.send({ t: 'show', room: S.myShow.room, kind, sid });
       S.myShow.beat = setInterval(showBeat, 60000);
       showBeat();
@@ -1855,8 +1870,12 @@ function syncShows() {
       r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Подключаю картинку…'));
       v.pull = { sid: cur.sid, uid: cur.uid, kind: cur.kind };
       const want = key;
-      voice.pullTrack(cur.sid, cur.uid, cur.kind, (track) => { if (v.key === want) play(new MediaStream([track])); })
-        .catch(() => { if (v.key === want) { r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Картинка не пришла. Попробуйте выйти и зайти в комнату')); } });
+      let got = false;
+      // не пришло — пробуем снова сами, пока показ идёт и вы в комнате (раньше надо было выйти и зайти)
+      const retry = () => { if (v.key === want && !got) { v.key = ''; syncShows(); } };
+      voice.pullTrack(cur.sid, cur.uid, cur.kind, (track) => { if (v.key === want) { got = true; play(new MediaStream([track])); } })
+        .then(() => setTimeout(retry, 9000))
+        .catch(() => { if (v.key === want) { r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Картинка не пришла, подключаю ещё раз…')); setTimeout(retry, 3500); } });
     }
   }
   syncFaces();
@@ -1960,6 +1979,7 @@ async function startFace() {
   try {
     if (LIVE) {
       const sid = await voice.publishTrack('cam', track);
+      S.myFace.sid = sid;
       room.api && room.api.send({ t: 'face', room: rk, sid, on: true });
       S.myFace.beat = setInterval(faceBeat, 60000);
       faceBeat();
@@ -2046,7 +2066,10 @@ function syncFaces() {
       const f = S.faces.get(uid);
       if (!voice) continue;
       fv.pull = { sid: f.sid };
-      voice.pullTrack(f.sid, uid, 'cam', (track) => { if (S.faceView.get(uid) === fv) play(new MediaStream([track])); }).catch(() => {});
+      let got = false;
+      const retry = () => { if (S.faceView.get(uid) === fv && !got) { if (voice) voice.releaseTrack(f.sid, uid, 'cam'); S.faceView.delete(uid); video.remove(); syncFaces(); } };
+      voice.pullTrack(f.sid, uid, 'cam', (track) => { if (S.faceView.get(uid) === fv) { got = true; play(new MediaStream([track])); } })
+        .then(() => setTimeout(retry, 9000)).catch(() => setTimeout(retry, 4000));
     }
   }
   syncHolos();
