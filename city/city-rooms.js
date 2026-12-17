@@ -816,9 +816,11 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   const chairs = plan.chairs.map((c, i) => ({ i, x: x + c.x, z: z + c.z, y, rot: c.rot, zone: c.zone, kind: c.kind, game: c.game, side: c.side, cab: c.cab }));
 
-  function drawBoard(columns, cards) {
-    const ctx = canvas.getContext('2d');
-    const Wc = canvas.width, Hc = canvas.height;
+  function drawBoard(columns, cards) { paintTasks(canvas, tex, columns, cards); }
+  /** Доска вкладки на холсте cv (большой экран или плазма): колонки и задачи, сколько влезет по высоте */
+  function paintTasks(cv, tx, columns, cards) {
+    const ctx = cv.getContext('2d');
+    const Wc = cv.width, Hc = cv.height;
     ctx.fillStyle = '#f4f4f5'; ctx.fillRect(0, 0, Wc, Hc);
     const cols = columns.slice(0, 6);
     if (!cols.length) {
@@ -832,7 +834,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(cx, gap, cw, Hc - gap * 2, 14); ctx.fill();
       ctx.fillStyle = '#18181b'; ctx.font = '700 25px Inter, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(cut(ctx, `${col.name || 'Колонка'} · ${list.length}`, cw - 24), cx + 12, gap + 26);
-      const show = list.slice(0, 7);
+      const show = list.slice(0, Math.max(1, Math.floor((Hc - gap * 2 - 52 - 30) / 56)));
       show.forEach((c, k) => {
         const yy = gap + 52 + k * 56;
         ctx.fillStyle = '#eff6ff'; ctx.beginPath(); ctx.roundRect(cx + 8, yy, cw - 16, 48, 10); ctx.fill();
@@ -842,7 +844,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       if (list.length > show.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 19px Inter, system-ui, sans-serif'; ctx.fillText(`и ещё ${list.length - show.length}`, cx + 14, gap + 52 + show.length * 56 + 16); }
     });
     if (columns.length > cols.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 19px Inter, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`ещё колонок: ${columns.length - cols.length}`, Wc - 18, Hc - 8); }
-    tex.needsUpdate = true;
+    tx.needsUpdate = true;
   }
   drawBoard([], []);
 
@@ -891,6 +893,58 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     }
   }
   function setScreenHole(on) { screen.material = on ? holeMat : screenMat; }
+
+  // ---------- плазма в кабинете руководителя: на тумбе напротив дивана, своя настройка (доска, баннер, видео) ----------
+  const pl = plan.plasma;
+  const plCanvas = document.createElement('canvas'); plCanvas.width = 1280; plCanvas.height = 720;
+  const plTex = new THREE.CanvasTexture(plCanvas); plTex.colorSpace = THREE.SRGBColorSpace; plTex.anisotropy = 4;
+  textures.push(plTex);
+  const plMat = new THREE.MeshBasicMaterial({ map: plTex });
+  const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x8a5a36, { roughness: 0.45 });
+  g.add(box(pl.stand.w, 0.5, pl.stand.d, oak, pl.x, 0.25, pl.z));
+  g.add(box(0.5, 0.05, 0.25, standM, pl.x, 0.525, pl.z));
+  g.add(box(0.08, 0.35, 0.06, standM, pl.x, 0.7, pl.z + 0.02));
+  g.add(box(pl.w + 0.08, pl.h + 0.08, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), pl.x, 0.88 + pl.h / 2, pl.z));
+  const plScreen = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h), plMat);
+  plScreen.rotation.y = pl.rot; plScreen.position.set(pl.x, 0.88 + pl.h / 2, pl.z - 0.03);
+  plScreen.userData.hit = { kind: 'plasma', cab: 0 };
+  g.add(plScreen); wallHits.push(plScreen);
+  wall(pl.x, pl.z, pl.stand.w, pl.stand.d);
+  let plBannerUrl = '', plBannerImg = null;
+  function plCover(img) {
+    const ctx = plCanvas.getContext('2d');
+    ctx.fillStyle = '#0b0f19'; ctx.fillRect(0, 0, plCanvas.width, plCanvas.height);
+    const k = Math.max(plCanvas.width / img.width, plCanvas.height / img.height);
+    ctx.drawImage(img, (plCanvas.width - img.width * k) / 2, (plCanvas.height - img.height * k) / 2, img.width * k, img.height * k);
+    plTex.needsUpdate = true;
+  }
+  function plNote(title, sub) {
+    const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+    const ctx = plCanvas.getContext('2d');
+    const Wc = plCanvas.width, Hc = plCanvas.height;
+    const gr = ctx.createLinearGradient(0, 0, Wc, Hc); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#1e3a8a');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, Wc, Hc);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = '700 52px Inter, system-ui, sans-serif'; ctx.fillText(tr(title), Wc / 2, Hc / 2 - 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '500 30px Inter, system-ui, sans-serif'; ctx.fillText(tr(sub || ''), Wc / 2, Hc / 2 + 56);
+    plTex.needsUpdate = true;
+  }
+  plNote('Плазма', '');
+  /** Что на плазме: { mode: 'board', columns, cards } | { mode: 'banner', image } | { mode: 'video' } */
+  function setPlasma(cfg = {}) {
+    plScreen.material = plMat;
+    if (cfg.mode === 'banner' && cfg.image) {
+      if (plBannerUrl === cfg.image && plBannerImg) { plCover(plBannerImg); return; }
+      plBannerUrl = cfg.image; plBannerImg = null;
+      plNote('Баннер загружается…', '');
+      const img = new Image(); img.crossOrigin = 'anonymous';
+      img.onload = () => { if (plBannerUrl !== cfg.image) return; plBannerImg = img; plCover(img); };
+      img.onerror = () => { if (plBannerUrl === cfg.image) plNote('Не получилось показать картинку', 'Загрузите баннер заново'); };
+      img.src = cfg.image;
+    } else if (cfg.mode === 'video') plNote('Видео на плазме', 'Играет, пока вы в кабинете');
+    else paintTasks(plCanvas, plTex, cfg.columns || [], cfg.cards || []);
+  }
+  function setPlasmaHole(on) { plScreen.material = on ? holeMat : plMat; }
 
   // ---------- зоны: что рисовать, когда герой в кабинете, переговорной, зале или в общем пространстве ----------
   // Стены, стекло, пол и всё большое — каркас, его видно всегда. Мебель и вещи — по зонам.
@@ -980,7 +1034,9 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
-    setScreen, setScreenHole, screenMesh: screen, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
+    setScreen, setScreenHole, screenMesh: screen,
+    setPlasma, setPlasmaHole, paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
+    plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
     // по проходу вдоль стеклянных комнат: мимо столов и перегородок

@@ -271,6 +271,9 @@
     const cabSofa = { x: (cb.x1 + cb.x2) / 2 + 0.6, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0 });
     tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
+    // плазма напротив дивана: на тумбе у стеклянной стены с дверью, экраном к дивану (на север)
+    const plasma = { x: cabSofa.x - 0.5, z: cb.z2 - 0.32, w: 2.4, h: 1.35, rot: Math.PI, stand: { w: 2.6, d: 0.45 } };
+    plasma.spot = { x: plasma.x, z: plasma.z - 2.2 };
     // перед большим экраном: ряд кресел, чтобы смотреть доску вместе
     const screenX = (roomsX + 1.6 + westFront) / 2;
     const screenZ = -D / 2 + 0.5;
@@ -315,7 +318,7 @@
 
     return {
       W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
-      sofas, armchairs, cabSofa, dining, kitchen, games, hallScreen, meetingTable: mt,
+      sofas, armchairs, cabSofa, plasma, dining, kitchen, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },
