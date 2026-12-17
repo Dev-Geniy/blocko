@@ -98,7 +98,7 @@
 
   <!-- Как ходить: показываем при первом входе, потом — по кнопке «?» -->
   <div id="cityHelp" class="city-hud hidden fixed z-40 inset-0 flex items-center justify-center p-4 bg-gray-950/40 backdrop-blur-[2px]">
-    <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-5">
+    <div style="max-width:min(48rem,100%);max-height:calc(100dvh - 2rem)" class="w-full overflow-y-auto rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl p-5">
       <div class="flex items-center gap-3">
         <span class="bg-gradient-to-br from-blue-500 to-indigo-600 p-2.5 rounded-xl text-white"><i data-lucide="footprints" class="w-5 h-5"></i></span>
         <div>
@@ -106,9 +106,11 @@
           <div class="text-xs text-gray-500 dark:text-gray-400">Здесь работает ваша команда. Офис только показывает доски, ничего в них не меняет.</div>
         </div>
       </div>
-      <ul id="cityHelpKeys" class="mt-4 grid gap-2 text-sm"></ul>
-      <button id="cityHelpOk" type="button" class="mt-5 w-full h-11 rounded-xl bg-blue-600 text-white font-semibold">Понятно, идём</button>
-      <button id="cityHelpSound" type="button" class="mt-2 w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center gap-2"><i data-lucide="audio-lines" class="w-5 h-5"></i>Проверить звук и камеру</button>
+      <ul id="cityHelpKeys" class="mt-4 grid gap-2 sm:grid-cols-2 sm:gap-x-6 text-sm"></ul>
+      <div class="mt-5 grid gap-2 sm:grid-cols-2">
+      <button id="cityHelpOk" type="button" class="w-full h-11 rounded-xl bg-blue-600 text-white font-semibold">Понятно, идём</button>
+      <button id="cityHelpSound" type="button" class="w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center gap-2"><i data-lucide="audio-lines" class="w-5 h-5"></i>Проверить звук и камеру</button>
+      </div>
     </div>
   </div>
 

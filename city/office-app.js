@@ -4057,7 +4057,7 @@ function showHelp() {
       [`${key('1')}–${key('5')}`, 'шторки: чат, онлайн, задачи команды, мои задачи, встречи'],
       [`${key('N')}${key('B')}${key('K')}${key('P')}`, 'заметки, закладки, календарь, слайды'],
       [key('Пробел'), 'спрятать всё и курсор, ещё раз — вернуть']];
-  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[7.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
+  $('cityHelpKeys').innerHTML = rows.map(([k, t]) => `<li class="flex items-center gap-3"><span class="shrink-0 flex gap-1 min-w-[6.5rem]">${k}</span><span class="text-gray-600 dark:text-gray-300">${t}</span></li>`).join('')
     + '<li class="mt-1 text-xs text-gray-500 dark:text-gray-400">Синий флажок вверху подскажет, куда идти дальше.</li>';
   $('cityHelp').classList.remove('hidden');
   icons();
