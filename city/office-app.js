@@ -1025,6 +1025,7 @@ function nearPlace() {
     if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
     if (r === S.office && r.plasmaSpot && S.zone === 'c0') offer({ type: 'plasma', key: 'pl' }, r.plasmaSpot, 2.4);
+    if (r === S.office && r.relaxSpot && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0) offer({ type: 'relax', key: `rx${S.chillMine}${chillShared()}` }, r.relaxSpot, 3.2);
     // идёт или скоро созвон: у переговорной (или зала) — «Присоединиться»
     if (r === S.office && !S.sitting) {
       const jm = joinableMeet();
@@ -1117,6 +1118,17 @@ function placeActions(type, near = {}) {
       acts.push(act('Во весь экран', () => openFull('hall')));
       if (sc.mode === 'board') S.tabs.forEach((tb, i) => { if (i !== S.screenTab) acts.push(act(`Показать вкладку «${tb.name}»`, () => showTab(i))); });
       if (canSetScreen()) acts.push(act('Что показывать на экране', openScreenSetup));
+      break;
+    }
+    case 'relax': {
+      name = 'Экран чилл-зоны';
+      const snd = chillVideoSound();
+      note = snd ? (S.chillMine === 'video' ? 'Звук видео слышите только вы, у остальных музыка.' : 'Звук видео слышат все в чилл-зоне вместо музыки.')
+        : chillShared() === 'all' ? 'Звук видео включён для всех, у вас он выключен.' : 'Видео без звука, играет музыка.';
+      acts.push(act('Видео и звук', () => openRelaxSetup(), { main: true }));
+      if (chillShared() === 'all') acts.push(act(S.chillMine === 'mute' ? 'Включить звук у себя' : 'Выключить звук у себя', () => setChillMine(S.chillMine === 'mute' ? '' : 'mute')));
+      else acts.push(act(S.chillMine === 'video' ? 'Выключить звук у себя' : 'Звук только мне', () => setChillMine(S.chillMine === 'video' ? '' : 'video')));
+      acts.push(act('Во весь экран', () => openFull('chill')));
       break;
     }
     case 'plasma': {
@@ -2711,6 +2723,17 @@ const SCREEN_FIELD = { hall: 'officeScreen', boss: 'bossScreen', chill: 'chillSc
 const plasmaCfg = () => (Dr() ? Dr().normScreen(S.board && S.board.bossScreen) : { mode: 'board', image: '', video: '' });
 // релакс-экран в чилл-зоне: только видео; пока никто не выбрал своё — лофи-радио
 const relaxCfg = () => ({ mode: 'video', image: '', video: (Dr() && Dr().relaxVideo(S.board && S.board.chillScreen)) || '' });
+// Звук релакс-видео. Для всех (настройка проекта): 'all' — звук видео вместо музыки, иначе — музыка.
+// Лично у себя (в этом браузере): 'video' — слышу видео только я, 'mute' — у себя без звука видео.
+const CHILL_KEY = 'blocko_chill_sound';
+S.chillMine = (() => { try { const v = localStorage.getItem(CHILL_KEY); return v === 'video' || v === 'mute' ? v : ''; } catch (e) { return ''; } })();
+const chillShared = () => (S.board && S.board.chillScreen && S.board.chillScreen.sound === 'all' ? 'all' : 'music');
+const chillVideoSound = () => S.chillMine === 'video' || (S.chillMine !== 'mute' && chillShared() === 'all');
+function setChillMine(v) {
+  S.chillMine = v === 'video' || v === 'mute' ? v : '';
+  try { if (S.chillMine) localStorage.setItem(CHILL_KEY, S.chillMine); else localStorage.removeItem(CHILL_KEY); } catch (e) { /* ок */ }
+  renderPlace(true);
+}
 const cfgOf = (which) => (which === 'boss' ? plasmaCfg() : which === 'chill' ? relaxCfg() : screenCfg());
 /** В демо баннер с устройства живёт только в памяти (data:-ссылку база не примет) */
 const demoImg = (which) => {
@@ -2743,8 +2766,18 @@ function updateScreenVideo() {
   const rc = relaxCfg();
   const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
     && Math.hypot(S.pos.x - r.relaxSpot.x, S.pos.z - r.relaxSpot.z) < 16);
-  if (rOn) { RELAX.show(r.relaxMesh, Dr().ytEmbed(rc.video), r.relaxPx, r.relaxSize); RELAX.render(camera); }
-  else if (RELAX.on) RELAX.hide();
+  const rSound = rOn && chillVideoSound();
+  S.relaxSound = rSound;
+  if (rOn) {
+    const url = Dr().ytEmbed(rc.video).replace('mute=1', rSound ? 'mute=0' : 'mute=1') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+    RELAX.show(r.relaxMesh, url, r.relaxPx, r.relaxSize); RELAX.render(camera);
+    // громкость — по тому, насколько вы в чилл-зоне: у края тише, как и музыка
+    if (rSound) {
+      const vol = Math.round(100 * Math.min(1, r.chillAt(S.pos.x, S.pos.z)));
+      const t = performance.now();
+      if (vol !== S.relaxVol || t - (S.relaxVolAt || 0) > 3000) { S.relaxVol = vol; S.relaxVolAt = t; RELAX.post('unMute'); RELAX.post('setVolume', [vol]); }
+    } else S.relaxVol = -1;
+  } else if (RELAX.on) RELAX.hide();
   if (r && r.setRelaxHole && r.relaxHole !== rOn) { r.relaxHole = rOn; r.setRelaxHole(rOn); }
 }
 async function saveScreen(cfg, which = 'hall') {
@@ -3064,6 +3097,8 @@ function openRelaxSetup() {
   const cur = relaxCfg().video;
   const list = Dr().RELAX_VIDEOS;
   const own = list.some((v) => v.id === cur) ? '' : cur;
+  const canTeam = canSetScreen();
+  const sndNow = S.chillMine === 'video' ? 'me' : chillVideoSound() ? 'all' : 'off';
   const opt = (v) => `<label class="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40">
       <input type="radio" name="rxPick" value="${v.id}" class="accent-blue-600" ${cur === v.id ? 'checked' : ''} />
       <i data-lucide="${v.icon}" class="w-5 h-5 shrink-0 text-blue-600"></i>
@@ -3075,21 +3110,32 @@ function openRelaxSetup() {
       <i data-lucide="youtube" class="w-5 h-5 mt-0.5 shrink-0 text-blue-600"></i>
       <span class="min-w-0 grow"><span class="block font-semibold">Свой ролик YouTube</span><span class="block text-xs text-gray-500 mb-2">Природа, камин, аквариум — что команде приятно.</span>
       <input id="rxUrl" type="url" inputmode="url" placeholder="Ссылка на ролик YouTube" value="${own ? `https://youtu.be/${esc(own)}` : ''}" class="w-full h-10 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-sm" /></span></label>
-    <p class="text-xs text-gray-500">Видео идёт без звука, пока вы в чилл-зоне; со звуком — во весь экран.</p>
+    <div class="mt-2 font-medium">Звук видео</div>
+    ${[['all', 'volume-2', 'Слышно всем', 'Звук видео вместо музыки у всех в чилл-зоне'], ['me', 'headphones', 'Только мне', 'У остальных остаётся музыка'], ['off', 'volume-x', 'Без звука', 'Видео без звука, играет музыка']].map(([v, ic, t, n]) => `<label class="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-2.5 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40${v === 'all' && !canTeam ? ' opacity-50' : ''}">
+      <input type="radio" name="rxSound" value="${v}" class="accent-blue-600" ${v === sndNow ? 'checked' : ''} ${v === 'all' && !canTeam ? 'disabled' : ''} />
+      <i data-lucide="${ic}" class="w-5 h-5 shrink-0 text-blue-600"></i>
+      <span class="min-w-0"><span class="block font-semibold">${t}</span><span class="block text-xs text-gray-500">${n}</span></span></label>`).join('')}
+    <p class="text-xs text-gray-500">Если звук включили для всех, каждый может выключить его у себя на экране чилл-зоны.${canTeam ? '' : ' Видео для всех меняют руководитель и редакторы.'}</p>
     <p id="rxErr" class="hidden text-sm text-red-600"></p>
     <button type="submit" class="mt-2 h-11 rounded-xl bg-blue-600 text-white font-semibold">Показать на экране</button>
   </form>`);
   const form = $('rxForm'), err = $('rxErr');
+  if (!canTeam) form.querySelectorAll('input[name=rxPick], #rxUrl').forEach((el) => { el.disabled = true; });
   $('rxUrl').addEventListener('input', () => { form.querySelector('input[value=own]').checked = true; });
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const pick = (form.querySelector('input[name=rxPick]:checked') || {}).value;
     const id = pick === 'own' ? Dr().ytId($('rxUrl').value) : pick;
     if (!id) { err.textContent = 'Не похоже на ссылку YouTube. Скопируйте адрес ролика из браузера.'; err.classList.remove('hidden'); return; }
-    const v = { mode: 'video', video: id };
-    S.board.chillScreen = v;
+    const snd = (form.querySelector('input[name=rxSound]:checked') || {}).value || 'off';
+    setChillMine(snd === 'me' ? 'video' : '');
+    const v = { mode: 'video', video: id, sound: snd === 'all' ? 'all' : 'music' };
+    const prev = S.board.chillScreen || {};
     closeSheet();
-    toast('Релакс-видео на экране чилл-зоны.');
+    toast(snd === 'all' ? 'Видео со звуком для всех в чилл-зоне.' : snd === 'me' ? 'Звук видео слышите только вы.' : 'Видео без звука, играет музыка.');
+    // видео и звук для всех меняют руководитель и редакторы; остальным — только своя настройка
+    if (!canTeam || (prev.video === v.video && (prev.sound === 'all' ? 'all' : 'music') === v.sound && prev.mode === 'video')) return;
+    S.board.chillScreen = v;
     if (DEMO || !S.boardId) return;
     try {
       await db.collection('boards').doc(S.boardId).update({ chillScreen: v, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
@@ -4191,7 +4237,8 @@ function frame(nowPerf) {
   const t = nowPerf / 1000;
   if (!S.atPc) { updateMe(dt, now); updateCut(); } else animatePerson(S.me, t, 'sit');
   updateZone();
-  MUSIC.update(S.room && S.room.chillAt && !S.atPc && !S.editing ? S.room.chillAt(S.pos.x, S.pos.z) : 0, dt);
+  // звук видео в чилл-зоне идёт вместо музыки
+  MUSIC.update(S.room && S.room.chillAt && !S.atPc && !S.editing && !S.relaxSound ? S.room.chillAt(S.pos.x, S.pos.z) : 0, dt);
   updatePeople(dt, now);
   updateDoors(dt);
   updateVoice(dt);
