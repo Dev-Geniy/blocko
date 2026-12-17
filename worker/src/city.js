@@ -21,7 +21,7 @@ const GUEST_MSG = new Set(['pos', 'voice', 'show', 'face', 'recNo', 'look']);
 const MEMBER_ONLY = new Set(['standup', 'standupNote', 'owned', 'biz', 'econ']);
 
 const WORK_TTL = 5 * 60 * 1000;
-const POS_GAP = 100; // не чаще 10 сообщений движения в секунду
+const POS_GAP = 50; // разослать — не чаще 20 раз в секунду (запоминаем каждое)
 const NAME_MAX = 24;
 const STATE_KEY = 'state';
 
@@ -287,28 +287,18 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     }
 
     if (msg.t === 'pos') {
+      // Место героя видят все в офисе, всегда. Сервер ничего не выбрасывает: даже слишком частое сообщение
+      // запоминается (последнее «остановился» или «зашёл в комнату» не теряется), а разослать его поможет следующее.
       const t = now();
-      if (t - (session.lastPos || 0) < POS_GAP) return [];
       if (![msg.x, msg.z].every(finite)) return [];
-      session.lastPos = t;
       const m = ['walk', 'bike', 'car', 'sit'].includes(msg.m) ? msg.m : 'walk'; // sit — сидит в кресле офиса
       session.pos = { x: round2(msg.x), z: round2(msg.z), r: round2(msg.r || 0), m, l: levelOf(msg.l) };
-      // Зоны офиса (кабинет, переговорная, зал, общее пространство): шаги внутри зоны получают только те,
-      // кто в ней же. Сменил зону — узнают все, а сам получает, кто сейчас в новой зоне. Старые клиенты без зоны — как раньше.
       const g = typeof msg.g === 'string' && /^[a-z0-9:-]{1,24}$/.test(msg.g) ? msg.g : '';
-      const prev = session.g || '';
+      const zoneChanged = g !== (session.g || '');
       session.g = g;
-      const moved = { t: 'pos', id: uid, ...session.pos, ...(g ? { g } : {}) };
-      if (!g || g !== prev) {
-        const out = [{ to: 'others', msg: moved }];
-        if (g) {
-          for (const p of peers()) {
-            if (p !== session && p.uid && p.uid !== uid && p.pos && p.g === g) out.push({ to: 'self', msg: { t: 'pos', id: p.uid, ...p.pos, g } });
-          }
-        }
-        return out;
-      }
-      return [{ to: 'zone', g, msg: moved }];
+      if (!zoneChanged && t - (session.lastPos || 0) < POS_GAP) return [];
+      session.lastPos = t;
+      return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos, ...(g ? { g } : {}) } }];
     }
 
     if (msg.t === 'voice') {
