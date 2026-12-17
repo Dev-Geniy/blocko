@@ -3,6 +3,8 @@
 //
 // BlockoCallEngine.SfuSession — одно соединение с Cloudflare Realtime через наш сервер
 //   (callSfu): open() → publish('mic'|'cam'|'screen', track) → pull([{ sessionId, trackName }]).
+//   Дорожки закрываются с пересогласованием; если описание соединения всё же разошлось — onBroken(e),
+//   и соединение открывают заново.
 //   Камеру выключаем без пересогласования: sender.replaceTrack(null). Переговоры идут по одному.
 // BlockoCallEngine.Stage — плитки участников в окне звонка: видео или аватар, имя,
 //   выключенный микрофон, поднятая рука, подсветка того, кто говорит. Звук — скрытые <audio>.
@@ -102,6 +104,7 @@
           // Сервер не принял (например, кончились минуты видео) — откатываем
           try { if (this.pc.signalingState === 'have-local-offer') await this.pc.setLocalDescription({ type: 'rollback' }); } catch (e2) { /* ignore */ }
           try { tr.stop(); } catch (e2) { /* ignore */ }
+          this.sdpBroken(e);
           throw e;
         }
         const ent = { transceiver: tr, mid: tr.mid, track };
@@ -129,8 +132,13 @@
           got.push(key);
         });
         if (res.requiresImmediateRenegotiation && res.sessionDescription) {
-          await this.pc.setRemoteDescription(res.sessionDescription);
-          await this.pc.setLocalDescription(await this.pc.createAnswer());
+          try {
+            await this.pc.setRemoteDescription(res.sessionDescription);
+            await this.pc.setLocalDescription(await this.pc.createAnswer());
+          } catch (e) {
+            this.sdpBroken(e);
+            throw e;
+          }
           await this.call('renegotiate', { sessionDescription: { type: 'answer', sdp: this.pc.localDescription.sdp } });
         }
         got.forEach((key) => {
@@ -175,8 +183,37 @@
           this.byMid.delete(r.mid);
         });
         if (!mids.length || this.closed) return;
-        try { await this.call('close', { tracks: mids, force: true }); } catch (e) { /* дорожки и так закроются */ }
+        await this.closeMids(mids.map((m) => m.mid));
       });
+    }
+
+    /**
+     * Закрыть дорожки по mid с пересогласованием: свои приёмники останавливаем, отправляем offer, сервер отвечает.
+     * Раньше закрывали «силой» без пересогласования — описание соединения у нас и у сервера расходилось,
+     * и следующий показ экрана падал с «Transceiver type does not match media description type».
+     */
+    async closeMids(mids) {
+      const pc = this.pc;
+      if (!pc || !mids.length) return;
+      const stopped = pc.getTransceivers ? pc.getTransceivers().filter((t) => t.mid != null && mids.includes(String(t.mid))) : [];
+      for (const t of stopped) { try { t.stop(); } catch (e) { /* уже остановлен */ } }
+      try {
+        await pc.setLocalDescription(await pc.createOffer());
+        const res = await this.call('close', { tracks: mids.map((mid) => ({ mid })), force: false, sessionDescription: { type: 'offer', sdp: pc.localDescription.sdp } });
+        if (res && res.sessionDescription && pc.signalingState === 'have-local-offer') await pc.setRemoteDescription(res.sessionDescription);
+      } catch (e) {
+        try { if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' }); } catch (e2) { /* ignore */ }
+        try { await this.call('close', { tracks: mids.map((mid) => ({ mid })), force: true }); } catch (e2) { /* дорожки и так закроются */ }
+        if (this.sdpBroken(e)) throw e;
+      }
+    }
+
+    /** Ошибка самого соединения (не сервера): описание разошлось — такое соединение надо открыть заново */
+    sdpBroken(e) {
+      const bad = !!e && (/^(InvalidStateError|InvalidAccessError|OperationError|InvalidModificationError)$/.test(e.name || '')
+        || /createOffer|createAnswer|setRemoteDescription|setLocalDescription|Transceiver|media description/i.test(e.message || ''));
+      if (bad && !this.broken) { this.broken = true; try { (this.opts.onBroken || (() => {}))(e); } catch (e2) { /* ignore */ } }
+      return bad;
     }
 
     /** Перестать забирать одну дорожку участника (например, его экран), не трогая остальные */
@@ -188,7 +225,7 @@
         this.remote.delete(key);
         this.byMid.delete(r.mid);
         if (this.closed) return;
-        try { await this.call('close', { tracks: [{ mid: r.mid }], force: true }); } catch (e) { /* дорожка и так закроется */ }
+        await this.closeMids([r.mid]);
       });
     }
 
