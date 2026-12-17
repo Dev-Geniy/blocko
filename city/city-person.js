@@ -560,9 +560,9 @@ export function setPersonBadge(g, text, dnd = false) {
   g.userData.badgeKey = key;
   if (g.userData.badge) { g.remove(g.userData.badge); g.userData.badge.material.map.dispose(); g.userData.badge = null; }
   if (!text) return;
-  const t = text.length > 34 ? `${text.slice(0, 33)}…` : text;
-  const b = labelSprite(t, dnd ? { size: 34, scale: 0.3, color: '#ffffff', bg: 'rgba(220,38,38,0.92)' } : { size: 34, scale: 0.3, color: '#78350f', bg: 'rgba(254,243,199,0.95)' });
-  b.position.y = 2.98;
+  const t = text.length > 28 ? `${text.slice(0, 27)}…` : text;
+  const b = labelSprite(t, dnd ? { size: 34, scale: 0.2, color: '#ffffff', bg: 'rgba(220,38,38,0.92)' } : { size: 34, scale: 0.2, color: '#78350f', bg: 'rgba(254,243,199,0.95)' });
+  b.position.y = 2.9;
   g.add(b);
   g.userData.badge = b;
 }
