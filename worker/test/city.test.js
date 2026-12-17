@@ -224,6 +224,19 @@ test('показ в переговорной и запись: видят все,
   assert.equal((await r.send(a.s, { t: 'showStop', room: 'meeting' })).find((o) => o.to === 'all').msg.t, 'showStop');
 });
 
+test('камера сразу после показа не глушит показ; повтор показа не делает его новее', async () => {
+  const r = setupRoom();
+  await r.join('u1');
+  const b = await r.join('u2');
+  const sh = await r.send(b.s, { t: 'show', room: 'meeting', kind: 'screen', sid: 'abcdef1234567890' });
+  assert.equal(sh.find((o) => o.to === 'others').msg.kind, 'screen');
+  const face = await r.send(b.s, { t: 'face', room: 'meeting', sid: 'abcdef1234567890', on: true });
+  assert.equal(face.find((o) => o.to === 'others').msg.on, true);
+  r.clock.now += 60000;
+  const again = await r.send(b.s, { t: 'show', room: 'meeting', kind: 'screen', sid: 'abcdef1234567890' });
+  assert.equal(again.find((o) => o.to === 'others').msg.at, T0);
+});
+
 test('планёрка: начинает любой, ведёт ведущий или руководитель, итоги видят все, новые получают при входе', async () => {
   const r = setupRoom();
   const a = await r.join('u1');

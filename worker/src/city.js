@@ -326,8 +326,10 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     // показ: { room, kind: 'screen'|'cam'|'' (выключил), sid } — у всех, новые узнают из welcome
     if (msg.t === 'show' || msg.t === 'rec' || msg.t === 'recNo' || msg.t === 'face') {
       const t = now();
-      if (t - (session.lastShow || 0) < SHOW_GAP) return err('slow', 'Подождите секунду.');
-      session.lastShow = t;
+      // у показа, камеры и записи — свой счётчик: камера сразу после показа не должна глушить показ
+      const gaps = session.gaps || (session.gaps = {});
+      if (t - (gaps[msg.t] || 0) < SHOW_GAP) return err('slow', 'Подождите секунду.');
+      gaps[msg.t] = t;
       const room = roomOfMsg(msg.room);
       if (msg.t === 'face') {
         // камера: в переговорной и зале — квадратик на экране комнаты, в других местах — голограмма над головой
@@ -338,7 +340,9 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (msg.t === 'show') {
         const kind = SHOW_KINDS.includes(msg.kind) ? msg.kind : '';
         const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
-        session.show = kind && room && sid ? { room, kind, sid, at: t } : null;
+        // повтор того же показа (напоминание раз в минуту) не делает его «новее» чужого
+        const same = session.show && session.show.room === room && session.show.kind === kind && session.show.sid === sid;
+        session.show = kind && room && sid ? { room, kind, sid, at: same ? session.show.at : t } : null;
         return [{ to: 'others', msg: { t: 'show', id: uid, ...(session.show || { room, kind: '', sid: null, at: t }) } }];
       }
       // запись: включил или выключил; recNo — «не согласен»: мой голос не пишут

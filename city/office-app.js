@@ -161,7 +161,7 @@ async function republishMedia(sid) {
   if (!voice) return;
   const my = S.myShow;
   if (my && my.sid && my.sid !== sid) {
-    try { const ns = await voice.publishTrack(my.kind, my.track); if (S.myShow === my) { my.sid = ns; room.api && room.api.send({ t: 'show', room: my.room, kind: my.kind, sid: ns }); } } catch (e) { /* попробуем при следующем соединении */ }
+    try { const ns = await voice.publishTrack('screen', my.track); if (S.myShow === my) { my.sid = ns; room.api && room.api.send({ t: 'show', room: my.room, kind: my.kind, sid: ns }); } } catch (e) { /* попробуем при следующем соединении */ }
   }
   const f = S.myFace;
   if (f && f.sid && f.sid !== sid) {
@@ -1844,7 +1844,8 @@ async function startShow(kind) {
   track.addEventListener('ended', () => { if (S.myShow && S.myShow.track === track) stopShow(); });
   try {
     if (LIVE) {
-      const sid = await voice.publishTrack(kind, track);
+      // показ (экран или камера) всегда идёт дорожкой «экран»: камера-квадратик — отдельной, они не мешают друг другу
+      const sid = await voice.publishTrack('screen', track);
       S.myShow.sid = sid;
       room.api && room.api.send({ t: 'show', room: S.myShow.room, kind, sid });
       S.myShow.beat = setInterval(showBeat, 60000);
@@ -1862,6 +1863,8 @@ async function startShow(kind) {
 function showBeat() {
   const my = S.myShow;
   if (!my || !LIVE || !window.BlockoAPI) return;
+  // напоминаем всем, что показываем: если сообщение потерялось, зрители подхватят показ
+  if (my.sid && room.api && Date.now() - my.at > 30000) room.api.send({ t: 'show', room: my.room, kind: my.kind, sid: my.sid });
   const people = 1 + [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === my.room).length;
   window.BlockoAPI.call('callBeat', { scope: `b:${S.boardId}`, video: true, people, tick: true }).then((u) => {
     if (u && u.over && S.myShow === my) { toast('Минуты видео у команды закончились. Показ остановлен.'); stopShow(); }
@@ -1873,7 +1876,7 @@ function stopShow(quiet) {
   S.myShow = null;
   clearInterval(my.beat);
   my.stream.getTracks().forEach((t) => t.stop());
-  if (LIVE && voice) { voice.publishTrack(my.kind, null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
+  if (LIVE && voice) { voice.publishTrack('screen', null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
   if (!quiet) toast('Показ остановлен.');
   syncShows(); renderPlace(true);
 }
@@ -1894,7 +1897,7 @@ function syncShows() {
     else if (cur && here && voice) key = `${cur.uid}:${cur.sid}:${cur.kind}`;
     if (key === v.key) continue;
     // старое — убрать
-    if (v.pull && voice) voice.releaseTrack(v.pull.sid, v.pull.uid, v.pull.kind);
+    if (v.pull && voice) voice.releaseTrack(v.pull.sid, v.pull.uid, 'screen');
     v.pull = null;
     if (v.video) { v.video.srcObject = null; v.video.remove(); v.video = null; }
     v.key = key; v.uid = cur ? cur.uid : '';
@@ -1918,7 +1921,12 @@ function syncShows() {
       let got = false;
       // не пришло — пробуем снова сами, пока показ идёт и вы в комнате (раньше надо было выйти и зайти)
       const retry = () => { if (v.key === want && !got) { v.key = ''; syncShows(); } };
-      voice.pullTrack(cur.sid, cur.uid, cur.kind, (track) => { if (v.key === want) { got = true; play(new MediaStream([track])); } })
+      voice.pullTrack(cur.sid, cur.uid, 'screen', (track) => {
+        if (v.key !== want) return;
+        got = true; play(new MediaStream([track]));
+        // дорожка оборвалась (сбой сети у показывающего) — подключаем заново
+        track.addEventListener('ended', () => { if (v.key === want) { got = false; retry(); } }, { once: true });
+      })
         .then(() => setTimeout(retry, 9000))
         .catch(() => { if (v.key === want) { r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Картинка не пришла, подключаю ещё раз…')); setTimeout(retry, 3500); } });
     }
