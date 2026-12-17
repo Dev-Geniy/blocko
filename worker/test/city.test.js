@@ -509,3 +509,13 @@ test('гость по ссылке: входит в свой офис, види�
   assert.equal(self(await r.logic.onMessage(x, JSON.stringify({ t: 'hello', token: 'gp_' + 'b'.repeat(32) })))[0].code, 'denied');
   assert.equal(self(await r.logic.onMessage({}, JSON.stringify({ t: 'hello', token: 'gp_' + 'c'.repeat(32) })))[0].code, 'auth');
 });
+
+test('игры: подсел к ожидающему и выбрал ИИ — ожидающий узнаёт; гостю нельзя', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  const out = await r.send(b.s, { t: 'gameNo', to: 'u1', table: 2 });
+  assert.deepEqual(out, [{ to: 'u1', msg: { t: 'gameNo', from: 'u2', name: 'Борис', table: 2 } }]);
+  assert.deepEqual(await r.send(b.s, { t: 'gameNo', to: 'u1', table: 2 }), []); // не чаще раза в 3 секунды
+  assert.equal(self(await r.send(a.s, { t: 'gameNo', to: 'u1', table: 1 }))[0].code, 'bad');
+});

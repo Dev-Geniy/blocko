@@ -1242,6 +1242,7 @@ function onRoom(m) {
   if (m.t === 'rec' || m.t === 'recNo' || m.t === 'recStop') onRecMsg(m);
   if (m.t === 'standup' || m.t === 'standupNote') onStandupMsg(m);
   if (m.t === 'face') onFaceMsg(m);
+  if (m.t === 'gameNo' && games() && !gamesUi.declined(m)) toast(`${m.name || personName(m.from)} ${tr('сел(а) за ваш столик, но выбрал(а) игру с ИИ.')}`);
   if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.walk = null; p.target = m; }
   if (m.t === 'look') {
     if (m.id === S.uid || m.id === 'me') { applyMyLook(m.look); toast('Внешность сохранена, коллеги видят её так же.'); } else setPersonLook(personFor(m.id).mesh, m.look);
@@ -2500,7 +2501,14 @@ function gameActions(c, acts, set) {
     // соперник уже сидит на одном пуфе — садимся на другой
     const taken = takenChairs();
     const side = [1, 0].find((sd) => !S.office.chairs.some((x, k) => x.game === c.game && x.side === sd && taken.has(k)));
-    acts.push(act('Сесть и играть', open(side === undefined ? 1 : side), { main: true }));
+    const sd = side === undefined ? 1 : side;
+    acts.push(act('Играть вдвоём', open(sd), { main: true }));
+    // или с ИИ: ожидающий узнаёт и тоже может сыграть с ИИ
+    acts.push(act('Играть с ИИ', () => {
+      if (!sitGame(c.game, sd)) return;
+      gamesUi.playAi(c.game, info.gkind);
+      if (room.api && info.a) room.api.send({ t: 'gameNo', to: info.a, table: c.game });
+    }));
   }
   else if (info.kind === 'watch') acts.push(act('Смотреть партию', () => gamesUi.openTable(c.game), { main: true }));
   else if (info.kind === 'wait' || info.kind === 'mine-net') acts.push(act('Вернуться к партии', open(info.side || 0), { main: true }));

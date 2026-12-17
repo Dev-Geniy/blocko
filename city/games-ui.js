@@ -179,7 +179,7 @@
       const g = at.g;
       if (g.status === 'open') {
         if (g.a === o.uid) return { kind: 'wait', id: at.id, text: `Вы ждёте соперника: ${title(g.kind)}` };
-        return { kind: 'join', id: at.id, side: 1, text: `${g.aName || nameOf(g.a)} ждёт соперника: ${title(g.kind)}. Сядьте напротив и играйте.` };
+        return { kind: 'join', id: at.id, side: 1, a: g.a, aName: g.aName || nameOf(g.a), gkind: g.kind, text: `${g.aName || nameOf(g.a)} ждёт соперника: ${title(g.kind)}. Сыграйте вдвоём или с ИИ.` };
       }
       const mine = g.a === o.uid || g.b === o.uid;
       return { kind: mine ? 'mine-net' : 'watch', id: at.id, side: g.a === o.uid ? 0 : 1, text: `${title(g.kind)}: ${g.aName || nameOf(g.a)} и ${g.bName || nameOf(g.b)}` };
@@ -709,6 +709,8 @@
       if (d.act === 'pz') { saveLevel(d.kind, Number(d.level)); startPuzzle(d.kind, Number(d.level), d.daily === '1'); return; }
       if (d.act === 'again' && c) { startAi(c.kind, c.level); return; }
       if (d.act === 'resign') { resign(); return; }
+      if (d.act === 'decl-ai' && S.declined) { gameRef(S.declined.id).delete().catch(() => {}); const k = S.declined.kind; S.declined = null; pickDuel(k); return; }
+      if (d.act === 'decl-wait' && S.declined) { const id = S.declined.id; S.declined = null; openNet(id); return; }
       if (d.act === 'cancel-wait' && c) { gameRef(c.id).delete().catch(() => {}); menu(); return; }
       if (d.act === 'toggle-off') { if (o.setGamesOff) o.setGamesOff(!(o.gamesOff && o.gamesOff())).then(() => menu()).catch(() => toast('Не получилось переключить.')); return; }
       if (d.act === 'ng-mode' && p) { p.mode = p.mode === 2 ? 1 : 2; renderPuzzle(); return; }
@@ -781,8 +783,28 @@
       show();
     }
 
+    /** Подсел к ожидающему, но выбрал ИИ: сразу настройка игры с ИИ (та же игра) */
+    function playAi(table, kind) {
+      stopCur();
+      S.table = table; S.cur = null; S.puz = null;
+      if (G.DUELS[kind]) pickDuel(kind); else menu();
+      show();
+    }
+    /** Ожидающему: соперник подсел, но выбрал ИИ. Предложить тоже сыграть с ИИ или ждать дальше */
+    function declined(m) {
+      const c = S.cur;
+      if (!c || !c.net || !c.doc || c.doc.status !== 'open' || c.doc.a !== o.uid || c.doc.table !== m.table) return false;
+      const kind = c.doc.kind, id = c.id;
+      const body = `<p class="text-sm text-gray-600 dark:text-gray-300">${escText(m.name || 'Коллега')} сел(а) напротив, но выбрал(а) игру с ИИ. Сыграйте и вы с ИИ — или ждите другого соперника.</p>
+        <div class="gm-row mt-3">${btn('Играть с ИИ', 'decl-ai', `data-kind="${kind}"`, 'is-main')}${btn('Ждать дальше', 'decl-wait')}</div>`;
+      S.declined = { id, kind };
+      frame(title(kind), 'Соперник выбрал ИИ', body, '', false);
+      show();
+      return true;
+    }
+
     return {
-      listen, stopListen, tableInfo, openTable, close, key, inviteMenu, menu,
+      listen, stopListen, tableInfo, openTable, close, key, inviteMenu, menu, playAi, declined,
       isOpen: () => S.open,
       playingKind: () => (S.cur ? S.cur.kind : S.puz ? S.puz.kind : null),
       _state: S,
