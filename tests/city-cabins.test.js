@@ -209,3 +209,18 @@ test('кресло в кабинете — только для хозяина к
   assert.equal(O.pickChair(chairs, 0, new Set(), { cabinet: true }), 0, 'старый вызов: руководитель');
   assert.equal(O.pickChair(chairs, 2, new Set([2])), -1, 'в чужой кабинет не пересаживают');
 });
+
+test('плазма в кабинете руководителя: внутри, напротив дивана, не мешает двери, столу и пути', () => {
+  for (const n of ALL) {
+    const p = O.officePlan(n);
+    const c = p.cabins[0], pl = p.plasma, d = p.door || c.door;
+    const stand = { x1: pl.x - pl.stand.w / 2, x2: pl.x + pl.stand.w / 2, z1: pl.z - pl.stand.d / 2, z2: pl.z + pl.stand.d / 2 };
+    assert.ok(inside({ x: stand.x1, z: stand.z1 }, c.rect) && inside({ x: stand.x2, z: stand.z2 }, c.rect), `в кабинете (${n})`);
+    assert.ok(stand.x2 < d.x1 - 0.3, 'дверь свободна');
+    assert.ok(!overlap(stand, p.desks[0].box), 'не на столе');
+    assert.ok(pl.z > p.cabSofa.z + 4, 'напротив дивана, далеко');
+    assert.ok(inside(pl.spot, c.rect, 0.3), 'откуда смотреть — в кабинете');
+    const route = O.cabinRoute(p, 0);
+    for (let k = 1; k < route.length; k++) assert.ok(!segHitsRect(route[k - 1], route[k], stand, 0.25), `путь к столу мимо тумбы (${n})`);
+  }
+});

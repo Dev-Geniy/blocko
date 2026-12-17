@@ -261,6 +261,10 @@ test('проекты, вкладки и колонки', async () => {
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'board' });
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
   assert.equal(t.g.read('boards/b1').officeScreen.video, 'dQw4w9WgXcQ');
+  // плазма руководителя: своё поле, большой экран не трогает
+  await tool(t, tk, 'set_office_screen', { board_id: 'b1', screen: 'boss', mode: 'banner', image_url: 'https://x.com/a.png' });
+  assert.deepEqual(t.g.read('boards/b1').bossScreen, { mode: 'banner', image: 'https://x.com/a.png', video: '' });
+  assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
 
   const sc = await tool(t, tk, 'schedule_call', { board_id: 'b1', title: 'Планёрка', date: '2099-01-05', time: '09:30', repeat: 'weekdays' });
   assert.ok(sc.data.call_id);
