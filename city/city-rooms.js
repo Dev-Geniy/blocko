@@ -213,6 +213,36 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   panelXs.forEach((px, k) => g.add(box(1.2, 1.2, 0.06, felt[k % 3], px, 1.8, wz + 0.16, { cast: false })));
   put([[F.plant(1.6), scrX - scrW / 2 - 0.7, wz + 0.6], [F.plant(1.6), scrX + scrW / 2 + 0.7, wz + 0.6]]);
 
+  // ---------- свой фасад этажа: офис внутри может быть больше здания снаружи ----------
+  // Пока вы на этаже, башня спрятана: вокруг — только стекло от пола до потолка и город за ним.
+  {
+    const FHH = Office.TOWER.FH - Office.TOWER.SLAB;
+    g.add(box(W + 0.4, 0.3, D + 0.4, mat(0xd6d3d1), 0, -0.15, 0, { cast: false }));
+    const pane = new THREE.MeshStandardMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+    const mull = mat(0x334155, { metalness: 0.5, roughness: 0.35 });
+    const sides = [[W, 0, -D / 2, false], [W, 0, D / 2, false], [D, -W / 2, 0, true], [D, W / 2, 0, true]];
+    for (const [len, px, pz, alongZ] of sides) {
+      const glassM = new THREE.Mesh(new THREE.PlaneGeometry(len, FHH), pane);
+      glassM.position.set(px, FHH / 2, pz); if (alongZ) glassM.rotation.y = Math.PI / 2; glassM.renderOrder = 3; g.add(glassM);
+      const sz = (a, b, c) => (alongZ ? [c, b, a] : [a, b, c]);
+      g.add(box(...sz(len, 0.12, 0.16), mull, px, 0.06, pz, { cast: false }));
+      g.add(box(...sz(len, 0.1, 0.16), mull, px, FHH - 0.05, pz, { cast: false }));
+      const posts = Math.max(1, Math.round(len / 3));
+      for (let k = 0; k <= posts; k++) {
+        const t = -len / 2 + (len * k) / posts;
+        g.add(box(0.1, FHH, 0.1, mull, alongZ ? px : px + t, FHH / 2, alongZ ? pz + t : pz, { cast: false }));
+      }
+      wall(px, pz, alongZ ? 0.4 : len, alongZ ? len : 0.4, true);
+    }
+    // шахта лифта с дверями в зал
+    g.add(block(core.x2 - core.x1, FHH, core.z2 - core.z1, mat(0x94a3b8), core.cx, 0, core.cz));
+    g.add(block(0.06, 2.5, 1.9, mat(0xcbd5e1, { metalness: 0.75, roughness: 0.25 }), core.x2 + 0.03, 0, core.cz));
+    for (const dz of [-1.0, 1.0]) g.add(block(0.08, 2.7, 0.12, mull, core.x2 + 0.04, 0, core.cz + dz));
+    const liftNo = textPlane(Office.floorLabel(idx), 1.4, 0.32, { bg: '#0f172a', color: '#93c5fd' });
+    liftNo.rotation.y = Math.PI / 2; liftNo.position.set(core.x2 + 0.07, 2.9, core.cz); g.add(liftNo);
+    wall(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, true);
+  }
+
   // ---------- стеклянные перегородки, двери с табличками ----------
   const gm = glassMat();
   const frame = mat(0x334155, { metalness: 0.4, roughness: 0.4 });
@@ -228,6 +258,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // сплошные стены (у руководителя — южная до двери): толщина внутрь кабинета, на ней висят вещи
   const walnut = texMat('wood', 2, 0x5b3a26, { roughness: 0.55 });
   for (const s of plan.solid || []) {
+    if (Math.abs(s.x2 - s.x1) < 1e-6) {
+      // вертикальная: стена посередине линии, как стена блока кабинетов
+      const len = s.z2 - s.z1, cz = (s.z1 + s.z2) / 2;
+      if (len < 0.05) continue;
+      g.add(block(0.24, GH + 0.2, len, mat(T.wall), s.x1, 0, cz));
+      g.add(block(0.26, 0.1, len + 0.02, mat(T.accent), s.x1, GH + 0.1, cz));
+      wall(s.x1, cz, 0.3, len, true);
+      continue;
+    }
     const len = s.x2 - s.x1, cx = (s.x1 + s.x2) / 2;
     g.add(block(len, GH + 0.2, 0.26, mat(T.wall), cx, 0, s.z1 - 0.13));
     g.add(block(len + 0.02, 0.1, 0.28, mat(T.accent), cx, GH + 0.1, s.z1 - 0.13));
@@ -264,15 +303,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // дверь углового кабинета руководителя стоит поперёк (вдоль x) — та же створка, повёрнутая на 90°
   const cabDoors = plan.cabins.map((c) => {
     if (c.door.axis === 'x') return xDoor(c);
-    const d = c.door, len = d.z2 - d.z1, cz = (d.z1 + d.z2) / 2;
+    const d = c.door, len = d.z2 - d.z1, cz = (d.z1 + d.z2) / 2, out = d.out || c.dir;
     g.add(box(0.1, 0.1, len + 0.1, frame, d.x, GH, cz, { cast: false }));
     const leaf = new THREE.Group();
     const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, GH - 0.12, len), gm); pane.position.y = (GH - 0.12) / 2; pane.renderOrder = 2;
     leaf.add(pane);
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, 0, (GH - 0.12) / 2, -len / 2 + 0.03, { cast: false }));
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, 0, (GH - 0.12) / 2, len / 2 - 0.03, { cast: false }));
-    leaf.add(box(0.04, 0.5, 0.04, mat(0xd4d4d8, { metalness: 0.7, roughness: 0.3 }), c.dir * 0.05, 1.05, len / 2 - 0.25, { cast: false }));
-    const off = c.dir * 0.07; // створка едет снаружи перед стеклом
+    leaf.add(box(0.04, 0.5, 0.04, mat(0xd4d4d8, { metalness: 0.7, roughness: 0.3 }), out * 0.05, 1.05, (d.slide || 1) * (len / 2 - 0.25), { cast: false }));
+    const off = out * 0.07; // створка едет снаружи перед стеклом
     leaf.position.set(d.x + off, 0, cz); g.add(leaf);
     // закрытая дверь — стена; открытая — проход
     const r = { x1: x + d.x - 0.1, z1: z + d.z1, x2: x + d.x + 0.1, z2: z + d.z2, lv: level, room: idx, door: true, off: false };
@@ -281,9 +320,9 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
     const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt }));
-    plateM.rotation.y = c.dir * Math.PI / 2;
-    plateM.position.set(d.x + c.dir * 0.08, GH - 0.3, cz); g.add(plateM);
-    return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, canvas: pc, tex: pt, plate: { name: '', st: '' } };
+    plateM.rotation.y = out * Math.PI / 2;
+    plateM.position.set(d.x + out * 0.08, GH - 0.3, cz); g.add(plateM);
+    return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, slide: d.slide || 1, canvas: pc, tex: pt, plate: { name: '', st: '' } };
   });
   function xDoor(c) {
     const d = c.door, len = d.x2 - d.x1, cx = (d.x1 + d.x2) / 2;
@@ -294,13 +333,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, -len / 2 + 0.03, (GH - 0.12) / 2, 0, { cast: false }));
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, len / 2 - 0.03, (GH - 0.12) / 2, 0, { cast: false }));
     leaf.add(box(0.04, 0.5, 0.04, mat(0xd4d4d8, { metalness: 0.7, roughness: 0.3 }), -len / 2 + 0.25, 1.05, 0.05, { cast: false }));
-    leaf.position.set(cx, 0, d.z + 0.07); g.add(leaf);
+    const xo = d.out || 1;
+    leaf.position.set(cx, 0, d.z + xo * 0.07); g.add(leaf);
     const r = { x1: x + d.x1, z1: z + d.z - 0.1, x2: x + d.x2, z2: z + d.z + 0.1, lv: level, room: idx, door: true, off: false };
     walls.push(r); mine.push(r);
     const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
     const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt }));
-    plateM.position.set(cx, GH - 0.3, d.z + 0.08); g.add(plateM); // табличка смотрит в коридор (+z)
+    if (xo < 0) plateM.rotation.y = Math.PI;
+    plateM.position.set(cx, GH - 0.3, d.z + xo * 0.08); g.add(plateM); // табличка смотрит в проход
     // створка уезжает на запад, к стеклу между кабинетами
     return { i: c.i, c, leaf, r, cz: d.z, cx, len, open: 0, base: cx, axis: 'x', canvas: pc, tex: pt, plate: { name: '', st: '' } };
   }
@@ -315,8 +356,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(462, 48, 22, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#0f172a'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
     ctx.font = '700 38px Inter, system-ui, sans-serif';
-    ctx.fillText(cut(ctx, name || (dd.c.boss ? 'Руководитель' : 'Свободный кабинет'), 400), 32, dd.c.boss && name ? 36 : 48);
-    if (dd.c.boss && name) { ctx.fillStyle = '#64748b'; ctx.font = '500 24px Inter, system-ui, sans-serif'; ctx.fillText('руководитель', 32, 74); }
+    // номер кабинета — в синем квадрате слева, как на табличках в бизнес-центрах
+    const trp = (v) => (window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+    const badge = dd.c.boss ? '★' : String(dd.c.no != null ? dd.c.no : dd.i);
+    ctx.fillStyle = dd.c.boss ? '#1e3a8a' : '#2563eb'; ctx.fillRect(10, 0, 74, 96);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.font = '800 44px Inter, system-ui, sans-serif'; ctx.fillText(badge, 47, 50);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '700 38px Inter, system-ui, sans-serif';
+    const role = dd.c.boss ? trp('Директор') : trp('Кабинет {0}').replace('{0}', badge);
+    ctx.fillText(cut(ctx, name || role, 330), 100, name ? 36 : 48);
+    if (name) { ctx.fillStyle = '#64748b'; ctx.font = '500 24px Inter, system-ui, sans-serif'; ctx.fillText(dd.c.boss ? trp('директор') : role, 100, 74); }
     dd.tex.needsUpdate = true;
   }
   cabDoors.forEach((dd) => drawPlate(dd, '', 'away'));
@@ -331,7 +379,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       if (dd.open !== want) dd.open = want > dd.open ? Math.min(1, dd.open + dt * 2.6) : Math.max(0, dd.open - dt * 1.8);
       // створка уезжает к перегородке (к концу кабинета)
       if (dd.axis === 'x') dd.leaf.position.x = dd.base - dd.open * (dd.len - 0.1);
-      else dd.leaf.position.z = dd.base + dd.open * (dd.len - 0.1);
+      else dd.leaf.position.z = dd.base + dd.slide * dd.open * (dd.len - 0.1);
       dd.r.off = dd.open > 0.7;
     }
   }
@@ -494,7 +542,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   // переговорная: длинный стол, экран на стене команды, растения
   const mt = plan.meetingTable;
-  put([[F.table(mt.w, mt.d), mt.x, mt.z], [F.plant(1.6), plan.meeting.x1 + 0.6, plan.meeting.z2 - 0.6], [F.plant(1.4), plan.meeting.x1 + 0.6, plan.meeting.z1 + 0.7]]);
+  put([[mt.oval ? F.ovalTable(mt.w, mt.d) : F.table(mt.w, mt.d), mt.x, mt.z], [F.plant(1.6), plan.meeting.x1 + 0.6, plan.meeting.z2 - 0.6], [F.plant(1.4), plan.meeting.x1 + 0.6, plan.meeting.z1 + 0.7]]);
   // экран висит на стене у самой границы комнаты: зона указана явно, иначе его спрячут вместе с общим залом
   const mtFrame = box(3.4, 1.95, 0.08, mat(0x18181b), mt.x, 1.9, tw.z + 0.17);
   mtFrame.userData.zone = 'meeting'; g.add(mtFrame);
@@ -520,12 +568,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     [F.rug(3.6, 3.6, 0x94a3b8), cs.x, cs.z + 1.5, 0, false], [F.sofa(0x1f2937, cs.len), cs.x, cs.z, cs.rot, false], [F.coffeeTable(1.2, 0.6), cs.x, cs.z + 1.35],
     [F.sideTable(), BR.sideTable.x, BR.sideTable.z],
     ...BR.shelves.map((sh) => [F.bookshelf(sh.w), sh.x, sh.z, -Math.PI / 2]),
-    [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z2 + 0.9],
+    [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z1 - 0.9],
   ]);
   // кабинеты сотрудников: растение и торшер в углу у окна
   for (const c of plan.cabins) if (!c.boss) {
     const front = c.wallX + c.dir * (c.rect.x2 - c.rect.x1);
-    put([[F.plant(1.5), front - c.dir * 0.5, c.rect.z1 + 0.55], [F.floorLamp(), c.wallX + c.dir * 0.5, c.rect.z1 + 0.5]]);
+    // растение — в углу у окна или перегородки, подальше от двери (она у северного края)
+    put([[F.plant(1.5), front - c.dir * 0.5, c.rect.z2 - 0.55], [F.floorLamp(), c.wallX + c.dir * 0.5, c.rect.z1 + 0.5]]);
   }
 
   // ---------- вещи на стене каждого кабинета (этап 8) ----------
@@ -889,11 +938,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // вывеска над кухней: видна от экрана и от лифта
   // за кухней — невысокая стенка: отделяет чилл-зону от зоны у экрана, на ней вывеска с двух сторон
   const kw = 6.6, kcx = kx + 2.9, kwz = kz - 0.42;
-  g.add(block(kw, 2.6, 0.14, mat(0xe7e5e4), kcx, 0, kwz));
-  g.add(block(kw + 0.02, 0.1, 0.16, mat(T.accent), kcx, 2.6, kwz));
-  wall(kcx, kwz, kw, 0.3, true);
-  const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
-  chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
+  if (!plan.kitchen.onWall) {
+    g.add(block(kw, 2.6, 0.14, mat(0xe7e5e4), kcx, 0, kwz));
+    g.add(block(kw + 0.02, 0.1, 0.16, mat(T.accent), kcx, 2.6, kwz));
+    wall(kcx, kwz, kw, 0.3, true);
+    const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
+    chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
+  }
   const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
   chillSign2.position.set(kcx, 2.3, kwz + 0.08); g.add(chillSign2);
 
@@ -1080,8 +1131,9 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // стена за спиной: ореховые панели с подсветкой и большой логотип
   const lw = BR2.logoWall;
   const cab0 = plan.cabins[0];
-  const panelLen = cab0.rect.z2 - cab0.rect.z1 - 0.1;
-  g.add(box(0.03, 3.0, panelLen, walnut, lw.x + 0.005, 1.5, (cab0.rect.z1 + cab0.rect.z2) / 2, { cast: false }));
+  const panelEnd = cab0.door.axis === 'x' ? cab0.rect.z2 : cab0.door.z1; // дверь в этой стене — панели до неё
+  const panelLen = panelEnd - cab0.rect.z1 - 0.1;
+  g.add(box(0.03, 3.0, panelLen, walnut, lw.x + 0.005, 1.5, (cab0.rect.z1 + panelEnd) / 2, { cast: false }));
   for (let k = 1; k < 8; k++) g.add(box(0.012, 3.0, 0.03, mat(0x3f2718), lw.x + 0.025, 1.5, cab0.rect.z1 + (panelLen * k) / 8, { cast: false }));
   const glowStrip = box(0.02, 0.03, lw.w + 0.6, new THREE.MeshBasicMaterial({ color: 0xffe2b0 }), lw.x + 0.03, lw.y + lw.h / 2 + 0.25, lw.z, { cast: false });
   g.add(glowStrip);

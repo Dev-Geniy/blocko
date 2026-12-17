@@ -474,7 +474,10 @@ const localLevel = (l) => (l > 0 && S.office ? S.office.level : 0);
 
 /** Разрез: в здании всё выше этажа героя срезается, чтобы было видно, где он стоит */
 function updateCut() {
-  tower.setCut(tower.inside(S.pos) ? tower.cutFor(S.level) : Infinity);
+  const up = S.level > 0;
+  // на этаже офиса башни не видно: свой фасад этажа и город за окнами
+  if (tower.group && tower.group.visible === up) tower.group.visible = !up;
+  tower.setCut(!up && tower.inside(S.pos) ? tower.cutFor(S.level) : Infinity);
 }
 
 let lastSent = 0, wasMoving = false;
@@ -1681,12 +1684,8 @@ function buildOffice() {
   const wasIn = !!S.room;
   if (S.office) { for (const d of S.office.desks) setDeskTag(d, ''); S.office.dispose(); }
   const name = Office.officeOf(S.board).name;
-  // кабинетов столько, сколько мест: не помещаются — здание становится больше
-  const size = Office.officeSize(S.seats);
-  if (world.resizeTower(size.W, size.D) && S.level === 0 && !tower.inside(S.pos)) {
-    const p = S.pos, m = 1.5;
-    if (Math.abs(p.x - tower.x) < tower.W / 2 + m && Math.abs(p.z - tower.z) < tower.D / 2 + m) teleport({ x: tower.door.x, z: tower.door.z + 1.5 });
-  }
+  // кабинетов столько, сколько мест: не помещаются — этаж становится больше
+  // этаж внутри может быть больше здания снаружи: здание не растёт, с улицы ничего не видно (пока вы на этаже, башня спрятана)
   S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
   S.myDesk = null;
   updateCabins();

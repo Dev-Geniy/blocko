@@ -16,7 +16,7 @@
 
   const MIN_FLOORS = 8;
   const FREE_EDITORS = 2;
-  const MAX_SEATS = 40;
+  const MAX_SEATS = 100; // офис растёт внутрь, снаружи здание то же
   const ONLINE_WINDOW = 3.5 * 60 * 1000; // как в чате доски
   const LK_WINDOW = 5 * 60 * 1000; // кабинет отмечается раз в 4 минуты
 
@@ -103,54 +103,65 @@
   }
 
   /**
-   * Этап 8: у каждого свой стеклянный кабинет. Кабинеты стоят вдоль сплошной стены с обеих сторон.
-   * Восточный ряд последней стены смотрит стеклом на коридор у окон; в углу этого коридора —
-   * кабинет руководителя с окнами на две стены (север и восток), дверь в него — из коридора.
-   * Не хватает места — этаж растёт: сначала вглубь, потом появляется вторая стена.
+   * Планировка этажа (доработка 12, по схеме заказчика). Сверху — дальняя стена (−z), слева — запад.
+   *  - лифт в дальнем левом углу, вдоль западной стены — переговорная и конференц-зал (двери в свободную зону);
+   *  - в центре — свободная зона с большим экраном у дальней стены;
+   *  - у окон над входом (юг) между залом и блоком — кабинеты 1 и 2, двери на север, в свободную зону;
+   *  - справа от свободной зоны — блок кабинетов: сплошная стена посередине, кабинеты с двух сторон, блок стоит
+   *    на южных окнах; нумерация змейкой: западная сторона снизу вверх (3, 4, 5…), восточная сверху вниз (…6, 7, 8);
+   *  - за блоком — коридор, за коридором у восточных окон: в углу большой кабинет директора (дверь из коридора),
+   *    под ним — чилл-зона, открытая в коридор.
+   * Не хватает места — этаж растёт вглубь, потом появляется второй блок кабинетов.
    * Размеры в метрах: w — вдоль стены, d — от стены до стекла с дверью.
    */
-  const CAB = { w: 6.0, d: 6.0, bossW: 9.2, door: 1.7, front: 3.4, between: 3.6, corridor: 2.4, strip: 10.1, walk: 1.8 };
-  // кабинет руководителя: стол от сплошной стены (x) и от северного окна (z)
+  const CAB = { w: 6.0, d: 6.0, bossW: 8.6, bossD: 9.6, door: 1.7, between: 3.6, corridor: 2.4, strip: 10.1, walk: 1.8, east: 8.6, top: 3.6, ofW: 6.0, ofs: 2 };
+  // кабинет директора: стол от западной стены (x) и от северного окна (z)
   const BOSS = { deskX: 2.4, deskZ: 4.9 };
-  const c0x = (c) => c.wallX + 0.135; // лицо сплошной стены внутри углового кабинета
-  const GROW = [
-    { W: 44, D: 36, spines: 1 }, { W: 44, D: 42, spines: 1 }, { W: 44, D: 48, spines: 1 }, { W: 44, D: 54, spines: 1 },
-    { W: 56, D: 48, spines: 2 }, { W: 56, D: 56, spines: 2 }, { W: 56, D: 64, spines: 2 }, { W: 56, D: 64, spines: 2, cw: 5.6 },
-  ];
+  const c0x = (c) => c.wallX + 0.135; // лицо сплошной стены внутри кабинета директора
+  // Этаж офиса не обязан совпадать со зданием снаружи: изнутри видно только город за окнами.
+  // Варианты: блоков кабинетов 1…8, глубина 36…60 м; сначала этаж растёт вглубь, потом добавляется блок.
+  const GROW = [];
+  for (let b = 1; b <= 8; b++) for (const D of [36, 44, 52, 60]) GROW.push({ W: Math.round(50 + (b - 1) * (2 * 6 + 3.6)), D, spines: b });
 
-  /** Стены с кабинетами: x стены и откуда докуда она идёт (от дальней стены до прохода у окон) */
+  /** Блоки кабинетов: x сплошной стены посередине, откуда докуда она может идти (до южных окон) */
   function spinesOf(size) {
     const ex = size.W / 2 - 0.4, ez = size.D / 2 - 0.4;
     const out = [];
-    let east = ex - CAB.corridor; // восточная сторона последней стены смотрит на коридор у окон
+    let east = ex - CAB.east - CAB.corridor; // восточная сторона последнего блока смотрит в коридор
     for (let k = size.spines - 1; k >= 0; k--) {
-      out.unshift({ x: east - CAB.d, z1: -ez, z2: ez - CAB.front });
+      out.unshift({ x: east - CAB.d, z1: -ez + CAB.top, z2: ez });
       east = east - 2 * CAB.d - CAB.between;
     }
     return out;
   }
+  const rowsOf = (size) => {
+    const sp = spinesOf(size)[0];
+    return Math.floor((sp.z2 - sp.z1) / (size.cw || CAB.w) + 1e-9);
+  };
 
   /**
-   * Места под кабинеты в порядке заполнения: первый — угловой кабинет руководителя,
-   * потом ряд к открытой зоне, потом ряд у окон, потом внутренние ряды между стенами.
+   * Места под кабинеты для n человек в порядке номеров: 0 — директор, 1–2 — у южных окон, дальше блоки змейкой.
+   * Ряды блока делятся поровну: западная сторона снизу вверх, восточная сверху вниз (как на схеме 3-4-5 / 6-7-8).
    */
-  function officeSlots(size) {
-    const cw = size.cw || CAB.w;
-    const sp = spinesOf(size);
-    const last = sp.length - 1;
-    const row = (k, side, from) => {
-      const out = [];
-      for (let z = from; z + cw <= sp[k].z2 + 1e-9; z += cw) out.push({ spine: k, side, z1: z, z2: z + cw, boss: false });
-      return out;
-    };
-    const out = [{ spine: last, side: 'e', z1: sp[last].z1, z2: sp[last].z1 + CAB.bossW, boss: true }];
-    out.push(...row(0, 'w', sp[0].z1));
-    out.push(...row(last, 'e', sp[last].z1 + CAB.bossW));
-    for (let k = 0; k < sp.length; k++) {
-      if (k > 0) out.push(...row(k, 'w', sp[k].z1));
-      if (k < last) out.push(...row(k, 'e', sp[k].z1));
-    }
+  function layoutSlots(size, n) {
+    const cw = size.cw || CAB.w, R = rowsOf(size), sp = spinesOf(size);
+    const out = [{ boss: true }];
+    for (let k = 0; k < CAB.ofs && out.length < n; k++) out.push({ of: k + 1 });
+    let left = n - out.length;
+    sp.forEach((s, k) => {
+      const c = Math.min(left, 2 * R);
+      left -= c;
+      if (c <= 0) return;
+      const u = Math.ceil(c / 2);
+      const z2 = (r) => s.z2 - r * cw;
+      for (let r = 0; r < u; r++) out.push({ spine: k, side: 'w', z1: z2(r) - cw, z2: z2(r), rows: u });
+      for (let r = u - 1; r >= u - (c - u); r--) out.push({ spine: k, side: 'e', z1: z2(r) - cw, z2: z2(r), rows: u });
+    });
     return out;
+  }
+  /** Все места здания (сколько кабинетов в него помещается) */
+  function officeSlots(size) {
+    return layoutSlots(size, 1 + CAB.ofs + size.spines * 2 * rowsOf(size));
   }
 
   /** Размер этажа (и всего здания) под число мест: самый маленький, где хватает кабинетов */
@@ -161,15 +172,8 @@
 
   /**
    * План этажа офиса (метры от центра здания; −z — дальняя стена с экраном, +z — окна над входом).
-   *  - у лифта (дальний левый угол) — прихожая и стена команды с фотографиями;
-   *  - слева вдоль окон — стеклянные переговорная и зал презентаций, двери в проход;
-   *  - по центру у дальней стены — большой экран и кресла перед ним;
-   *  - по центру ближе к окнам над входом — чилл-зона с кухней и игровыми столиками, прямо у главных проходов;
-   *  - справа — сплошная стена со стеклянными кабинетами с двух сторон, за ней коридор у окон
-   *    и угловой кабинет руководителя.
-   * Проходы: от лифта вдоль дальней стены к кабинетам, вдоль кабинетов вниз к окнам над входом,
-   * вдоль этих окон — к коридору у восточных окон. Чилл-зона — на углу этих проходов.
-   * Сиденья (кресла, стулья, диваны) — не препятствия: через них можно пройти, на любое можно сесть.
+   * Проходы: от лифта вдоль дальней стены (northZ) — к свободной зоне, к блоку кабинетов и в коридор к директору
+   * и чилл-зоне; к кабинетам 1–2 — через свободную зону. Сиденья — не препятствия: через них можно пройти.
    */
   function officePlan(seats) {
     const n = Math.max(1, Math.min(MAX_SEATS, seats | 0));
@@ -180,45 +184,60 @@
     const teamZ = -ez + 8.3, splitZ = teamZ + 11.6;
     const meeting = { x1: -ex, z1: teamZ, x2: roomsX, z2: splitZ };
     const hall = { x1: -ex, z1: splitZ, x2: roomsX, z2: ez };
-    const spines = spinesOf(size);
-    const lastSp = spines[spines.length - 1];
-    const firstSp = spines[0];
+    const blocks = spinesOf(size);
+    const westFront = blocks[0].x - CAB.d; // стекло западной стороны первого блока
+    const eastFront = blocks[blocks.length - 1].x + CAB.d; // стекло восточной стороны последнего блока
+    const stripX = ex - CAB.east; // западная стена кабинета директора и край чилл-зоны
     const core = liftCore(W, D);
+    const ofZ1 = ez - CAB.d; // северное стекло кабинетов 1–2
 
-    // кабинеты: столько, сколько мест
-    const slots = officeSlots(size).slice(0, n);
+    const slots = layoutSlots(size, n);
     const glass = [], solid = [];
     const vseg = (x, za, zb) => ({ x1: x, z1: za, x2: x, z2: zb });
     const hseg = (z, xa, xb) => ({ x1: xa, z1: z, x2: xb, z2: z });
+    // сплошная стена блока — от верхнего занятого ряда до окон
+    const spines = [];
+    const spineOf = new Map();
+    for (const s of slots) if (s.spine != null && !spineOf.has(s.spine)) {
+      const b = blocks[s.spine];
+      spineOf.set(s.spine, spines.length);
+      spines.push({ x: b.x, z1: b.z2 - s.rows * (size.cw || CAB.w), z2: b.z2 });
+    }
+    const ofCount = slots.filter((s) => s.of).length;
     const cabins = slots.map((s, i) => {
-      const sp = spines[s.spine];
-      const dir = s.side === 'w' ? -1 : 1; // от стены к стеклу
       if (s.boss) {
-        // угловой: от стены до самого фасада, окна с севера и востока; дверь — в торце коридора у окон
-        const front = sp.x + CAB.d;
-        const rect = { x1: sp.x, z1: s.z1, x2: ex, z2: s.z2 };
-        const door = { axis: 'x', z: s.z2, x1: front + (ex - front - CAB.door) / 2, x2: front + (ex - front + CAB.door) / 2 };
-        door.x = (door.x1 + door.x2) / 2; door.z1 = door.z2 = s.z2; // для старых расчётов: середина двери
-        // южная стена до двери — сплошная: на ней рабочие вещи руководителя; за дверью — стекло
-        glass.push(hseg(s.z2, door.x2, ex));
-        solid.push(hseg(s.z2, sp.x, door.x1));
-        return { i, boss: true, spine: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2, corner: true };
+        // угол у двух окон (север и восток); дверь — в западной стене у южного конца, из коридора
+        const rect = { x1: stripX, z1: -ez, x2: ex, z2: -ez + CAB.bossD };
+        const door = { x: stripX, z1: rect.z2 - 0.35 - CAB.door, z2: rect.z2 - 0.35, out: -1, slide: -1 };
+        solid.push(vseg(stripX, rect.z1, door.z1), vseg(stripX, door.z2, rect.z2));
+        // южная стена — сплошная: на ней рабочие вещи и плазма, снаружи — релакс-экран чилл-зоны
+        solid.push(hseg(rect.z2, stripX, ex));
+        return { i, no: 0, boss: true, spine: -1, side: 'e', rect, door, wallX: stripX, dir: 1, cz: (rect.z1 + rect.z2) / 2, corner: true };
       }
+      if (s.of) {
+        // кабинет у южных окон: спиной к сплошной западной стене, дверь на север, в свободную зону
+        const x1 = roomsX + (s.of - 1) * CAB.ofW, x2 = x1 + CAB.ofW;
+        const rect = { x1, z1: ofZ1, x2, z2: ez };
+        const door = { axis: 'x', z: ofZ1, x1: x2 - 0.5 - CAB.door, x2: x2 - 0.5, out: -1 };
+        door.x = (door.x1 + door.x2) / 2; door.z1 = door.z2 = ofZ1;
+        solid.push(vseg(x1, ofZ1, ez));
+        glass.push(hseg(ofZ1, x1, door.x1), hseg(ofZ1, door.x2, x2));
+        if (s.of === ofCount) glass.push(vseg(x2, ofZ1, ez));
+        return { i, no: i, of: s.of, boss: false, spine: -1, side: 'e', rect, door, wallX: x1, dir: 1, cz: (ofZ1 + ez) / 2 };
+      }
+      const sp = blocks[s.spine];
+      const dir = s.side === 'w' ? -1 : 1; // от стены к стеклу
       const front = sp.x + dir * CAB.d;
       const rect = { x1: Math.min(sp.x, front), z1: s.z1, x2: Math.max(sp.x, front), z2: s.z2 };
-      const door = { x: front, z1: s.z2 - 0.5 - CAB.door, z2: s.z2 - 0.5 };
-      // сплошная стена — спина кабинета, спереди стекло с раздвижной дверью
+      // дверь — у северного конца стекла: ближе к проходу у дальней стены
+      const door = { x: front, z1: s.z1 + 0.5, z2: s.z1 + 0.5 + CAB.door };
       glass.push(vseg(front, s.z1, door.z1), vseg(front, door.z2, s.z2));
-      return { i, boss: false, spine: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2 };
+      glass.push({ x1: sp.x, z1: s.z1, x2: front, z2: s.z1 }); // перегородка с северной стороны
+      return { i, no: i, boss: false, spine: spineOf.get(s.spine), block: s.spine, side: s.side, rect, door, wallX: sp.x, dir, cz: (s.z1 + s.z2) / 2 };
     });
-    // стеклянные перегородки между кабинетами одного ряда (у дальнего фасада — своё стекло здания)
-    for (const c of cabins) {
-      if (c.boss) continue;
-      glass.push({ x1: c.wallX, z1: c.rect.z2, x2: c.wallX + c.dir * CAB.d, z2: c.rect.z2 });
-    }
 
     // столы: у стены, человек сидит лицом к стене (на ней календарь, задачи, листочки, часы, картина)
-    // руководитель — наоборот: спиной к стене, лицом к комнате и двери, перед столом кресла для посетителей
+    // директор — наоборот: спиной к стене с логотипом, лицом к комнате, перед столом кресла для посетителей
     const desks = cabins.map((c) => {
       const w = c.boss ? DESK.bossW : DESK.w;
       const dx = c.wallX + c.dir * (c.boss ? BOSS.deskX : 1.4), dz = c.boss ? c.rect.z1 + BOSS.deskZ : c.cz;
@@ -229,18 +248,16 @@
     });
 
     // проходы
-    const westFront = firstSp.x - CAB.d; // стекло западного ряда кабинетов
-    const walkX = westFront - CAB.walk / 2; // проход вдоль западного ряда
-    const passZ = ez - 1.6; // проход вдоль окон над входом
+    const walkX = westFront - CAB.walk / 2; // проход вдоль западной стороны блока
+    const passZ = ez - 1.2;
     const northZ = core.exit.z; // проход вдоль дальней стены от лифта
-    const corridorX = (lastSp.x + CAB.d + ex) / 2; // коридор у восточных окон
-    // центр: у дальней стены — экран и кресла, ближе к окнам — чилл-зона
-    const cx1 = roomsX + 2.4, cx2 = westFront - CAB.walk;
-    const chillZ2 = ez - 3.2;
-    // узкий центр (две стены с кабинетами) — чилл-зона глубже, чтобы места было не меньше 210 м²
-    const chillZ1 = Math.max(-ez + 14, chillZ2 - Math.max(15, 210 / (cx2 - cx1)));
+    const corridorX = (eastFront + stripX) / 2; // коридор между блоком и директором с чилл-зоной
+    const work = { x1: roomsX + 2.0, z1: -D / 2 + 3.5, x2: westFront - CAB.walk, z2: ofZ1 - 1.5 };
+    // чилл-зона: у восточных окон под кабинетом директора, открыта в коридор
+    const bossZ2 = -ez + CAB.bossD;
+    const cx1 = stripX + 0.2, cx2 = ex - 0.2;
+    const chillZ1 = bossZ2 + 0.07, chillZ2 = ez - 0.8;
     const chill = { x1: cx1, z1: chillZ1, x2: cx2, z2: chillZ2 };
-    const work = { x1: roomsX + 2.0, z1: -D / 2 + 3.5, x2: westFront - 0.3, z2: chillZ1 - 0.8 };
     const cabinet = cabins[0].rect;
 
     // двери: проёмы в стекле со стороны прохода
@@ -251,40 +268,42 @@
       cabins: cabins.map((c) => c.door),
     };
     glass.push(
-      vseg(roomsX, teamZ, doors.meeting.z1), vseg(roomsX, doors.meeting.z2, doors.hall.z1), vseg(roomsX, doors.hall.z2, ez),
+      vseg(roomsX, teamZ, doors.meeting.z1), vseg(roomsX, doors.meeting.z2, doors.hall.z1), vseg(roomsX, doors.hall.z2, ofCount ? ofZ1 : ez),
       { x1: -ex, z1: splitZ, x2: roomsX, z2: splitZ },
     );
 
     const chairs = [];
     const seat = (zone, x, z, rot, kind, extra) => chairs.push({ x, z, rot, zone, kind, ...(extra || {}) });
     const tables = [];
-    // переговорная: длинный стол, по 4 кресла с каждой стороны, экран на стене команды
+    // переговорная: овальный стол, кресла вокруг, во главе (лицом к экрану) — ещё одно; экран на стене команды
     // растёт вместе с командой: 2 кресла с каждой стороны на маленькую команду, до 4 на большую
     const perSide = n <= 3 ? 2 : n <= 6 ? 3 : 4;
-    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: teamZ + 5.8, w: 2.0, d: 1.4 * perSide };
+    const mt = { x: (meeting.x1 + meeting.x2) / 2, z: teamZ + 5.6, w: 2.0, d: 1.2 * perSide + 1.4, oval: true };
     tables.push(mt);
-    for (const dz of [3.7, 5.1, 6.5, 7.9].slice(2 - Math.floor(perSide / 2), 2 - Math.floor(perSide / 2) + perSide)) {
-      seat('meeting', mt.x - 1.45, teamZ + dz, Math.PI / 2, 'office');
-      seat('meeting', mt.x + 1.45, teamZ + dz, -Math.PI / 2, 'office');
+    {
+      const a = mt.d / 2, b = mt.w / 2;
+      for (let k = 0; k < perSide; k++) {
+        const dz = (k - (perSide - 1) / 2) * 1.2;
+        const half = b * Math.sqrt(Math.max(0, 1 - (dz / a) ** 2)) + 0.55;
+        seat('meeting', mt.x - half, mt.z + dz, Math.PI / 2, 'office');
+        seat('meeting', mt.x + half, mt.z + dz, -Math.PI / 2, 'office');
+      }
+      seat('meeting', mt.x, mt.z + a + 0.6, Math.PI, 'office', { head: true });
     }
-    // зал презентаций: три ряда мягких кресел лицом к экрану у окон
+    // конференц-зал: ряды мягких кресел лицом к экрану у окон
     const hallScreen = { x: (hall.x1 + hall.x2) / 2, z: ez - 0.4, w: 7 };
-    // ряды по 5 кресел — по числу мест в команде (ряд на каждые 5), четвёртый — если зал глубокий
     const hallRows = [6.2, 8.4, 10.6, 12.8].filter((dz) => dz <= ez - splitZ - 1.6).slice(0, Math.max(1, Math.ceil(n / 5)));
     for (const dz of hallRows) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
-    // кабинет руководителя (угловой, 8,4 × 9,2 м), руководитель сидит лицом к комнате и двери:
-    //  - за спиной — большой логотип с названием проекта;
-    //  - по левую руку (у северного окна) — три стенда аналитики на ножках, дальше приставной столик и диван для приёма;
+    // кабинет директора (угловой, 8,6 × 9,6 м), директор сидит лицом к комнате:
+    //  - за спиной — большой логотип с названием проекта (западная стена);
+    //  - по левую руку (у северного окна) — три стенда аналитики, дальше приставной столик и диван для приёма;
     //  - напротив (у восточного окна) — библиотека из трёх книжных шкафов;
-    //  - по правую руку (южная стена до двери, сплошная) — плазма напротив дивана, ближе к столу — календарь, задачи,
-    //    листочки и часы руководителя;
+    //  - по правую руку (южная стена, сплошная) — плазма напротив дивана, ближе к столу — календарь, задачи, часы;
     //  - перед столом — два кресла для посетителей.
-    // Сесть на диван и в кресла гостей может любой (guest), за стол — только руководитель.
     const cb = cabinet;
     const bd = desks[0];
     const guests = [];
     for (const dz of [-0.75, 0.75]) { guests.push({ x: bd.dx + 1.6, z: bd.dz + dz, rot: -Math.PI / 2 }); seat('cabinet', bd.dx + 1.6, bd.dz + dz, -Math.PI / 2, 'armchair', { cab: 0, guest: true, part: 'desk' }); }
-    // стенды: лицом в комнату (на юг), первый — у стола
     const stands = [0.95, 2.3, 3.65].map((dx) => ({ x: cb.x1 + dx, z: cb.z1 + 1.3, w: 1.2, h: 0.8, y: 1.35, d: 0.4, rot: 0 }));
     const sideTable = { x: cb.x1 + 4.55, z: cb.z1 + 0.75, w: 0.5, d: 0.5 };
     tables.push(sideTable);
@@ -292,13 +311,9 @@
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
     tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
     const shelves = [-2.3, 0, 2.3].map((o) => ({ x: cb.x2 - 0.3, z: bd.dz + o, w: 1.6 }));
-    // плазма на южной стене напротив дивана (у самой двери места нет — чуть левее)
-    const door0 = cabins[0].door;
-    const plasma = { x: Math.min(cabSofa.x, door0.x1 - 1.35), z: cb.z2 - 0.3, w: 2.4, h: 1.35, rot: Math.PI, y: 1.65, wall: true };
+    const plasma = { x: cabSofa.x, z: cb.z2 - 0.3, w: 2.4, h: 1.35, rot: Math.PI, y: 1.65, wall: true };
     plasma.spot = { x: plasma.x, z: plasma.z - 2.4 };
-    // логотип за спиной руководителя
     const logoWall = { x: c0x(cabins[0]), z: bd.dz, w: 4.6, h: 2.2, y: 1.95 };
-    // личные вещи руководителя — на южной стене от угла до плазмы
     const workWall = { z: cb.z2 - 0.28, x1: cb.x1, x2: plasma.x - plasma.w / 2 - 0.15 };
     const bossRoom = { guests, stands, sideTable, shelves, logoWall, workWall };
     // перед большим экраном: ряд кресел, чтобы смотреть доску вместе
@@ -306,17 +321,16 @@
     const screenZ = -D / 2 + 0.5;
     const screenRow = Math.min(work.z2 - 1, screenZ + 6.5);
     for (const dx of [-3.3, -1.1, 1.1, 3.3]) seat('screen', screenX + dx, screenRow, Math.PI, 'armchair');
-    // чилл-зона: у северного края стенка с релакс-экраном (вместо кухни), обеденный стол, два уголка с диваном, игровые столики у окон
+    // чилл-зона: релакс-экран на южной стене кабинета директора, обеденный стол, два уголка с диваном, игровые столики у окон
     const cw = cx2 - cx1;
-    const kitchen = { x: cx1 + 3.0, z: chillZ1 + 0.35, x1: cx1 + 0.4, rot: 0 };
-    // экран на стенке лицом в чилл-зону; смотреть удобно от обеденного стола
+    const kitchen = { x: cx1 + 3.0, z: chillZ1 + 0.35, x1: cx1 + 0.4, rot: 0, onWall: true };
     const relax = { x: kitchen.x1 + 2.9, z: kitchen.z - 0.42 + 0.08, w: 2.85, h: 1.6, y: 1.2 };
     relax.spot = { x: relax.x, z: relax.z + 3.2 };
-    const dining = { x: cx1 + 2.6, z: chillZ1 + 3.6, w: 1.6, d: 0.9 };
+    const dining = { x: cx1 + 2.4, z: chillZ1 + 3.6, w: 1.6, d: 0.9 };
     tables.push(dining);
     for (const dx of [-0.4, 0.4]) { seat('chill', dining.x + dx, dining.z - 0.75, 0, 'chair'); seat('chill', dining.x + dx, dining.z + 0.75, Math.PI, 'chair'); }
     const sofas = [], armchairs = [];
-    const lx = cx2 - 2.6; // уголки — у прохода к кабинетам
+    const lx = cx2 - 2.0;
     for (const z0 of [chillZ1 + 0.6, chillZ1 + 6.2]) {
       sofas.push({ x: lx, z: z0, rot: 0, len: 2.6 });
       tables.push({ x: lx, z: z0 + 1.45, w: 1.2, d: 0.6 });
@@ -324,7 +338,7 @@
     }
     for (const sf of sofas) for (const p of sofaSpots(sf.x, sf.z, sf.rot, sf.len)) seat('chill', p.x, p.z, p.rot, 'sofa');
     for (const a of armchairs) for (const p of sofaSpots(a.x, a.z, a.rot, 1.0)) seat('chill', p.x, p.z, p.rot, 'armchair');
-    // игровые столики: ряд у окон над входом; два пуфа друг напротив друга (сторона 0 — дальше от окон)
+    // игровые столики: ряд у южных окон; два пуфа друг напротив друга (сторона 0 — дальше от окон)
     const games = [];
     const gz = chillZ2 - 1.4;
     [0.18, 0.5, 0.82].forEach((k) => {
@@ -338,42 +352,44 @@
       games.push(t);
     });
 
-    // вторая стена с кабинетами — кофе-точка у окон между стенами: дальним рядам не идти через весь этаж
+    // второй блок кабинетов — кофе-точка у окон между блоками: дальним рядам не идти через весь этаж
     let coffee = null;
     if (spines.length >= 2) {
-      const gx1 = spines[0].x + CAB.d, gx2 = spines[1].x - CAB.d;
+      const gx1 = blocks[0].x + CAB.d, gx2 = blocks[1].x - CAB.d;
       coffee = { x: (gx1 + gx2) / 2, z: ez - 0.45, w: Math.min(2.4, gx2 - gx1 - 0.6), x1: gx1, x2: gx2, z1: ez - 3.2, z2: ez };
       for (const dx of [-0.5, 0.5]) seat('coffee', coffee.x + dx, ez - 1.25, 0, 'chair');
     }
 
     return {
-      W, D, size, desks, cabins, spines, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
+      W, D, size, desks, cabins, spines, blocks, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
       sofas, armchairs, cabSofa, plasma, bossRoom, solid, dining, kitchen, relax, games, hallScreen, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },
       screenX, aisleX: roomsX + 1.6,
-      passZ, walkX, northZ, corridorX,
+      passZ, walkX, northZ, corridorX, stripX, westFront, eastFront, ofZ1,
     };
   }
 
   /**
    * Путь от лифта на этаже к столу в кабинете i (координаты от центра здания):
-   * вдоль дальней стены к ряду кабинетов, вдоль ряда вниз; в дальние ряды — через проход у окон над входом,
-   * в кабинет руководителя — по коридору у восточных окон до двери в торце.
+   * вдоль дальней стены, потом вниз по своему проходу до двери; к директору — по коридору за блоком,
+   * в кабинеты 1–2 — через свободную зону.
    */
   function cabinRoute(plan, i) {
     const c = plan.cabins[i], d = c.door, seat = plan.desks[i].seat;
     const core = liftCore(plan.W, plan.D);
-    const pts = [core.exit, { x: plan.walkX, z: plan.northZ }];
-    if (c.boss) {
-      pts.push({ x: plan.walkX, z: plan.passZ }, { x: plan.corridorX, z: plan.passZ }, { x: d.x, z: d.z + 1.2 }, { x: d.x, z: d.z - 0.9 }, { x: seat.x, z: d.z - 0.9 }, { x: seat.x, z: seat.z });
+    const pts = [core.exit];
+    if (d.axis === 'x') {
+      const sx = (d.x1 + d.x2) / 2, o = d.out || 1;
+      pts.push({ x: sx, z: plan.northZ }, { x: sx, z: d.z + o * 1.0 }, { x: sx, z: d.z - o * 0.9 }, { x: seat.x, z: seat.z });
       return pts;
     }
-    const dz = (d.z1 + d.z2) / 2;
-    const out = d.x + c.dir * 1.0, inn = d.x - c.dir * 0.9;
-    if (!(c.spine === 0 && c.side === 'w')) pts.push({ x: plan.walkX, z: plan.passZ }, { x: out, z: plan.passZ });
-    pts.push({ x: out, z: dz }, { x: inn, z: dz }, { x: seat.x, z: seat.z });
+    const dz = (d.z1 + d.z2) / 2, o = d.out || c.dir;
+    const out = d.x + o * 1.0, inn = d.x - o * 0.9;
+    pts.push({ x: c.boss ? plan.corridorX : out, z: plan.northZ }, { x: c.boss ? plan.corridorX : out, z: dz }, { x: inn, z: dz });
+    if (c.boss) pts.push({ x: seat.x, z: dz });
+    pts.push({ x: seat.x, z: seat.z });
     return pts;
   }
 

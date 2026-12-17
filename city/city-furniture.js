@@ -107,6 +107,32 @@ export function table(w = 1.4, d = 0.85) {
   return item(w, d, block(w, 0.05, d, mat(C.wood), 0, 0.75, 0), ...legs4(w, d, 0.75, mat(C.woodDark)));
 }
 
+/**
+ * Овальный стол переговорной (w — ширина по x, d — длина по z): орех со светлой кромкой, вставка из тёмной кожи,
+ * подсветка под столешницей и две колонны-опоры; посередине — порт с розетками.
+ */
+export function ovalTable(w = 2.0, d = 5.0) {
+  const g = new THREE.Group();
+  const ell = (sx, sz, h, m, y) => {
+    const o = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, h, 56), m);
+    o.scale.set(sx, 1, sz); o.position.y = y; o.castShadow = true; o.receiveShadow = true;
+    return o;
+  };
+  g.add(ell(w, d, 0.06, mat(0x6b4226, { roughness: 0.35 }), 0.75));
+  g.add(ell(w + 0.04, d + 0.04, 0.025, mat(0xd6b892, { roughness: 0.4 }), 0.715));
+  g.add(ell(w - 0.5, d - 0.7, 0.012, mat(0x1f2937, { roughness: 0.8 }), 0.785));
+  const glow = ell(w - 0.3, d - 0.3, 0.01, mat(0xfff1c1, { emissive: 0xfff1c1, emissiveIntensity: 0.8 }), 0.69);
+  glow.castShadow = false; g.add(glow);
+  const leg = mat(0x27272a, { metalness: 0.6, roughness: 0.3 });
+  for (const z of [-d / 4, d / 4]) {
+    g.add(block(0.3, 0.68, 0.3, leg, 0, 0.02, z));
+    g.add(ell(0.9, 0.9, 0.04, leg, 0.02).translateZ(z));
+  }
+  g.add(block(0.34, 0.02, 0.16, mat(0xa1a1aa, { metalness: 0.7, roughness: 0.25 }), 0, 0.79, 0));
+  g.userData.size = [w, d];
+  return g;
+}
+
 /** Обеденный стол с n стульями вокруг */
 export function dining(n = 4) {
   const g = table(n > 2 ? 1.6 : 1.0, 0.9);

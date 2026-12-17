@@ -44,7 +44,7 @@ function glassPlane(w, h, material, repU, repV) {
 
 /**
  * Башня в точке (x, z). walls — общие стены города (у стен башни есть уровень lv), windows — что светится ночью.
- * W, D — размер здания: растёт, когда кабинетам команды не хватает места (Office.officeSize).
+ * W, D — размер здания снаружи. Этаж офиса внутри может быть больше (Office.officeSize): пока вы на этаже, башня спрятана.
  * Возвращает { x, z, W, D, plane, door, reception, elevator, inside(p), exit(p), setFloors(list), setCut(y), levels(), dispose() }.
  */
 export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D = Office.TOWER.D }) {
@@ -197,9 +197,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
       upper.add(box(W + 0.3, SLAB, D + 0.3, slabMat, 0, y - SLAB / 2, 0));
       // наружный торец перекрытия
       upper.add(box(W + 0.4, 0.16, 0.05, M.frame, 0, y - SLAB / 2, D / 2 + 0.17, { cast: false }));
-      // стены этажа для столкновений
-      tallRect(0, -D / 2, W, 0.4, l, upperRects); tallRect(0, D / 2, W, 0.4, l, upperRects);
-      tallRect(-W / 2, 0, 0.4, D, l, upperRects); tallRect(W / 2, 0, 0.4, D, l, upperRects);
+      // стены этажей для столкновений ставит сам офис (city-rooms.js): этаж внутри может быть больше здания
     }
     // крыша, парапет, техника, корона
     upper.add(box(W + 0.3, SLAB, D + 0.3, M.roof, 0, roofY + SLAB / 2, 0));
@@ -224,7 +222,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
       const num = textPlane(String(l + 1), 0.5, 0.35, { bg: '#0f172a', color: '#93c5fd' });
       num.material.clippingPlanes = [plane];
       num.position.set(core.x2 + 0.07, y + 2.85, core.cz); num.rotation.y = Math.PI / 2; upper.add(num);
-      tallRect(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, l, upperRects);
+      if (l === 0) tallRect(core.cx, core.cz, core.x2 - core.x1, core.z2 - core.z1, l, upperRects);
     }
 
     // таблички этажей на южном фасаде и свет под потолком у занятых этажей
