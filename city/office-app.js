@@ -129,6 +129,9 @@ const MIC_TITLE = {
 function paintMic(st) {
   const b = $('cityMic');
   if (!b) return;
+  const un = $('cityAudioUnlock');
+  if (un) { un.classList.toggle('hidden', !(st && st.blocked)); un.classList.toggle('flex', !!(st && st.blocked)); }
+  b.classList.toggle('is-warn', !!(st && (st.blocked || st.net === 'bad')));
   const on = st && st.talking;
   const ready = st && st.mode !== 'off';
   b.classList.toggle('is-on', !!on);
@@ -146,9 +149,39 @@ function makeVoice() {
     scope: `b:${S.boardId}`, uid: S.uid,
     announce: (v) => { if (room.api && S.live) room.api.send({ t: 'voice', ...v }); },
     onState: paintMic,
-    onError: (text) => toast(text),
+    // микрофон не дали или он занят — сразу окно проверки с инструкцией под устройство
+    onError: (text, why) => { toast(text); if (why && why !== 'other') openSoundCheck(); },
   });
   paintMic(voice.state());
+}
+// ---------- проверка звука: city/sound-check.js ----------
+S.heardBy = new Map(); // uid → Set: от кого у коллеги реально идёт звук
+let soundCheck = null, hearAcc = 0, hearSent = '', hearAt = 0;
+function openSoundCheck() {
+  const SC = window.BlockoSoundCheck;
+  if (!SC) return;
+  if (soundCheck) soundCheck.close();
+  closeHelp();
+  soundCheck = SC.open({
+    voice, live: LIVE, guest: GUEST,
+    sheet: openSheet, body: () => $('citySheetBody'),
+    isOpen: () => !$('citySheet').classList.contains('hidden') && !!$('citySheetBody').querySelector('[data-sc-wrap],[data-sc]'),
+    names: (uid) => personName(uid),
+    near: () => (voice ? voiceGains() : new Map()),
+    hearsMe: (uid) => (S.heardBy.has(uid) ? S.heardBy.get(uid).has(S.uid) : null),
+  });
+}
+/** Кого я слышу — коллегам, чтобы говорящий видел, доходит ли его голос */
+function sendHearing(dt) {
+  hearAcc += dt;
+  if (hearAcc < 1.5 || !voice || !room.api || !S.live) return;
+  hearAcc = 0;
+  const ids = voice.hearing().sort();
+  const key = ids.join(',');
+  const now = Date.now();
+  if (key === hearSent && now - hearAt < 10000) return;
+  hearSent = key; hearAt = now;
+  room.api.send({ t: 'hear', ids });
 }
 function toggleMic() {
   if (!LIVE) { toast('В демо голоса нет. В своём проекте коллеги рядом слышат друг друга.'); return; }
@@ -179,6 +212,7 @@ function updateVoice(dt) {
   const dc = window.BlockoDirectCall;
   voice.setQuiet(!!((BS && BS.quiet && BS.quiet()) || (dc && dc.busy && dc.busy())));
   voice.update(voiceGains());
+  sendHearing(0.2);
 }
 
 // ---------- герой ----------
@@ -226,8 +260,6 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyV' && voice) voice.hold(false); });
 addEventListener('blur', () => { keys.clear(); if (voice) voice.hold(false); });
-// браузер может не играть звук до первого нажатия на странице
-addEventListener('pointerdown', () => { if (voice) voice.resume(); });
 
 {
   const el = $('cityStick'), knob = el.firstElementChild;
@@ -1236,8 +1268,9 @@ function onRoom(m) {
     p.live = true; p.walk = null;
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
   }
-  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
+  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.heardBy.delete(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
   if (m.t === 'voice' && voice && m.id !== S.uid) voice.setPeer(m.id, m);
+  if (m.t === 'hear' && m.id !== S.uid) S.heardBy.set(m.id, new Set(Array.isArray(m.ids) ? m.ids : []));
   if (m.t === 'show' || m.t === 'showStop') onShowMsg(m);
   if (m.t === 'rec' || m.t === 'recNo' || m.t === 'recStop') onRecMsg(m);
   if (m.t === 'standup' || m.t === 'standupNote') onStandupMsg(m);
@@ -3906,6 +3939,8 @@ function closeHelp() {
 $('cityHelpOk').addEventListener('click', closeHelp);
 $('cityHelp').addEventListener('click', (e) => { if (e.target === $('cityHelp')) closeHelp(); });
 $('cityHelpBtn').addEventListener('click', showHelp);
+$('cityHelpSound').addEventListener('click', openSoundCheck);
+$('cityAudioUnlock').addEventListener('click', () => { if (voice) voice.resume(); });
 function maybeHelp() {
   let seen = false;
   try { seen = localStorage.getItem(HELP_KEY) === '1'; } catch (e) { /* ок */ }

@@ -16,7 +16,7 @@ import { meetsAlarm } from './meets.js';
 import { guestPass, isGuestToken } from './guests.js';
 
 // Гость (по ссылке приглашения): ходит, говорит, показывает экран и камеру. Остальное — только участникам
-const GUEST_MSG = new Set(['pos', 'voice', 'show', 'face', 'recNo', 'look']);
+const GUEST_MSG = new Set(['pos', 'voice', 'show', 'face', 'recNo', 'look', 'hear']);
 // Внутренние новости команды гостю не отправляем
 const MEMBER_ONLY = new Set(['standup', 'standupNote', 'owned', 'biz', 'econ']);
 
@@ -37,6 +37,7 @@ const finite = (v) => Number.isFinite(Number(v));
 // Голос рядом: id соединения Cloudflare Realtime (его проверяет сервер звонков) и включён ли микрофон
 const VOICE_SID = /^[A-Za-z0-9_-]{8,128}$/;
 const VOICE_GAP = 200;
+const HEAR_GAP = 1000;
 const voiceOf = (msg) => ({ sid: typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null, mic: msg.mic === true });
 // Показ в переговорной и зале (экран или камера) и запись планёрки: кто что делает в какой комнате
 const SHOW_ROOMS = ['meeting', 'hall'];
@@ -303,10 +304,23 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
 
     if (msg.t === 'voice') {
       const t = now();
-      if (t - (session.lastVoice || 0) < VOICE_GAP) return [];
+      // состояние запоминаем всегда; повтор того же чаще VOICE_GAP не рассылаем, а изменение — сразу
+      // (раньше «микрофон включён» сразу после «подключился» терялось, и человека не было слышно)
+      const v = voiceOf(msg);
+      const same = session.voice && session.voice.sid === v.sid && session.voice.mic === v.mic;
+      session.voice = v;
+      if (same && t - (session.lastVoice || 0) < VOICE_GAP) return [];
       session.lastVoice = t;
-      session.voice = voiceOf(msg);
       return [{ to: 'others', msg: { t: 'voice', id: uid, ...session.voice } }];
+    }
+
+    // кого я слышу (звук от них реально идёт): говорящий видит, слышат ли его
+    if (msg.t === 'hear') {
+      const t = now();
+      if (t - (session.lastHear || 0) < HEAR_GAP) return [];
+      session.lastHear = t;
+      const ids = Array.isArray(msg.ids) ? msg.ids.filter((x) => typeof x === 'string' && UID_RE.test(x)).slice(0, 40) : [];
+      return [{ to: 'others', msg: { t: 'hear', id: uid, ids } }];
     }
 
     // показ: { room, kind: 'screen'|'cam'|'' (выключил), sid } — у всех, новые узнают из welcome
@@ -315,17 +329,17 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (t - (session.lastShow || 0) < SHOW_GAP) return err('slow', 'Подождите секунду.');
       session.lastShow = t;
       const room = roomOfMsg(msg.room);
+      if (msg.t === 'face') {
+        // камера: в переговорной и зале — квадратик на экране комнаты, в других местах — голограмма над головой
+        const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
+        session.face = msg.on === true && sid ? { room, sid, at: t } : null;
+        return [{ to: 'others', msg: { t: 'face', id: uid, ...(session.face || { room, sid: null, at: t }), on: !!session.face } }];
+      }
       if (msg.t === 'show') {
         const kind = SHOW_KINDS.includes(msg.kind) ? msg.kind : '';
         const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
         session.show = kind && room && sid ? { room, kind, sid, at: t } : null;
         return [{ to: 'others', msg: { t: 'show', id: uid, ...(session.show || { room, kind: '', sid: null, at: t }) } }];
-      }
-      // камера в разговоре: у каждого своя, на экране комнаты — тот, кто говорит
-      if (msg.t === 'face') {
-        const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
-        session.face = msg.on === true && room && sid ? { room, sid, at: t } : null;
-        return [{ to: 'others', msg: { t: 'face', id: uid, ...(session.face || { room, sid: null, at: t }), on: !!session.face } }];
       }
       // запись: включил или выключил; recNo — «не согласен»: мой голос не пишут
       const on = msg.on === true && !!room;

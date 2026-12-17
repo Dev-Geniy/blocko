@@ -54,11 +54,11 @@ test('комната по точке на плане этажа', () => {
   assert.strictEqual(V.roomAt(null, 0, 0), null);
 });
 
-test('слушаем не больше 8 самых громких, тишину не забираем', () => {
-  const list = Array.from({ length: 12 }, (_, i) => ({ uid: `u${i}`, gain: i / 11 }));
+test('слушаем не больше 12 самых громких, тишину не забираем', () => {
+  const list = Array.from({ length: 16 }, (_, i) => ({ uid: `u${i}`, gain: i / 15 }));
   const got = V.pickSpeakers(list);
   assert.strictEqual(got.length, V.MAX_PULL);
-  assert.strictEqual(got[0].uid, 'u11');
+  assert.strictEqual(got[0].uid, 'u15');
   assert.ok(!got.some((p) => p.uid === 'u0'));
   assert.deepStrictEqual(V.pickSpeakers([{ uid: 'a', gain: 0 }]), []);
 });

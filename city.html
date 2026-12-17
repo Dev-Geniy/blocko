@@ -27,6 +27,7 @@
   <script src="call-engine.js"></script>
   <script src="city/city-office.js"></script>
   <script src="city/city-voice.js"></script>
+  <script src="city/sound-check.js"></script>
   <script src="city/city-drawers.js"></script>
   <script src="city/cabinet-logic.js"></script>
   <script src="city/boss-wall.js"></script>
@@ -105,6 +106,7 @@
       </div>
       <ul id="cityHelpKeys" class="mt-4 grid gap-2 text-sm"></ul>
       <button id="cityHelpOk" type="button" class="mt-5 w-full h-11 rounded-xl bg-blue-600 text-white font-semibold">Понятно, идём</button>
+      <button id="cityHelpSound" type="button" class="mt-2 w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold flex items-center justify-center gap-2"><i data-lucide="audio-lines" class="w-5 h-5"></i>Проверить звук и камеру</button>
     </div>
   </div>
 
@@ -167,6 +169,8 @@
     </div>
   </div>
 
+  <!-- Браузер не дал играть голоса коллег: одно нажатие включает -->
+  <button id="cityAudioUnlock" type="button" class="city-hud hidden fixed z-50 left-1/2 -translate-x-1/2 top-[4.5rem] h-11 px-4 rounded-full bg-amber-500 text-white font-semibold shadow-xl items-center gap-2"><i data-lucide="volume-2" class="w-5 h-5"></i>Нажмите, чтобы слышать коллег</button>
   <div id="cityToast" class="city-hud hidden fixed z-50 left-1/2 -translate-x-1/2 top-24 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm shadow-xl"></div>
 
   <script>
