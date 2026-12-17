@@ -543,7 +543,8 @@ function updateMe(dt, now) {
   // шаг героя — по тому, сколько он реально прошёл (у стены не «бежит на месте»)
   const went = dt > 0 ? Math.hypot(S.pos.x - was.x, S.pos.z - was.z) / dt : 0;
   animatePerson(S.me, now / 1000, S.sitting ? 'rest' : (moving && went > 0.3 ? 'walk' : 'idle'), { speed: went });
-  if (BS && now - (S.meBadgeAt || 0) > 1000) { S.meBadgeAt = now; const st = BS.mine(); setPersonBadge(S.me, BS.badge(st, null, now), BS.isDnd(st, now)); }
+  // свой статус — в шапке (кнопка статуса), над своей головой его не рисуем: он для окружающих
+  if (S.me && S.me.userData.badgeKey) setPersonBadge(S.me, '', false);
   // В комнату — только пока двигаемся, ~4 раза в секунду, и один раз при остановке
   if ((moving && now - lastSent > 250) || (!moving && wasMoving)) {
     lastSent = now;
@@ -626,6 +627,8 @@ const BS = window.BlockoStatus || null;
 // Рабочий день и отчёты (workday.js). В демо кнопки дня нет.
 const WD = window.BlockoWorkday || null;
 if (DEMO || !WD) { const dayBtn = document.getElementById('cityDayBtn'); if (dayBtn) dayBtn.classList.add('hidden'); }
+// кнопка «Мой статус» в шапке: свой статус видно тут, а не над своей головой
+if (DEMO || GUEST || !BS) { const sb = document.getElementById('cityStatusBtn'); if (sb) sb.classList.add('hidden'); }
 function autoOf(p, now) {
   if (!BS || p.status === 'away' || p.status === 'lk') return null;
   const a = BS.autoOf(p.pres, now);
@@ -869,7 +872,7 @@ function updatePeople(dt, now) {
     if (now - (p.badgeAt || 0) > 1000) {
       p.badgeAt = now;
       const b = st === 'away' ? { text: '', dnd: false } : badgeOf(p, now);
-      setPersonBadge(p.mesh, b.text, b.dnd);
+      setPersonBadge(p.mesh, b.text ? b.text.replace(/^(\S+ )?(.+)$/u, (x, e, t) => (e || '') + tr(t)) : '', b.dnd);
     }
     let vis = false;
     let state = 'idle';
@@ -2590,17 +2593,32 @@ function inviteToPlay(uid) {
   if (!sitGame(free, 0)) return;
   gamesUi.inviteMenu(uid, free);
 }
-/** Пока играете — статус «В чилл-зоне»: виден над героем, считается перерывом в учёте времени. Свой статус не трогаем */
-let gameStatusOn = false;
-function gameBreak(on) {
-  if (!BS || DEMO) return;
-  if (on) {
-    if (!BS.mine()) BS.set({ kind: 'break', emoji: '🎲', text: 'В чилл-зоне' }).then(() => { gameStatusOn = true; }).catch(() => {});
-  } else if (gameStatusOn) {
-    gameStatusOn = false;
-    const m = BS.mine();
-    if (m && m.kind === 'break' && m.text === 'В чилл-зоне') BS.clear().catch(() => {});
-  }
+/**
+ * Статус по месту: в чилл-зоне — «В чилл-зоне» (перерыв в учёте времени), в переговорной и зале — «В переговорной»,
+ * «В зале презентаций». Ставится сам, только если у вас нет своего статуса, и сам снимается, когда вы ушли.
+ * Место должно продержаться 4 секунды — проходя мимо, статус не мигает.
+ */
+const ZONE_STATUS = {
+  chill: { kind: 'break', emoji: '🎲', text: 'В чилл-зоне' },
+  meeting: { kind: 'custom', emoji: '🤝', text: 'В переговорной' },
+  hall: { kind: 'custom', emoji: '🎤', text: 'В зале презентаций' },
+};
+const isZoneStatus = (m) => !!m && Object.values(ZONE_STATUS).some((z) => z.kind === m.kind && z.text === m.text && !m.until);
+let zoneSt = { zone: '', since: 0, busy: false };
+function gameBreak() { zoneStatus(Date.now()); }
+function zoneStatus(now) {
+  if (!BS || DEMO || GUEST || !S.uid) return;
+  const z = S.room === S.office && ZONE_STATUS[S.zone] ? S.zone : '';
+  if (z !== zoneSt.zone) { zoneSt.zone = z; zoneSt.since = now; }
+  if (zoneSt.busy || now - zoneSt.since < 4000) return;
+  const m = BS.mine();
+  const want = z ? ZONE_STATUS[z] : null;
+  let job = null;
+  if (want && (!m || isZoneStatus(m)) && !(m && m.text === want.text)) job = BS.set({ ...want });
+  else if (!want && isZoneStatus(m)) job = BS.clear();
+  if (!job) return;
+  zoneSt.busy = true;
+  Promise.resolve(job).catch(() => {}).then(() => { zoneSt.busy = false; });
 }
 
 const ZONE_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций', chill: 'Чилл-зона', cabinet: 'Кабинет руководителя', screen: 'Кресло у большого экрана', coffee: 'Кофе-точка' };
@@ -4189,7 +4207,7 @@ function frame(nowPerf) {
     slowAcc = 0; musicBtn(); paintGuestBtn(); paintRouteBtn();
     // пульс: раз в 2,5 секунды напоминаем, где стою, — если что-то потерялось в сети, место у всех само поправится
     if (now - lastSent > 2500) { lastSent = now; sendPos(); }
-    updateSeating(); renderPlace(false); updateSky(now); paintWall();
+    updateSeating(); renderPlace(false); updateSky(now); paintWall(); zoneStatus(now);
     if (S.myFace || S.faces.size || S.faceView.size) { syncFaces(); syncStage(); }
     const mn = Math.floor(now / 60000);
     if (mn !== S.wallMin && S.office && S.office.tickWall) { S.wallMin = mn; S.office.tickWall(now); }
