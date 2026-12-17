@@ -15,7 +15,7 @@
     { id: 'online', name: 'Онлайн', short: 'Онлайн', icon: 'users', key: '2' },
     { id: 'team', name: 'Задачи команды на сегодня', short: 'Команда', icon: 'list-checks', key: '3' },
     { id: 'mine', name: 'Мои задачи', short: 'Мои', icon: 'user-check', key: '4' },
-    { id: 'meetings', name: 'Встречи сегодня', short: 'Встречи', icon: 'calendar-clock', key: '5' },
+    { id: 'meetings', name: 'Встречи и созвоны', short: 'Встречи', icon: 'calendar-clock', key: '5' },
   ];
   const TOOLS = [
     { id: 'notes', name: 'Заметки', icon: 'sticky-note', key: 'N' },

@@ -9,6 +9,8 @@ import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
 import { liveLocalBoards, openLocal } from './bridge.js';
 import { TRAINING_TOOLS } from './trainings.js';
+import { saveMeet, deleteMeet, listMeets } from './meets.js';
+import { zonedMs, validTz, whenText, REPEAT_TEXT } from '../../city/meet-logic.js';
 import { CRM_TOOLS } from './crm-tools.js';
 import Repeat from './repeat.js';
 
@@ -390,6 +392,59 @@ export const TOOLS = [
         tx.update(`boards/${boardId}`, { spaces });
       });
       await log(db, boardId, board, uid, `Переименовал(а) вкладку в «${name}»`, 'edit-3');
+      return { ok: true };
+    },
+  },
+  {
+    name: 'list_calls', title: 'Созвоны проекта', readOnly: true,
+    description: 'Запланированные созвоны команды в Blocko Office: название, ближайшее время, повтор, кого позвали.',
+    inputSchema: S({ board_id: BOARD }, ['board_id']),
+    async run(ctx, a) {
+      const { boardId, board, db, local } = await access(ctx, a.board_id);
+      if (local) throw err('failed-precondition', 'Созвоны есть только у облачных проектов.');
+      const users = board.users || {};
+      return {
+        calls: (await listMeets(db, boardId)).map((m) => ({
+          id: m.id, title: m.title, next: m.next ? whenText(m.next, m.tz) : 'прошёл', repeat: REPEAT_TEXT[m.repeat || ''], minutes: m.dur,
+          room: m.room === 'hall' ? 'зал презентаций' : 'переговорная', invite: (m.invite || []).length ? m.invite.map((u) => (users[u] || {}).name || u) : 'вся команда',
+        })),
+      };
+    },
+  },
+  {
+    name: 'schedule_call', title: 'Запланировать созвон', readOnly: false,
+    description: 'Созвон команды в переговорной (или зале) Blocko Office. Приглашённым сразу уходит уведомление и сообщение в чат проекта, '
+      + 'потом — напоминание за 10 минут и в начале. Время — местное: date ГГГГ-ММ-ДД, time ЧЧ:ММ, timezone (IANA, по умолчанию Europe/Kyiv). '
+      + 'Передайте call_id, чтобы изменить существующий.',
+    inputSchema: S({
+      board_id: BOARD, title: STR('название'), date: STR('дата ГГГГ-ММ-ДД'), time: STR('время ЧЧ:ММ'),
+      timezone: STR('часовой пояс IANA, например Europe/Kyiv'), minutes: { type: 'integer', description: 'длительность, минут (5–480, по умолчанию 30)' },
+      repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly'] }, room: { type: 'string', enum: ['meeting', 'hall'] },
+      invite: { type: 'array', items: { type: 'string' }, description: 'имена или id участников; пусто — вся команда' },
+      call_id: STR('id созвона из list_calls — чтобы изменить'),
+    }, ['board_id', 'title', 'date', 'time']),
+    async run(ctx, a) {
+      const { boardId, board, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'Созвоны есть только у облачных проектов.');
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(a.date || ''));
+      const t = /^(\d{1,2}):(\d{2})$/.exec(String(a.time || ''));
+      if (!d || !t || +t[1] > 23 || +t[2] > 59) throw err('invalid-argument', 'date: ГГГГ-ММ-ДД, time: ЧЧ:ММ.');
+      const tz = a.timezone ? String(a.timezone) : 'Europe/Kyiv';
+      if (!validTz(tz)) throw err('invalid-argument', 'timezone: часовой пояс IANA, например Europe/Kyiv.');
+      const invite = assigneeTags(board, a.invite || []).map((tag) => tag.slice(9));
+      const meet = { title: a.title, at: zonedMs(+d[1], +d[2], +d[3], +t[1], +t[2], tz), dur: a.minutes || 30, repeat: a.repeat === 'none' ? '' : a.repeat || '', tz, room: a.room || 'meeting', invite };
+      const r = await saveMeet({ uid: ctx.uid, db: ctx.db, env: ctx.env || {}, fetchImpl: ctx.fetch, data: { boardId, id: a.call_id || '', meet }, via: 'claude' });
+      return { call_id: r.id, next: r.start ? whenText(r.start, tz) : '', notified: r.notified, join: `https://blocko.cloud/city.html?b=${boardId}&meet=${r.id}` };
+    },
+  },
+  {
+    name: 'cancel_call', title: 'Отменить созвон', readOnly: false,
+    description: 'Удалить запланированный созвон (и все его повторы).',
+    inputSchema: S({ board_id: BOARD, call_id: STR('id из list_calls') }, ['board_id', 'call_id']),
+    async run(ctx, a) {
+      const { boardId, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'Созвоны есть только у облачных проектов.');
+      await deleteMeet({ uid: ctx.uid, db: ctx.db, env: ctx.env || {}, data: { boardId, id: String(a.call_id) } });
       return { ok: true };
     },
   },

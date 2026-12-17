@@ -15,6 +15,7 @@ import { CALL_HANDLERS } from './calls.js';
 import { WORKDAY_HANDLERS } from './workday.js';
 import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
+import { MEET_HANDLERS } from './meets.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -367,4 +368,5 @@ export const HANDLERS = {
   ...WORKDAY_HANDLERS,
   ...LEAD_HANDLERS,
   ...HOOK_HANDLERS,
+  ...MEET_HANDLERS,
 };
