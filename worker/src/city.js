@@ -233,7 +233,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     const players = peers()
       .filter((p) => p !== session && p.uid && p.uid !== token.uid)
       .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null, ...(p.voice ? { voice: p.voice } : {}),
-        ...(p.show ? { show: p.show } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
+        ...(p.show ? { show: p.show } : {}), ...(p.face ? { face: p.face } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
     const homes = {};
     for (const [id, p] of Object.entries(state.players)) {
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
@@ -286,7 +286,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     }
 
     // показ: { room, kind: 'screen'|'cam'|'' (выключил), sid } — у всех, новые узнают из welcome
-    if (msg.t === 'show' || msg.t === 'rec' || msg.t === 'recNo') {
+    if (msg.t === 'show' || msg.t === 'rec' || msg.t === 'recNo' || msg.t === 'face') {
       const t = now();
       if (t - (session.lastShow || 0) < SHOW_GAP) return err('slow', 'Подождите секунду.');
       session.lastShow = t;
@@ -296,6 +296,12 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
         const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
         session.show = kind && room && sid ? { room, kind, sid, at: t } : null;
         return [{ to: 'others', msg: { t: 'show', id: uid, ...(session.show || { room, kind: '', sid: null, at: t }) } }];
+      }
+      // камера в разговоре: у каждого своя, на экране комнаты — тот, кто говорит
+      if (msg.t === 'face') {
+        const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
+        session.face = msg.on === true && room && sid ? { room, sid, at: t } : null;
+        return [{ to: 'others', msg: { t: 'face', id: uid, ...(session.face || { room, sid: null, at: t }), on: !!session.face } }];
       }
       // запись: включил или выключил; recNo — «не согласен»: мой голос не пишут
       const on = msg.on === true && !!room;
