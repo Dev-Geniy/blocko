@@ -1288,9 +1288,10 @@ function onRoom(m) {
       if (pl.recNo) S.recNo.set(pl.id, pl.recNo); else S.recNo.delete(pl.id);
     }
     // переподключились: напомнить, что я показываю или пишу
-    if (S.myShow && voice && voice.sid()) room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid: voice.sid() });
+    if (S.myShow && S.myShow.sid) room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid: S.myShow.sid });
     if (S.myRec) room.api.send({ t: 'rec', room: S.myRec.room, on: true });
-    if (S.myFace && voice && voice.sid()) room.api.send({ t: 'face', room: S.myFace.room, sid: voice.sid(), on: true });
+    // камера — через секунду: у показа и камеры свой лимит, но не будем дразнить сервер
+    if (S.myFace && S.myFace.sid) { const f = S.myFace; setTimeout(() => { if (S.myFace === f && room.api) room.api.send({ t: 'face', room: f.room, sid: f.sid, on: true }); }, 600); }
     sendPos(); // сразу сказать, где я: иначе меня не видно, пока не пошевелюсь
     syncShows(); paintRec();
     if (voice) voice.reannounce();

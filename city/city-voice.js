@@ -176,7 +176,7 @@
             emit();
           },
         });
-        opening = s.open().then(() => { if (closed) { s.close(); return null; } sfu = s; announce(); if (opts.onSession) setTimeout(() => { if (sfu === s) opts.onSession(s.sid); }, 0); return s; })
+        opening = s.open().then(() => { if (closed) { s.close(); return null; } sfu = s; announce(); return s; })
           .catch((e) => {
             opening = null;
             failUntil = Date.now() + 30000;
@@ -187,6 +187,33 @@
           });
       }
       return opening;
+    }
+
+    // ---------- отдельное соединение только для своих экрана и камеры ----------
+    // В соединении голоса чужие дорожки то забираем, то закрываем; новая своя дорожка могла занять место закрытой,
+    // и такой показ сервер звонков не раздавал (видел только сам показывающий). Здесь ничего не закрывается:
+    // показ выключаем, убирая картинку из канала, а канал остаётся.
+    let pub = null, pubOpening = null;
+    function pubSession() {
+      if (pub) return Promise.resolve(pub);
+      if (pubOpening) return pubOpening;
+      const s = new Engine.SfuSession(opts.scope, opts.uid, {
+        onRemoteTrack: () => {},
+        onBroken: () => setTimeout(() => resetPub(s), 0),
+        onState: (st) => { if (st === 'failed') resetPub(s); },
+      });
+      pubOpening = s.open().then(() => {
+        if (closed) { s.close(); return null; }
+        pub = s; pubOpening = null; return s;
+      }).catch((e) => { pubOpening = null; lastErr = e && e.message ? e.message : lastErr; return null; });
+      return pubOpening;
+    }
+    /** Соединение показа сломалось — открываем новое, показ и камера переедут в него (office-app: onSession) */
+    function resetPub(s) {
+      if (s !== pub || closed) return;
+      try { s.close(); } catch (e) { /* ignore */ }
+      pub = null;
+      setTimeout(() => { if (closed) return; pubSession().then((n) => { if (n && opts.onSession) opts.onSession(n.sid); }); }, 800);
     }
 
     function reset() {
@@ -368,6 +395,8 @@
       peers.clear();
       if (sfu) sfu.close();
       sfu = null;
+      if (pub) pub.close();
+      pub = null;
       box.remove();
     }
 
@@ -380,7 +409,7 @@
     // ---------- показ в переговорной: свои дорожки экрана и камеры, чужие — по запросу ----------
     /** Отправить экран или камеру (track = null — выключить) */
     async function publishTrack(kind, track) {
-      const s = await session();
+      const s = await pubSession();
       if (!s) throw new Error(lastErr || 'Соединение с сервером звонков не открылось. Попробуйте чуть позже.');
       await s.publish(kind, track);
       return s.sid;
