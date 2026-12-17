@@ -30,6 +30,7 @@ const icons = () => window.lucide && window.lucide.createIcons();
 const canvas = $('cityCanvas');
 const VIDEO = createScreenVideo(THREE, canvas); // видео YouTube на большом экране
 const PLASMA = createScreenVideo(THREE, canvas); // и на плазме в кабинете руководителя
+const RELAX = createScreenVideo(THREE, canvas); // и на релакс-экране в чилл-зоне
 let drawers = null; // шапка со шторками (office-drawers.js), появляется с первым проектом
 const coarse = matchMedia('(pointer: coarse)').matches;
 if (window.__officeNo3d) throw new Error('Браузер не запускает 3D');
@@ -440,6 +441,7 @@ function updateCut() {
 }
 
 let lastSent = 0, wasMoving = false;
+const POUF_TURN = 2.2; // рад/с: поворот на пуфе стрелками
 function updateMe(dt, now) {
   let ix = 0, iz = 0;
   if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
@@ -447,6 +449,14 @@ function updateMe(dt, now) {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
   if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
   ix += stick.x; iz -= stick.y;
+  // на круглом пуфе ← → (A D, джойстик вбок) поворачивают героя на месте, а не поднимают
+  if (S.sitting && S.sitting.kind === 'pouf' && Math.abs(ix) > 0.05) {
+    const turn = Math.max(-1, Math.min(1, ix)) * POUF_TURN * dt;
+    S.rot -= turn; cam.yaw -= turn; S.me.rotation.y = S.rot;
+    ix = 0;
+    if (now - lastSent > 250) { lastSent = now; sendPos(); }
+    S.turning = true;
+  } else if (S.turning) { S.turning = false; sendPos(); }
   let vx = 0, vz = 0;
   if (ix || iz) {
     const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
@@ -639,6 +649,7 @@ function wallTap(h) {
   if (!h) return;
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.kind === 'plasma') { openFull('boss'); return; }
+  if (h.kind === 'relax') { openFull('chill'); return; }
   if (h.kind === 'stat') { openStat(h.k); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
@@ -669,7 +680,7 @@ function wallTap(h) {
     const hit = ray.intersectObjects(r.wallHits, false).find((h) => shown(h.object));
     // только то, к чему герой подошёл: через весь этаж не нажимается
     // плазму видно с дивана через весь кабинет — её можно нажать издалека
-    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (hit.object.userData.hit.kind === 'plasma' ? 10 : 6)) { wallTap(hit.object.userData.hit); return; }
+    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (/^(plasma|relax)$/.test(hit.object.userData.hit.kind) ? 10 : 6)) { wallTap(hit.object.userData.hit); return; }
     // нажали на компьютер у стола рядом — садимся за него, если можно (как кнопка «Сесть за компьютер»)
     const desks = (r.desks || []).filter((d) => d.group && Math.hypot(d.x - S.pos.x, d.z - S.pos.z) < 4.5);
     const dh = desks.length ? ray.intersectObjects(desks.map((d) => d.group), true).find((h) => shown(h.object)) : null;
@@ -1772,6 +1783,7 @@ function seatOn(k) {
   sendPos();
   setTimeout(sendPos, 300); // сервер пропускает частые сообщения: второе точно дойдёт
   renderPlace(true);
+  if (ch.kind === 'pouf' && !S.poufHint) { S.poufHint = true; toast('Пуф круглый: стрелками ← → можно повернуться.'); }
 }
 function standUp() {
   if (gamesUi && gamesUi.isOpen()) gamesUi.close();
@@ -1821,9 +1833,11 @@ function showTab(i) {
 const Dr = () => window.BlockoCityDrawers;
 const screenCfg = () => (Dr() ? Dr().normScreen(S.board && S.board.officeScreen) : { mode: 'board', image: '', video: '' });
 // плазма в кабинете руководителя: своя настройка в документе доски (bossScreen), меняет только руководитель
-const SCREEN_FIELD = { hall: 'officeScreen', boss: 'bossScreen' };
+const SCREEN_FIELD = { hall: 'officeScreen', boss: 'bossScreen', chill: 'chillScreen' };
 const plasmaCfg = () => (Dr() ? Dr().normScreen(S.board && S.board.bossScreen) : { mode: 'board', image: '', video: '' });
-const cfgOf = (which) => (which === 'boss' ? plasmaCfg() : screenCfg());
+// релакс-экран в чилл-зоне: только видео; пока никто не выбрал своё — лофи-радио
+const relaxCfg = () => ({ mode: 'video', image: '', video: (Dr() && Dr().relaxVideo(S.board && S.board.chillScreen)) || '' });
+const cfgOf = (which) => (which === 'boss' ? plasmaCfg() : which === 'chill' ? relaxCfg() : screenCfg());
 /** В демо баннер с устройства живёт только в памяти (data:-ссылку база не примет) */
 const demoImg = (which) => {
   const v = S.board && S.board[SCREEN_FIELD[which]];
@@ -1849,6 +1863,13 @@ function updateScreenVideo() {
   if (pOn) { PLASMA.show(r.plasmaMesh, Dr().ytEmbed(pc.video), r.plasmaPx, r.plasmaSize); PLASMA.render(camera); }
   else if (PLASMA.on) PLASMA.hide();
   if (r && r.setPlasmaHole && r.plasmaHole !== pOn) { r.plasmaHole = pOn; r.setPlasmaHole(pOn); }
+  // релакс-экран: играет, пока герой в чилл-зоне
+  const rc = relaxCfg();
+  const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !S.fullOn
+    && Math.hypot(S.pos.x - r.relaxSpot.x, S.pos.z - r.relaxSpot.z) < 16);
+  if (rOn) { RELAX.show(r.relaxMesh, Dr().ytEmbed(rc.video), r.relaxPx, r.relaxSize); RELAX.render(camera); }
+  else if (RELAX.on) RELAX.hide();
+  if (r && r.setRelaxHole && r.relaxHole !== rOn) { r.relaxHole = rOn; r.setRelaxHole(rOn); }
 }
 async function saveScreen(cfg, which = 'hall') {
   const v = Dr().normScreen(cfg);
@@ -2017,7 +2038,7 @@ function openFull(which) {
   el.id = 'cityFull';
   el.className = 'city-full';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', which === 'boss' ? 'Плазма во весь экран' : 'Большой экран во весь экран');
+  el.setAttribute('aria-label', which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
   let inner;
   if (sc.mode === 'video') inner = `<iframe src="${esc(Dr().ytEmbed(sc.video).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', ''))}" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
@@ -2030,13 +2051,50 @@ function openFull(which) {
   if (window.lucide) window.lucide.createIcons({ nodes: [el] });
   el.querySelector('[data-full=exit]').addEventListener('click', closeFull);
   const st = el.querySelector('[data-full=setup]');
-  if (st) st.addEventListener('click', () => { closeFull(); openScreenSetup(which); });
+  if (st) st.addEventListener('click', () => { closeFull(); if (which === 'chill') openRelaxSetup(); else openScreenSetup(which); });
   refreshFull();
   // настоящий полноэкранный режим, где браузер умеет; иначе — окно на всю вкладку
   if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
   else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
 }
 const canSetFor = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
+/** Что крутить на релакс-экране: готовые ролики или своя ссылка. Меняют владелец и редакторы */
+function openRelaxSetup() {
+  const cur = relaxCfg().video;
+  const list = Dr().RELAX_VIDEOS;
+  const own = list.some((v) => v.id === cur) ? '' : cur;
+  const opt = (v) => `<label class="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40">
+      <input type="radio" name="rxPick" value="${v.id}" class="accent-blue-600" ${cur === v.id ? 'checked' : ''} />
+      <i data-lucide="${v.icon}" class="w-5 h-5 shrink-0 text-blue-600"></i>
+      <span class="min-w-0"><span class="block font-semibold">${esc(v.name)}</span><span class="block text-xs text-gray-500">${esc(v.note)}</span></span></label>`;
+  openSheet('Релакс-видео в чилл-зоне', `<form id="rxForm" class="grid gap-2">
+    ${list.map(opt).join('')}
+    <label class="flex items-start gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40">
+      <input type="radio" name="rxPick" value="own" class="mt-1 accent-blue-600" ${own ? 'checked' : ''} />
+      <i data-lucide="youtube" class="w-5 h-5 mt-0.5 shrink-0 text-blue-600"></i>
+      <span class="min-w-0 grow"><span class="block font-semibold">Свой ролик YouTube</span><span class="block text-xs text-gray-500 mb-2">Природа, камин, аквариум — что команде приятно.</span>
+      <input id="rxUrl" type="url" inputmode="url" placeholder="Ссылка на ролик YouTube" value="${own ? `https://youtu.be/${esc(own)}` : ''}" class="w-full h-10 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-sm" /></span></label>
+    <p class="text-xs text-gray-500">Видео идёт без звука, пока вы в чилл-зоне; со звуком — во весь экран.</p>
+    <p id="rxErr" class="hidden text-sm text-red-600"></p>
+    <button type="submit" class="mt-2 h-11 rounded-xl bg-blue-600 text-white font-semibold">Показать на экране</button>
+  </form>`);
+  const form = $('rxForm'), err = $('rxErr');
+  $('rxUrl').addEventListener('input', () => { form.querySelector('input[value=own]').checked = true; });
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const pick = (form.querySelector('input[name=rxPick]:checked') || {}).value;
+    const id = pick === 'own' ? Dr().ytId($('rxUrl').value) : pick;
+    if (!id) { err.textContent = 'Не похоже на ссылку YouTube. Скопируйте адрес ролика из браузера.'; err.classList.remove('hidden'); return; }
+    const v = { mode: 'video', video: id };
+    S.board.chillScreen = v;
+    closeSheet();
+    toast('Релакс-видео на экране чилл-зоны.');
+    if (DEMO || !S.boardId) return;
+    try {
+      await db.collection('boards').doc(S.boardId).update({ chillScreen: v, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+    } catch (e) { toast('Не получилось сохранить настройку экрана. Проверьте права в проекте.'); }
+  });
+}
 function closeFull() {
   const f = S.fullOn;
   if (!f) return;
@@ -2076,7 +2134,7 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'weekPlan', 'bossLogo', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
       drawScreen(); renderPlace(true);
@@ -2691,7 +2749,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { cam, onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { cam, games, onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';

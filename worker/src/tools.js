@@ -450,13 +450,21 @@ export const TOOLS = [
   },
   {
     name: 'set_office_screen', title: 'Большой экран или плазма в офисе', readOnly: false,
-    description: 'Что показывать в Blocko Office: на большом экране в общем зале (screen: hall, по умолчанию) или на плазме в кабинете руководителя (screen: boss, меняет только владелец проекта). Режимы: доска проекта (board), баннер-картинка по https-ссылке (banner) или ролик YouTube по кругу без звука (video).',
-    inputSchema: S({ board_id: BOARD, mode: { type: 'string', enum: ['board', 'banner', 'video'] }, screen: { type: 'string', enum: ['hall', 'boss'], description: 'hall — большой экран (по умолчанию), boss — плазма руководителя' }, image_url: STR('для banner: https-ссылка на картинку'), youtube_url: STR('для video: ссылка на ролик YouTube') }, ['board_id', 'mode']),
+    description: 'Что показывать в Blocko Office: на большом экране в общем зале (screen: hall, по умолчанию) или на плазме в кабинете руководителя (screen: boss, меняет только владелец проекта) или на релакс-экране в чилл-зоне (screen: chill, только video). Режимы: доска проекта (board), баннер-картинка по https-ссылке (banner) или ролик YouTube по кругу без звука (video).',
+    inputSchema: S({ board_id: BOARD, mode: { type: 'string', enum: ['board', 'banner', 'video'] }, screen: { type: 'string', enum: ['hall', 'boss', 'chill'], description: 'hall — большой экран (по умолчанию), boss — плазма руководителя, chill — релакс-экран в чилл-зоне (только video)' }, image_url: STR('для banner: https-ссылка на картинку'), youtube_url: STR('для video: ссылка на ролик YouTube') }, ['board_id', 'mode']),
     async run(ctx, a) {
       const { uid } = ctx;
       const { boardId, board, db } = await access(ctx, a.board_id, 'write');
-      const boss = a.screen === 'boss';
+      const boss = a.screen === 'boss', chill = a.screen === 'chill';
       if (boss && board.owner !== uid) throw err('permission-denied', 'Плазму в кабинете руководителя настраивает только владелец проекта.');
+      if (chill) {
+        if (a.mode !== 'video') throw err('invalid-argument', 'На релакс-экране только видео: mode video и ссылка YouTube.');
+        const id = youtubeId(a.youtube_url);
+        if (!id) throw err('invalid-argument', 'Нужна ссылка на ролик YouTube.');
+        await db.update(`boards/${boardId}`, { chillScreen: { mode: 'video', video: id }, updatedAt: FV.serverTimestamp() });
+        await log(db, boardId, board, uid, 'Поставил(а) релакс-видео в чилл-зоне офиса', 'monitor');
+        return { ok: true, screen: 'chill', mode: 'video', video: id };
+      }
       const field = boss ? 'bossScreen' : 'officeScreen';
       const prev = board[field] && typeof board[field] === 'object' ? board[field] : {};
       const v = { mode: 'board', image: typeof prev.image === 'string' ? prev.image : '', video: typeof prev.video === 'string' ? prev.video : '' };

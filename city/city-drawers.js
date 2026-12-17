@@ -272,8 +272,18 @@
     return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
   }
 
+  // релакс-экран в чилл-зоне: готовые ролики; свой ролик — любая ссылка YouTube
+  const RELAX_VIDEOS = [
+    { id: 'jfKfPfyJRdk', name: 'Лофи-радио', note: 'Девушка за учёбой, круглосуточный эфир', icon: 'headphones' },
+  ];
+  /** ID ролика для релакс-экрана: выбранный в проекте или лофи-радио */
+  function relaxVideo(v) {
+    const id = v && typeof v === 'object' ? ytId(v.video) : '';
+    return id || RELAX_VIDEOS[0].id;
+  }
+
   return {
-    SCREEN_MODES, ytId, normScreen, ytEmbed,
+    SCREEN_MODES, ytId, normScreen, ytEmbed, RELAX_VIDEOS, relaxVideo,
     NOTE_SEP, parseNotes, joinNotes, noteTitle, bulletize, bulletEnter, linkFace,
     LISTS, TOOLS, W_MIN, W_MAX, W_DEF, MAX_LINKS,
     keyAction, isTyping, normState, toggle, setWidth, widthOf, togglePin, visible,

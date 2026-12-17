@@ -244,7 +244,7 @@
       S.cur = null; S.puz = null; S.mode = 'menu';
       const off = o.gamesOff && o.gamesOff();
       const boss = o.isBoss && o.isBoss();
-      const card = (k, d, act, tag) => `<button type="button" class="gm-card" data-act="${act}" data-kind="${k}"><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span><span class="gm-card-tag">${escText(tag)}</span></button>`;
+      const card = (k, d, act, tag) => `<button type="button" class="gm-card" data-act="${act}" data-kind="${k}"><span class="gm-card-shot"><img src="assets/games/${k}.webp" alt="" loading="lazy" decoding="async" /></span><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span><span class="gm-card-tag">${escText(tag)}</span></button>`;
       const cards = [
         ...Object.entries(G.DUELS).map(([k, d]) => card(k, d, 'pick', 'вдвоём · с ИИ или коллегой')),
         ...Object.entries(G.PUZZLES).map(([k, d]) => card(k, d, 'puzzle', 'в одиночку · задача дня')),
@@ -775,7 +775,7 @@
     }
     function inviteMenu(otherUid, table) {
       S.table = table;
-      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="gm-card" data-inv="${k}"><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span></button>`).join('');
+      const tiles = Object.entries(G.DUELS).map(([k, d]) => `<button type="button" class="gm-card" data-inv="${k}"><span class="gm-card-shot"><img src="assets/games/${k}.webp" alt="" loading="lazy" decoding="async" /></span><span class="gm-card-ico"><i data-lucide="${d.icon}" class="w-5 h-5"></i></span><span class="gm-card-name">${escText(d.name)}</span><span class="gm-card-note">${escText(d.note || '')}</span></button>`).join('');
       frame(`Позвать ${nameOf(otherUid)}`, `Столик ${table + 1}: вы сядете, коллега получит приглашение`, `<div class="gm-cards three">${tiles}</div>`, '', false);
       ensure().querySelectorAll('[data-inv]').forEach((b) => b.addEventListener('click', () => invite(otherUid, b.dataset.inv, table)));
       show();

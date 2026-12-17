@@ -69,6 +69,10 @@ test('план офиса: переговорная, зал презентаци
     }
     assert.ok((p.chill.x2 - p.chill.x1) * (p.chill.z2 - p.chill.z1) >= 150, 'чилл-зона большая');
     assert.ok(p.kitchen.z > p.chill.z1 && p.kitchen.z < p.chill.z2, 'кухня в чилл-зоне');
+    // релакс-экран на стенке у северного края чилл-зоны, лицом в зону; перед ним видно обеденный стол
+    const rx = p.relax;
+    assert.ok(rx.x - rx.w / 2 >= p.chill.x1 && rx.x + rx.w / 2 <= p.chill.x2, 'экран по ширине в чилл-зоне');
+    assert.ok(rx.spot.z > rx.z && rx.spot.z < p.dining.z, 'место для просмотра перед экраном, до стола');
     // стена команды рядом с выходом из лифта
     const tw = p.teamWall;
     assert.ok(Math.abs(tw.z - core.exit.z) < 8 && tw.x2 > core.exit.x);
