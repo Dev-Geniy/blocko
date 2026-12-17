@@ -124,8 +124,60 @@
     return lines.join('\n');
   }
 
+  // ---------- разговор: камеры участников, на экране комнаты — тот, кто говорит ----------
+  const SPEAK_LEVEL = 0.03; // громкость (RMS), с которой считаем, что человек говорит
+  const SPEAK_MIN = 1200; // мс: картинка не прыгает чаще
+
+  /** Кто говорит: levels — uid → громкость; prev — { uid, since, at } или null. Замолчал — остаётся на экране */
+  function pickSpeaker(levels, prev, now) {
+    let best = null, bl = SPEAK_LEVEL;
+    for (const [u, l] of Object.entries(levels || {})) if (l > bl) { best = u; bl = l; }
+    if (!best) return prev || null;
+    if (prev && prev.uid === best) return { uid: best, since: prev.since, at: now };
+    if (prev && now - prev.since < SPEAK_MIN && (levels[prev.uid] || 0) > SPEAK_LEVEL * 0.5) return prev;
+    return { uid: best, since: now, at: now };
+  }
+
+  /**
+   * Раскладка экрана комнаты: { W, H, present, speaker, faces } → плитки [{ kind: 'present'|'person', uid?, x, y, w, h, talk? }].
+   * Презентация — на весь экран, говорящий — окошком в углу. Без презентации: говорящий крупно, остальные камеры — полоской снизу.
+   */
+  function stageLayout({ W, H, present, speaker, faces }) {
+    const list = [...new Set(faces || [])];
+    const out = [];
+    const m = Math.round(H * 0.025);
+    if (present) {
+      out.push({ kind: 'present', x: 0, y: 0, w: W, h: H });
+      const pip = speaker || list[0]; // никто не говорит — в углу первая камера
+      if (pip) {
+        const w = Math.round(W * 0.24), h = Math.round(w * 9 / 16);
+        out.push({ kind: 'person', uid: pip, x: W - w - m, y: H - h - m, w, h, talk: pip === speaker });
+      }
+      return out;
+    }
+    const main = speaker || list[0];
+    if (!main) return out;
+    const rest = list.filter((u) => u !== main).slice(0, 5);
+    if (!rest.length) { out.push({ kind: 'person', uid: main, x: 0, y: 0, w: W, h: H, talk: main === speaker }); return out; }
+    const th = Math.round(H * 0.22), tw = Math.round(th * 16 / 9);
+    out.push({ kind: 'person', uid: main, x: 0, y: 0, w: W, h: H - th - m * 2, talk: main === speaker });
+    const total = rest.length * tw + (rest.length - 1) * m;
+    let x = Math.round((W - total) / 2);
+    for (const u of rest) { out.push({ kind: 'person', uid: u, x, y: H - th - m, w: tw, h: th, talk: false }); x += tw + m; }
+    return out;
+  }
+
+  /** Вписать картинку sw×sh в плитку: cover — заполнить с обрезкой, иначе целиком */
+  function fitRect(sw, sh, t, cover) {
+    if (!sw || !sh) return { x: t.x, y: t.y, w: t.w, h: t.h };
+    const k = cover ? Math.max(t.w / sw, t.h / sh) : Math.min(t.w / sw, t.h / sh);
+    const w = sw * k, h = sh * k;
+    return { x: t.x + (t.w - w) / 2, y: t.y + (t.h - h) / 2, w, h };
+  }
+
   return {
     ROOMS, ROOM_NAME, KINDS, roomOfZone, current, recorders, recLabel, plural, recordable, fileName,
     DURS, NOTE_MAX, STALE, standupOrder, standupLive, standupTurn, standupNext, mmss, normNote, todayLines, standupSummary,
+    SPEAK_LEVEL, pickSpeaker, stageLayout, fitRect,
   };
 });

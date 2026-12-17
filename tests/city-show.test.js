@@ -52,3 +52,36 @@ test('планёрка: порядок, очередь с таймером, сл
   assert.match(text, /• Вика: без итогов/);
   assert.match(text, /Нужна помощь: Борис/);
 });
+
+test('разговор: кто говорит и раскладка экрана', () => {
+  const B = require('../city/city-show.js');
+  let st = B.pickSpeaker({ a: 0.1, b: 0.01 }, null, 1000);
+  assert.equal(st.uid, 'a');
+  // b заговорил громче, но a только что начал — картинка не прыгает
+  st = B.pickSpeaker({ a: 0.05, b: 0.2 }, st, 1500);
+  assert.equal(st.uid, 'a');
+  st = B.pickSpeaker({ a: 0.0, b: 0.2 }, st, 1600);
+  assert.equal(st.uid, 'b');
+  // все молчат — последний говоривший остаётся
+  assert.equal(B.pickSpeaker({}, st, 9000).uid, 'b');
+  assert.equal(B.pickSpeaker({}, null, 9000), null);
+  // презентация и говорящий в углу
+  let L = B.stageLayout({ W: 1280, H: 720, present: true, speaker: 'a', faces: ['a', 'b'] });
+  assert.deepEqual(L.map((t) => t.kind), ['present', 'person']);
+  assert.ok(L[1].x + L[1].w <= 1280 && L[1].y + L[1].h <= 720);
+  // без презентации: говорящий крупно, остальные полоской
+  L = B.stageLayout({ W: 1280, H: 720, present: false, speaker: 'b', faces: ['a', 'b', 'c'] });
+  assert.equal(L[0].uid, 'b'); assert.equal(L[0].talk, true);
+  assert.deepEqual(L.slice(1).map((t) => t.uid), ['a', 'c']);
+  for (const t of L) assert.ok(t.x >= 0 && t.x + t.w <= 1280 && t.y + t.h <= 720);
+  assert.deepEqual(B.stageLayout({ W: 1280, H: 720, present: false, speaker: null, faces: [] }), []);
+  const f = B.fitRect(1920, 1080, { x: 0, y: 0, w: 100, h: 100 }, true);
+  assert.ok(f.w >= 100 && f.h >= 100);
+});
+
+test('разговор: при показе без говорящего в углу первая камера', () => {
+  const B = require('../city/city-show.js');
+  const L = B.stageLayout({ W: 1280, H: 720, present: true, speaker: null, faces: ['x'] });
+  assert.equal(L[1].uid, 'x'); assert.equal(L[1].talk, false);
+  assert.equal(B.stageLayout({ W: 1280, H: 720, present: true, speaker: null, faces: [] }).length, 1);
+});

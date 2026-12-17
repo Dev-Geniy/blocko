@@ -473,6 +473,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (S2.vt) { S2.vt.dispose(); S2.vm.dispose(); S2.vt = null; S2.vm = null; }
     S2.m.scale.set(1, 1, 1);
     if (!video) { S2.m.material = S2.idle; paintShowIdle(room, who, sub); return; }
+    // сцена разговора: холст с пропорциями экрана (презентация, кто говорит, камеры) — обновляется снаружи
+    if (video.tagName === 'CANVAS') {
+      const ct = new THREE.CanvasTexture(video); ct.colorSpace = THREE.SRGBColorSpace;
+      S2.vt = ct; S2.vm = new THREE.MeshBasicMaterial({ map: ct, color: 0xffffff });
+      S2.m.material = S2.vm;
+      return;
+    }
     const vt = new THREE.VideoTexture(video); vt.colorSpace = THREE.SRGBColorSpace;
     S2.vt = vt; S2.vm = new THREE.MeshBasicMaterial({ map: vt, color: 0xffffff });
     S2.m.material = S2.vm;
@@ -1296,6 +1303,9 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     setScreen, setScreenHole, screenMesh: screen,
     setShow, showRooms: () => Object.keys(showScr),
+    /** Размер холста под экран комнаты и «перерисовал — обнови текстуру» */
+    showCanvasSize: (room) => (showScr[room] ? { w: showScr[room].c.width, h: showScr[room].c.height } : null),
+    markShow: (room) => { const S2 = showScr[room]; if (S2 && S2.vt && S2.vt.isCanvasTexture) S2.vt.needsUpdate = true; },
     setRelaxHole, relaxMesh: rxScreen, relaxPx: { w: rxCanvas.width, h: rxCanvas.height }, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
     setPlasma, setPlasmaHole, drawLogo, drawStats, statCanvases: statK.map((k) => k.c), paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },

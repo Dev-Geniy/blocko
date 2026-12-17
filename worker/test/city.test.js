@@ -455,3 +455,22 @@ test('стук в кабинет, приглашения и новая зада�
   assert.equal(r.sent[0].uid, 'u3');
   assert.ok(r.sent[0].url.includes('c=card_2'));
 });
+
+test('камеры в разговоре: у каждого своя, новые узнают при входе', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  const f1 = await r.send(a.s, { t: 'face', room: 'meeting', sid: 'abcdef1234567890', on: true });
+  assert.deepEqual(f1.find((o) => o.to === 'others').msg, { t: 'face', id: 'u1', room: 'meeting', sid: 'abcdef1234567890', at: T0, on: true });
+  await r.send(b.s, { t: 'face', room: 'meeting', sid: 'bbbbbb1234567890', on: true });
+  const c = await r.join('u3');
+  const players = self(c.out).find((x) => x.t === 'welcome').players;
+  assert.equal(players.find((p) => p.id === 'u1').face.sid, 'abcdef1234567890');
+  assert.equal(players.find((p) => p.id === 'u2').face.room, 'meeting');
+  r.clock.now += 1000;
+  const off = await r.send(a.s, { t: 'face', room: 'meeting', on: false });
+  assert.equal(off.find((o) => o.to === 'others').msg.on, false);
+  r.clock.now += 1000;
+  const bad = await r.send(b.s, { t: 'face', room: 'кухня', sid: 'bbbbbb1234567890', on: true });
+  assert.equal(bad.find((o) => o.to === 'others').msg.on, false);
+});
