@@ -13,13 +13,13 @@ export function createScreenVideo(THREE, canvas) {
   dom.appendChild(camEl);
   canvas.parentNode.insertBefore(dom, canvas);
 
-  let frame = null, url = '', target = null, px = { w: 1280, h: 512 }, size = { w: 6, h: 2.4 };
+  let frame = null, box = null, url = '', target = null, px = { w: 1280, h: 512 }, size = { w: 6, h: 2.4 };
   const m = new THREE.Matrix4(), sc = new THREE.Matrix4();
 
   function show(mesh, embedUrl, pxSize, worldSize) {
     target = mesh; px = pxSize; size = worldSize;
     if (url !== embedUrl || !frame) {
-      if (frame) frame.remove();
+      if (box) box.remove();
       url = embedUrl;
       frame = document.createElement('iframe');
       frame.src = embedUrl;
@@ -27,8 +27,13 @@ export function createScreenVideo(THREE, canvas) {
       frame.allow = 'autoplay; encrypted-media; picture-in-picture';
       frame.referrerPolicy = 'strict-origin-when-cross-origin';
       frame.setAttribute('tabindex', '-1');
-      frame.style.cssText = `position:absolute;left:0;top:0;width:${px.w}px;height:${px.h}px;border:0;background:#000;pointer-events:none`;
-      camEl.appendChild(frame);
+      // видео 16:9 заполняет экран целиком (как object-fit: cover): лишнее по краям обрезается рамкой
+      const k = px.w / px.h, W = k > 16 / 9 ? px.w : px.h * 16 / 9, H = W * 9 / 16;
+      frame.style.cssText = `position:absolute;left:${(px.w - W) / 2}px;top:${(px.h - H) / 2}px;width:${W}px;height:${H}px;border:0;background:#000;pointer-events:none`;
+      box = document.createElement('div');
+      box.style.cssText = `position:absolute;left:0;top:0;width:${px.w}px;height:${px.h}px;overflow:hidden;background:#000;pointer-events:none`;
+      box.appendChild(frame);
+      camEl.appendChild(box);
     }
     dom.style.display = '';
   }
@@ -36,7 +41,8 @@ export function createScreenVideo(THREE, canvas) {
   function hide() {
     if (!target && !frame) return;
     target = null;
-    if (frame) { frame.remove(); frame = null; url = ''; }
+    if (box) box.remove();
+    frame = null; box = null; url = '';
     dom.style.display = 'none';
   }
 
@@ -52,8 +58,13 @@ export function createScreenVideo(THREE, canvas) {
     sc.makeScale(size.w / px.w, size.h / px.h, 1);
     m.copy(target.matrixWorld).multiply(sc);
     const e = m.elements;
-    frame.style.transform = `translate(-50%,-50%) matrix3d(${eps(e[0])},${eps(e[1])},${eps(e[2])},${eps(e[3])},${eps(-e[4])},${eps(-e[5])},${eps(-e[6])},${eps(-e[7])},${eps(e[8])},${eps(e[9])},${eps(e[10])},${eps(e[11])},${eps(e[12])},${eps(e[13])},${eps(e[14])},${eps(e[15])})`;
+    box.style.transform = `translate(-50%,-50%) matrix3d(${eps(e[0])},${eps(e[1])},${eps(e[2])},${eps(e[3])},${eps(-e[4])},${eps(-e[5])},${eps(-e[6])},${eps(-e[7])},${eps(e[8])},${eps(e[9])},${eps(e[10])},${eps(e[11])},${eps(e[12])},${eps(e[13])},${eps(e[14])},${eps(e[15])})`;
   }
 
-  return { show, hide, render, get on() { return !!target; } };
+  /** Команда плееру YouTube (нужен enablejsapi=1): setVolume, unMute, mute */
+  function post(func, args = []) {
+    if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+  }
+
+  return { show, hide, render, post, get on() { return !!target; } };
 }
