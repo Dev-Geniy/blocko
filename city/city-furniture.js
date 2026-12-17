@@ -147,13 +147,17 @@ export function plant(h = 1.2) {
     l.scale.setScalar(0.8 + i * 0.12); l.castShadow = true;
     parts.push(l);
   }
-  return item(0.45, 0.45, ...parts);
+  const g = item(0.45, 0.45, ...parts);
+  g.userData.pass = true; // сквозь растения можно пройти, как сквозь кресла
+  return g;
 }
 
 export function floorLamp() {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.3, 14, 1, true), glowMat());
   shade.position.y = 1.55;
-  return item(0.35, 0.35, block(0.35, 0.04, 0.35, mat(C.dark)), block(0.04, 1.45, 0.04, mat(C.dark)), shade);
+  const g = item(0.35, 0.35, block(0.35, 0.04, 0.35, mat(C.dark)), block(0.04, 1.45, 0.04, mat(C.dark)), shade);
+  g.userData.pass = true; // и сквозь торшер
+  return g;
 }
 
 export function workDesk(w = 1.4) {
@@ -182,7 +186,7 @@ export function arrange(group, list, { y = 0, ox = 0, oz = 0, solid = true } = {
     thing.rotation.y = rot;
     group.add(thing);
     const [w, d] = thing.userData.size || [0, 0];
-    if (!solid || !collide || !w || !d) continue;
+    if (!solid || !collide || !w || !d || thing.userData.pass) continue;
     const turned = Math.abs(Math.sin(rot)) > 0.5;
     const hw = (turned ? d : w) / 2, hd = (turned ? w : d) / 2;
     rects.push({ x1: ox + x - hw, z1: oz + z - hd, x2: ox + x + hw, z2: oz + z + hd });
