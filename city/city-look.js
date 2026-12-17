@@ -75,6 +75,19 @@
 
   const FEM_HAIR = ['bob', 'long', 'bun', 'ponytail'];
   const bodyFor = (hair) => (FEM_HAIR.includes(PARTS[1].options[hair] && PARTS[1].options[hair].id) ? 1 : 0);
+  // Какие причёски есть у мужчин (0) и женщин (1). Убранная сама меняется на похожую
+  const HAIR_IDS = PARTS[1].options.map((o) => o.id);
+  const HAIR_OK = [['buzz', 'bald'], ['short', 'buzz', 'bob', 'long', 'bun', 'ponytail', 'side', 'bald']];
+  const HAIR_SWAP = [{}, { curly: 'long', messy: 'bob', quiff: 'short' }];
+  const hairOk = (body, k) => HAIR_OK[body ? 1 : 0].includes(HAIR_IDS[k]);
+  /** Причёска под пол: недоступная меняется на похожую (у мужчин — «Ёжик») */
+  function fitHair(out) {
+    const b = out[BODY] ? 1 : 0;
+    if (hairOk(b, out[1])) return out;
+    const to = HAIR_SWAP[b][HAIR_IDS[out[1]]] || HAIR_OK[b][0];
+    out[1] = HAIR_IDS.indexOf(to);
+    return out;
+  }
 
   /** Старое «Дополнительно» (одна вещь) переносится в свой слот; само поле дальше не используется */
   function migrate(out, extra, uid) {
@@ -99,7 +112,7 @@
       return (h >>> (i % 5)) % p.options.length;
     });
     out[BODY] = bodyFor(out[1]);
-    return migrate(out, out[LEGACY], uid);
+    return fitHair(migrate(out, out[LEGACY], uid));
   }
 
   function normLook(v, uid) {
@@ -113,16 +126,19 @@
       return Number.isInteger(n) && n >= 0 && n < p.options.length ? n : base[i];
     });
     if (legacy || !(Number.isInteger(Number(v[BODY])) && Number(v[BODY]) >= 0 && Number(v[BODY]) < 2)) out[BODY] = bodyFor(out[1]);
-    return legacy ? migrate(out, out[LEGACY], uid) : (out[LEGACY] = 0, out);
+    return fitHair(legacy ? migrate(out, out[LEGACY], uid) : (out[LEGACY] = 0, out));
   }
 
   /** Случайная внешность: аксессуаров немного, чтобы герой не выглядел ёлкой */
   function randomLook(rnd = Math.random) {
-    return PARTS.map((p, i) => {
+    const out = PARTS.map((p, i) => {
       if (i === LEGACY) return 0;
       if (p.slot) return rnd() < 0.3 ? 1 + Math.floor(rnd() * (p.options.length - 1)) : 0;
       return Math.floor(rnd() * p.options.length);
     });
+    const ok = HAIR_OK[out[BODY] ? 1 : 0];
+    out[1] = HAIR_IDS.indexOf(ok[Math.floor(rnd() * ok.length)]);
+    return out;
   }
 
   /** Читаемое описание: цвета и номера моделей для сцены */
@@ -138,5 +154,5 @@
     };
   }
 
-  return { PARTS, SLOTS, defaultLook, normLook, randomLook, describe };
+  return { PARTS, SLOTS, BODY, defaultLook, normLook, randomLook, describe, hairOk, fitHair };
 });
