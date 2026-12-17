@@ -183,7 +183,7 @@ test('общие зоны остаются удобными при любом ч
     assert.ok(area(p.hall) >= 150, 'зал не меньше');
     assert.ok(p.work.x2 - p.work.x1 >= 7, `перед экраном просторно (${n})`);
     // чилл-зона — у восточных окон под директором, открыта в коридор
-    assert.ok(p.chill.x1 > p.eastFront && p.chill.x1 - p.corridorX < 2, `чилл-зона у коридора (${n})`);
+    assert.ok(p.chill.x1 > p.eastFront && p.chill.x1 - p.corridorX < 2.2 && p.stripX - p.eastFront >= 3.5, `чилл-зона у широкого коридора (${n})`);
     assert.ok(p.chill.z1 >= p.cabinet.z2 - 1e-6, 'чилл-зона под кабинетом директора');
     for (let k = 1; k < p.spines.length; k++) {
       const gap = (p.spines[k].x - O.CAB.d) - (p.spines[k - 1].x + O.CAB.d);
@@ -231,7 +231,10 @@ test('кабинет руководителя: стенды слева от ст
     for (const sh of b.shelves) assert.ok(inR(R(sh.x, sh.z, 0.4, sh.w)), 'шкаф в кабинете');
     assert.ok(b.shelves.some((sh) => Math.abs(sh.z - desk.dz) < 0.01), 'библиотека напротив стола');
     // плазма на стене, до двери, напротив дивана
-    assert.ok(pl.wall && Math.abs(pl.z - (c.rect.z2 - 0.3)) < 1e-6, 'плазма на южной стене');
+    assert.ok(pl.stand && pl.z + pl.stand.d / 2 <= c.rect.z2 - 0.12 + 1e-6 && pl.z + pl.stand.d / 2 > c.rect.z2 - 0.2, 'плазма на тумбе у южной стены');
+    assert.ok(pl.w >= 3.4, 'плазма большая');
+    assert.ok(pl.x + pl.stand.w / 2 < c.rect.x2 - 0.3 && pl.x - pl.stand.w / 2 > b.workWall.x2, 'тумба помещается');
+    assert.ok(b.linerWall.x1 <= c.rect.x1 + 0.2 && b.linerWall.x2 >= c.rect.x2 - 0.2, 'одна отделка на всю южную стену');
     assert.ok(Math.abs(pl.x - p.cabSofa.x) < 1.2, 'плазма напротив дивана');
     assert.ok(inside(pl.spot, c.rect, 0.3), 'откуда смотреть — в кабинете');
     assert.ok(b.workWall.x2 < pl.x - pl.w / 2 && b.workWall.x2 - b.workWall.x1 > 3, 'место для календаря, задач и часов');

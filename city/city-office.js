@@ -114,7 +114,7 @@
    * Не хватает места — этаж растёт вглубь, потом появляется второй блок кабинетов.
    * Размеры в метрах: w — вдоль стены, d — от стены до стекла с дверью.
    */
-  const CAB = { w: 6.0, d: 6.0, bossW: 8.6, bossD: 9.6, door: 1.7, between: 3.6, corridor: 2.4, strip: 10.1, walk: 1.8, east: 8.6, top: 3.6, ofW: 6.0, ofs: 2 };
+  const CAB = { w: 6.0, d: 6.0, bossW: 8.6, bossD: 9.6, door: 1.7, between: 3.6, corridor: 3.6, strip: 10.1, walk: 1.8, east: 8.6, top: 3.6, ofW: 6.0, ofs: 2 };
   // кабинет директора: стол от западной стены (x) и от северного окна (z)
   const BOSS = { deskX: 2.4, deskZ: 4.9 };
   const c0x = (c) => c.wallX + 0.135; // лицо сплошной стены внутри кабинета директора
@@ -311,11 +311,14 @@
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
     tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
     const shelves = [-2.3, 0, 2.3].map((o) => ({ x: cb.x2 - 0.3, z: bd.dz + o, w: 1.6 }));
-    const plasma = { x: cabSofa.x, z: cb.z2 - 0.3, w: 2.4, h: 1.35, rot: Math.PI, y: 1.65, wall: true };
-    plasma.spot = { x: plasma.x, z: plasma.z - 2.4 };
+    // большая плазма (≈165") на низкой тумбе у южной стены: с дивана у окна её хорошо видно
+    const plasma = { x: cabSofa.x, z: cb.z2 - 0.12 - 0.25, w: 3.6, h: 2.03, rot: Math.PI, stand: { w: 3.9, d: 0.5, h: 0.52 } };
+    plasma.spot = { x: plasma.x, z: plasma.z - 2.6 };
     const logoWall = { x: c0x(cabins[0]), z: bd.dz, w: 4.6, h: 2.2, y: 1.95 };
-    const workWall = { z: cb.z2 - 0.28, x1: cb.x1, x2: plasma.x - plasma.w / 2 - 0.15 };
-    const bossRoom = { guests, stands, sideTable, shelves, logoWall, workWall };
+    const workWall = { z: cb.z2 - 0.28, x1: cb.x1, x2: plasma.x - plasma.stand.w / 2 - 0.1 };
+    // облицовка — на всю южную стену, одна отделка и за плазмой
+    const linerWall = { z: cb.z2 - 0.28, x1: cb.x1 + 0.12, x2: cb.x2 - 0.06 };
+    const bossRoom = { guests, stands, sideTable, shelves, logoWall, workWall, linerWall };
     // перед большим экраном: ряд кресел, чтобы смотреть доску вместе
     const screenX = (roomsX + 1.6 + westFront) / 2;
     const screenZ = -D / 2 + 0.5;
@@ -429,11 +432,13 @@
       if (!lanes.has(key)) lanes.set(key, []);
       lanes.get(key).push(c.no);
     }
-    for (const [lx, nums] of lanes) add(lx, nz + 1.6, 0, 1, cabLabel(nums));
+    // проход у директора: наклейка кабинетов — у стекла блока, «Директор · Чилл-зона» — у стены директора, рядом, не внахлёст
+    const inCorr = (x) => Math.abs(x - plan.corridorX) < 2.5;
+    for (const [lx, nums] of lanes) add(inCorr(lx) ? plan.eastFront + 0.85 : lx, nz + 1.6, 0, 1, cabLabel(nums));
     // коридор к директору и в чилл-зону
     const d0 = plan.cabins[0].door;
-    add(plan.corridorX, nz + 3.2, 0, 1, L('Директор · Чилл-зона'));
-    add(d0.x - 1.1, (d0.z1 + d0.z2) / 2, 1, 0, L('Директор'), 'navy');
+    add(plan.stripX - 0.85, nz + 1.6, 0, 1, L('Директор · Чилл-зона'));
+    add(d0.x - 1.75, (d0.z1 + d0.z2) / 2, 1, 0, L('Директор'), 'navy');
     add(plan.corridorX, plan.chill.z1 + 2.4, 1, 0, L('Чилл-зона'), 'amber');
     // линия главного прохода: от лифта вдоль дальней стены и вниз по коридору до чилл-зоны
     const tape = [{ x: core.exit.x + 0.9, z: nz }, { x: plan.corridorX, z: nz }, { x: plan.corridorX, z: plan.chill.z1 + 1.2 }];

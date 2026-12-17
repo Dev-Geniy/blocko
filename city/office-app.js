@@ -941,11 +941,23 @@ async function pollPresence() {
   if (drawers) drawers.refresh('people');
 }
 
+// ---------- свет в офисе: личная настройка, у каждого своя ----------
+const LIGHT_KEY = 'blocko_city_light';
+S.light = (() => { try { const v = JSON.parse(localStorage.getItem(LIGHT_KEY) || 'null'); if (v && typeof v.level === 'number') return { on: v.on !== false, level: Math.max(0, Math.min(1, v.level)) }; } catch (e) { /* по умолчанию */ } return { on: true, level: 0.7 }; })();
+/** Множитель света в здании: 0.7 — обычный, 1 — ярко, выключено — тускло, только свет из окон */
+function lightK() { return S.light.on ? 0.4 + S.light.level * 0.86 : 0.14; }
+function setLight(v) {
+  S.light = { on: v.on !== false, level: Math.max(0, Math.min(1, v.level)) };
+  try { localStorage.setItem(LIGHT_KEY, JSON.stringify(S.light)); } catch (e) { /* ок */ }
+  updateSky(Date.now());
+}
+
 // ---------- день и ночь ----------
 /** Лампы внутри включаются в сумерках; в здании их свет ярче, чем на улице */
 function updateRoomLight(dt) {
   const night = Math.max(0, Math.min(1, ((S.night || 0) - 0.35) / 0.4));
-  const want = night * (indoors() ? 1.15 : 0.15);
+  const inside = indoors(), k = inside ? lightK() : 1;
+  const want = inside ? (S.light.on ? night * 1.15 * k + Math.max(0, k - 1) * 0.8 : 0) : night * 0.15;
   roomLight.intensity += (want - roomLight.intensity) * Math.min(1, dt * 3);
 }
 
@@ -958,9 +970,10 @@ function updateSky(now) {
   scene.fog.color.copy(sky);
   skyUni.bottom.value.copy(sky);
   skyUni.top.value.copy(new THREE.Color(0x0b1120).lerp(new THREE.Color(0x60a5fa), day));
-  scene.environmentIntensity = 0.12 + day * 0.33;
-  sun.intensity = 0.25 + day * 1.4;
-  hemi.intensity = 0.3 + day * 0.5;
+  const k = indoors() ? lightK() : 1; // свет выключен — в офисе тускло, остаётся свет из окон
+  scene.environmentIntensity = (0.12 + day * 0.33) * k;
+  sun.intensity = (0.25 + day * 1.4) * (0.5 + 0.5 * Math.min(1, k));
+  hemi.intensity = (0.3 + day * 0.5) * k;
   // окна и лампы зажигаются постепенно, в сумерках
   const glow = Math.max(0, Math.min(1, (0.45 - day) / 0.2)) * 0.85;
   for (const w of world.windows) w.material.emissiveIntensity = glow;
@@ -1620,6 +1633,15 @@ $('cityMeBtn').addEventListener('click', () => {
         <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
       <label class="mt-2 flex items-start gap-3"><input id="cityUrgent" type="checkbox" class="mt-1 w-4 h-4" ${S.prefs.noUrgent ? '' : 'checked'} ${S.live ? '' : 'disabled'} />
         <span>Принимать срочные сообщения из офиса в Telegram</span></label>
+      <div class="mt-4 font-medium">Свет в офисе <span class="text-xs font-normal text-gray-500">— только у вас</span></div>
+      <div id="cityLightBtns" class="mt-2 grid grid-cols-3 gap-2">
+        <button type="button" data-light="on" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium flex items-center justify-center gap-1.5"><i data-lucide="lightbulb" class="w-4 h-4"></i><span>Включить</span></button>
+        <button type="button" data-light="dim" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium flex items-center justify-center gap-1.5"><i data-lucide="sun-dim" class="w-4 h-4"></i><span>Приглушить</span></button>
+        <button type="button" data-light="off" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium flex items-center justify-center gap-1.5"><i data-lucide="lightbulb-off" class="w-4 h-4"></i><span>Выключить</span></button>
+      </div>
+      <label class="mt-3 flex items-center gap-3 text-sm"><span class="shrink-0 text-gray-500">Яркость</span>
+        <input id="cityLightLevel" type="range" min="0" max="100" step="5" class="flex-1 accent-blue-600" aria-label="Яркость света в офисе" />
+        <span id="cityLightPct" class="w-10 text-right tabular-nums text-gray-500"></span></label>
       <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>
     </div>
     <div class="city-sheet-foot">
@@ -1672,6 +1694,29 @@ $('cityMeBtn').addEventListener('click', () => {
     toast(ev.target.checked ? 'Коллеги увидят, над какой задачей вы работаете.' : 'Название задачи скрыто от коллег.');
   });
   $('cityUrgent').addEventListener('change', (ev) => send({ t: 'urgentOff', off: !ev.target.checked }));
+  // свет: кнопки и ползунок
+  const paintLight = () => {
+    const mode = !S.light.on ? 'off' : S.light.level < 0.45 ? 'dim' : 'on';
+    $('cityLightBtns').querySelectorAll('[data-light]').forEach((b) => {
+      const act = b.dataset.light === mode;
+      b.classList.toggle('bg-blue-600', act); b.classList.toggle('text-white', act);
+      b.classList.toggle('bg-gray-100', !act); b.classList.toggle('dark:bg-gray-800', !act);
+      b.setAttribute('aria-pressed', String(act));
+    });
+    $('cityLightLevel').value = String(Math.round(S.light.level * 100));
+    $('cityLightLevel').disabled = !S.light.on;
+    $('cityLightPct').textContent = S.light.on ? `${Math.round(S.light.level * 100)}%` : tr('выкл');
+  };
+  $('cityLightBtns').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-light]'); if (!b) return;
+    const m = b.dataset.light;
+    if (m === 'off') setLight({ on: false, level: S.light.level });
+    else if (m === 'dim') setLight({ on: true, level: 0.25 });
+    else setLight({ on: true, level: S.light.level < 0.45 ? 0.7 : S.light.level });
+    paintLight();
+  });
+  $('cityLightLevel').addEventListener('input', (ev) => { setLight({ on: true, level: Number(ev.target.value) / 100 }); paintLight(); });
+  paintLight();
 });
 
 $('cityCam').addEventListener('click', toggleCam);
