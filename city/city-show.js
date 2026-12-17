@@ -72,5 +72,60 @@
     return `${safe} ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}.${ext}`;
   }
 
-  return { ROOMS, ROOM_NAME, KINDS, roomOfZone, current, recorders, recLabel, plural, recordable, fileName };
+  // ---------- планёрка в один клик (этап 12): по очереди, у каждого своё время ----------
+  const DURS = [60, 120, 180, 300]; // секунд на человека
+  const NOTE_MAX = 400;
+  const STALE = 3 * 3600 * 1000; // забытая планёрка через 3 часа больше не мешает начать новую
+  /** Порядок выступлений: ведущий первым, дальше остальные как в списке, без повторов */
+  function standupOrder(uids, host) {
+    const out = [];
+    for (const u of [host, ...(uids || [])]) if (u && !out.includes(u)) out.push(u);
+    return out.slice(0, 30);
+  }
+  /** Идёт ли планёрка: не завершена и не забыта */
+  const standupLive = (st, now) => !!(st && !st.ended && Array.isArray(st.order) && st.cur < st.order.length && now - (st.at || 0) < STALE);
+  /** Чья очередь и сколько осталось: { uid, idx, n, left, over, next } (left в секундах, меньше нуля — перебор) */
+  function standupTurn(st, now) {
+    if (!standupLive(st, now)) return null;
+    const left = Math.round((st.dur || 120) - (now - st.at) / 1000);
+    return { uid: st.order[st.cur], idx: st.cur, n: st.order.length, left, over: left < 0, next: st.order[st.cur + 1] || null };
+  }
+  /** Следующий выступающий; после последнего — планёрка закончена */
+  function standupNext(st, now) {
+    const cur = st.cur + 1;
+    return { ...st, cur, at: now, ended: cur >= st.order.length };
+  }
+  const mmss = (sec) => { const a = Math.abs(sec); return `${sec < 0 ? '+' : ''}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; };
+  /** Итоги человека: «сделал», «сегодня», «мешает» — обрезанные строки */
+  function normNote(v) {
+    const o = v && typeof v === 'object' ? v : {};
+    const f = (x) => String(x || '').replace(/\r/g, '').trim().slice(0, NOTE_MAX);
+    return { did: f(o.did), today: f(o.today), block: f(o.block) };
+  }
+  /** Строки «на сегодня» — будущие задачи: до 8 штук, без пустых и маркеров списка */
+  function todayLines(text) {
+    return String(text || '').split('\n').map((l) => l.replace(/^\s*([-*•·]|\d+[.)])\s*/, '').trim().slice(0, 120)).filter(Boolean).slice(0, 8);
+  }
+  /** Текст итога в чат проекта: по человеку на абзац; кто ничего не написал — «без итогов» */
+  function standupSummary(st, nameOf, dayLabel) {
+    const lines = [`📋 Итоги планёрки${dayLabel ? `, ${dayLabel}` : ''}`];
+    const blocks = [];
+    for (const uid of st.order || []) {
+      const n = normNote((st.notes || {})[uid]);
+      const who = nameOf(uid);
+      if (!n.did && !n.today && !n.block) { lines.push(`• ${who}: без итогов`); continue; }
+      const part = [];
+      if (n.did) part.push(`сделано: ${n.did.replace(/\n+/g, '; ')}`);
+      if (n.today) part.push(`сегодня: ${todayLines(n.today).join('; ')}`);
+      if (n.block) { part.push(`мешает: ${n.block.replace(/\n+/g, '; ')}`); blocks.push(who); }
+      lines.push(`• ${who} — ${part.join('. ')}`);
+    }
+    if (blocks.length) lines.push(`Нужна помощь: ${blocks.join(', ')}`);
+    return lines.join('\n');
+  }
+
+  return {
+    ROOMS, ROOM_NAME, KINDS, roomOfZone, current, recorders, recLabel, plural, recordable, fileName,
+    DURS, NOTE_MAX, STALE, standupOrder, standupLive, standupTurn, standupNext, mmss, normNote, todayLines, standupSummary,
+  };
 });
