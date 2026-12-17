@@ -197,6 +197,32 @@ test('голос рядом: соединение и микрофон видят
   assert.deepEqual(bad.find((o) => o.to === 'others').msg, { t: 'voice', id: 'u1', sid: null, mic: false });
 });
 
+test('показ в переговорной и запись: видят все, новые узнают при входе, остановить может только руководитель', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  const b = await r.join('u2');
+  const sh = await r.send(b.s, { t: 'show', room: 'meeting', kind: 'screen', sid: 'abcdef1234567890' });
+  assert.deepEqual(sh.find((o) => o.to === 'others').msg, { t: 'show', id: 'u2', room: 'meeting', kind: 'screen', sid: 'abcdef1234567890', at: T0 });
+  r.clock.now += 1000;
+  const rec = await r.send(b.s, { t: 'rec', room: 'meeting', on: true });
+  assert.deepEqual(rec.find((o) => o.to === 'all').msg, { t: 'rec', id: 'u2', room: 'meeting', on: true, at: T0 + 1000 });
+  const c = await r.join('u3');
+  const w = self(c.out).find((x) => x.t === 'welcome').players.find((p) => p.id === 'u2');
+  assert.equal(w.show.kind, 'screen');
+  assert.equal(w.rec.room, 'meeting');
+  const no = await r.send(c.s, { t: 'recNo', room: 'meeting', on: true });
+  assert.equal(no.find((o) => o.to === 'all').msg.on, true);
+  // чужая комната и мусор — показ выключен
+  r.clock.now += 1000;
+  const bad = await r.send(b.s, { t: 'show', room: 'кухня', kind: 'screen', sid: 'abcdef1234567890' });
+  assert.equal(bad.find((o) => o.to === 'others').msg.kind, '');
+  // остановить у всех: руководитель (u1) — да, сотрудник — нет
+  assert.equal(self(await r.send(c.s, { t: 'recStop', room: 'meeting' }))[0].code, 'denied');
+  const stop = await r.send(a.s, { t: 'recStop', room: 'meeting' });
+  assert.deepEqual(stop.find((o) => o.to === 'all').msg, { t: 'recStop', room: 'meeting', by: 'u1' });
+  assert.equal((await r.send(a.s, { t: 'showStop', room: 'meeting' })).find((o) => o.to === 'all').msg.t, 'showStop');
+});
+
 test('имя в городе меняется, длинное обрезается', async () => {
   const r = setupRoom();
   const a = await r.join('u1');

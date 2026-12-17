@@ -440,18 +440,66 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     o.position.set(c.x, 0, c.z); o.rotation.y = c.rot; chairGroup.add(o);
   }
 
+  // ---------- экраны переговорной и зала: заставка или показ (экран и камера коллеги, этап 15) ----------
+  const showScr = {};
+  function showScreen(room, w, h) {
+    const c = document.createElement('canvas'); c.width = 1280; c.height = Math.round(1280 * h / w);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; textures.push(t);
+    const idle = new THREE.MeshBasicMaterial({ map: t });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), idle);
+    m.userData.hit = { kind: 'show', room };
+    showScr[room] = { m, c, t, idle, w, h, vt: null, vm: null };
+    paintShowIdle(room, '', '');
+    return m;
+  }
+  /** Заставка экрана: название комнаты и подсказка или «Показывает Аня» */
+  function paintShowIdle(room, who, sub) {
+    const S2 = showScr[room]; if (!S2) return;
+    const trr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+    const ctx = S2.c.getContext('2d'), W2 = S2.c.width, H2 = S2.c.height;
+    const gr = ctx.createLinearGradient(0, 0, W2, H2); gr.addColorStop(0, room === 'hall' ? '#0f172a' : '#1e3a8a'); gr.addColorStop(1, room === 'hall' ? '#1e293b' : '#1e40af');
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W2, H2);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = room === 'hall' ? '#93c5fd' : '#ffffff';
+    ctx.font = `700 ${Math.round(H2 * 0.16)}px Inter, system-ui, sans-serif`;
+    ctx.fillText(who || trr(room === 'hall' ? 'Зал презентаций' : 'Переговорная'), W2 / 2, H2 * 0.44);
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `500 ${Math.round(H2 * 0.065)}px Inter, system-ui, sans-serif`;
+    ctx.fillText(sub || trr('Покажите свой экран или камеру: кнопка внизу'), W2 / 2, H2 * 0.62);
+    S2.t.needsUpdate = true;
+  }
+  /** Показ на экране комнаты: video — элемент <video> с дорожкой (или null — заставка) */
+  function setShow(room, video, who, sub) {
+    const S2 = showScr[room]; if (!S2) return;
+    if (S2.vt) { S2.vt.dispose(); S2.vm.dispose(); S2.vt = null; S2.vm = null; }
+    S2.m.scale.set(1, 1, 1);
+    if (!video) { S2.m.material = S2.idle; paintShowIdle(room, who, sub); return; }
+    const vt = new THREE.VideoTexture(video); vt.colorSpace = THREE.SRGBColorSpace;
+    S2.vt = vt; S2.vm = new THREE.MeshBasicMaterial({ map: vt, color: 0xffffff });
+    S2.m.material = S2.vm;
+    // картинка целиком, без растяжения: подгоняем размер под пропорции видео
+    const fit = () => {
+      if (!video.videoWidth || S2.vt !== vt) return;
+      const a = video.videoWidth / video.videoHeight, b = S2.w / S2.h;
+      S2.m.scale.set(a < b ? a / b : 1, a < b ? 1 : b / a, 1);
+    };
+    video.addEventListener('loadedmetadata', fit); video.addEventListener('resize', fit); fit();
+  }
+
   // переговорная: длинный стол, экран на стене команды, растения
   const mt = plan.meetingTable;
   put([[F.table(mt.w, mt.d), mt.x, mt.z], [F.plant(1.6), plan.meeting.x1 + 0.6, plan.meeting.z2 - 0.6], [F.plant(1.4), plan.meeting.x1 + 0.6, plan.meeting.z1 + 0.7]]);
-  g.add(box(3.2, 1.8, 0.08, mat(0x18181b), mt.x, 1.9, tw.z + 0.17));
-  const mtv = textPlane('Переговорная', 3.0, 1.6, { bg: '#1e3a8a', color: '#ffffff', px: 120 });
+  // экран висит на стене у самой границы комнаты: зона указана явно, иначе его спрячут вместе с общим залом
+  const mtFrame = box(3.4, 1.95, 0.08, mat(0x18181b), mt.x, 1.9, tw.z + 0.17);
+  mtFrame.userData.zone = 'meeting'; g.add(mtFrame);
+  const mtv = showScreen('meeting', 3.2, 1.8);
+  mtv.userData.zone = 'meeting';
   mtv.position.set(mt.x, 1.9, tw.z + 0.22); g.add(mtv);
 
   // зал презентаций: большой экран у окон, сцена, трибуна, растения
   const hs = plan.hallScreen;
   floorPatch({ x1: hs.x - 4.2, z1: hs.z - 2.6, x2: hs.x + 4.2, z2: hs.z + 0.2 }, mat(0x1e293b, { roughness: 1 }), 0.03);
   g.add(box(hs.w + 0.24, 3.4, 0.12, mat(0x18181b), hs.x, 2.4, hs.z));
-  const hsv = textPlane('Зал презентаций', hs.w, 3.16, { bg: '#0f172a', color: '#93c5fd', px: 150 });
+  const hsv = showScreen('hall', hs.w, 3.16);
   hsv.rotation.y = Math.PI; hsv.position.set(hs.x, 2.4, hs.z - 0.07); g.add(hsv);
   for (const sx of [-1, 1]) g.add(block(0.12, 0.7, 0.12, mat(0x18181b), hs.x + sx * (hs.w / 2 - 0.5), 0, hs.z));
   wall(hs.x, hs.z, hs.w + 0.3, 0.3);
@@ -653,6 +701,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const basic = (k) => new THREE.MeshBasicMaterial({ map: k.t || k, transparent: true });
   const genM = { board: basic(gen.board), stick: basic(gen.stick), clock: basic(gen.clock), cal: basic(gen.cal) };
   const wallHits = [];
+  for (const k of Object.keys(showScr)) wallHits.push(showScr[k].m); // экраны переговорной и зала
   const frameM = mat(0x3f3f46, { roughness: 0.6 });
   // У сотрудников вещи на сплошной стене перед столом; у руководителя — на южной стене у двери (слева от него),
   // потому что он сидит спиной к стене с логотипом. Картины у руководителя нет: вместо неё стенды с цифрами.
@@ -1179,6 +1228,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       return 'open';
     };
     const classify = (o, depth) => {
+      if (o.userData && o.userData.zone) { zoneObjs.push({ o, zone: o.userData.zone }); return; } // вещь сама знает свою зону
       bx.setFromObject(o);
       if (bx.isEmpty()) return; // свет и пустые группы — каркас
       bx.getSize(sz); bx.getCenter(cn);
@@ -1245,6 +1295,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     setScreen, setScreenHole, screenMesh: screen,
+    setShow, showRooms: () => Object.keys(showScr),
     setRelaxHole, relaxMesh: rxScreen, relaxPx: { w: rxCanvas.width, h: rxCanvas.height }, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
     setPlasma, setPlasmaHole, drawLogo, drawStats, statCanvases: statK.map((k) => k.c), paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },

@@ -507,6 +507,9 @@ function updateZone() {
   if (r && r.setZone) r.setZone(z);
   if (S.office && S.office !== r && S.office.setZone) S.office.setZone('');
   sendPos();
+  // вышел из комнаты, где писал, — запись останавливается; экран комнаты смотрим только внутри
+  if (S.myRec && S.myRec.room !== z) { stopRec(); toast('Вы вышли из комнаты — запись остановлена и сохранена.'); }
+  if (BSH) { syncShows(); paintRec(); }
 }
 const zoneTag = () => `${netLevel(S.level)}:${S.zone || 'lobby'}`.slice(0, 24);
 function sendPos() {
@@ -650,6 +653,7 @@ function wallTap(h) {
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.kind === 'plasma') { openFull('boss'); return; }
   if (h.kind === 'relax') { openFull('chill'); return; }
+  if (h.kind === 'show') { openShowWin(h.room); return; }
   if (h.kind === 'stat') { openStat(h.k); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
@@ -680,7 +684,7 @@ function wallTap(h) {
     const hit = ray.intersectObjects(r.wallHits, false).find((h) => shown(h.object));
     // только то, к чему герой подошёл: через весь этаж не нажимается
     // плазму видно с дивана через весь кабинет — её можно нажать издалека
-    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (/^(plasma|relax)$/.test(hit.object.userData.hit.kind) ? 10 : 6)) { wallTap(hit.object.userData.hit); return; }
+    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (/^(plasma|relax|show)$/.test(hit.object.userData.hit.kind) ? 14 : 6)) { wallTap(hit.object.userData.hit); return; }
     // нажали на компьютер у стола рядом — садимся за него, если можно (как кнопка «Сесть за компьютер»)
     const desks = (r.desks || []).filter((d) => d.group && Math.hypot(d.x - S.pos.x, d.z - S.pos.z) < 4.5);
     const dh = desks.length ? ray.intersectObjects(desks.map((d) => d.group), true).find((h) => shown(h.object)) : null;
@@ -919,7 +923,7 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', meet: 'video', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users', plasma: 'tv' };
+const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', meet: 'video', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users', plasma: 'tv', show: 'presentation' };
 
 /** Что рядом с героем: ближайшее из мест и коллег (у каждого места свой радиус) */
 function nearPlace() {
@@ -954,6 +958,9 @@ function nearPlace() {
       const jm = joinableMeet();
       if (jm) { const rc = r.plan[jm.room === 'hall' ? 'hall' : 'meeting']; if (rc) offer({ type: 'meet', id: jm.id, key: `m${jm.id}` }, { x: r.x + (rc.x1 + rc.x2) / 2, z: r.z + (rc.z1 + rc.z2) / 2 }, Math.max(4, (rc.x2 - rc.x1) / 2 + 1.5)); }
     }
+    // переговорная и зал: показ на экране комнаты и запись — с любого места в комнате
+    const shr = r === S.office && BSH ? BSH.roomOfZone(S.zone) : null;
+    if (shr) { const rc = r.plan[shr]; offer({ type: 'show', room: shr, key: `sh${shr}${showKey()}` }, { x: r.x + (rc.x1 + rc.x2) / 2, z: r.z + (rc.z1 + rc.z2) / 2 }, Math.hypot(rc.x2 - rc.x1, rc.z2 - rc.z1) + 2); }
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
   } else {
@@ -1075,6 +1082,10 @@ function placeActions(type, near = {}) {
       acts.push(act('Сесть', () => sitChair(c), { main: true }));
       break;
     }
+    case 'show': {
+      showActions(acts, (n, t) => { name = n; note = t; });
+      break;
+    }
     case 'team': {
       const n = S.office ? S.office.teamCount || 0 : 0;
       name = 'Стена команды';
@@ -1182,7 +1193,14 @@ function onRoom(m) {
       const pos = pl.pos || { x: tower.door.x, z: tower.door.z, r: 0, l: 0 };
       p.target = pos; p.mesh.position.set(pos.x, floorAt(localLevel(pos.l)), pos.z); p.lv = localLevel(pos.l);
       if (voice && pl.voice) voice.setPeer(pl.id, pl.voice);
+      if (pl.show && pl.show.kind) S.shows.set(pl.id, pl.show); else S.shows.delete(pl.id);
+      if (pl.rec) S.recs.set(pl.id, pl.rec); else S.recs.delete(pl.id);
+      if (pl.recNo) S.recNo.set(pl.id, pl.recNo); else S.recNo.delete(pl.id);
     }
+    // переподключились: напомнить, что я показываю или пишу
+    if (S.myShow && voice && voice.sid()) room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid: voice.sid() });
+    if (S.myRec) room.api.send({ t: 'rec', room: S.myRec.room, on: true });
+    syncShows(); paintRec();
     if (voice) voice.reannounce();
     renderPlace(true);
   }
@@ -1201,8 +1219,10 @@ function onRoom(m) {
     p.live = true; p.walk = null;
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
   }
-  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); }
+  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.shows.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
   if (m.t === 'voice' && voice && m.id !== S.uid) voice.setPeer(m.id, m);
+  if (m.t === 'show' || m.t === 'showStop') onShowMsg(m);
+  if (m.t === 'rec' || m.t === 'recNo' || m.t === 'recStop') onRecMsg(m);
   if (m.t === 'pos') { const p = personFor(m.id); p.live = true; p.walk = null; p.target = m; }
   if (m.t === 'look') {
     if (m.id === S.uid || m.id === 'me') { applyMyLook(m.look); toast('Внешность сохранена, коллеги видят её так же.'); } else setPersonLook(personFor(m.id).mesh, m.look);
@@ -1676,6 +1696,320 @@ function goLobby() {
   renderPlace(true);
 }
 
+// ---------- показ в переговорной и зале (этап 15): свой экран или камера на экран комнаты ----------
+// Картинка идёт через то же соединение Cloudflare Realtime, что и голос. Смотрят те, кто в комнате.
+const BSH = window.BlockoShow;
+const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+const SHOW_ROOM_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций' };
+S.shows = new Map(); // uid → { room, kind, sid, at } — кто что показывает
+S.myShow = null; // { room, kind, stream, track, at, beat }
+S.showView = {}; // room → { key, video, uid }
+const showRoom = () => (BSH && S.room && S.room === S.office ? BSH.roomOfZone(S.zone) : null);
+function allShows() {
+  const m = new Map(S.shows);
+  if (S.myShow) m.set(S.uid || 'me', { room: S.myShow.room, kind: S.myShow.kind, sid: 'me', at: S.myShow.at });
+  return m;
+}
+const showWho = (uid) => (uid === (S.uid || 'me') ? 'Вы' : personName(uid));
+async function startShow(kind) {
+  const rk = showRoom();
+  if (!rk) { toast('Показывать можно в переговорной или в зале презентаций.'); return; }
+  const md = navigator.mediaDevices;
+  if (!md || (kind === 'screen' ? !md.getDisplayMedia : !md.getUserMedia)) { toast(kind === 'screen' ? 'Этот браузер не умеет показывать экран. Откройте офис в Chrome, Edge или Firefox на компьютере.' : 'Этот браузер не даёт камеру.'); return; }
+  if (!DEMO && !voice) { toast('Показ подключится, когда вы войдёте в офис проекта.'); return; }
+  let stream;
+  try {
+    stream = kind === 'screen' ? await md.getDisplayMedia({ video: { frameRate: 15 }, audio: false })
+      : await md.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  } catch (e) {
+    if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return; // передумал
+    toast(kind === 'screen' ? 'Не получилось показать экран.' : 'Камера не включилась. Разрешите её в настройках сайта.');
+    return;
+  }
+  const track = stream.getVideoTracks()[0];
+  if (!track) return;
+  if (S.myShow) stopShow(true);
+  const at = Date.now();
+  S.myShow = { room: rk, kind, stream, track, at };
+  track.addEventListener('ended', () => { if (S.myShow && S.myShow.track === track) stopShow(); });
+  try {
+    if (!DEMO) {
+      const sid = await voice.publishTrack(kind, track);
+      room.api && room.api.send({ t: 'show', room: S.myShow.room, kind, sid });
+      S.myShow.beat = setInterval(showBeat, 60000);
+      showBeat();
+    }
+  } catch (e) {
+    toast(e && e.message ? e.message : 'Показ не начался. Попробуйте ещё раз.');
+    stopShow(true);
+    return;
+  }
+  toast(kind === 'screen' ? 'Ваш экран на экране комнаты. Остановить — кнопкой внизу.' : 'Ваша камера на экране комнаты.');
+  syncShows(); renderPlace(true);
+}
+/** Минуты видео команды: раз в минуту, как в созвоне */
+function showBeat() {
+  const my = S.myShow;
+  if (!my || DEMO || !window.BlockoAPI) return;
+  const people = 1 + [...S.people.values()].filter((p) => p.live && p.mesh.visible && S.office && S.office.zoneOf(p.mesh.position.x, p.mesh.position.z) === my.room).length;
+  window.BlockoAPI.call('callBeat', { scope: `b:${S.boardId}`, video: true, people, tick: true }).then((u) => {
+    if (u && u.over && S.myShow === my) { toast('Минуты видео у команды закончились. Показ остановлен.'); stopShow(); }
+  }).catch(() => {});
+}
+function stopShow(quiet) {
+  const my = S.myShow;
+  if (!my) return;
+  S.myShow = null;
+  clearInterval(my.beat);
+  my.stream.getTracks().forEach((t) => t.stop());
+  if (!DEMO && voice) { voice.publishTrack(my.kind, null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
+  if (!quiet) toast('Показ остановлен.');
+  syncShows(); renderPlace(true);
+}
+/** Экраны комнат: что показать на каждом; забираем чужую дорожку, только когда мы в этой комнате */
+function syncShows() {
+  const r = S.office;
+  if (!r || !r.setShow || !BSH) return;
+  const shows = allShows();
+  const me = S.uid || 'me';
+  for (const room of BSH.ROOMS) {
+    const cur = BSH.current(shows, room);
+    const v = S.showView[room] || (S.showView[room] = { key: '', video: null, uid: '' });
+    // меня перебили: кто-то начал показ позже
+    if (S.myShow && S.myShow.room === room && cur && cur.uid !== me) { toast(`${personName(cur.uid)} начал(а) показ — ваш показ остановлен.`); stopShow(true); return syncShows(); }
+    const here = S.room === r && S.zone === room;
+    let key = '';
+    if (cur && cur.uid === me) key = `me:${S.myShow.at}`;
+    else if (cur && here && voice) key = `${cur.uid}:${cur.sid}:${cur.kind}`;
+    if (key === v.key) continue;
+    // старое — убрать
+    if (v.pull && voice) voice.releaseTrack(v.pull.sid, v.pull.uid, v.pull.kind);
+    v.pull = null;
+    if (v.video) { v.video.srcObject = null; v.video.remove(); v.video = null; }
+    v.key = key; v.uid = cur ? cur.uid : '';
+    if (!key) {
+      if (S.fullOn && S.fullOn.which === `show:${room}`) closeFull();
+      r.setShow(room, null, cur ? `${tr('Показывает')} ${personName(cur.uid)}` : '', cur ? tr('Зайдите в комнату, чтобы смотреть') : '');
+      continue;
+    }
+    const video = document.createElement('video');
+    video.muted = true; video.playsInline = true; video.autoplay = true;
+    video.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
+    document.body.appendChild(video);
+    v.video = video;
+    const play = (stream) => { video.srcObject = stream; video.play().catch(() => {}); r.setShow(room, video); refreshShowWin(room); };
+    if (cur.uid === me) play(S.myShow.stream);
+    else {
+      r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Подключаю картинку…'));
+      v.pull = { sid: cur.sid, uid: cur.uid, kind: cur.kind };
+      const want = key;
+      voice.pullTrack(cur.sid, cur.uid, cur.kind, (track) => { if (v.key === want) play(new MediaStream([track])); })
+        .catch(() => { if (v.key === want) { r.setShow(room, null, `${tr('Показывает')} ${personName(cur.uid)}`, tr('Картинка не пришла. Попробуйте выйти и зайти в комнату')); } });
+    }
+  }
+}
+function onShowMsg(m) {
+  if (m.t === 'show') {
+    if (m.kind && m.sid) S.shows.set(m.id, { room: m.room, kind: m.kind, sid: m.sid, at: m.at || Date.now() });
+    else S.shows.delete(m.id);
+    syncShows(); renderPlace(true);
+  }
+  if (m.t === 'showStop' && S.myShow && S.myShow.room === m.room) { stopShow(true); toast('Руководитель остановил показ.'); }
+}
+/** Посмотреть показ в окне (большое или маленькое, как видео с экранов) */
+function openShowWin(room) {
+  const v = S.showView[room];
+  if (!v || !v.video || !v.video.srcObject) { toast(S.zone === room ? 'Сейчас ничего не показывают. Нажмите «Показать экран» внизу.' : 'Зайдите в комнату, чтобы смотреть показ.'); return; }
+  openFull(`show:${room}`);
+}
+function refreshShowWin(room) {
+  const f = S.fullOn;
+  if (!f || f.which !== `show:${room}`) return;
+  const el = f.win.querySelector('video');
+  const v = S.showView[room];
+  if (el && v && v.video) { el.srcObject = v.video.srcObject; el.play().catch(() => {}); }
+}
+/** Действия у экрана комнаты */
+function showActions(acts, set) {
+  const rm = showRoom();
+  const cur = BSH.current(allShows(), rm);
+  const me = S.uid || 'me';
+  if (S.myShow) {
+    set(`Вы показываете ${BSH.KINDS[S.myShow.kind]}`, 'Видят все в комнате. Можно ходить и работать — показ идёт, пока вы его не остановите.');
+    acts.push(act('Остановить показ', () => stopShow(), { main: true }));
+    acts.push(act('Смотреть в окне', () => openShowWin(rm)));
+  } else if (cur && cur.uid !== me) {
+    set(`Показывает ${personName(cur.uid)}`, 'Нажмите на экран комнаты или «Смотреть в окне» — картинка откроется крупно.');
+    acts.push(act('Смотреть в окне', () => openShowWin(rm), { main: true }));
+    acts.push(act('Показать свой экран', () => startShow('screen')));
+    if (isBoss()) acts.push(act('Остановить показ', () => { room.api && room.api.send({ t: 'showStop', room: rm }); }));
+  } else {
+    set(`Экран: ${SHOW_ROOM_NAME[rm]}`, 'Покажите свой экран или камеру — увидят все в комнате. Слайды появятся вместе с конструктором слайдов.');
+    acts.push(act('Показать экран', () => startShow('screen'), { main: true }));
+    acts.push(act('Показать камеру', () => startShow('cam')));
+  }
+  recActions(acts, rm);
+}
+const showKey = () => [...allShows().entries()].map(([u, v]) => `${u}${v.room}${v.kind}${v.at}`).join(',') + recKey();
+
+// ---------- запись планёрки: пишет тот, кто включил; все в комнате видят плашку «Идёт запись» ----------
+// «Не согласен» — голос этого человека не попадает в запись (его по-прежнему слышно). Руководитель останавливает у всех.
+S.recs = new Map(); // uid → { room, at } — кто пишет
+S.recNo = new Map(); // uid → { room, at } — кто не согласен
+S.myRec = null; // { room, at, ctx, dest, rec, chunks, nodes, timer }
+const recKey = () => `|r${[...S.recs.keys()].join(',')}|n${[...S.recNo.keys()].join(',')}|m${S.myRec ? 1 : 0}`;
+function onRecMsg(m) {
+  if (m.t === 'rec') {
+    const was = S.recs.has(m.id);
+    if (m.on) S.recs.set(m.id, { room: m.room, at: m.at }); else S.recs.delete(m.id);
+    if (m.on && !was && m.id !== S.uid && S.zone === m.room) toast(`${personName(m.id)} включил(а) запись. Не согласны — нажмите на плашку вверху.`);
+  }
+  if (m.t === 'recNo') { if (m.on) S.recNo.set(m.id, { room: m.room, at: m.at }); else S.recNo.delete(m.id); }
+  if (m.t === 'recStop') {
+    for (const [u, v] of [...S.recs]) if (v.room === m.room) S.recs.delete(u);
+    if (S.myRec && S.myRec.room === m.room) { stopRec(); toast('Руководитель остановил запись. Файл сохранён.'); }
+    else if (S.zone === m.room) toast('Руководитель остановил запись.');
+  }
+  paintRec(); renderPlace(true);
+}
+async function startRec() {
+  const rm = showRoom();
+  if (!rm) { toast('Записывать можно в переговорной или в зале презентаций.'); return; }
+  if (DEMO) { toast('В демо записи нет. В своём проекте запись голосов сохранится файлом и придёт в чат проекта.'); return; }
+  if (!voice || !window.MediaRecorder || !window.AudioContext) { toast('Этот браузер не умеет записывать. Откройте офис в Chrome или Edge.'); return; }
+  const ctx = new AudioContext();
+  ctx.resume().catch(() => {});
+  const dest = ctx.createMediaStreamDestination();
+  const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+  let rec;
+  try { rec = new MediaRecorder(dest.stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 48000 }); } catch (e) { toast('Запись не началась.'); ctx.close(); return; }
+  const my = { room: rm, at: Date.now(), ctx, dest, rec, chunks: [], nodes: new Map(), type: rec.mimeType || type || 'audio/webm' };
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) my.chunks.push(e.data); };
+  rec.onstop = () => saveRec(my);
+  rec.start(5000);
+  S.myRec = my;
+  my.timer = setInterval(recMix, 700);
+  recMix();
+  room.api && room.api.send({ t: 'rec', room: rm, on: true });
+  toast('Запись идёт. Все в комнате видят плашку вверху.');
+  paintRec(); renderPlace(true);
+}
+/** Кого слышно в записи: голоса с той же громкостью, что у меня в ушах, без тех, кто не согласен, и мой микрофон */
+function recMix() {
+  const my = S.myRec;
+  if (!my || !voice) return;
+  const gains = voiceGains();
+  const heard = voice.voices();
+  const ok = new Set(BSH.recordable([...heard.keys()], S.recNo, my.room));
+  const want = new Map();
+  for (const [uid, stream] of heard) if (ok.has(uid)) want.set(uid, { stream, gain: Math.min(1, gains.get(uid) || 0) });
+  const mic = voice.micTrack();
+  if (mic) want.set('me', { stream: new MediaStream([mic]), gain: 1, track: mic });
+  for (const [uid, n] of my.nodes) {
+    const w = want.get(uid);
+    if (!w || w.stream !== n.stream && !(w.track && n.track === w.track)) { try { n.src.disconnect(); n.g.disconnect(); } catch (e) { /* ок */ } my.nodes.delete(uid); }
+  }
+  for (const [uid, w] of want) {
+    let n = my.nodes.get(uid);
+    if (!n) {
+      try {
+        const src = my.ctx.createMediaStreamSource(w.stream);
+        const g = my.ctx.createGain();
+        src.connect(g); g.connect(my.dest);
+        n = { src, g, stream: w.stream, track: w.track || null };
+        my.nodes.set(uid, n);
+      } catch (e) { continue; }
+    }
+    n.g.gain.value = w.gain;
+  }
+}
+function stopRec() {
+  const my = S.myRec;
+  if (!my) return;
+  S.myRec = null;
+  clearInterval(my.timer);
+  try { my.rec.stop(); } catch (e) { saveRec(my); }
+  room.api && room.api.send({ t: 'rec', room: my.room, on: false });
+  paintRec(); renderPlace(true);
+}
+/** Файл записи: скачивается у того, кто писал, и (если хранилище проекта позволяет) уходит в чат проекта */
+async function saveRec(my) {
+  try { my.ctx.close(); } catch (e) { /* ок */ }
+  if (!my.chunks.length) return;
+  const ext = /mp4/.test(my.type) ? 'm4a' : 'webm';
+  const name = BSH.fileName(`${tr(SHOW_ROOM_NAME[my.room])} · ${tr('запись')}`, my.at, ext);
+  const blob = new Blob(my.chunks, { type: my.type.split(';')[0] });
+  const file = new File([blob], name, { type: blob.type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const mins = Math.max(1, Math.round((Date.now() - my.at) / 60000));
+  try {
+    const stored = file.size <= 25 * 1024 * 1024 && window.BlockoBilling ? await window.BlockoBilling.uploadFile(file, { kind: 'chat-file', boardId: S.boardId }) : null;
+    if (stored && stored.url) {
+      await postChat(`🎙 ${tr('Запись')}: ${tr(SHOW_ROOM_NAME[my.room])}, ${mins} ${tr('мин')}`, { attachment: { type: 'file', url: stored.url, name, size: `${(file.size / 1024).toFixed(1)} KB` } });
+      toast('Запись сохранена у вас и отправлена в чат проекта.');
+      return;
+    }
+  } catch (e) { /* ниже */ }
+  toast('Запись сохранена файлом у вас на устройстве.');
+}
+async function postChat(text, extra = {}) {
+  if (DEMO || !S.boardId) return;
+  const u = ((S.board && S.board.users) || {})[S.uid] || {};
+  await db.collection('boards').doc(S.boardId).collection('chat').doc().set({
+    text,
+    user: { id: S.uid, name: u.name || S.name || 'Участник', avatar: u.avatar || null, customAvatar: u.customAvatar || null, badgeStatus: u.badgeStatus || null, badgeConfig: u.badgeConfig || null },
+    likes: [], clientTs: Date.now(), ...extra,
+    timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+  });
+}
+const iRefuse = (rm) => !!(S.recNo.get(S.uid) && S.recNo.get(S.uid).room === rm);
+function setRefuse(rm, on) { room.api && room.api.send({ t: 'recNo', room: rm, on }); toast(on ? 'Ваш голос не попадёт в запись. Вас по-прежнему слышно.' : 'Ваш голос снова пишется.'); }
+function recActions(acts, rm) {
+  const who = BSH.recorders(S.recs, rm).filter((u) => u !== S.uid);
+  if (S.myRec) acts.push(act('Остановить запись', stopRec));
+  else acts.push(act('Записать', startRec));
+  if (who.length) acts.push(act(iRefuse(rm) ? 'Согласен на запись' : 'Не согласен на запись', () => setRefuse(rm, !iRefuse(rm))));
+  if (isBoss() && (who.length || S.myRec)) acts.push(act('Остановить запись у всех', () => { room.api && room.api.send({ t: 'recStop', room: rm }); }));
+}
+/** Плашка вверху: «Идёт запись: Аня» — нажатие показывает, кто пишет, и что можно сделать */
+function paintRec() {
+  let el = $('cityRec');
+  const rm = S.room === S.office ? BSH.roomOfZone(S.zone) : null;
+  const ids = rm ? BSH.recorders(S.recs, rm) : [];
+  if (S.myRec && rm === S.myRec.room && !ids.includes(S.uid)) ids.push(S.uid);
+  if (!ids.length) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'cityRec'; el.type = 'button'; el.className = 'city-rec';
+    el.addEventListener('click', openRecInfo);
+    document.body.appendChild(el);
+  }
+  const label = BSH.recLabel(ids.map((u) => (u === S.uid ? tr('вы') : personName(u))));
+  el.innerHTML = `<span class="city-rec-dot"></span><span>${esc(label)}</span>${iRefuse(rm) ? `<span class="city-rec-no">${esc(tr('ваш голос не пишется'))}</span>` : ''}`;
+}
+function openRecInfo() {
+  const rm = BSH.roomOfZone(S.zone);
+  if (!rm) return;
+  const ids = BSH.recorders(S.recs, rm);
+  const no = BSH.recorders(S.recNo, rm);
+  const li = (u) => `<li class="flex items-center gap-2 py-1.5"><span class="w-2 h-2 rounded-full bg-red-500"></span>${esc(u === S.uid ? 'Вы' : personName(u))}</li>`;
+  openSheet('Идёт запись', `<p class="text-sm text-gray-500 mb-2">Записывают голоса в комнате «${esc(tr(SHOW_ROOM_NAME[rm]))}»:</p>
+    <ul class="mb-3">${ids.map(li).join('')}</ul>
+    ${no.length ? `<p class="text-sm text-gray-500 mb-3">Не согласны, их голос не пишется: ${esc(no.map((u) => (u === S.uid ? 'вы' : personName(u))).join(', '))}</p>` : ''}
+    <div class="grid gap-2">
+      ${ids.some((u) => u !== S.uid) ? `<button id="recNoBtn" type="button" class="city-act ${iRefuse(rm) ? '' : 'is-main'}"><span>${iRefuse(rm) ? 'Согласен: пишите мой голос' : 'Не согласен: не записывать мой голос'}</span></button>` : ''}
+      ${S.myRec ? '<button id="recMine" type="button" class="city-act"><span>Остановить мою запись</span></button>' : ''}
+      ${isBoss() ? '<button id="recAll" type="button" class="city-act"><span>Остановить запись у всех</span></button>' : ''}
+    </div>
+    <p class="mt-3 text-xs text-gray-500">Запретить запись может только руководитель проекта. Не хотите участвовать — напишите ему или выйдите из комнаты.</p>`);
+  const b1 = $('recNoBtn'); if (b1) b1.addEventListener('click', () => { setRefuse(rm, !iRefuse(rm)); closeSheet(); });
+  const b2 = $('recMine'); if (b2) b2.addEventListener('click', () => { stopRec(); closeSheet(); });
+  const b3 = $('recAll'); if (b3) b3.addEventListener('click', () => { room.api && room.api.send({ t: 'recStop', room: rm }); closeSheet(); });
+}
+
 // ---------- игры чилл-зоны (этап 7): окно игры — city/games-ui.js, правила и ИИ — city/games-logic.js ----------
 let gamesUi = null;
 function games() {
@@ -2057,28 +2391,30 @@ const fullClamp = (b) => {
 /** Большое ли окно: занимает почти весь экран — тогда офис вокруг затемнён */
 const fullIsBig = (b) => b.w >= window.innerWidth * 0.75 && b.h >= window.innerHeight * 0.7;
 
-const canSetFor = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
+const canSetFor = (which) => (which === 'boss' ? canSetPlasma() : /^show:/.test(which) ? false : canSetScreen());
 function openFull(which) {
   const r = S.office;
   if (!r) return;
   closeFull();
-  const sc = demoImg(which) ? { mode: 'banner', image: demoImg(which) } : cfgOf(which);
+  const live = /^show:/.test(which);
+  const sc = live ? { mode: 'live' } : demoImg(which) ? { mode: 'banner', image: demoImg(which) } : cfgOf(which);
   const el = document.createElement('div');
   el.id = 'cityFull';
   el.className = 'city-full is-big';
   el.innerHTML = '<div class="city-full-win" role="dialog"></div>';
   const win = el.firstElementChild;
-  win.setAttribute('aria-label', which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
+  win.setAttribute('aria-label', live ? 'Показ во весь экран' : which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
   let inner;
   if (sc.mode === 'video') {
     const src = Dr().ytEmbed(sc.video).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', '') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     inner = `<iframe src="${esc(src)}" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-  } else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
+  } else if (live) inner = '<video autoplay playsinline muted></video>';
+  else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
   else inner = '<canvas aria-label="Доска проекта"></canvas>';
   const b = (id, icon, label, title) => `<button type="button" data-full="${id}" title="${title || label}" aria-label="${title || label}"><i data-lucide="${icon}"></i>${label ? `<span>${label}</span>` : ''}</button>`;
   win.innerHTML = `<div class="city-full-head" data-full="drag">
-      <span class="city-full-title">${FULL_TITLE[which] || ''}</span>
-      ${sc.mode === 'video' ? b('pause', 'pause', '', 'Пауза') : ''}
+      <span class="city-full-title">${live ? esc(`${tr('Показ')}: ${showWho(S.showView[which.slice(5)] ? S.showView[which.slice(5)].uid : '')}`) : FULL_TITLE[which] || ''}</span>
+      ${sc.mode === 'video' || live ? b('pause', 'pause', '', 'Пауза') : ''}
       ${canSetFor(which) ? b('setup', 'settings-2', 'Что показывать') : ''}
       ${b('size', 'minimize-2', '', 'Уменьшить окно')}
       ${b('exit', 'x', '', 'Закрыть')}
@@ -2090,6 +2426,7 @@ function openFull(which) {
   // подписка на состояние плеера (пауза, игра)
   if (fr) fr.addEventListener('load', () => { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'cityFull', channel: 'widget' }), '*'); } catch (e) { /* ок */ } });
   S.fullOn = { which, mode: sc.mode, el, win, big: true, playing: true };
+  if (live) refreshShowWin(which.slice(5));
   if (window.lucide) window.lucide.createIcons({ nodes: [el] });
   fullPlace(fullBig());
   win.querySelector('[data-full=exit]').addEventListener('click', closeFull);
@@ -2158,6 +2495,8 @@ function fullPlace(b, live) {
 /** Пауза и продолжение ролика YouTube в окне (команды плееру через postMessage) */
 function fullPlay(on) {
   const f = S.fullOn; if (!f) return;
+  const vd = f.win.querySelector('video');
+  if (vd) { if (on) vd.play().catch(() => {}); else vd.pause(); fullPlayIcon(on); return; }
   const fr = f.win.querySelector('iframe');
   if (fr && fr.contentWindow) fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: on ? 'playVideo' : 'pauseVideo', args: [] }), '*');
   fullPlayIcon(on);
