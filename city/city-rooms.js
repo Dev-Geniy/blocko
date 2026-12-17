@@ -197,7 +197,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
   wall(wallCx, wz, wallW, 0.4, true);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
-  plate.position.set(bw.x1 + 4.6, 3.6, wz + 0.14); g.add(plate);
+  plate.position.set(bw.x1 + 4.6, 3.95, wz + 0.14); g.add(plate);
   const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 512;
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   textures.push(tex);
