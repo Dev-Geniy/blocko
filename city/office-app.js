@@ -53,7 +53,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.localClippingEnabled = true; // разрез здания выше этажа, где герой
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1100);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x9fae94, 0.8);
 const sun = new THREE.DirectionalLight(0xfff3df, 1.6);
 sun.castShadow = true;
@@ -65,12 +65,12 @@ Object.assign(sun.shadow.camera, { left: -SHADOW_SPAN, right: SHADOW_SPAN, top: 
 // свет ламп в помещении: вечером и ночью внутри светло, снаружи — лишь отсвет
 const roomLight = new THREE.HemisphereLight(0xfff1dc, 0xa8a29e, 0);
 scene.add(hemi, sun, sun.target, roomLight);
-scene.fog = new THREE.Fog(0xdbeafe, 160, 420);
+scene.fog = new THREE.Fog(0xdbeafe, 220, 720); // дымка: дальние башни и горы мягко тают
 
 // Небо: купол с плавным переходом от горизонта к зениту, всегда вокруг камеры
 const skyUni = { top: { value: new THREE.Color(0x60a5fa) }, bottom: { value: new THREE.Color(0xe0f2fe) } };
 const skyDome = new THREE.Mesh(
-  new THREE.SphereGeometry(700, 32, 16),
+  new THREE.SphereGeometry(900, 32, 16),
   new THREE.ShaderMaterial({
     uniforms: skyUni, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying float vH; void main(){ vH = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
