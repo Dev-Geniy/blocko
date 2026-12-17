@@ -13,6 +13,12 @@
 import Econ from './city-econ.js';
 import Repeat from './repeat.js';
 import { meetsAlarm } from './meets.js';
+import { guestPass, isGuestToken } from './guests.js';
+
+// Гость (по ссылке приглашения): ходит, говорит, показывает экран и камеру. Остальное — только участникам
+const GUEST_MSG = new Set(['pos', 'voice', 'show', 'face', 'recNo', 'look']);
+// Внутренние новости команды гостю не отправляем
+const MEMBER_ONLY = new Set(['standup', 'standupNote', 'owned', 'biz', 'econ']);
 
 const WORK_TTL = 5 * 60 * 1000;
 const POS_GAP = 100; // не чаще 10 сообщений движения в секунду
@@ -214,7 +220,31 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     out.push({ to: owner, msg: econMsg(owner) });
   }
 
+  /** Вход гостя: пропуск от ссылки приглашения, только в офис своего проекта */
+  async function helloGuest(session, raw) {
+    let pass;
+    try { pass = await guestPass(db, raw, now()); } catch (e) { return err('auth', (e && e.message) || 'Откройте ссылку приглашения ещё раз.'); }
+    if (pass.board !== boardId) return err('denied', 'Эта ссылка от другого офиса.');
+    await loadState();
+    await loadWork(false);
+    session.uid = pass.uid;
+    session.guest = true;
+    session.name = pass.name;
+    session.lastPos = 0;
+    const players = peerList(session, pass.uid);
+    return [
+      { to: 'self', msg: { t: 'welcome', guest: true, standups: {}, you: pass.uid, name: pass.name, look: null, econ: null, owners: {}, players, homes: {}, prefs: {} } },
+      { to: 'others', msg: { t: 'join', id: pass.uid, name: pass.name, look: null, guest: true } },
+    ];
+  }
+  const nameOf = (p) => (p.guest ? String(p.name || 'Гость') : displayName(p.uid));
+  const peerList = (session, me) => peers()
+    .filter((p) => p !== session && p.uid && p.uid !== me)
+    .map((p) => ({ id: p.uid, name: nameOf(p), pos: p.pos || null, look: p.guest ? (p.look || null) : (player(p.uid).look || null), ...(p.guest ? { guest: true } : {}), ...(p.voice ? { voice: p.voice } : {}),
+      ...(p.show ? { show: p.show } : {}), ...(p.face ? { face: p.face } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
+
   async function hello(session, msg) {
+    if (isGuestToken(msg.token)) return helloGuest(session, String(msg.token));
     let token;
     try { token = await verify(String(msg.token || '')); } catch (e) { return err('auth', 'Войдите в Blocko ещё раз.'); }
     await loadState();
@@ -230,10 +260,7 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     session.name = displayName(token.uid);
     session.lastPos = 0;
     player(token.uid);
-    const players = peers()
-      .filter((p) => p !== session && p.uid && p.uid !== token.uid)
-      .map((p) => ({ id: p.uid, name: displayName(p.uid), pos: p.pos || null, look: player(p.uid).look || null, ...(p.voice ? { voice: p.voice } : {}),
-        ...(p.show ? { show: p.show } : {}), ...(p.face ? { face: p.face } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
+    const players = peerList(session, token.uid);
     const homes = {};
     for (const [id, p] of Object.entries(state.players)) {
       if (p.owned && (p.owned.house || p.owned.car)) homes[id] = { house: p.owned.house || null, car: p.owned.car || null, name: displayName(id) };
@@ -251,6 +278,13 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     if (msg.t === 'hello') return hello(session, msg);
     if (!session.uid) return err('auth', 'Сначала вход.');
     const uid = session.uid;
+    if (session.guest && !GUEST_MSG.has(msg.t)) return err('guest', 'Гостю это недоступно.');
+    if (session.guest && msg.t === 'look') {
+      const look = normLook(msg.look);
+      if (!look) return err('bad', 'Не получилось сохранить внешность.');
+      session.look = look; // у гостя внешность живёт, пока он в офисе
+      return [{ to: 'all', msg: { t: 'look', id: uid, look } }];
+    }
 
     if (msg.t === 'pos') {
       const t = now();
@@ -552,6 +586,7 @@ export class CityRoom {
       for (const other of all) {
         const s = other === ws ? session : (other.deserializeAttachment() || {});
         const isSelf = other === ws;
+        if (s.guest && MEMBER_ONLY.has(o.msg.t)) continue;
         const hit = (o.to === 'self' && isSelf) || (o.to === 'others' && !isSelf && s.uid) || (o.to === 'all' && s.uid)
           || (o.to === 'zone' && !isSelf && s.uid && (!s.g || s.g === o.g))
           || (o.to !== 'self' && o.to !== 'others' && o.to !== 'all' && o.to !== 'zone' && s.uid === o.to);
