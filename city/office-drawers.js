@@ -133,13 +133,15 @@ export function initDrawers(ctx) {
       html = m.length ? m.slice(0, 40).map((c) => taskRow(c, dueText(c))).join('') : '<div class="city-empty">Задач с вашим именем нет. Отметьте себя на карточке задачи в проекте.</div>';
     } else if (id === 'meetings') {
       const m = lists.meetings;
-      html = m.length ? m.map((x) => `<div class="city-row ${x.state === 'past' ? 'opacity-50' : ''}"><span class="w-12 shrink-0 text-xs font-semibold ${x.state === 'now' ? 'text-emerald-600' : 'text-gray-500'}">${esc(x.start)}</span>
+      if (ctx.teamMeetsHtml) html += ctx.teamMeetsHtml() + '<div class="city-sub">Мой Планер</div>';
+      html += m.length ? m.map((x) => `<div class="city-row ${x.state === 'past' ? 'opacity-50' : ''}"><span class="w-12 shrink-0 text-xs font-semibold ${x.state === 'now' ? 'text-emerald-600' : 'text-gray-500'}">${esc(x.start)}</span>
           <span class="min-w-0 flex-1"><span class="block font-medium truncate">${esc(x.title)}</span><span class="block text-xs text-gray-500">${x.state === 'now' ? 'идёт сейчас' : x.state === 'past' ? 'прошла' : `до ${esc(x.end || '')}`}</span></span></div>`).join('')
         : '<div class="city-empty">Сегодня встреч в Планере нет.</div>';
       html += `<button type="button" class="city-act mt-2" data-planner>Открыть Планер ${icon('external-link', 'w-3.5 h-3.5')}</button>`;
     }
     body.innerHTML = html;
     body.querySelectorAll('[data-open-board]').forEach((b) => b.addEventListener('click', ctx.openBoard));
+    if (id === 'meetings' && ctx.bindMeets) ctx.bindMeets(body);
     const pl = body.querySelector('[data-planner]');
     if (pl) pl.addEventListener('click', () => openWin('planner'));
     ctx.icons();
@@ -154,7 +156,7 @@ export function initDrawers(ctx) {
       online: ctx.onlineCount(now),
       team: lists.team.count,
       mine: Dr.mineCount(lists.mine),
-      meetings: Dr.meetingsCount(lists.meetings),
+      meetings: Dr.meetingsCount(lists.meetings) + (ctx.teamMeetsCount ? ctx.teamMeetsCount() : 0),
     };
     for (const [id, v] of Object.entries(n)) {
       const el = document.querySelector(`[data-count="${id}"]`);

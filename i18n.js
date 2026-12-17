@@ -17,7 +17,7 @@
   const SHORT = { ru: 'RU', uk: 'UA', en: 'EN' };
   const LOCALE = { ru: 'ru-RU', uk: 'uk-UA', en: 'en-GB' };
   const KEY = 'blocko_lang';
-  const VERSION = '5';
+  const VERSION = '6';
   const CYR = /[А-Яа-яЁё]/;
 
   /** Язык по адресу, сохранённому выбору и языкам браузера */

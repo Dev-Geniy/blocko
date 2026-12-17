@@ -65,7 +65,7 @@ test('tools/list: все инструменты с пометками', async ()
   const { access_token: tk } = await connect(t);
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
+  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
   for (const x of tools) {
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
@@ -262,6 +262,14 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
   assert.equal(t.g.read('boards/b1').officeScreen.video, 'dQw4w9WgXcQ');
 
+  const sc = await tool(t, tk, 'schedule_call', { board_id: 'b1', title: 'Планёрка', date: '2099-01-05', time: '09:30', repeat: 'weekdays' });
+  assert.ok(sc.data.call_id);
+  const lc = await tool(t, tk, 'list_calls', { board_id: 'b1' });
+  assert.equal(lc.data.calls[0].title, 'Планёрка');
+  assert.equal(lc.data.calls[0].repeat, 'по будням');
+  assert.equal(lc.data.calls[0].next, 'пн, 5 янв, 09:30');
+  await tool(t, tk, 'cancel_call', { board_id: 'b1', call_id: sc.data.call_id });
+  assert.equal((await tool(t, tk, 'list_calls', { board_id: 'b1' })).data.calls.length, 0);
   const gbp = await tool(t, tk, 'get_board', { board_id: 'b1' });
   assert.ok(gbp.data.people.some((p) => p.id === 'u1' && p.role === 'owner'));
   const asg = await tool(t, tk, 'create_card', { board_id: 'b1', column_id: '100', title: 'Отчёт', assignees: ['u1'] });

@@ -8,6 +8,7 @@ import { buildRoom, screenTextures } from './city-rooms.js';
 import { initDrawers } from './office-drawers.js';
 import { createChillMusic } from './chill-music.js';
 import { createScreenVideo } from './screen-video.js';
+import * as ML from './meet-logic.js';
 const SCREEN = screenTextures(); // заставка Blocko и доска на экранах компьютеров
 const MUSIC = createChillMusic(); // лёгкий дип-хаус: слышно только в чилл-зоне
 
@@ -102,7 +103,7 @@ const S = {
   cam: 'third', me: null, pos: { x: 0, z: 0 }, rot: 0, moving: false,
   people: new Map(), // uid → {name, status, mesh, live, target, pres, walk}
   presLoaded: false,
-  office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0, letIn: {}, letGuests: {}, invite: null,
+  office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0, letIn: {}, letGuests: {}, invite: null, meets: [],
   placeKey: '', placeHidden: '', prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
   level: 0, // 0 — площадь и лобби, дальше — этаж офиса текущего проекта (у каждого проекта свой)
@@ -880,7 +881,7 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users' };
+const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', meet: 'video', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users' };
 
 /** Что рядом с героем: ближайшее из мест и коллег (у каждого места свой радиус) */
 function nearPlace() {
@@ -909,6 +910,11 @@ function nearPlace() {
     // закрытая дверь чужого кабинета: постучать
     if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
+    // идёт или скоро созвон: у переговорной (или зала) — «Присоединиться»
+    if (r === S.office && !S.sitting) {
+      const jm = joinableMeet();
+      if (jm) { const rc = r.plan[jm.room === 'hall' ? 'hall' : 'meeting']; if (rc) offer({ type: 'meet', id: jm.id, key: `m${jm.id}` }, { x: r.x + (rc.x1 + rc.x2) / 2, z: r.z + (rc.z1 + rc.z2) / 2 }, Math.max(4, (rc.x2 - rc.x1) / 2 + 1.5)); }
+    }
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
   } else {
@@ -1027,6 +1033,15 @@ function placeActions(type, near = {}) {
       if (drawers) acts.push(act('Кто в сети', () => { if (!drawers.state().open.includes('online')) drawers.toggleList('online'); }, { main: true }));
       break;
     }
+    case 'meet': {
+      const mt = S.meets.find((x) => x.id === near.id);
+      if (!mt) break;
+      const st = ML.nextStart(mt, Date.now());
+      name = `Созвон «${mt.title}»`;
+      note = Date.now() >= st ? 'Идёт сейчас. Садитесь — микрофон включится, вас услышат все в комнате.' : `Начнётся в ${hhmm(st)}. Можно сесть заранее.`;
+      acts.push(act('Присоединиться', () => joinMeet(mt.id), { main: true }));
+      break;
+    }
     case 'door': {
       const owner = S.cabUid ? S.cabUid[near.cab] : '';
       const q = S.people.get(owner);
@@ -1127,6 +1142,7 @@ function onRoom(m) {
   if (m.t === 'knockAns') onKnockAns(m);
   if (m.t === 'knockSent') toast(m.kind === 'knock' ? 'Постучали. Ждём ответа…' : m.kind === 'meet' ? 'Позвали в переговорную. Ждём ответа…' : 'Позвали к вам в кабинет. Ждём ответа…');
   if (m.t === 'task') onTaskPing(m);
+  if (m.t === 'meet') onMeetPing(m);
   if (m.t === 'taskSent') toast(m.live ? 'Задача поставлена, коллега увидел её в офисе.' : m.tg ? 'Задача поставлена, уведомление ушло в Telegram.' : 'Задача поставлена. Коллега увидит её в «Моих задачах».');
   if (m.t === 'urgentOk') { closeSheet(); toast(`Срочное для ${S.pendingUrgent || 'коллеги'} ушло в Telegram.`); }
   if (m.t === 'prefs') { S.prefs = { noUrgent: !!m.noUrgent }; toast(m.noUrgent ? 'Срочные сообщения из офиса выключены.' : 'Срочные сообщения из офиса включены.'); }
@@ -1690,7 +1706,7 @@ function takenChairs() {
   if (!r) return new Set();
   const pts = [];
   for (const p of S.people.values()) {
-    if (!p.mesh.visible) continue;
+    if (!p.mesh.visible && !(p.live && p.target && p.target.m === 'sit')) continue;
     const sittingLive = p.live && p.target && p.target.m === 'sit';
     const resting = !p.live && p.status === 'desk' && !(S.seating.has(p.uid));
     if (sittingLive || resting) pts.push({ x: p.mesh.position.x, z: p.mesh.position.z });
@@ -1862,7 +1878,8 @@ function watchScreen(on) {
   clearTimeout(S.screenTimer);
   S.cards = [];
   if (!on || !S.boardId) return;
-  if (DEMO) { S.cards = demoCards(); drawScreen(); if (drawers) drawers.refresh('cards'); return; }
+  S.meets = [];
+  if (DEMO) { S.cards = demoCards(); drawScreen(); if (drawers) drawers.refresh('cards'); S.meets = demoMeets(); meetsChanged(); return; }
   try {
     const boardId = S.boardId;
     // настройка большого экрана меняется у всех сразу
@@ -1879,8 +1896,13 @@ function watchScreen(on) {
       clearTimeout(S.screenTimer);
       S.screenTimer = setTimeout(drawScreen, 400);
     }, () => { /* нет доступа — экран останется пустым */ });
+    const offMeets = db.collection('boards').doc(boardId).collection('meets').onSnapshot((snap) => {
+      if (boardId !== S.boardId) return;
+      S.meets = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      meetsChanged();
+    }, () => { S.meets = []; });
     const offCards = S.cardsUnsub;
-    S.cardsUnsub = () => { offCards(); offBoard(); };
+    S.cardsUnsub = () => { offCards(); offBoard(); offMeets(); };
   } catch (e) { /* без базы */ }
 }
 
@@ -1923,6 +1945,160 @@ async function sendDm(other, text) {
   batch.set(tRef.collection('messages').doc(), { text, user: { id: me, ...myPub }, clientTs: Date.now(), timestamp: FV.serverTimestamp() });
   await batch.commit();
   return true;
+}
+
+// ---------- запланированные созвоны (этап 11) ----------
+const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** Дата созвона на языке сайта: «пт, 18 дек., 15:00» */
+const whenLocal = (ms) => new Date(ms).toLocaleString((window.BlockoI18n && window.BlockoI18n.locale) || 'ru-RU', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const myTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Kyiv'; } catch (e) { return 'Europe/Kyiv'; } };
+const invitedMe = (m) => !m.invite || !m.invite.length || m.invite.includes(S.uid) || m.by === S.uid;
+const canEditMeet = (m) => canAssign() || (m && m.by === S.uid);
+function upcomingMeets(now = Date.now()) {
+  return S.meets.map((m) => ({ ...m, next: ML.nextStart(m, now) }))
+    .filter((m) => m.next && m.next < now + 7 * 864e5).sort((a, b) => a.next - b.next);
+}
+function joinableMeet(now = Date.now()) {
+  return upcomingMeets(now).find((m) => invitedMe(m) && ML.joinable(m, now)) || null;
+}
+function teamMeetsCount() {
+  const now = Date.now(), end = new Date(); end.setHours(23, 59, 59, 999);
+  return upcomingMeets(now).filter((m) => invitedMe(m) && m.next <= end.getTime()).length;
+}
+function teamMeetsHtml() {
+  const now = Date.now();
+  const list = upcomingMeets(now).filter(invitedMe).slice(0, 12);
+  const today = new Date().toDateString();
+  const rows = list.map((m) => {
+    const live = now >= m.next;
+    const join = ML.joinable(m, now);
+    const when = new Date(m.next).toDateString() === today ? hhmm(m.next) : whenLocal(m.next).split(', ').slice(0, 2).join(' ');
+    const sub = [live ? 'идёт сейчас' : `${m.dur} мин`, m.repeat ? ML.REPEAT_TEXT[m.repeat] : '', m.room === 'hall' ? 'зал' : 'переговорная'].filter(Boolean).join(' · ');
+    return `<div class="city-row"><span class="w-14 shrink-0 text-xs font-semibold ${live ? 'text-emerald-600' : 'text-gray-500'}">${esc(when)}</span>
+      <span class="min-w-0 flex-1"><span class="block font-medium leading-snug break-words">${esc(m.title)}</span><span class="block text-xs text-gray-500 truncate">${esc(sub)}</span></span>
+      ${join ? `<button type="button" class="city-mini is-main" data-meet-join="${esc(m.id)}">Присоединиться</button>` : ''}
+      ${canEditMeet(m) ? `<button type="button" class="city-mini" data-meet-edit="${esc(m.id)}" title="Изменить" aria-label="Изменить созвон"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}</div>`;
+  }).join('');
+  return `<div class="city-sub">Созвоны команды</div>${rows || '<div class="city-empty">Запланированных созвонов нет.</div>'}
+    ${canAssign() ? '<button type="button" class="city-act mt-2" data-meet-new><span>Запланировать созвон</span></button>' : ''}`;
+}
+function bindMeets(body) {
+  body.querySelectorAll('[data-meet-join]').forEach((b) => b.addEventListener('click', () => joinMeet(b.dataset.meetJoin)));
+  body.querySelectorAll('[data-meet-edit]').forEach((b) => b.addEventListener('click', () => openMeetPlan(b.dataset.meetEdit)));
+  const nb = body.querySelector('[data-meet-new]');
+  if (nb) nb.addEventListener('click', () => openMeetPlan(''));
+}
+function meetsChanged() {
+  if (drawers) drawers.refresh('meetings');
+  renderPlace(true);
+  // пришли по ссылке из уведомления: city.html?b=…&meet=…
+  const want = params.get('meet');
+  if (want && !S.meetLinkDone && S.office) {
+    const m = S.meets.find((x) => x.id === want);
+    if (m) {
+      S.meetLinkDone = true;
+      if (ML.joinable(m, Date.now())) joinMeet(m.id);
+      else toast(`Созвон «${m.title}»: ${ML.nextStart(m, Date.now()) ? whenLocal(ML.nextStart(m, Date.now())) : 'уже прошёл'}. Список — в шторке «Встречи».`);
+    }
+  }
+}
+function demoMeets() {
+  const t = Math.ceil((Date.now() + 5 * 60000) / 300000) * 300000;
+  return [
+    { id: 'dm1', title: 'Планёрка команды', at: t, dur: 20, repeat: 'weekdays', tz: myTz(), room: 'meeting', invite: [], by: 'me' },
+    { id: 'dm2', title: 'Демо для клиента', at: t + 3 * 3600e3, dur: 45, repeat: '', tz: myTz(), room: 'hall', invite: [], by: 'demo0' },
+  ];
+}
+
+/** Присоединиться: в офис, на свободное место в переговорной (или зале), микрофон включён */
+function joinMeet(id) {
+  const m = S.meets.find((x) => x.id === id);
+  if (!m) return;
+  closeSheet();
+  if (S.atPc) closePc();
+  if (S.room !== S.office) goOffice(true);
+  const r = S.office;
+  if (!r) { toast('Офис ещё загружается. Попробуйте через секунду.'); return; }
+  const zone = m.room === 'hall' ? 'hall' : 'meeting';
+  const taken = takenChairs();
+  const free = r.chairs.filter((c) => c.zone === zone && !taken.has(c.i));
+  if (!free.length) { toast('Свободных мест нет — можно постоять рядом, вас всё равно слышно.'); return; }
+  const k = free[0].i;
+  seatOn(k);
+  if (voice && voice.mode() === 'off') { voice.setMode('on'); toast(`Созвон «${m.title}»: вы на месте, микрофон включён.`); } else toast(`Созвон «${m.title}»: вы на месте.`);
+}
+
+function onMeetPing(m) {
+  knockSound();
+  const t = esc(m.title || 'Созвон');
+  askCard(m.kind === 'soon' ? `Через 10 минут созвон <b>«${t}»</b>.` : `Созвон <b>«${t}»</b> начался.`,
+    [{ label: 'Присоединиться', onClick: () => joinMeet(m.id) }, { label: 'Позже', onClick: () => {} }], 120000);
+  if (drawers) drawers.refresh('meetings');
+}
+
+/** Запланировать или изменить созвон */
+function openMeetPlan(id) {
+  const m = id ? S.meets.find((x) => x.id === id) : null;
+  if (id && !m) return;
+  const start = m ? new Date(ML.nextStart(m, Date.now()) || m.at) : new Date(Math.ceil((Date.now() + 30 * 60000) / 900000) * 900000);
+  const pad = (n) => String(n).padStart(2, '0');
+  const dateVal = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+  const timeVal = `${pad(start.getHours())}:${pad(start.getMinutes())}`;
+  const b = S.board || {};
+  const team = membersSorted().filter((u) => u !== S.uid);
+  const inv = new Set(m ? m.invite || [] : []);
+  const sel = (idv, opts, cur) => `<select id="${idv}" class="mt-1 w-full h-10 rounded-lg bg-gray-100 dark:bg-gray-800 px-2 text-sm text-gray-900 dark:text-gray-100">${opts.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const lbl = 'text-xs text-gray-500';
+  openSheet(m ? 'Изменить созвон' : 'Запланировать созвон', `<form id="mpForm" class="grid gap-3">
+    <input id="mpTitle" maxlength="120" required placeholder="Название, например «Планёрка»" value="${esc(m ? m.title : '')}" class="w-full h-11 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+    <div class="grid grid-cols-2 gap-2">
+      <label class="${lbl}">Дата<input id="mpDate" type="date" required value="${dateVal}" class="mt-1 w-full h-10 rounded-lg bg-gray-100 dark:bg-gray-800 px-2 text-sm text-gray-900 dark:text-gray-100" /></label>
+      <label class="${lbl}">Время<input id="mpTime" type="time" required value="${timeVal}" class="mt-1 w-full h-10 rounded-lg bg-gray-100 dark:bg-gray-800 px-2 text-sm text-gray-900 dark:text-gray-100" /></label>
+      <label class="${lbl}">Длительность${sel('mpDur', [[15, '15 минут'], [30, '30 минут'], [45, '45 минут'], [60, '1 час'], [90, '1,5 часа'], [120, '2 часа']], m ? m.dur : 30)}</label>
+      <label class="${lbl}">Повтор${sel('mpRep', [['', 'Один раз'], ['daily', 'Каждый день'], ['weekdays', 'По будням'], ['weekly', 'Каждую неделю']], m ? m.repeat || '' : '')}</label>
+    </div>
+    <label class="${lbl}">Где${sel('mpRoom', [['meeting', 'Переговорная'], ['hall', 'Зал презентаций']], m ? m.room : 'meeting')}</label>
+    <div><div class="${lbl} mb-1">Кого позвать</div>
+      <label class="flex items-center gap-2 text-sm py-1"><input type="checkbox" id="mpAll" class="accent-blue-600" ${inv.size ? '' : 'checked'} /> Всю команду</label>
+      <div id="mpPeople" class="grid gap-1 pl-6 ${inv.size ? '' : 'hidden'}">${team.map((u) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" value="${esc(u)}" class="accent-blue-600" ${inv.has(u) ? 'checked' : ''} /> ${esc(((b.users || {})[u] || {}).name || 'Участник')}</label>`).join('') || '<span class="text-xs text-gray-500">В команде пока только вы.</span>'}</div>
+    </div>
+    <label class="flex items-center gap-2 text-sm"><input id="mpChat" type="checkbox" checked class="accent-blue-600" /> Написать в чат проекта</label>
+    <p class="text-xs text-gray-500">Приглашённым сразу уйдёт уведомление, потом — за 10 минут и в начале. В переговорной появится кнопка «Присоединиться».</p>
+    <p id="mpErr" class="hidden text-sm text-red-600"></p>
+    <button id="mpSave" type="submit" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">${m ? 'Сохранить' : 'Запланировать'}</button>
+    ${m ? '<button id="mpDel" type="button" class="h-10 rounded-xl text-red-600 font-medium hover:bg-red-50 dark:hover:bg-red-950/40">Отменить созвон</button>' : ''}
+  </form>`);
+  $('mpAll').addEventListener('change', () => $('mpPeople').classList.toggle('hidden', $('mpAll').checked));
+  const fail = (t) => { $('mpErr').textContent = t; $('mpErr').classList.remove('hidden'); };
+  $('mpForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const [y, mo, d] = $('mpDate').value.split('-').map(Number);
+    const [h, mi] = $('mpTime').value.split(':').map(Number);
+    if (!y || h == null) return fail('Укажите дату и время.');
+    const tz = myTz();
+    const invite = $('mpAll').checked ? [] : [...$('mpPeople').querySelectorAll('input:checked')].map((x) => x.value);
+    if (!$('mpAll').checked && !invite.length) return fail('Отметьте, кого позвать, или выберите всю команду.');
+    const meet = { title: $('mpTitle').value, at: ML.zonedMs(y, mo, d, h, mi, tz), dur: Number($('mpDur').value), repeat: $('mpRep').value, room: $('mpRoom').value, tz, invite };
+    if (!ML.normMeet(meet)) return fail('Нужно название.');
+    const btn = $('mpSave'); btn.disabled = true;
+    try {
+      if (DEMO) {
+        const n = { ...ML.normMeet(meet), id: m ? m.id : `dm${Date.now()}`, by: S.uid };
+        S.meets = m ? S.meets.map((x) => (x.id === m.id ? n : x)) : [...S.meets, n];
+        meetsChanged();
+      } else {
+        await window.BlockoAPI.call('meetSave', { boardId: S.boardId, id: m ? m.id : '', meet, chat: $('mpChat').checked });
+      }
+      closeSheet();
+      toast(m ? 'Созвон изменён.' : `Созвон запланирован: ${whenLocal(meet.at)}. Команда получила приглашение.`);
+    } catch (e) { btn.disabled = false; fail((e && e.message) || 'Не получилось сохранить. Проверьте интернет.'); }
+  });
+  if (m) $('mpDel').addEventListener('click', async () => {
+    try {
+      if (DEMO) { S.meets = S.meets.filter((x) => x.id !== m.id); meetsChanged(); } else await window.BlockoAPI.call('meetDelete', { boardId: S.boardId, id: m.id });
+      closeSheet(); toast('Созвон отменён.');
+    } catch (e) { fail((e && e.message) || 'Не получилось отменить.'); }
+  });
 }
 
 // ---------- стук в кабинет, приглашения, задачи из офиса ----------
@@ -2273,6 +2449,7 @@ function enterBoard(boardId, board, { up } = {}) {
     db: () => (DEMO ? null : db),
     openBoard: () => openPc(),
     onNotes: (n) => { S.notes = n; paintWall(); },
+    teamMeetsHtml, teamMeetsCount, bindMeets,
   });
   if (drawers) drawers.onBoard();
   loadCabinets();
@@ -2318,7 +2495,7 @@ function applyDemoPres() {
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { onRoom, openNewTask, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';

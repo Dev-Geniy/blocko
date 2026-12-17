@@ -900,8 +900,16 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const bx = new THREE.Box3(), sz = new THREE.Vector3(), cn = new THREE.Vector3();
     const IN = 0.25; // таблички и вещи на самой линии стекла — каркас: их видно из коридора
     const inR = (r, px, pz) => r && px > r.x1 + IN && px < r.x2 - IN && pz > r.z1 + IN && pz < r.z2 - IN;
+    // кабинет: у сплошной стены (wallX) вещи висят на самой стене — они его, а не коридора
+    const inCab = (c, px, pz) => {
+      const r = c.rect;
+      if (!(pz > r.z1 + IN && pz < r.z2 - IN)) return false;
+      const lo = Math.abs(c.wallX - r.x1) < 0.01 ? r.x1 - 0.3 : r.x1 + IN;
+      const hi = Math.abs(c.wallX - r.x2) < 0.01 ? r.x2 + 0.3 : r.x2 - IN;
+      return px > lo && px < hi;
+    };
     const zoneAt = (px, pz) => {
-      for (const c of plan.cabins) if (inR(c.rect, px, pz)) return `c${c.i}`;
+      for (const c of plan.cabins) if (inCab(c, px, pz)) return `c${c.i}`;
       if (inR(plan.meeting, px, pz)) return 'meeting';
       if (inR(plan.hall, px, pz)) return 'hall';
       return 'open';
@@ -915,14 +923,21 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       if (Math.max(sz.x, sz.z) <= 7) { zoneObjs.push({ o, zone: zoneAt(cn.x - x, cn.z - z) }); return; }
       if (o.children && o.children.length && depth < 3) for (const ch of o.children) classify(ch, depth + 1);
     };
-    for (const ch of g.children) classify(ch, 0);
+    for (const ch of [...g.children]) classify(ch, 0);
+  }
+  // Каждая зона — своя группа: прячем группу, а видимость самих вещей (часы, картина, своё на стене) не трогаем
+  const zoneGroups = new Map();
+  for (const it of zoneObjs) {
+    let zg = zoneGroups.get(it.zone);
+    if (!zg) { zg = new THREE.Group(); zg.name = `zone:${it.zone}`; g.add(zg); zoneGroups.set(it.zone, zg); }
+    zg.attach(it.o);
   }
   let zoneNow = '';
   /** Показать только свою зону: в кабинете — кабинет, в переговорной или зале — комнату, иначе общее пространство */
   function setZone(zone) {
     if (zone === zoneNow) return;
     zoneNow = zone;
-    for (const it of zoneObjs) it.o.visible = !zone || it.zone === zone;
+    for (const [name, zg] of zoneGroups) zg.visible = !zone || name === zone;
   }
 
   return {

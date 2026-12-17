@@ -12,6 +12,7 @@
 // =====================================================================
 import Econ from './city-econ.js';
 import Repeat from './repeat.js';
+import { meetsAlarm } from './meets.js';
 
 const WORK_TTL = 5 * 60 * 1000;
 const POS_GAP = 100; // не чаще 10 сообщений движения в секунду
@@ -381,7 +382,47 @@ export class CityRoom {
     return this.logic;
   }
 
+  // ---------- созвоны: будильник «за 10 минут» и «начался» ----------
+  async runMeets(boardId) {
+    const { getDb } = this.deps;
+    const sent = (await this.ctx.storage.get('meetSent')) || {};
+    const r = await meetsAlarm({
+      db: getDb(this.env), env: this.env, fetchImpl: this.deps.fetch || ((...a) => fetch(...a)), boardId, sent,
+      live: (uids, msg) => this.deliverTo(uids, msg),
+    });
+    await this.ctx.storage.put('meetSent', r.sent);
+    if (r.next) await this.ctx.storage.setAlarm(r.next);
+    else await this.ctx.storage.deleteAlarm();
+    return r;
+  }
+
+  async alarm() {
+    const boardId = await this.ctx.storage.get('meetBoard');
+    if (!boardId) return;
+    try { await this.runMeets(boardId); } catch (e) {
+      console.error('[city meets]', e && e.stack ? e.stack : e);
+      await this.ctx.storage.setAlarm(Date.now() + 60000); // база не ответила — попробуем через минуту
+    }
+  }
+
+  /** Живое сообщение тем, кто сейчас в офисе (по uid) */
+  deliverTo(uids, msg) {
+    const want = new Set(uids);
+    const text = JSON.stringify(msg);
+    for (const ws of this.ctx.getWebSockets()) {
+      const s = ws.deserializeAttachment() || {};
+      if (s.uid && want.has(s.uid)) { try { ws.send(text); } catch (e) { /* закрыт */ } }
+    }
+  }
+
   async fetch(request) {
+    if (request.headers.get('X-City-Arm') === '1') {
+      const boardId = request.headers.get('X-City-Board') || '';
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(boardId)) return new Response('bad', { status: 400 });
+      await this.ctx.storage.put('meetBoard', boardId);
+      await this.runMeets(boardId);
+      return new Response('ok');
+    }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected websocket', { status: 426 });
     const boardId = request.headers.get('X-City-Board') || '';
     const pair = new WebSocketPair();
@@ -445,5 +486,6 @@ export function cityRoute(request, env, url, origin) {
   const stub = env.CITY.get(env.CITY.idFromName(m[1]));
   const headers = new Headers(request.headers);
   headers.set('X-City-Board', m[1]);
+  headers.delete('X-City-Arm'); // будильник созвонов будит только сам сервер
   return stub.fetch(new Request(request.url, { headers, method: 'GET' }));
 }

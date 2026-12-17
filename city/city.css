@@ -89,7 +89,7 @@
   border-radius: 1rem; background: rgb(255 255 255 / 0.92); border: 1px solid rgb(228 228 231 / 0.8); box-shadow: 0 20px 40px -12px rgb(0 0 0 / 0.3);
   backdrop-filter: blur(18px); animation: cityDrop .18s ease-out;
 }
-.dark .city-drawer { background: rgb(17 24 39 / 0.92); border-color: rgb(39 39 42); }
+.dark .city-drawer { background: rgb(17 24 39 / 0.92); border-color: rgb(39 39 42); color: #f3f4f6; }
 @keyframes cityDrop { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .city-drawer.is-compact { max-height: 13rem; max-width: 19rem; opacity: 0.94; }
 .city-drawer.is-compact .city-drawer-foot, .city-drawer.is-compact .city-drawer-grip { display: none; }
@@ -336,3 +336,12 @@
 @media (hover: none) { .city-link-del { display: flex; } }
 .dark #cityWin .city-win-panel { color: #f3f4f6; }
 .dark .city-link-name { color: #e5e7eb; }
+
+/* Созвоны в шторке «Встречи»: маленькие кнопки в строке */
+.city-mini { height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; background: #f3f4f6; color: #111827; display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.city-mini:hover { background: #e5e7eb; }
+.city-mini.is-main { background: #2563eb; color: #fff; }
+.city-mini.is-main:hover { background: #1d4ed8; }
+.dark .city-mini { background: #1f2937; color: #f3f4f6; }
+.dark .city-mini:hover { background: #374151; }
+.dark .city-mini.is-main { background: #2563eb; color: #fff; }

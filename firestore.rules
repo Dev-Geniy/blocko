@@ -165,6 +165,12 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Запланированные созвоны (Blocko Office): читают участники, пишет только сервер (meetSave / meetDelete)
+      match /meets/{meetId} {
+        allow read: if canReadContent(boardId) || isAdmin();
+        allow write: if false;
+      }
+
       match /cards/{cardId} {
         allow read: if canReadContent(boardId) || isAdmin();
         allow create, delete: if safeId(cardId) && canWriteContent(boardId);
