@@ -202,7 +202,11 @@
     async closeMids(mids) {
       const pc = this.pc;
       if (!pc || !mids.length) return;
-      const stopped = pc.getTransceivers ? pc.getTransceivers().filter((t) => t.mid != null && mids.includes(String(t.mid))) : [];
+      const all = pc.getTransceivers ? pc.getTransceivers() : [];
+      const stopped = all.filter((t) => t.mid != null && mids.includes(String(t.mid)));
+      // закрыть последний живой канал нельзя: описание без единого канала браузер не принимает (no BUNDLE group).
+      // Такой канал просто оставляем: показ, который он принимал, уже закончился, данных по нему нет
+      if (!all.some((t) => !t.stopped && t.currentDirection !== 'stopped' && !stopped.includes(t))) return;
       for (const t of stopped) { try { t.stop(); } catch (e) { /* уже остановлен */ } }
       try {
         await pc.setLocalDescription(await pc.createOffer());

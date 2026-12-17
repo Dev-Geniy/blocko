@@ -151,22 +151,15 @@ function makeVoice() {
     onState: paintMic,
     // микрофон не дали или он занят — сразу окно проверки с инструкцией под устройство
     onError: (text, why) => { toast(text); if (why && why !== 'other') openSoundCheck(); },
-    // соединение открылось заново (сбой сети или описания) — свой показ и камеру отправляем в новое
-    onSession: (sid) => republishMedia(sid),
+    // соединение показа или камеры открылось заново (сбой сети или описания) — сообщаем новый адрес
+    onSession: (kind, sid) => mediaMoved(kind, sid),
   });
   paintMic(voice.state());
 }
-/** Новое соединение с сервером звонков: показ экрана и камера уходят в него, остальные узнают новый адрес */
-async function republishMedia(sid) {
-  if (!voice) return;
-  const my = S.myShow;
-  if (my && my.sid && my.sid !== sid) {
-    try { const ns = await voice.publishTrack('screen', my.track); if (S.myShow === my) { my.sid = ns; room.api && room.api.send({ t: 'show', room: my.room, kind: my.kind, sid: ns }); } } catch (e) { /* попробуем при следующем соединении */ }
-  }
-  const f = S.myFace;
-  if (f && f.sid && f.sid !== sid) {
-    try { const ns = await voice.publishTrack('cam', f.track); if (S.myFace === f) { f.sid = ns; room.api && room.api.send({ t: 'face', room: f.room, sid: ns, on: true }); } } catch (e) { /* позже */ }
-  }
+/** Свой показ или камера переехали в новое соединение: остальные узнают новый адрес и подключатся сами */
+function mediaMoved(kind, sid) {
+  if (kind === 'screen' && S.myShow) { S.myShow.sid = sid; room.api && room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid }); }
+  if (kind === 'cam' && S.myFace) { S.myFace.sid = sid; room.api && room.api.send({ t: 'face', room: S.myFace.room, sid, on: true }); }
 }
 // ---------- проверка звука: city/sound-check.js ----------
 S.heardBy = new Map(); // uid → Set: от кого у коллеги реально идёт звук
