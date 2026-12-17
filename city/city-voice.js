@@ -193,27 +193,46 @@
     // В соединении голоса чужие дорожки то забираем, то закрываем; новая своя дорожка могла занять место закрытой,
     // и такой показ сервер звонков не раздавал (видел только сам показывающий). Здесь ничего не закрывается:
     // показ выключаем, убирая картинку из канала, а канал остаётся.
-    let pub = null, pubOpening = null;
-    function pubSession() {
-      if (pub) return Promise.resolve(pub);
-      if (pubOpening) return pubOpening;
+    // Каждый запуск показа или камеры — своё новое соединение и свой новый адрес (sid). Зрители всегда забирают
+    // дорожку, которую ещё ни разу не забирали и не закрывали: повторный запуск, смена показывающего и любые
+    // переключения не упираются в старые каналы. Остановили — соединение закрывается целиком.
+    const pubs = new Map(); // kind → { s, track }
+    function closePub(kind) {
+      const p = pubs.get(kind);
+      if (!p) return;
+      pubs.delete(kind);
+      try { p.s.close(); } catch (e) { /* ignore */ }
+    }
+    async function openPub(kind, track) {
       const s = new Engine.SfuSession(opts.scope, opts.uid, {
         onRemoteTrack: () => {},
-        onBroken: () => setTimeout(() => resetPub(s), 0),
-        onState: (st) => { if (st === 'failed') resetPub(s); },
+        onBroken: () => setTimeout(() => repair(kind, s), 0),
+        onState: (st) => { if (st === 'failed') repair(kind, s); },
       });
-      pubOpening = s.open().then(() => {
-        if (closed) { s.close(); return null; }
-        pub = s; pubOpening = null; return s;
-      }).catch((e) => { pubOpening = null; lastErr = e && e.message ? e.message : lastErr; return null; });
-      return pubOpening;
+      const ent = { s, track };
+      closePub(kind);
+      pubs.set(kind, ent);
+      try {
+        await s.open();
+        if (closed || pubs.get(kind) !== ent) { s.close(); return null; }
+        await s.publish(kind, track);
+      } catch (e) {
+        if (pubs.get(kind) === ent) pubs.delete(kind);
+        try { s.close(); } catch (e2) { /* ignore */ }
+        lastErr = e && e.message ? e.message : lastErr;
+        throw e;
+      }
+      return pubs.get(kind) === ent ? s.sid : null;
     }
-    /** Соединение показа сломалось — открываем новое, показ и камера переедут в него (office-app: onSession) */
-    function resetPub(s) {
-      if (s !== pub || closed) return;
-      try { s.close(); } catch (e) { /* ignore */ }
-      pub = null;
-      setTimeout(() => { if (closed) return; pubSession().then((n) => { if (n && opts.onSession) opts.onSession(n.sid); }); }, 800);
+    /** Соединение показа сломалось — тот же показ уходит в новое соединение, остальные узнают новый адрес */
+    function repair(kind, s) {
+      const p = pubs.get(kind);
+      if (!p || p.s !== s || closed) return;
+      const track = p.track;
+      setTimeout(() => {
+        if (closed || pubs.get(kind) !== p || !track || track.readyState !== 'live') return;
+        openPub(kind, track).then((sid) => { if (sid && opts.onSession) opts.onSession(kind, sid); }).catch(() => {});
+      }, 800);
     }
 
     function reset() {
@@ -395,8 +414,7 @@
       peers.clear();
       if (sfu) sfu.close();
       sfu = null;
-      if (pub) pub.close();
-      pub = null;
+      for (const k of [...pubs.keys()]) closePub(k);
       box.remove();
     }
 
@@ -409,10 +427,10 @@
     // ---------- показ в переговорной: свои дорожки экрана и камеры, чужие — по запросу ----------
     /** Отправить экран или камеру (track = null — выключить) */
     async function publishTrack(kind, track) {
-      const s = await pubSession();
-      if (!s) throw new Error(lastErr || 'Соединение с сервером звонков не открылось. Попробуйте чуть позже.');
-      await s.publish(kind, track);
-      return s.sid;
+      if (!track) { closePub(kind); return null; }
+      const sid = await openPub(kind, track);
+      if (!sid) throw new Error(lastErr || 'Соединение с сервером звонков не открылось. Попробуйте чуть позже.');
+      return sid;
     }
     /** Забрать экран или камеру коллеги: onTrack(track) зовётся, когда дорожка пришла */
     async function pullTrack(sid, uid, kind, onTrack) {
