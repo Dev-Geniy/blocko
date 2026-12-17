@@ -510,6 +510,26 @@ function membersSorted() {
   return ids.sort((a, c) => (a === b.owner ? -1 : c === b.owner ? 1 : String((users[a] || {}).name || '').localeCompare(String((users[c] || {}).name || ''), 'ru')));
 }
 
+// Силуэт коллеги в другой зоне: капсула и голова, общий материал, без теней и анимации
+const GHOST = { mat: null, body: null, head: null };
+function ghostOf(p, on, at) {
+  if (!on) { if (p.ghost) p.ghost.visible = false; return; }
+  if (!p.ghost) {
+    if (!GHOST.mat) {
+      GHOST.mat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.35, depthWrite: false });
+      GHOST.body = new THREE.CapsuleGeometry(0.24, 0.7, 4, 10);
+      GHOST.head = new THREE.SphereGeometry(0.22, 12, 10);
+    }
+    const gr = new THREE.Group();
+    const b = new THREE.Mesh(GHOST.body, GHOST.mat); b.position.y = 0.6;
+    const h = new THREE.Mesh(GHOST.head, GHOST.mat); h.position.y = 1.3;
+    gr.add(b, h); gr.renderOrder = 3;
+    scene.add(gr); p.ghost = gr;
+  }
+  p.ghost.position.set(at.x, at.y, at.z);
+  p.ghost.visible = true;
+}
+
 function personFor(uid, name) {
   let p = S.people.get(uid);
   if (!p) {
@@ -811,9 +831,11 @@ function updatePeople(dt, now) {
       if (sp.desk) { sp.desk.busy = true; sp.desk.who = p.card; state = 'sit'; } else if (sp.rest) state = 'rest';
       vis = S.level === r.level;
     }
-    // загрузка по зонам: коллег из других зон не рисуем и не двигаем
-    if (vis && r && S.room === r && S.zone) vis = r.zoneOf(m.x, m.z) === S.zone;
+    // в другой зоне коллега виден лёгким силуэтом: понятно, что там кто-то есть
+    let ghost = false;
+    if (vis && r && S.room === r && S.zone && r.zoneOf(m.x, m.z) !== S.zone) { vis = false; ghost = true; }
     p.mesh.visible = vis;
+    ghostOf(p, ghost, m);
     if (vis) animatePerson(p.mesh, t, state, { speed: p.speed });
   }
   const mine = S.myDesk && S.myDesk.desk;
@@ -2409,7 +2431,7 @@ function enterBoard(boardId, board, { up } = {}) {
   S.boardId = boardId;
   S.board = board;
   try { localStorage.setItem('blocko_city_board', boardId); } catch (e) { /* ок */ }
-  for (const p of S.people.values()) scene.remove(p.mesh);
+  for (const p of S.people.values()) { scene.remove(p.mesh); if (p.ghost) scene.remove(p.ghost); }
   S.people.clear();
   S.presLoaded = false;
   const users = board.users || {};

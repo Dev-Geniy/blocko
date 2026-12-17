@@ -672,7 +672,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const lamps = plan.cabins.map((c) => {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 0.7, roughness: 0.4 });
     const cx = (c.rect.x1 + c.rect.x2) / 2;
-    const o = box(1.3, 0.04, 1.3, m, cx, 2.97, c.cz, { cast: false }); g.add(o);
+    // плафон на потолке не ставим: сверху камера смотрит сквозь потолок, и он закрывал стену. Свет — от лампы кабинета
     return { m, cx };
   });
   const cabLight = new THREE.PointLight(0xfff4e0, 0, 7.5, 1.6);
@@ -932,12 +932,48 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (!zg) { zg = new THREE.Group(); zg.name = `zone:${it.zone}`; g.add(zg); zoneGroups.set(it.zone, zg); }
     zg.attach(it.o);
   }
+  // Силуэт зоны: вся её мебель одной лёгкой полупрозрачной сеткой (один вызов отрисовки, без теней и света).
+  // Виден, когда сама зона спрятана: из коридора видно, что в кабинете стоит, а не пустая коробка.
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.2, depthWrite: false });
+  const ghosts = new Map();
+  {
+    g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+    const m4 = new THREE.Matrix4();
+    for (const [name, zg] of zoneGroups) {
+      const arrays = [];
+      let n = 0;
+      zg.traverse((o) => {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+        const mt = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (mt && mt.transparent && mt.opacity < 0.6) return; // стекло и подсветка — не силуэт
+        const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        geo.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+        arrays.push(geo.attributes.position.array); n += geo.attributes.position.array.length;
+        geo.dispose();
+      });
+      if (!n) continue;
+      const pos = new Float32Array(n);
+      let off = 0;
+      for (const a of arrays) { pos.set(a, off); off += a.length; }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.computeBoundingSphere();
+      const gm = new THREE.Mesh(geo, ghostMat);
+      gm.visible = false; gm.renderOrder = 2;
+      g.add(gm); ghosts.set(name, gm);
+    }
+  }
   let zoneNow = '';
   /** Показать только свою зону: в кабинете — кабинет, в переговорной или зале — комнату, иначе общее пространство */
   function setZone(zone) {
     if (zone === zoneNow) return;
     zoneNow = zone;
-    for (const [name, zg] of zoneGroups) zg.visible = !zone || name === zone;
+    for (const [name, zg] of zoneGroups) {
+      zg.visible = !zone || name === zone;
+      const gh = ghosts.get(name);
+      if (gh) gh.visible = !zg.visible;
+    }
   }
 
   return {
