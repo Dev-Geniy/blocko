@@ -60,6 +60,20 @@ const URGENT_GAP = 60 * 60 * 1000; // одному человеку — не ч�
 const URGENT_DAY = 10; // от одного человека — не больше 10 в день
 const URGENT_MAX = 500;
 // Стук в кабинет и приглашения: knock — стучу, meet — зову в переговорную, come — зову к себе
+// партия за игровым столиком — для экрана чилл-зоны: только то, что видно зрителю
+const CAST_KINDS = ['chess', 'checkers', 'battleship', 'connect4', 'reversi'];
+const CAST_GAP = 250;
+const castName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+const small = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+/** Проверенная трансляция партии или null; off — партия закончилась */
+export function normCast(msg) {
+  if (msg && msg.off) return { off: true };
+  if (!msg || !CAST_KINDS.includes(msg.kind)) return null;
+  const board = String(msg.board || '');
+  if (board.length > 200 || !/^[.\w]*$/.test(board)) return null;
+  const n = msg.names && typeof msg.names === 'object' ? msg.names : {};
+  return { kind: msg.kind, table: small(msg.table, 9), ai: msg.ai === true, names: { 1: castName(n[1]), 2: castName(n[2]) }, turn: small(msg.turn, 3), winner: small(msg.winner, 3), waiting: msg.waiting === true, board };
+}
 const KNOCK_KINDS = ['knock', 'meet', 'come'];
 const KNOCK_ANS = ['in', 'later', 'go'];
 const KNOCK_GAP = 15 * 1000; // одному и тому же — не чаще раза в 15 секунд
@@ -417,6 +431,15 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       session.lastGameNo = t;
       const table = Math.max(0, Math.min(9, Math.floor(Number(msg.table) || 0)));
       return [{ to, msg: { t: 'gameNo', from: uid, name: displayName(uid), table } }];
+    }
+
+    if (msg.t === 'gameCast') {
+      const t = now();
+      const c = normCast(msg.cast);
+      if (!c) return err('bad', 'Непонятная партия.');
+      if (!c.off && t - (session.lastCast || 0) < CAST_GAP) return [];
+      session.lastCast = t;
+      return [{ to: 'all', msg: { t: 'gameCast', from: uid, cast: c } }];
     }
 
     if (msg.t === 'econ') return [{ to: 'self', msg: econMsg(uid) }];
