@@ -34,6 +34,9 @@ const once = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make());
 
 // На компьютере — «тканевые» материалы с мягким отливом, на телефоне — простые и быстрые
 const HQ = typeof matchMedia !== 'function' || !matchMedia('(pointer: coarse)').matches;
+// круглое пятно под ногами — только когда настоящие тени выключены (настройка графики)
+let BLOB = !HQ;
+export function setBlobShadows(on) { BLOB = !!on; }
 
 /** Мелкое плетение ткани: рельеф и неровный блеск, без картинок */
 function weave() {
@@ -705,8 +708,8 @@ export function animatePerson(g, t, state = 'idle', opts = {}) {
   const blink = (x) => (x >= 0 && x < 0.16 ? Math.sin((x / 0.16) * Math.PI) : 0);
   const close = Math.max(blink(bt), (ud.phase || 0) > 3 ? blink(bt - 0.28) : 0);
   P.eyes.scale.y = 1 - close * 0.88;
-  // круглое пятно под ногами — только без настоящих теней (телефоны): с тенями оно мерцало поверх силуэта
-  P.blob.visible = state !== 'bike' && !HQ;
+  // пятно под ногами — только без настоящих теней: с тенями оно мерцало поверх силуэта
+  P.blob.visible = state !== 'bike' && BLOB;
   // тень сжимается, когда ноги в воздухе, и вытягивается по шагу
   const air = Math.max(0, cur.pelvisY - PELVIS_Y) * 4;
   P.blob.scale.set(1 - air * 0.3, 1 + Math.abs(cur.hipL) * 0.25 - air * 0.3, 1);
