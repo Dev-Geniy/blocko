@@ -213,20 +213,20 @@ test('кресло в кабинете — только для хозяина к
   assert.equal(O.pickChair(chairs, 2, new Set([2])), -1, 'в чужой кабинет не пересаживают');
 });
 
-test('кабинет руководителя: стенды слева от стола, диван дальше у окна, библиотека напротив, плазма на южной стене напротив дивана', () => {
+test('кабинет руководителя: столик и диван у окна, книжный шкаф напротив, плазма на южной стене напротив дивана', () => {
   for (const n of ALL) {
     const p = O.officePlan(n);
     const c = p.cabins[0], pl = p.plasma, d = c.door, b = p.bossRoom, desk = p.desks[0];
     const R = (cx, cz, w, dd) => ({ x1: cx - w / 2, x2: cx + w / 2, z1: cz - dd / 2, z2: cz + dd / 2 });
     const inR = (r) => inside({ x: r.x1, z: r.z1 }, c.rect) && inside({ x: r.x2, z: r.z2 }, c.rect);
-    // стенды: по левую руку (к северу от стола), в ряд, не налезают друг на друга и на столик
+    // стендов нет: показатели — слайд на плазме
     const st = b.stands.map((s) => R(s.x, s.z, s.w, s.d));
-    st.forEach((r, k) => { assert.ok(inR(r), `стенд в кабинете (${n})`); assert.ok(r.z2 < desk.box.z1 - 1, 'стенд слева от стола'); if (k) assert.ok(!overlap(r, st[k - 1]), 'стенды не налезают'); });
-    assert.ok(Math.abs(b.stands[0].x - desk.seat.x) < 0.5, 'первый стенд у стола');
+    assert.strictEqual(st.length, 0, 'стенды переехали на плазму');
     const sideT = R(b.sideTable.x, b.sideTable.z, b.sideTable.w, b.sideTable.d);
-    for (const r of st) assert.ok(!overlap(r, sideT), 'столик не на стенде');
-    // диван: после стендов, у окна; шкафы напротив стола
-    assert.ok(p.cabSofa.x - p.cabSofa.len / 2 > st[2].x2, 'диван после стендов');
+    assert.ok(inR(sideT) && sideT.z2 < desk.box.z1 - 0.5, `столик в кабинете слева от стола (${n})`);
+    // диван у окна; один книжный шкаф напротив стола
+    assert.ok(p.cabSofa.x - p.cabSofa.len / 2 > sideT.x2 - 0.01, 'диван после столика');
+    assert.strictEqual(b.shelves.length, 1, 'один книжный шкаф');
     assert.ok(p.cabSofa.x + p.cabSofa.len / 2 < b.shelves[0].x - 0.3, 'диван не в шкафу');
     for (const sh of b.shelves) assert.ok(inR(R(sh.x, sh.z, 0.4, sh.w)), 'шкаф в кабинете');
     assert.ok(b.shelves.some((sh) => Math.abs(sh.z - desk.dz) < 0.01), 'библиотека напротив стола');

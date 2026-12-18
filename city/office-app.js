@@ -703,10 +703,10 @@ function paintWall() {
 function wallTap(h) {
   if (!h) return;
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
-  if (h.kind === 'plasma') { openFull('boss'); return; }
+  if (h.kind === 'slides') { slideTap(h.which, h.uv); return; }
+  if (h.kind === 'slideNav') { stepSlide(h.which, h.dir); return; }
   if (h.kind === 'relax') { openFull('chill'); return; }
   if (h.kind === 'show') { openShowWin(h.room); return; }
-  if (h.kind === 'stat') { openStat(h.k); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
     toast(h.kind === 'picture' ? 'Эту картину выбрал хозяин кабинета.' : h.kind === 'worldclock' ? 'Эти часы настроил хозяин кабинета. Свои часы с городами можно выбрать в «Обустроить кабинет».' : 'Это кабинет коллеги. В вашем кабинете на стене ваши задачи, заметки и рабочий день.');
@@ -718,8 +718,9 @@ function wallTap(h) {
   else if (h.kind === 'picture') openCabinetSetup();
   else if (h.kind === 'worldclock') { openCabinetSetup(); const el = $('cabClocks'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); }
 }
+const chairRay = new THREE.Raycaster();
 {
-  const ray = new THREE.Raycaster();
+  const ray = chairRay;
   const v2 = new THREE.Vector2();
   let down = null;
   canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
@@ -736,11 +737,11 @@ function wallTap(h) {
     const hit = ray.intersectObjects(r.wallHits, false).find((h) => shown(h.object));
     // только то, к чему герой подошёл: через весь этаж не нажимается
     // плазму видно с дивана через весь кабинет — её можно нажать издалека
-    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (/^(plasma|relax|show)$/.test(hit.object.userData.hit.kind) ? 14 : 6)) { wallTap(hit.object.userData.hit); return; }
+    if (hit && Math.hypot(hit.point.x - S.pos.x, hit.point.z - S.pos.z) < (/^(slides|slideNav|relax|show)$/.test(hit.object.userData.hit.kind) ? 16 : 6)) { wallTap({ ...hit.object.userData.hit, uv: hit.uv }); return; }
     // нажали на компьютер у стола рядом — садимся за него, если можно (как кнопка «Сесть за компьютер»)
     const desks = (r.desks || []).filter((d) => d.group && Math.hypot(d.x - S.pos.x, d.z - S.pos.z) < 4.5);
     const dh = desks.length ? ray.intersectObjects(desks.map((d) => d.group), true).find((h) => shown(h.object)) : null;
-    if (!dh) return;
+    if (!dh) { tapChair(r); return; }
     const dk = desks.find((x) => { for (let o = dh.object; o; o = o.parent) if (o === x.group) return true; return false; });
     const pa = dk ? placeActions('seat', { desk: dk }) : null;
     const sit = pa && pa.acts.find((a) => a.label === 'Сесть за компьютер');
@@ -749,6 +750,22 @@ function wallTap(h) {
   });
 }
 
+/** Нажали на кресло или диван рядом (не игровой пуф): садимся, как кнопкой «Сесть» */
+function tapChair(r) {
+  if (!r || r !== S.office || S.sitting || !r.chairs) return;
+  const pl = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(r.y + 0.45));
+  const pt = new THREE.Vector3();
+  if (!chairRay.ray.intersectPlane(pl, pt)) return;
+  let best = null, bd = 0.75;
+  for (const c of r.chairs) {
+    if (c.game != null || Math.hypot(c.x - S.pos.x, c.z - S.pos.z) > 8) continue;
+    const dd = Math.hypot(c.x - pt.x, c.z - pt.z);
+    if (dd < bd && r.zoneOf(c.x, c.z) === S.zone) { bd = dd; best = c; }
+  }
+  if (!best) return;
+  if (best.zone === 'cabinet' && !best.guest && (best.cab || 0) !== myCab()) { toast('Это кабинет руководителя проекта, сесть здесь может только он.'); return; }
+  sitChair(best);
+}
 /** Таблички на дверях: имя хозяина и лампочка статуса */
 function paintPlates() {
   const r = S.office, b = S.board || {};
@@ -1106,11 +1123,11 @@ function placeActions(type, near = {}) {
       name = 'Большой экран';
       if (sc.mode === 'banner') note = 'На экране баннер команды.';
       else if (sc.mode === 'video') note = 'На экране видео: играет без звука по кругу, пока вы рядом.';
-      else note = `Сейчас на экране вкладка «${tab ? tab.name : 'Главная'}», только просмотр. Работать с задачами — за компьютером.`;
-      acts.push(act('Смотреть на экран', openScreen, { main: true }));
-      acts.push(act('Во весь экран', () => openFull('hall')));
+      else note = `Сейчас на экране вкладка «${tab ? tab.name : 'Главная'}», только просмотр. Нажмите на задачу на экране — откроется крупно.`;
+      if (canSetScreen()) note += ` ${tr('Слайды переключаются стрелками по бокам экрана.')}`;
+      acts.push(act('Во весь экран', () => openFull('hall'), { main: true }));
       if (sc.mode === 'board') S.tabs.forEach((tb, i) => { if (i !== S.screenTab) acts.push(act(`Показать вкладку «${tb.name}»`, () => showTab(i))); });
-      if (canSetScreen()) acts.push(act('Что показывать на экране', openScreenSetup));
+      slideActs('hall', sc, acts);
       break;
     }
     case 'relax': {
@@ -1127,9 +1144,10 @@ function placeActions(type, near = {}) {
     case 'plasma': {
       const pc = plasmaCfg();
       name = 'Плазма';
-      note = pc.mode === 'video' ? 'Видео без звука по кругу. Во весь экран — со звуком.' : pc.mode === 'banner' ? 'На плазме баннер.' : 'На плазме главная вкладка проекта, только просмотр.';
+      note = pc.mode === 'video' ? 'Видео без звука по кругу. Во весь экран — со звуком.' : pc.mode === 'banner' ? 'На плазме баннер.' : pc.mode === 'stats' ? 'На плазме показатели проекта.' : 'На плазме главная вкладка проекта. Нажмите на задачу — откроется крупно.';
+      note += canSetPlasma() ? ` ${tr('Слайды переключаются стрелками по бокам плазмы.')}` : ` ${tr('Слайды переключает руководитель.')}`;
       acts.push(act('Во весь экран', () => openFull('boss'), { main: true }));
-      if (canSetPlasma()) acts.push(act('Что показывать', () => openScreenSetup('boss')));
+      slideActs('boss', pc, acts);
       break;
     }
     case 'seat': {
@@ -2707,17 +2725,17 @@ function openScreen() {
   const r = S.room;
   if (!r) return;
   const sc = screenCfg();
-  if (sc.mode === 'video') {
-    openSheet('Экран: видео', `<div class="aspect-video w-full rounded-xl overflow-hidden bg-black"><iframe class="w-full h-full" src="${esc(Dr().ytEmbed(sc.video).replace('controls=0', 'controls=1'))}" title="Видео на большом экране" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  if (sc.mode === 'video' && sc.video) {
+    openSheet('Экран: видео', `<div class="aspect-video w-full rounded-xl overflow-hidden bg-black"><iframe class="w-full h-full" src="${esc(Dr().ytEmbed(sc.video, sc.videos).replace('controls=0', 'controls=1'))}" title="Видео на большом экране" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
       <p class="mt-3 text-xs text-gray-500">Видео крутится на большом экране по кругу без звука. Здесь можно включить звук.</p>`);
     return;
   }
-  if (sc.mode === 'banner') {
+  if (sc.mode === 'banner' && sc.image) {
     openSheet('Экран: баннер', `<img alt="Баннер на большом экране" class="w-full rounded-xl border border-gray-200 dark:border-gray-800" src="${esc(sc.image)}" />`);
     return;
   }
   const tab = S.tabs[S.screenTab];
-  openSheet(`Экран: ${tab ? tab.name : 'Главная'}`, `<img alt="Доска вкладки на большом экране" class="w-full rounded-xl border border-gray-200 dark:border-gray-800" src="${r.canvas.toDataURL('image/png')}" />
+  openSheet(`Экран: ${tab ? tab.name : 'Главная'}`, `<img alt="Доска вкладки на большом экране" class="w-full rounded-xl border border-gray-200 dark:border-gray-800" src="${r.slides.hall.canvas.toDataURL('image/png')}" />
     <p class="mt-3 text-xs text-gray-500">Экран обновляется сам, пока вы в офисе. Менять задачи можно за компьютером на любом свободном столе.</p>`);
 }
 
@@ -2729,10 +2747,12 @@ function showTab(i) {
 
 // ---------- большой экран: доска, баннер или видео YouTube (настройка в документе доски: officeScreen) ----------
 const Dr = () => window.BlockoCityDrawers;
-const screenCfg = () => (Dr() ? Dr().normScreen(S.board && S.board.officeScreen) : { mode: 'board', image: '', video: '' });
+const NO_SCREEN = { mode: 'board', image: '', video: '', videos: [], stats: [] };
+// большой экран у входа: слайды доска → баннер → видео (как плазма, без показателей)
+const screenCfg = () => { const v = Dr() ? Dr().normPlasma(S.board && S.board.officeScreen) : NO_SCREEN; return v.mode === 'stats' ? { ...v, mode: 'board' } : v; };
 // плазма в кабинете руководителя: своя настройка в документе доски (bossScreen), меняет только руководитель
 const SCREEN_FIELD = { hall: 'officeScreen', boss: 'bossScreen', chill: 'chillScreen' };
-const plasmaCfg = () => (Dr() ? Dr().normScreen(S.board && S.board.bossScreen) : { mode: 'board', image: '', video: '' });
+const plasmaCfg = () => (Dr() ? Dr().normPlasma(S.board && S.board.bossScreen) : NO_SCREEN);
 // релакс-экран в чилл-зоне: только видео; пока никто не выбрал своё — лофи-радио
 const relaxCfg = () => ({ mode: 'video', image: '', video: (Dr() && Dr().relaxVideo(S.board && S.board.chillScreen)) || '' });
 // Звук релакс-видео. Для всех (настройка проекта): 'all' — звук видео вместо музыки, иначе — музыка.
@@ -2748,10 +2768,7 @@ function setChillMine(v) {
 }
 const cfgOf = (which) => (which === 'boss' ? plasmaCfg() : which === 'chill' ? relaxCfg() : screenCfg());
 /** В демо баннер с устройства живёт только в памяти (data:-ссылку база не примет) */
-const demoImg = (which) => {
-  const v = S.board && S.board[SCREEN_FIELD[which]];
-  return DEMO && S.demoBanners && S.demoBanners[which] && v && v.mode === 'banner' ? S.demoBanners[which] : '';
-};
+const demoImg = (which) => (DEMO && S.demoBanners && S.demoBanners[which]) || '';
 const canSetPlasma = () => DEMO || (!!S.uid && !!S.board && S.board.owner === S.uid);
 const canSetScreen = () => {
   if (DEMO) return true;
@@ -2760,20 +2777,30 @@ const canSetScreen = () => {
 };
 /** Экран в мире молчит, пока он сам открыт в окне или окно большое */
 const fullHides = (which) => !!(S.fullOn && (S.fullOn.big || S.fullOn.which === which));
+/** Ссылка на ролики экрана: плейлист по кругу, с управлением из страницы (пауза, когда ушли) */
+const slideEmbed = (c) => `${Dr().ytEmbed(c.video, c.videos)}&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+/**
+ * Видео на экране со слайдами: рядом — играет; ушли недалеко (по этажу) — пауза, вернулись — продолжает с того же места;
+ * ушли с этажа или слайд другой — плеер закрывается.
+ */
+function slideVideo(P, which, mesh, near, px, size) {
+  const r = S.office;
+  const c = cfgOf(which);
+  const has = !!(r && mesh && c.mode === 'video' && c.video && S.room === r);
+  const on = has && near && !S.atPc && !S.editing && !document.hidden && !fullHides(which);
+  if (on) { P.show(mesh, slideEmbed(c), px, size); P.render(camera); }
+  else if (has && P.on) P.park();
+  else if (!has && (P.on || P.parked)) P.hide();
+  const sl = r && r.slides && r.slides[which];
+  const key = which === 'boss' ? 'plasmaHole' : 'holeOn';
+  if (sl && r[key] !== on) { r[key] = on; sl.hole(on); }
+}
 function updateScreenVideo() {
   const r = S.office;
-  const sc = screenCfg();
-  const on = !!(r && r.screenMesh && sc.mode === 'video' && S.room === r && S.zone === 'open' && !S.atPc && !S.editing && !document.hidden && !fullHides('hall')
-    && Math.hypot(S.pos.x - r.screenSpot.x, S.pos.z - r.screenSpot.z) < 20);
-  if (on) { VIDEO.show(r.screenMesh, Dr().ytEmbed(sc.video), r.screenPx, r.screenSize); VIDEO.render(camera); }
-  else if (VIDEO.on) VIDEO.hide();
-  if (r && r.setScreenHole && r.holeOn !== on) { r.holeOn = on; r.setScreenHole(on); }
+  // большой экран у входа: играет, пока герой в общем пространстве рядом
+  slideVideo(VIDEO, 'hall', r && r.screenMesh, !!(r && S.zone === 'open' && Math.hypot(S.pos.x - r.screenSpot.x, S.pos.z - r.screenSpot.z) < 20), r && r.screenPx, r && r.screenSize);
   // плазма: видео играет, пока герой в кабинете руководителя
-  const pc = plasmaCfg();
-  const pOn = !!(r && r.plasmaMesh && pc.mode === 'video' && S.room === r && S.zone === 'c0' && !S.atPc && !S.editing && !document.hidden && !fullHides('boss'));
-  if (pOn) { PLASMA.show(r.plasmaMesh, Dr().ytEmbed(pc.video), r.plasmaPx, r.plasmaSize); PLASMA.render(camera); }
-  else if (PLASMA.on) PLASMA.hide();
-  if (r && r.setPlasmaHole && r.plasmaHole !== pOn) { r.plasmaHole = pOn; r.setPlasmaHole(pOn); }
+  slideVideo(PLASMA, 'boss', r && r.plasmaMesh, S.zone === 'c0', r && r.plasmaPx, r && r.plasmaSize);
   // релакс-экран: играет, пока герой в чилл-зоне
   const rc = relaxCfg();
   const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
@@ -2793,7 +2820,8 @@ function updateScreenVideo() {
   if (r && r.setRelaxHole && r.relaxHole !== rOn) { r.relaxHole = rOn; r.setRelaxHole(rOn); }
 }
 async function saveScreen(cfg, which = 'hall') {
-  const v = Dr().normScreen(cfg);
+  const v = Dr().normPlasma(cfg);
+  if (which === 'hall' && v.mode === 'stats') v.mode = 'board';
   if (!S.board) return;
   const field = SCREEN_FIELD[which];
   S.board[field] = v;
@@ -2803,108 +2831,252 @@ async function saveScreen(cfg, which = 'hall') {
     await db.collection('boards').doc(S.boardId).update({ [field]: v, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
   } catch (e) { toast('Не получилось сохранить настройку экрана. Проверьте права в проекте.'); }
 }
-function openScreenSetup(which = 'hall') {
-  const boss = which === 'boss';
-  const sc = cfgOf(which);
-  const opt = (id, icon, title, sub) => `<label class="flex items-start gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40">
-      <input type="radio" name="scrMode" value="${id}" class="mt-1 accent-blue-600" ${sc.mode === id ? 'checked' : ''} />
-      <i data-lucide="${icon}" class="w-5 h-5 mt-0.5 shrink-0 text-blue-600"></i>
-      <span class="min-w-0"><span class="block font-semibold">${title}</span><span class="block text-xs text-gray-500">${sub}</span></span></label>`;
-  openSheet(boss ? 'Что показывать на плазме' : 'Что показывать на большом экране', `<form id="scrForm" class="grid gap-2">
-    ${opt('board', 'kanban', 'Доска проекта', 'Задачи вкладки, как сейчас. Обновляется сама.')}
-    ${opt('banner', 'image', 'Баннер', 'Картинка с устройства: логотип, акция, правила офиса.')}
-    <div id="scrBanner" class="grid gap-2 pl-8">
-      ${sc.image ? `<img alt="Текущий баннер" src="${esc(sc.image)}" class="w-full max-h-32 object-cover rounded-lg border border-gray-200 dark:border-gray-700" />` : ''}
-      <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 w-fit"><i data-lucide="upload" class="w-4 h-4"></i><span id="scrFileName">${sc.image ? 'Заменить картинку' : 'Выбрать картинку'}</span><input id="scrFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" /></label>
-      <p class="text-xs text-gray-500">${boss ? 'Лучше картинка 16 : 9, например 1920 × 1080.' : 'Лучше широкая картинка 5 : 2, например 1600 × 640.'}</p>
+// ---------- слайды на плазме и большом экране: переключение, задача крупно, баннер с кадрированием, ролики, показатели ----------
+const SLIDE_TITLE = { board: 'Доска проекта', banner: 'Баннер', video: 'Видео', stats: 'Показатели' };
+const canSlides = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
+/** Соседний слайд (стрелки по бокам экрана). Меняет руководитель; у большого экрана — и редакторы */
+function stepSlide(which, dir) {
+  if (!canSlides(which)) { toast(which === 'boss' ? 'Слайды на плазме переключает руководитель.' : 'Слайды на экране переключают руководитель и редакторы.'); return; }
+  const c = cfgOf(which);
+  let mode = Dr().plasmaStep(c.mode, dir);
+  if (which === 'hall' && mode === 'stats') mode = Dr().plasmaStep(mode, dir);
+  saveScreen({ ...c, mode }, which);
+}
+/** Нажали на экран: задача — крупно; руководителю (редактору) — сменить картинку, ролики, показатели; остальным — во весь экран */
+function slideTap(which, uv) {
+  const r = S.office;
+  const c = cfgOf(which), can = canSlides(which);
+  if (c.mode === 'board') {
+    const id = r && r.slides ? r.slides[which].cardAt(uv) : '';
+    if (id) openCardView(id); else openFull(which);
+    return;
+  }
+  if (can && c.mode === 'banner') { pickBanner(which); return; }
+  if (can && c.mode === 'video') { openVideoSetup(which); return; }
+  if (can && c.mode === 'stats') { openStatsSetup(); return; }
+  if ((c.mode === 'banner' && !c.image && !demoImg(which)) || (c.mode === 'video' && !c.video)) { toast(which === 'boss' ? 'Руководитель ещё не выбрал, что здесь показать.' : 'Руководитель или редактор ещё не выбрал, что здесь показать.'); return; }
+  openFull(which);
+}
+/** Кнопки слайда в меню у экрана */
+function slideActs(which, c, acts) {
+  if (!canSlides(which)) return;
+  acts.push(act('Следующий слайд', () => stepSlide(which, 1)));
+  if (c.mode === 'banner') acts.push(act(c.image ? 'Сменить картинку' : 'Выбрать картинку', () => pickBanner(which)));
+  if (c.mode === 'video') acts.push(act('Ссылки на видео', () => openVideoSetup(which)));
+  if (c.mode === 'stats') acts.push(act('Какие показатели', openStatsSetup));
+}
+
+/** Задача с экрана — крупно, только просмотр: менять её можно за компьютером */
+function openCardView(id) {
+  const c = (S.cards || []).find((x) => String(x.id) === String(id));
+  if (!c) return;
+  const users = (S.board && S.board.users) || {};
+  const col = ((S.board && S.board.columns) || []).find((x) => String(x.id) === String(c.columnId));
+  const tags = (Array.isArray(c.tags) ? c.tags : []).map(String);
+  const who = tags.filter((t) => /^tag_user_/.test(t)).map((t) => (users[t.slice(9)] || {}).name).filter(Boolean);
+  const tagName = new Map(((S.board && S.board.tags) || []).filter((t) => t && t.id).map((t) => [String(t.id), t]));
+  const topics = tags.filter((t) => !/^tag_user_/.test(t) && tagName.get(t)).map((t) => tagName.get(t));
+  const due = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(c.dueDate || ''));
+  // описание бывает HTML из редактора доски: показываем только текст
+  const descText = (() => { const d = document.createElement('div'); d.innerHTML = String(c.description || '').replace(/<(br|\/p|\/div|\/li)>/gi, '\n$&'); return (d.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); })();
+  const list = Array.isArray(c.checklist) ? c.checklist.filter((i) => i && i.text) : [];
+  const comments = Array.isArray(c.comments) ? c.comments.filter((x) => x && x.text).slice(-5) : [];
+  const chip = (t, cls) => `<span class="inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-medium ${cls}">${t}</span>`;
+  openSheet(c.title || tr('Без названия'), `<div class="grid gap-3">
+    <div class="flex flex-wrap gap-1.5">
+      ${col ? chip(`<i data-lucide="columns-3" class="w-3.5 h-3.5"></i>${esc(col.name || '')}`, 'bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300') : ''}
+      ${due ? chip(`<i data-lucide="calendar" class="w-3.5 h-3.5"></i>${due[3]}.${due[2]}.${due[1]}`, 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300') : ''}
+      ${who.map((n) => chip(`<i data-lucide="user-round" class="w-3.5 h-3.5"></i>${esc(n)}`, 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300')).join('')}
+      ${topics.map((t) => chip(esc(t.name || ''), 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300')).join('')}
     </div>
-    ${opt('video', 'youtube', 'Видео с YouTube', boss ? 'Крутится по кругу без звука, со звуком — во весь экран.' : 'Крутится по кругу без звука: презентация, история компании.')}
-    <div id="scrVideo" class="pl-8"><input id="scrUrl" type="url" inputmode="url" placeholder="Ссылка на ролик YouTube" value="${sc.video ? `https://youtu.be/${esc(sc.video)}` : ''}" class="w-full h-10 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-sm" /></div>
-    <p id="scrErr" class="hidden text-sm text-red-600"></p>
-    <button id="scrSave" type="submit" class="mt-2 h-11 rounded-xl bg-blue-600 text-white font-semibold">Показать на экране</button>
-  </form>`);
-  const form = $('scrForm'), err = $('scrErr');
-  const fail = (t) => { err.textContent = t; err.classList.remove('hidden'); };
-  const pick = (m) => { const el = form.querySelector(`input[value=${m}]`); if (el) el.checked = true; };
-  $('scrFile').addEventListener('change', () => { const f = $('scrFile').files[0]; if (f) { $('scrFileName').textContent = f.name.slice(0, 40); pick('banner'); } });
-  $('scrUrl').addEventListener('input', () => pick('video'));
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    err.classList.add('hidden');
-    const mode = (form.querySelector('input[name=scrMode]:checked') || {}).value || 'board';
-    const next = { ...sc, mode };
-    if (mode === 'video') {
-      const id = Dr().ytId($('scrUrl').value);
-      if (!id) return fail('Не похоже на ссылку YouTube. Скопируйте адрес ролика из браузера.');
-      next.video = id;
-    }
-    if (mode === 'banner') {
-      const f = $('scrFile').files[0];
-      if (f) {
-        if (f.size > 16 * 1024 * 1024) return fail('Картинка больше 16 МБ.');
-        const btn = $('scrSave'); btn.disabled = true; btn.textContent = 'Загружаем…';
-        try {
-          if (DEMO || !window.BlockoBilling) next.image = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(f); });
-          else next.image = (await window.BlockoBilling.uploadImage(f, { kind: 'background', boardId: S.boardId })).url;
-        } catch (e) { btn.disabled = false; btn.textContent = 'Показать на экране'; return fail(e && e.message ? e.message : 'Не получилось загрузить картинку.'); }
+    ${descText ? `<div class="whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-200 max-h-[40vh] overflow-auto">${esc(descText)}</div>` : `<p class="text-sm text-gray-500">${tr('Описания нет.')}</p>`}
+    ${list.length ? `<div><div class="text-xs font-semibold text-gray-500 mb-1">${tr('Чек-лист')} · ${list.filter((i) => i.isCompleted).length}/${list.length}</div><ul class="grid gap-1">${list.slice(0, 20).map((i) => `<li class="flex items-start gap-2 text-sm"><i data-lucide="${i.isCompleted ? 'check-square' : 'square'}" class="w-4 h-4 mt-0.5 shrink-0 ${i.isCompleted ? 'text-green-600' : 'text-gray-400'}"></i><span class="${i.isCompleted ? 'line-through text-gray-400' : ''}">${esc(i.text)}</span></li>`).join('')}</ul></div>` : ''}
+    ${comments.length ? `<div><div class="text-xs font-semibold text-gray-500 mb-1">${tr('Комментарии')}</div><div class="grid gap-1.5">${comments.map((x) => `<div class="text-sm rounded-lg bg-gray-50 dark:bg-gray-800/60 p-2"><span class="font-semibold">${esc((x.user && x.user.name) || '')}</span> ${esc(x.text)}</div>`).join('')}</div></div>` : ''}
+    <p class="text-xs text-gray-500">${tr('Только просмотр. Изменить задачу можно за компьютером на любом свободном столе.')}</p>
+  </div>`);
+}
+
+/** Баннер: сразу выбор файла, потом кадр под размер экрана (перетащить, приблизить) — и на экран */
+function pickBanner(which) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.addEventListener('change', () => { const f = inp.files && inp.files[0]; if (f) openCrop(which, f); });
+  inp.click();
+}
+const SLIDE_PX = { boss: { w: 1920, h: 1080 }, hall: { w: 2400, h: 960 } };
+function openCrop(which, file) {
+  if (file.size > 40 * 1024 * 1024) { toast('Картинка больше 40 МБ.'); return; }
+  const out = SLIDE_PX[which] || SLIDE_PX.boss;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Этот файл не открывается как картинка. Подойдут PNG, JPG, WebP, GIF.'); };
+  img.onload = () => {
+    openSheet(which === 'boss' ? 'Баннер на плазме' : 'Баннер на большом экране', `<div class="grid gap-3">
+      <div id="cropBox" class="relative w-full overflow-hidden rounded-xl bg-black touch-none select-none cursor-grab" style="aspect-ratio:${out.w}/${out.h}">
+        <img id="cropImg" alt="" draggable="false" src="${url}" style="position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none" />
+      </div>
+      <label class="flex items-center gap-3 text-sm"><i data-lucide="zoom-out" class="w-4 h-4 text-gray-500"></i><input id="cropZoom" type="range" min="1" max="4" step="0.01" value="1" class="grow accent-blue-600" /><i data-lucide="zoom-in" class="w-4 h-4 text-gray-500"></i></label>
+      <p class="text-xs text-gray-500">${tr('Перетащите картинку, чтобы выбрать кадр. Ползунок или колесо мыши — приблизить.')}</p>
+      <p id="cropErr" class="hidden text-sm text-red-600"></p>
+      <button id="cropSave" type="button" class="h-11 rounded-xl bg-blue-600 text-white font-semibold">${tr('Поставить на экран')}</button>
+    </div>`);
+    const box = $('cropBox'), im = $('cropImg'), zoom = $('cropZoom');
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    let z = 1, ox = 0, oy = 0;
+    const dims = () => { const bw = box.clientWidth, bh = box.clientHeight; return { bw, bh, s: Math.max(bw / iw, bh / ih) * z }; };
+    const clamp = () => { const { bw, bh, s } = dims(); ox = Math.min(0, Math.max(bw - iw * s, ox)); oy = Math.min(0, Math.max(bh - ih * s, oy)); };
+    const paint = () => { clamp(); const { s } = dims(); im.style.width = `${iw}px`; im.style.height = `${ih}px`; im.style.transform = `translate(${ox}px,${oy}px) scale(${s})`; };
+    { const { bw, bh, s } = dims(); ox = (bw - iw * s) / 2; oy = (bh - ih * s) / 2; }
+    paint();
+    const setZoom = (nz, cx, cy) => {
+      const { bw, bh, s } = dims();
+      const px = cx == null ? bw / 2 : cx, py = cy == null ? bh / 2 : cy;
+      const ix = (px - ox) / s, iy = (py - oy) / s;
+      z = Math.max(1, Math.min(4, nz));
+      const s2 = dims().s;
+      ox = px - ix * s2; oy = py - iy * s2;
+      zoom.value = String(z);
+      paint();
+    };
+    zoom.addEventListener('input', () => setZoom(Number(zoom.value)));
+    box.addEventListener('wheel', (e) => { e.preventDefault(); const rc = box.getBoundingClientRect(); setZoom(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rc.left, e.clientY - rc.top); }, { passive: false });
+    box.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      box.setPointerCapture(e.pointerId);
+      box.classList.add('cursor-grabbing');
+      const st = { x: e.clientX, y: e.clientY, ox, oy };
+      const move = (ev) => { ox = st.ox + ev.clientX - st.x; oy = st.oy + ev.clientY - st.y; paint(); };
+      const up = () => { box.removeEventListener('pointermove', move); box.removeEventListener('pointerup', up); box.removeEventListener('pointercancel', up); box.classList.remove('cursor-grabbing'); };
+      box.addEventListener('pointermove', move); box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+    });
+    $('cropSave').addEventListener('click', async () => {
+      const btn = $('cropSave'), err = $('cropErr');
+      const { bw, bh, s } = dims();
+      const cv = document.createElement('canvas'); cv.width = out.w; cv.height = out.h;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#000'; cx.fillRect(0, 0, out.w, out.h);
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, -ox / s, -oy / s, bw / s, bh / s, 0, 0, out.w, out.h);
+      URL.revokeObjectURL(url);
+      btn.disabled = true; btn.textContent = tr('Загружаем…');
+      const c = cfgOf(which);
+      try {
+        if (DEMO || !window.BlockoBilling) {
+          S.demoBanners = { ...(S.demoBanners || {}), [which]: cv.toDataURL('image/jpeg', 0.9) };
+          S.board[SCREEN_FIELD[which]] = { ...c, mode: 'banner', image: 'https://demo.blocko.cloud/banner' };
+          drawScreen(); renderPlace(true);
+        } else {
+          const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9));
+          if (!blob) throw new Error(tr('Не получилось подготовить картинку.'));
+          const res = await window.BlockoBilling.uploadImage(new File([blob], 'banner.jpg', { type: 'image/jpeg' }), { kind: 'background', boardId: S.boardId });
+          await saveScreen({ ...c, mode: 'banner', image: res.url }, which);
+        }
+        closeSheet();
+        toast(which === 'boss' ? 'Баннер на плазме.' : 'Баннер на экране.');
+      } catch (e) {
+        btn.disabled = false; btn.textContent = tr('Поставить на экран');
+        err.textContent = e && e.message ? e.message : tr('Не получилось загрузить картинку.'); err.classList.remove('hidden');
       }
-      if (!next.image) return fail('Выберите картинку.');
-    }
-    if (DEMO && mode === 'banner' && next.image.startsWith('data:')) {
-      S.demoBanners = { ...(S.demoBanners || {}), [which]: next.image };
-      S.board[SCREEN_FIELD[which]] = { ...next, image: 'https://demo.blocko.cloud/banner' };
-      drawScreen(); renderPlace(true);
-    } else await saveScreen(next, which);
+    });
+  };
+  img.src = url;
+}
+
+/** Ролики YouTube: одна или несколько ссылок, играют по очереди и по кругу */
+function openVideoSetup(which) {
+  const c = cfgOf(which);
+  const row = (v) => `<div class="flex gap-2" data-vrow><input type="url" inputmode="url" placeholder="${tr('Ссылка на ролик YouTube')}" value="${v ? `https://youtu.be/${esc(v)}` : ''}" class="grow h-10 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 text-sm" />
+    <button type="button" data-vdel class="h-10 w-10 shrink-0 grid place-items-center rounded-lg border border-gray-200 dark:border-gray-700 text-gray-500 hover:text-red-600" title="${tr('Убрать')}" aria-label="${tr('Убрать')}"><i data-lucide="x" class="w-4 h-4"></i></button></div>`;
+  openSheet(which === 'boss' ? 'Видео на плазме' : 'Видео на большом экране', `<form id="vidForm" class="grid gap-2">
+    <div id="vidRows" class="grid gap-2">${(c.videos.length ? c.videos : ['']).map(row).join('')}</div>
+    <button id="vidAdd" type="button" class="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600 text-sm font-medium w-fit"><i data-lucide="plus" class="w-4 h-4"></i>${tr('Добавить ещё ссылку')}</button>
+    <p class="text-xs text-gray-500">${tr('Ролики играют без звука по очереди и по кругу. Со звуком и кнопкой «следующий» — во весь экран.')}</p>
+    <p id="vidErr" class="hidden text-sm text-red-600"></p>
+    <div class="flex gap-2 mt-1"><button type="submit" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">${tr('Показать на экране')}</button>
+      ${c.video ? `<button id="vidFull" type="button" class="h-11 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">${tr('Во весь экран')}</button>` : ''}</div>
+  </form>`);
+  const rows = $('vidRows');
+  const bindDel = () => rows.querySelectorAll('[data-vdel]').forEach((b) => { b.onclick = () => { if (rows.children.length > 1) b.closest('[data-vrow]').remove(); else b.closest('[data-vrow]').querySelector('input').value = ''; }; });
+  bindDel();
+  $('vidAdd').addEventListener('click', () => {
+    if (rows.children.length >= Dr().VIDEOS_MAX) { toast(`${tr('Не больше')} ${Dr().VIDEOS_MAX} ${tr('роликов')}.`); return; }
+    rows.insertAdjacentHTML('beforeend', row('')); icons(); bindDel();
+    rows.lastElementChild.querySelector('input').focus();
+  });
+  if ($('vidFull')) $('vidFull').addEventListener('click', () => { closeSheet(); openFull(which); });
+  $('vidForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const vals = [...rows.querySelectorAll('input')].map((i) => i.value.trim()).filter(Boolean);
+    const ids = vals.map((v) => Dr().ytId(v));
+    const err = $('vidErr');
+    if (ids.some((x) => !x)) { err.textContent = tr('Не похоже на ссылку YouTube. Скопируйте адрес ролика из браузера.'); err.classList.remove('hidden'); return; }
+    if (!ids.length) { err.textContent = tr('Добавьте хотя бы одну ссылку.'); err.classList.remove('hidden'); return; }
+    await saveScreen({ ...cfgOf(which), mode: 'video', videos: ids, video: ids[0] }, which);
     closeSheet();
-    if (boss) toast(mode === 'video' ? 'Видео на плазме.' : mode === 'banner' ? 'Баннер на плазме.' : 'На плазме доска проекта.');
-    else toast(mode === 'video' ? 'Видео на экране. Подойдите ближе — оно начнёт играть.' : mode === 'banner' ? 'Баннер на экране.' : 'На экране снова доска проекта.');
+    toast(ids.length > 1 ? 'Ролики на экране: играют по очереди и по кругу.' : 'Видео на экране.');
+  });
+}
+
+/** Показатели на плазме: руководитель выбирает, какие видны всем в кабинете */
+const STAT_PICK = [
+  ['doing', 'В работе', 'Задачи в колонках вроде «В работе»'],
+  ['doneWeek', 'Выполнено за 7 дней', 'Карточки, попавшие в «Готово» за неделю'],
+  ['overdue', 'Просрочено', 'Срок прошёл, а задача не в «Готово»'],
+  ['open', 'Открытых задач', 'Всё, что ещё не в «Готово»'],
+  ['people', 'Специалистов в работе', 'У кого сейчас есть задачи в работе'],
+  ['team', 'Команда', 'По людям: в работе, сделано за неделю и доля в срок'],
+  ['plan', 'План недели', 'Пункты, которые вы пишете сами'],
+];
+function openStatsSetup() {
+  const c = plasmaCfg();
+  openSheet('Показатели на плазме', `<form id="stForm" class="grid gap-2">
+    ${STAT_PICK.map(([k, t, n]) => `<label class="flex items-start gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 cursor-pointer has-[:checked]:border-blue-500 has-[:checked]:bg-blue-50 dark:has-[:checked]:bg-blue-950/40">
+      <input type="checkbox" value="${k}" class="mt-1 accent-blue-600" ${c.stats.includes(k) ? 'checked' : ''} />
+      <span class="min-w-0"><span class="block font-semibold">${tr(t)}</span><span class="block text-xs text-gray-500">${tr(n)}</span></span></label>`).join('')}
+    <div class="flex gap-2 mt-2"><button type="submit" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">${tr('Сохранить')}</button>
+      <button id="stPlan" type="button" class="h-11 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">${tr('План недели')}</button></div>
+  </form>`);
+  $('stPlan').addEventListener('click', openPlanSetup);
+  $('stForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const stats = [...$('stForm').querySelectorAll('input:checked')].map((i) => i.value);
+    await saveScreen({ ...plasmaCfg(), mode: 'stats', stats }, 'boss');
+    closeSheet(); toast('Показатели на плазме.');
   });
 }
 
 function drawScreen() {
   const r = S.office, tab = S.tabs[S.screenTab];
-  if (!r || !tab || S.room !== r) return;
-  const columns = ((S.board && S.board.columns) || []).filter((c) => String(c.spaceId || 'default') === tab.id);
-  // плазма руководителя: доска — всегда главная вкладка проекта
-  if (r.setPlasma) {
-    const pc = demoImg('boss') ? { mode: 'banner', image: demoImg('boss') } : plasmaCfg();
-    const main = S.tabs[0];
-    r.setPlasma(pc.mode === 'board' ? { mode: 'board', columns: ((S.board && S.board.columns) || []).filter((c) => String(c.spaceId || 'default') === (main ? main.id : 'default')), cards: S.cards } : pc);
-  }
+  if (!r || !tab || S.room !== r || !r.slides) return;
+  drawPlasma();
   refreshFull();
   drawBoss();
-  const sc = demoImg('hall') ? { mode: 'banner', image: demoImg('hall') } : screenCfg();
-  if (sc.mode !== 'board' && r.setScreen) { r.setScreen(sc); return; }
-  if (r.setScreen) r.setScreen({ mode: 'board' });
-  r.drawBoard(columns, S.cards);
+  const sc = screenCfg();
+  r.slides.hall.set({ ...sc, image: demoImg('hall') || sc.image, can: canSetScreen(), columns: tabColumns(tab.id), cards: S.cards, users: (S.board && S.board.users) || {}, tab: S.tabs.length > 1 ? tab.name : '' });
+}
+const tabColumns = (id) => ((S.board && S.board.columns) || []).filter((c) => String(c.spaceId || 'default') === id);
+/** Плазма руководителя: доска — всегда главная вкладка проекта */
+function drawPlasma() {
+  const r = S.office;
+  if (!r || !r.slides || !S.board) return;
+  const pc = plasmaCfg();
+  const main = S.tabs[0];
+  r.slides.boss.set({ ...pc, image: demoImg('boss') || pc.image, can: canSetPlasma(), columns: tabColumns(main ? main.id : 'default'), cards: S.cards, users: S.board.users || {},
+    face: pc.mode === 'stats' && BW() ? BW().faces({ board: S.board, cards: S.cards }) : null });
 }
 
-// ---------- кабинет руководителя: логотип за спиной и стенды аналитики ----------
+// ---------- кабинет руководителя: логотип за спиной (показатели — слайд плазмы) ----------
 const BW = () => window.BlockoBossWall;
 function drawBoss() {
   const r = S.office;
-  if (!r || !r.drawStats || !BW() || !S.board) return;
+  if (!r || !r.drawLogo || !BW() || !S.board) return;
   r.drawLogo(BW().logoFace(S.board));
-  r.drawStats(BW().faces({ board: S.board, cards: S.cards }));
-}
-const STAT_HELP = [
-  '«В работе» — задачи в колонках вроде «В работе». «Выполнено» — карточки, попавшие в «Готово» за последние 7 дней. Специалисты — у кого сейчас есть задачи в работе. Просрочено — срок прошёл, а задача не в «Готово».',
-  'У каждого: направление (самый частый тег его задач), сколько задач в работе, сколько сделано за 7 дней и какая доля из них — в срок. Задачи и специальности у всех разные, поэтому сравнивайте человека с ним самим неделю к неделе.',
-];
-/** Стенд крупно; «План недели» руководитель пишет прямо здесь */
-function openStat(k) {
-  const r = S.office;
-  if (!r || !r.statCanvases) return;
-  if (k === 2 && canSetPlasma()) { openPlanSetup(); return; }
-  const img = r.statCanvases[k].toDataURL('image/png');
-  openSheet(['Сводка', 'Команда', 'План недели'][k] || 'Стенд', `<img alt="Стенд аналитики" class="w-full rounded-xl" src="${img}" />
-    <p class="mt-3 text-xs text-gray-500">${k === 2 ? 'План недели пишет руководитель проекта.' : STAT_HELP[k]}</p>`);
 }
 function openPlanSetup() {
   const cur = BW() ? BW().normPlan(S.board && S.board.weekPlan) : { text: '' };
   openSheet('План недели', `<form id="wpForm" class="grid gap-2">
     <textarea id="wpText" rows="7" maxlength="${BW() ? BW().PLAN_MAX : 600}" placeholder="Каждый пункт с новой строки" class="w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3 text-sm">${esc(cur.text)}</textarea>
-    <p class="text-xs text-gray-500">Виден только на стенде в вашем кабинете. На стенде помещается шесть пунктов.</p>
+    <p class="text-xs text-gray-500">Виден на плазме в вашем кабинете, на слайде «Показатели».</p>
     <button type="submit" class="mt-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
   </form>`);
   $('wpForm').addEventListener('submit', async (ev) => {
@@ -2912,7 +3084,7 @@ function openPlanSetup() {
     const text = $('wpText').value.trim().slice(0, BW() ? BW().PLAN_MAX : 600);
     const me = (((S.board && S.board.users) || {})[S.uid] || {}).name || '';
     S.board.weekPlan = { text, by: me, at: Date.now() };
-    drawBoss(); closeSheet(); toast('План недели на стенде.');
+    drawPlasma(); closeSheet(); toast('План недели на плазме.');
     if (DEMO || !S.boardId) return;
     try { await db.collection('boards').doc(S.boardId).update({ weekPlan: { text, by: me, at: firebase.firestore.FieldValue.serverTimestamp() }, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
     catch (e) { toast('Не получилось сохранить план. Проверьте интернет.'); }
@@ -2982,7 +3154,8 @@ function openFull(which) {
   if (!r) return;
   closeFull();
   const live = /^show:/.test(which);
-  const sc = live ? { mode: 'live' } : demoImg(which) ? { mode: 'banner', image: demoImg(which) } : cfgOf(which);
+  const sc0 = live ? { mode: 'live' } : cfgOf(which);
+  const sc = sc0.mode === 'banner' && demoImg(which) ? { ...sc0, image: demoImg(which) } : sc0;
   const el = document.createElement('div');
   el.id = 'cityFull';
   el.className = 'city-full is-big';
@@ -2990,17 +3163,18 @@ function openFull(which) {
   const win = el.firstElementChild;
   win.setAttribute('aria-label', live ? 'Показ во весь экран' : which === 'boss' ? 'Плазма во весь экран' : which === 'chill' ? 'Релакс-видео во весь экран' : 'Большой экран во весь экран');
   let inner;
-  if (sc.mode === 'video') {
-    const src = Dr().ytEmbed(sc.video).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', '') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
+  if (sc.mode === 'video' && sc.video) {
+    const src = Dr().ytEmbed(sc.video, sc.videos).replace('mute=1', 'mute=0').replace('controls=0', 'controls=1').replace('&disablekb=1', '') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
     inner = `<iframe src="${esc(src)}" title="Видео" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   } else if (live) inner = '<video autoplay playsinline muted></video>';
-  else if (sc.mode === 'banner') inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
+  else if (sc.mode === 'banner' && sc.image) inner = `<img alt="Баннер" src="${esc(sc.image)}" />`;
+  else if (sc.mode !== 'board' && r.slides && r.slides[which]) inner = `<img alt="${esc(tr(SLIDE_TITLE[sc.mode] || ''))}" src="${r.slides[which].canvas.toDataURL('image/png')}" />`;
   else inner = '<canvas aria-label="Доска проекта"></canvas>';
   const b = (id, icon, label, title) => `<button type="button" data-full="${id}" title="${title || label}" aria-label="${title || label}"><i data-lucide="${icon}"></i>${label ? `<span>${label}</span>` : ''}</button>`;
   win.innerHTML = `<div class="city-full-head" data-full="drag">
       <span class="city-full-title">${live ? esc(`${tr('Показ')}: ${showWho(S.showView[which.slice(5)] ? S.showView[which.slice(5)].uid : '')}`) : FULL_TITLE[which] || ''}</span>
       ${sc.mode === 'video' || live ? b('pause', 'pause', '', 'Пауза') : ''}
-      ${canSetFor(which) ? b('setup', 'settings-2', 'Что показывать') : ''}
+      ${canSetFor(which) && (which === 'chill' || /^(banner|video|stats)$/.test(sc.mode)) ? b('setup', 'settings-2', which === 'chill' ? 'Что показывать' : sc.mode === 'banner' ? 'Сменить картинку' : sc.mode === 'video' ? 'Ссылки на видео' : 'Какие показатели') : ''}
       ${b('size', 'minimize-2', '', 'Уменьшить окно')}
       ${b('exit', 'x', '', 'Закрыть')}
     </div>
@@ -3020,7 +3194,7 @@ function openFull(which) {
     if (f.big) { const s = fullSaved(); fullPlace(fullClamp(s && !fullIsBig(s) ? s : fullSmall())); } else fullPlace(fullBig());
   });
   const st = win.querySelector('[data-full=setup]');
-  if (st) st.addEventListener('click', () => { closeFull(); if (which === 'chill') openRelaxSetup(); else openScreenSetup(which); });
+  if (st) st.addEventListener('click', () => { closeFull(); if (which === 'chill') openRelaxSetup(); else if (sc.mode === 'banner') pickBanner(which); else if (sc.mode === 'video') openVideoSetup(which); else openStatsSetup(); });
   const ps = win.querySelector('[data-full=pause]');
   if (ps) ps.addEventListener('click', () => fullPlay(!S.fullOn.playing));
   // перетащить за шапку, растянуть за угол; пока тянем, видео не перехватывает мышь
@@ -3996,7 +4170,7 @@ $('cityGuestBtn').addEventListener('click', openGuestInvite);
 
 function startDemo() {
   // Для проверки демо из консоли: только в демо, без доступа к данным
-  window.BlockoOfficeDemo = { cam, games, onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet };
+  window.BlockoOfficeDemo = { cam, games, onRoom, openNewTask, joinMeet, openMeetPlan, S, tower, sitAt, closePc, goOffice, goLobby, rideTo, openFloors, teleport, renderPlace, buildOffice, drawers: () => drawers, openCabinetSetup, wallTap, paintWall, closeSheet, drawScreen, stepSlide };
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';

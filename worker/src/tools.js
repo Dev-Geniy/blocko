@@ -450,8 +450,8 @@ export const TOOLS = [
   },
   {
     name: 'set_office_screen', title: 'Большой экран или плазма в офисе', readOnly: false,
-    description: 'Что показывать в Blocko Office: на большом экране в общем зале (screen: hall, по умолчанию) или на плазме в кабинете руководителя (screen: boss, меняет только владелец проекта) или на релакс-экране в чилл-зоне (screen: chill, только video). Режимы: доска проекта (board), баннер-картинка по https-ссылке (banner) или ролик YouTube по кругу без звука (video).',
-    inputSchema: S({ board_id: BOARD, mode: { type: 'string', enum: ['board', 'banner', 'video'] }, screen: { type: 'string', enum: ['hall', 'boss', 'chill'], description: 'hall — большой экран (по умолчанию), boss — плазма руководителя, chill — релакс-экран в чилл-зоне (только video)' }, image_url: STR('для banner: https-ссылка на картинку'), youtube_url: STR('для video: ссылка на ролик YouTube') }, ['board_id', 'mode']),
+    description: 'Что показывать в Blocko Office: на большом экране в общем зале (screen: hall, по умолчанию) или на плазме в кабинете руководителя (screen: boss, меняет только владелец проекта) или на релакс-экране в чилл-зоне (screen: chill, только video). Экраны показывают слайды; mode — какой слайд сейчас: доска проекта (board), баннер-картинка по https-ссылке (banner), ролик YouTube по кругу без звука (video) или — только на плазме — показатели проекта (stats).',
+    inputSchema: S({ board_id: BOARD, mode: { type: 'string', enum: ['board', 'banner', 'video', 'stats'] }, screen: { type: 'string', enum: ['hall', 'boss', 'chill'], description: 'hall — большой экран (по умолчанию), boss — плазма руководителя, chill — релакс-экран в чилл-зоне (только video)' }, image_url: STR('для banner: https-ссылка на картинку'), youtube_url: STR('для video: ссылка на ролик YouTube') }, ['board_id', 'mode']),
     async run(ctx, a) {
       const { uid } = ctx;
       const { boardId, board, db } = await access(ctx, a.board_id, 'write');
@@ -468,6 +468,9 @@ export const TOOLS = [
       const field = boss ? 'bossScreen' : 'officeScreen';
       const prev = board[field] && typeof board[field] === 'object' ? board[field] : {};
       const v = { mode: 'board', image: typeof prev.image === 'string' ? prev.image : '', video: typeof prev.video === 'string' ? prev.video : '' };
+      // слайды экрана: список роликов и показатели плазмы сохраняются, если их уже настроили на сайте
+      if (Array.isArray(prev.videos)) v.videos = prev.videos.filter((x) => typeof x === 'string').slice(0, 10);
+      if (Array.isArray(prev.stats)) v.stats = prev.stats.filter((x) => typeof x === 'string').slice(0, 10);
       if (a.mode === 'banner') {
         const url = String(a.image_url || v.image || '');
         if (!/^https:\/\/[^\s"'<>]{4,600}$/.test(url)) throw err('invalid-argument', 'Нужна https-ссылка на картинку.');
@@ -475,8 +478,9 @@ export const TOOLS = [
       } else if (a.mode === 'video') {
         const id = youtubeId(a.youtube_url || v.video);
         if (!id) throw err('invalid-argument', 'Нужна ссылка на ролик YouTube.');
-        v.mode = 'video'; v.video = id;
-      } else if (a.mode !== 'board') throw err('invalid-argument', 'mode: board, banner или video.');
+        v.mode = 'video'; v.video = id; v.videos = [id];
+      } else if (a.mode === 'stats' && boss) v.mode = 'stats';
+      else if (a.mode !== 'board') throw err('invalid-argument', boss ? 'mode: board, banner, video или stats.' : 'mode: board, banner или video.');
       await db.update(`boards/${boardId}`, { [field]: v, updatedAt: FV.serverTimestamp() });
       const what = v.mode === 'video' ? 'видео YouTube' : v.mode === 'banner' ? 'баннер' : 'доску проекта';
       await log(db, boardId, board, uid, `Показал(а) ${boss ? 'на плазме в кабинете руководителя' : 'на большом экране офиса'} ${what}`, 'monitor');

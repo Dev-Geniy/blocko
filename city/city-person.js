@@ -705,7 +705,8 @@ export function animatePerson(g, t, state = 'idle', opts = {}) {
   const blink = (x) => (x >= 0 && x < 0.16 ? Math.sin((x / 0.16) * Math.PI) : 0);
   const close = Math.max(blink(bt), (ud.phase || 0) > 3 ? blink(bt - 0.28) : 0);
   P.eyes.scale.y = 1 - close * 0.88;
-  P.blob.visible = state !== 'bike';
+  // круглое пятно под ногами — только без настоящих теней (телефоны): с тенями оно мерцало поверх силуэта
+  P.blob.visible = state !== 'bike' && !HQ;
   // тень сжимается, когда ноги в воздухе, и вытягивается по шагу
   const air = Math.max(0, cur.pelvisY - PELVIS_Y) * 4;
   P.blob.scale.set(1 - air * 0.3, 1 + Math.abs(cur.hipL) * 0.25 - air * 0.3, 1);

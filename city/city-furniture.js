@@ -85,10 +85,12 @@ export function tv(w = 1.6) {
 /** Открытый стеллаж: задняя стенка, бока, полки, на полках книги корешками наружу (front — к +z) */
 export function bookshelf(w = 1.2) {
   const H = 1.9, D = 0.35, t = 0.035, wood = mat(C.woodLight), back = mat(C.woodDark);
+  // детали не перекрываются и не делят общих граней: задник и цоколь — между боковинами, крышка — поверх них
+  // и чуть шире (иначе совпадающие плоскости мерцают)
   const parts = [
-    block(w, H, t, back, 0, 0, -D / 2 + t / 2),
-    block(t, H, D, wood, -w / 2 + t / 2, 0, 0), block(t, H, D, wood, w / 2 - t / 2, 0, 0),
-    block(w, t, D, wood, 0, H - t, 0), block(w, 0.08, D, wood, 0, 0, 0),
+    block(w - t * 2, H - t - 0.08, t, back, 0, 0.08, -D / 2 + t / 2),
+    block(t, H - t, D, wood, -w / 2 + t / 2, 0, 0), block(t, H - t, D, wood, w / 2 - t / 2, 0, 0),
+    block(w + 0.02, t, D + 0.02, wood, 0, H - t, 0.01), block(w - t * 2, 0.08, D - 0.01, wood, 0, 0, 0.005),
   ];
   const levels = [0.08, 0.52, 0.96, 1.4];
   for (const y of levels.slice(1)) parts.push(block(w - t * 2, t, D - t, wood, 0, y - t, t / 2));

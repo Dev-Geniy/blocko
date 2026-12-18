@@ -1,6 +1,7 @@
 // Видео YouTube на большом экране офиса. iframe стоит за 3D-холстом и повторяет положение экрана
 // (как CSS3DRenderer в three.js, только для одного объекта). Люди и мебель перед экраном его закрывают.
-// iframe создаётся, только когда герой рядом с экраном, и удаляется, когда ушёл: ролик не грузится зря.
+// iframe создаётся, только когда герой рядом с экраном. Отошёл недалеко — park(): ролик на паузе и спрятан,
+// вернулся — играет дальше с того же места. Ушёл совсем — hide(): iframe удаляется, ролик не грузится зря.
 
 const eps = (v) => (Math.abs(v) < 1e-10 ? 0 : v);
 
@@ -13,6 +14,7 @@ export function createScreenVideo(THREE, canvas) {
   dom.appendChild(camEl);
   canvas.parentNode.insertBefore(dom, canvas);
 
+  let parked = false;
   let frame = null, box = null, url = '', target = null, px = { w: 1280, h: 512 }, size = { w: 6, h: 2.4 };
   const m = new THREE.Matrix4(), sc = new THREE.Matrix4();
 
@@ -36,9 +38,19 @@ export function createScreenVideo(THREE, canvas) {
       camEl.appendChild(box);
     }
     dom.style.display = '';
+    if (parked) { parked = false; post('playVideo'); }
+  }
+
+  /** Пауза без закрытия: iframe остаётся, слой спрятан */
+  function park() {
+    if (!frame || parked) return;
+    parked = true;
+    post('pauseVideo');
+    dom.style.display = 'none';
   }
 
   function hide() {
+    parked = false;
     if (!target && !frame) return;
     target = null;
     if (box) box.remove();
@@ -47,7 +59,7 @@ export function createScreenVideo(THREE, canvas) {
   }
 
   function render(camera) {
-    if (!target || !frame) return;
+    if (!target || !frame || parked) return;
     const w = dom.clientWidth, h = dom.clientHeight;
     const fov = camera.projectionMatrix.elements[5] * h / 2;
     dom.style.perspective = `${fov}px`;
@@ -66,5 +78,5 @@ export function createScreenVideo(THREE, canvas) {
     if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
   }
 
-  return { show, hide, render, post, get on() { return !!target; } };
+  return { show, hide, park, render, post, get on() { return !!target && !parked; }, get parked() { return parked; } };
 }

@@ -206,3 +206,26 @@ test('большой экран: ссылка YouTube и безопасные н
   assert.strictEqual(D.normScreen({ mode: 'banner', image: 'https://x.com/a.png"onerror=1' }).mode, 'board');
   assert.ok(D.ytEmbed('dQw4w9WgXcQ').includes('loop=1&playlist=dQw4w9WgXcQ'));
 });
+
+test('плазма руководителя: слайды, список роликов, показатели', () => {
+  const P = D.normPlasma(null);
+  assert.strictEqual(P.mode, 'board');
+  assert.deepStrictEqual(P.videos, []);
+  assert.ok(P.stats.includes('doing') && P.stats.length > 3);
+  // старый формат: video — первый ролик
+  assert.deepStrictEqual(D.normPlasma({ mode: 'video', video: 'https://youtu.be/dQw4w9WgXcQ' }).videos, ['dQw4w9WgXcQ']);
+  // баннер без картинки остаётся слайдом-заготовкой
+  assert.strictEqual(D.normPlasma({ mode: 'banner' }).mode, 'banner');
+  assert.strictEqual(D.normPlasma({ mode: 'evil' }).mode, 'board');
+  const v = D.normPlasma({ mode: 'video', videos: ['dQw4w9WgXcQ', 'https://youtu.be/jfKfPfyJRdk', 'dQw4w9WgXcQ', 'javascript:1'] });
+  assert.deepStrictEqual(v.videos, ['dQw4w9WgXcQ', 'jfKfPfyJRdk']);
+  assert.strictEqual(v.video, 'dQw4w9WgXcQ');
+  assert.strictEqual(D.normPlasma({ videos: Array.from({ length: 30 }, (_, i) => `abcdefghi${String(i).padStart(2, '0')}`) }).videos.length, D.VIDEOS_MAX);
+  assert.deepStrictEqual(D.normPlasma({ stats: ['team', 'hack', 'doing'] }).stats, ['doing', 'team']);
+  assert.deepStrictEqual(D.normPlasma({ stats: [] }).stats, []);
+  assert.strictEqual(D.normPlasma({ image: 'http://x.com/a.png' }).image, '');
+  assert.strictEqual(D.plasmaStep('board', 1), 'banner');
+  assert.strictEqual(D.plasmaStep('stats', 1), 'board');
+  assert.strictEqual(D.plasmaStep('board', -1), 'stats');
+  assert.ok(D.ytEmbed('dQw4w9WgXcQ', ['dQw4w9WgXcQ', 'jfKfPfyJRdk']).includes('playlist=dQw4w9WgXcQ,jfKfPfyJRdk'));
+});
