@@ -1845,7 +1845,8 @@ function buildOffice() {
   if (S.office) { for (const d of S.office.desks) setDeskTag(d, ''); S.office.dispose(); }
   const name = Office.officeOf(S.board).name;
   // кабинетов столько, сколько мест: не помещаются — этаж становится больше
-  // этаж внутри может быть больше здания снаружи: здание не растёт, с улицы ничего не видно (пока вы на этаже, башня спрятана)
+  // здание снаружи — по размеру этажа: башня растёт вместе с командой, этаж не свисает над нижними этажами
+  { const pl = Office.officePlan(S.seats); world.resizeTower(pl.W, pl.D); }
   S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
   S.myDesk = null;
   updateCabins();
