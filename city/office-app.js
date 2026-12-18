@@ -705,7 +705,6 @@ function wallTap(h) {
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.kind === 'slides') { slideTap(h.which, h.uv); return; }
   if (h.kind === 'slideNav') { stepSlide(h.which, h.dir); return; }
-  if (h.kind === 'relax') { openFull('chill'); return; }
   if (h.kind === 'show') { openShowWin(h.room); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
@@ -1139,6 +1138,7 @@ function placeActions(type, near = {}) {
       if (chillShared() === 'all') acts.push(act(S.chillMine === 'mute' ? 'Включить звук у себя' : 'Выключить звук у себя', () => setChillMine(S.chillMine === 'mute' ? '' : 'mute')));
       else acts.push(act(S.chillMine === 'video' ? 'Выключить звук у себя' : 'Звук только мне', () => setChillMine(S.chillMine === 'video' ? '' : 'video')));
       acts.push(act('Во весь экран', () => openFull('chill')));
+      if (chillSlides().length > 1) acts.push(act(chillSlideNow().id === 'video' ? 'Смотреть партию' : 'Следующий слайд', () => stepSlide('chill', 1)));
       break;
     }
     case 'plasma': {
@@ -1327,7 +1327,8 @@ function onRoom(m) {
     p.live = true; p.walk = null;
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
   }
-  if (m.t === 'leave') { const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.heardBy.delete(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
+  if (m.t === 'gameCast') { gotCast(m.from, m.cast); return; }
+  if (m.t === 'leave') { S.casts.delete(m.id); drawChill(); const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.heardBy.delete(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
   if (m.t === 'voice' && voice && m.id !== S.uid) voice.setPeer(m.id, m);
   if (m.t === 'hear' && m.id !== S.uid) S.heardBy.set(m.id, new Set(Array.isArray(m.ids) ? m.ids : []));
   if (m.t === 'show' || m.t === 'showStop') onShowMsg(m);
@@ -2590,6 +2591,7 @@ function games() {
     standUp: () => standUp(),
     onPlaying: (on) => gameBreak(on),
     onTables: () => { S.gamesVer = (S.gamesVer || 0) + 1; renderPlace(); },
+    onCast: (c) => castGame(c),
   });
   return gamesUi;
 }
@@ -2803,8 +2805,10 @@ function updateScreenVideo() {
   slideVideo(PLASMA, 'boss', r && r.plasmaMesh, S.zone === 'c0', r && r.plasmaPx, r && r.plasmaSize);
   // релакс-экран: играет, пока герой в чилл-зоне
   const rc = relaxCfg();
-  const rOn = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
+  const rNear = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
     && Math.hypot(S.pos.x - r.relaxSpot.x, S.pos.z - r.relaxSpot.z) < 16);
+  // на экране партия: видео на паузе и спрятано, вернулись к видео — играет дальше
+  const rOn = rNear && chillSlideNow().id === 'video';
   const rSound = rOn && chillVideoSound();
   S.relaxSound = rSound;
   if (rOn) {
@@ -2816,8 +2820,9 @@ function updateScreenVideo() {
       const t = performance.now();
       if (vol !== S.relaxVol || t - (S.relaxVolAt || 0) > 3000) { S.relaxVol = vol; S.relaxVolAt = t; RELAX.post('unMute'); RELAX.post('setVolume', [vol]); }
     } else S.relaxVol = -1;
-  } else if (RELAX.on) RELAX.hide();
-  if (r && r.setRelaxHole && r.relaxHole !== rOn) { r.relaxHole = rOn; r.setRelaxHole(rOn); }
+  } else if (RELAX.on && rNear) RELAX.park();
+  else if (!rNear && (RELAX.on || RELAX.parked)) RELAX.hide();
+  if (r && r.slides && r.relaxHole !== rOn) { r.relaxHole = rOn; r.slides.chill.hole(rOn); }
 }
 async function saveScreen(cfg, which = 'hall') {
   const v = Dr().normPlasma(cfg);
@@ -2831,11 +2836,86 @@ async function saveScreen(cfg, which = 'hall') {
     await db.collection('boards').doc(S.boardId).update({ [field]: v, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
   } catch (e) { toast('Не получилось сохранить настройку экрана. Проверьте права в проекте.'); }
 }
+// ---------- экран чилл-зоны: релакс-видео и партии за игровыми столиками ----------
+// Кто играет, рассылает комнате, что на доске (без ходов и кораблей); у каждого зрителя свой слайд: видео или партия.
+// Стрелки появляются, только когда кто-то играет. Партия без новостей 45 секунд — пропадает.
+S.casts = new Map();
+S.chillSlide = 'video';
+const CAST_FRESH = 45000, CAST_BEAT = 15000;
+const GAME_TITLE = { chess: 'Шахматы', checkers: 'Шашки', battleship: 'Морской бой', connect4: 'Четыре в ряд', reversi: 'Реверси' };
+/** Своя партия изменилась (null — встали из-за столика): рассказать комнате, не чаще 3 раз в секунду */
+function castGame(c) {
+  S.myCast = c;
+  if (c) S.casts.set(S.uid || 'me', { cast: c, at: Date.now() });
+  else S.casts.delete(S.uid || 'me');
+  drawChill();
+  if (DEMO || GUEST) return;
+  clearTimeout(S.castTimer);
+  const go = () => { S.castAt = Date.now(); castSend({ t: 'gameCast', cast: S.myCast || { off: true } }); };
+  const wait = 350 - (Date.now() - (S.castAt || 0));
+  if (wait > 0 && c) S.castTimer = setTimeout(go, wait); else go();
+}
+setInterval(() => {
+  // своя партия идёт — напоминаем комнате (кто пришёл позже, тоже увидит); чужие старые — убираем
+  if (S.myCast && !DEMO && !GUEST && Date.now() - (S.castAt || 0) > CAST_BEAT) { S.castAt = Date.now(); castSend({ t: 'gameCast', cast: S.myCast }); }
+  if (S.myCast) S.casts.set(S.uid || 'me', { cast: S.myCast, at: Date.now() });
+  const old = [...S.casts.entries()].filter(([, v]) => Date.now() - v.at > CAST_FRESH).map(([k]) => k);
+  if (old.length) { old.forEach((k) => S.casts.delete(k)); drawChill(); }
+}, 5000);
+const castSend = (msg) => { if (room.api && S.live) room.api.send(msg); };
+function gotCast(from, c) {
+  if (!from || from === S.uid) return;
+  if (!c || c.off) S.casts.delete(from); else S.casts.set(from, { cast: c, at: Date.now() });
+  drawChill();
+}
+/** Слайды экрана чилл-зоны: видео и по одной партии на столик (вдвоём оба игрока шлют одно и то же) */
+function chillSlides() {
+  const by = new Map();
+  for (const v of S.casts.values()) {
+    if (Date.now() - v.at > CAST_FRESH) continue;
+    const t = v.cast.table, cur = by.get(t);
+    if (!cur || v.at > cur.at) by.set(t, v);
+  }
+  return [{ id: 'video' }, ...[...by.entries()].sort((a, b) => a[0] - b[0]).map(([t, v]) => ({ id: `t${t}`, cast: v.cast }))];
+}
+function chillSlideNow() {
+  const list = chillSlides();
+  return list.find((x) => x.id === S.chillSlide) || list[0];
+}
+function stepChill(dir) {
+  const list = chillSlides();
+  if (list.length < 2) { toast('Сейчас никто не играет. Когда сядут за игровой столик, партию можно будет смотреть здесь.'); S.chillSlide = 'video'; drawChill(); return; }
+  const i = Math.max(0, list.findIndex((x) => x.id === chillSlideNow().id));
+  S.chillSlide = list[(i + (dir < 0 ? list.length - 1 : 1)) % list.length].id;
+  drawChill(); renderPlace(true);
+}
+function drawChill() {
+  const r = S.office;
+  if (!r || !r.slides || !r.slides.chill) return;
+  const list = chillSlides(), cur = chillSlideNow(), index = list.indexOf(cur);
+  if (cur.id !== S.chillSlide) S.chillSlide = cur.id;
+  if (cur.id === 'video') {
+    r.slides.chill.set({ mode: 'video', videos: [relaxCfg().video].filter(Boolean), can: list.length > 1, caption: 'Релакс-видео', index, count: list.length });
+    return;
+  }
+  const c = cur.cast, nm = c.names || {};
+  r.slides.chill.set({ mode: 'game', game: c, can: true, caption: `${tr(GAME_TITLE[c.kind] || 'Игра')}: ${nm[1] || ''} — ${nm[2] || tr('ждём соперника')}`, index, count: list.length });
+}
+/** Нажали на экран чилл-зоны: на видео — выбрать ролик и звук; на партии — смотреть её крупно (если она общая) */
+function chillTap() {
+  const cur = chillSlideNow();
+  if (cur.id === 'video') { openRelaxSetup(); return; }
+  const c = cur.cast;
+  if (!c.ai && games() && !DEMO) { gamesUi.openTable(c.table); return; }
+  toast(c.ai ? 'Партия с ИИ: следите за ней на экране.' : 'Партия идёт за игровым столиком.');
+}
+
 // ---------- слайды на плазме и большом экране: переключение, задача крупно, баннер с кадрированием, ролики, показатели ----------
 const SLIDE_TITLE = { board: 'Доска проекта', banner: 'Баннер', video: 'Видео', stats: 'Показатели' };
 const canSlides = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
 /** Соседний слайд (стрелки по бокам экрана). Меняет руководитель; у большого экрана — и редакторы */
 function stepSlide(which, dir) {
+  if (which === 'chill') { stepChill(dir); return; }
   if (!canSlides(which)) { toast(which === 'boss' ? 'Слайды на плазме переключает руководитель.' : 'Слайды на экране переключают руководитель и редакторы.'); return; }
   const c = cfgOf(which);
   let mode = Dr().plasmaStep(c.mode, dir);
@@ -2844,6 +2924,7 @@ function stepSlide(which, dir) {
 }
 /** Нажали на экран: задача — крупно; руководителю (редактору) — сменить картинку, ролики, показатели; остальным — во весь экран */
 function slideTap(which, uv) {
+  if (which === 'chill') { chillTap(); return; }
   const r = S.office;
   const c = cfgOf(which), can = canSlides(which);
   if (c.mode === 'board') {
@@ -3049,6 +3130,7 @@ function drawScreen() {
   const r = S.office, tab = S.tabs[S.screenTab];
   if (!r || !tab || S.room !== r || !r.slides) return;
   drawPlasma();
+  drawChill();
   refreshFull();
   drawBoss();
   const sc = screenCfg();

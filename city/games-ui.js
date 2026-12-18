@@ -148,6 +148,7 @@
       if (c && c.net && c.doc && c.doc.status === 'open' && c.doc.a === o.uid) gameRef(c.id).delete().catch(() => {});
       stopCur();
       S.cur = null; S.puz = null; S.mode = null; S.table = -1;
+      if (o.onCast) o.onCast(null);
       if (o.onPlaying) o.onPlaying(false);
     }
 
@@ -241,6 +242,7 @@
     }
     function menu() {
       stopCur();
+      if (S.cur && o.onCast) o.onCast(null);
       S.cur = null; S.puz = null; S.mode = 'menu';
       const off = o.gamesOff && o.gamesOff();
       const boss = o.isBoss && o.isBoss();
@@ -482,6 +484,19 @@
       ].join('');
       const side = `<p class="gm-status${tone}" aria-live="polite">${escText(line)}</p>${score}${duelInfo(c, st)}<div class="gm-col">${btns}</div>${!c.me && c.net ? '<p class="gm-hint">Вы смотрите партию</p>' : ''}`;
       frame(title(c.kind), vs, playLayout(c.kind, board, side), '', true);
+      if (o.onCast && (!c.net || c.me)) o.onCast(castOf(c, st, { 1: c.net ? names[1] : (o.myName() || 'Коллега'), 2: names[2] }, waiting ? 0 : actor, done ? winner || 3 : 0, waiting));
+    }
+    /**
+     * Партия для экрана чилл-зоны: только то, что видно зрителю (корабли не показываются), без ходов и истории.
+     * board — строка: шахматы — 64 знака (заглавные — белые, «.» — пусто), шашки — 64 цифры,
+     * морской бой — 200 знаков: выстрелы первого игрока, потом второго («.», m — мимо, h — ранил, s — потопил).
+     */
+    function castOf(c, st, names, turn, winner, waiting) {
+      let board = '';
+      if (c.kind === 'chess' && st.chess) board = st.chess.board().map((row) => row.map((p) => (p ? (p.color === 'w' ? p.type.toUpperCase() : p.type) : '.')).join('')).join('');
+      else if (c.kind === 'battleship') board = [1, 2].map((k) => Array.from({ length: 100 }, (_, i) => st.shots[k].get(i) || '.').join('')).join('');
+      else if (Array.isArray(st.board)) board = st.board.join('');
+      return { kind: c.kind, table: S.table, ai: !c.net, names, turn, winner, waiting: !!waiting, board };
     }
     /** Подсказка в колонке справа: кто каким цветом, счёт кораблей */
     function duelInfo(c, st) {

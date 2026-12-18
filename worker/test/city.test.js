@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createCityLogic } from '../src/city.js';
+import { createCityLogic, normCast } from '../src/city.js';
 import Server from '../src/city-econ.js';
 
 const Site = createRequire(import.meta.url)('../../city/city-econ.js');
@@ -563,4 +563,22 @@ test('игры: подсел к ожидающему и выбрал ИИ — о
   assert.deepEqual(out, [{ to: 'u1', msg: { t: 'gameNo', from: 'u2', name: 'Борис', table: 2 } }]);
   assert.deepEqual(await r.send(b.s, { t: 'gameNo', to: 'u1', table: 2 }), []); // не чаще раза в 3 секунды
   assert.equal(self(await r.send(a.s, { t: 'gameNo', to: 'u1', table: 1 }))[0].code, 'bad');
+});
+
+test('экран чилл-зоны: трансляция партии — только проверенные поля', async () => {
+  const r = setupRoom();
+  await r.join('u1');
+  const b = await r.join('u2');
+  const cast = { kind: 'chess', table: 1, ai: true, names: { 1: 'Борис', 2: 'ИИ · Средний' }, turn: 1, winner: 0, board: 'rnbqkbnr' + 'p'.repeat(8) + '.'.repeat(32) + 'P'.repeat(8) + 'RNBQKBNR', extra: 'x' };
+  const out = await r.send(b.s, { t: 'gameCast', cast });
+  assert.equal(out[0].to, 'all');
+  assert.equal(out[0].msg.from, 'u2');
+  assert.equal(out[0].msg.cast.extra, undefined);
+  assert.equal(out[0].msg.cast.board.length, 64);
+  assert.deepEqual(await r.send(b.s, { t: 'gameCast', cast }), []); // не чаще 4 раз в секунду
+  assert.equal(normCast({ kind: 'poker' }), null);
+  assert.equal(normCast({ kind: 'chess', board: '<script>' }), null);
+  assert.equal(normCast({ kind: 'chess', table: 99, names: { 1: 'x'.repeat(90) } }).table, 9);
+  assert.equal(normCast({ kind: 'chess', names: { 1: 'x'.repeat(90) } }).names[1].length, 40);
+  assert.deepEqual(normCast({ off: true }), { off: true });
 });

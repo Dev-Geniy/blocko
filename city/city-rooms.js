@@ -1027,7 +1027,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   }
   const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
   // над релакс-экраном (верх экрана — 2 м): вывеска с зазором, не впритык
-  chillSign2.position.set(kcx, Math.max(2.3, plan.relax.y + plan.relax.h / 2 + 0.55), kwz + 0.08); g.add(chillSign2);
+  chillSign2.position.set(kcx, Math.max(2.3, plan.relax.y + plan.relax.h / 2 + 0.66), kwz + 0.08); g.add(chillSign2);
 
   // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
   const rx = plan.relax;
@@ -1049,14 +1049,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.add(box(rx.w + 0.08, rx.h + 0.08, 0.05, rxDark, rx.x, rx.y, rx.z + 0.02));
   const rxScreen = new THREE.Mesh(new THREE.PlaneGeometry(rx.w, rx.h), rxMat);
   rxScreen.position.set(rx.x, rx.y, rx.z + 0.05);
-  rxScreen.userData.hit = { kind: 'relax' };
-  g.add(rxScreen); wallHits.push(rxScreen);
+  g.add(rxScreen); // картинку и нажатия даёт slideScreen ниже (слайды: видео и партии)
   // низкая тумба под экраном
   const rxOak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
   g.add(block(3.0, 0.42, 0.38, rxOak, rx.x, 0, rx.z + 0.22));
   g.add(block(3.02, 0.03, 0.4, mat(0x27272a), rx.x, 0.42, rx.z + 0.22));
   wall(rx.x, rx.z + 0.22, 3.0, 0.38);
-  function setRelaxHole(on) { rxScreen.material = on ? holeMat : rxMat; }
 
   // растения: по углам зоны перед экраном и вдоль окон над входом (проход вдоль окон свободен)
   const wk = plan.work;
@@ -1236,20 +1234,20 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     cap.position.set(cx, cy + h / 2 + (which === 'hall' ? 0.26 : 0.17), cz);
     parent.add(cap);
     let capKey = '';
-    function drawCaption(mode) {
-      const key = `${mode}:${window.BlockoI18n ? window.BlockoI18n.lang : ''}`;
+    /** Подпись над экраном: название слайда и точки — какой из скольких */
+    function drawCaption(label0, i, count) {
+      const key = `${label0}:${i}:${count}:${window.BlockoI18n ? window.BlockoI18n.lang : ''}`;
       if (key === capKey) return;
       capKey = key;
       const c2 = capK.ctx, c = capK.c;
       c2.clearRect(0, 0, c.width, c.height);
       c2.fillStyle = 'rgba(15,23,42,0.9)'; c2.beginPath(); c2.roundRect(4, 4, c.width - 8, c.height - 8, 44); c2.fill();
-      const i = Math.max(0, slides.indexOf(mode));
       c2.font = `600 40px ${BF}`; c2.textBaseline = 'middle'; c2.textAlign = 'left';
-      const label = tr(SLIDE_NAME[mode] || '');
-      const dotsW = slides.length * 30, tw = Math.min(c2.measureText(label).width, c.width - dotsW - 140);
-      const x0 = (c.width - (tw + 40 + dotsW)) / 2;
+      const label = tr(label0);
+      const dotsW = count > 1 ? count * 30 : 0, tw = Math.min(c2.measureText(label).width, c.width - dotsW - 140);
+      const x0 = (c.width - (tw + (dotsW ? 40 : 0) + dotsW)) / 2;
       c2.fillStyle = '#f8fafc'; c2.fillText(cut(c2, label, tw + 1), x0, c.height / 2 + 2);
-      slides.forEach((s, k) => {
+      if (count > 1) Array.from({ length: count }).forEach((s, k) => {
         c2.fillStyle = k === i ? '#d4b06a' : 'rgba(148,163,184,0.45)';
         c2.beginPath(); c2.arc(x0 + tw + 40 + k * 30 + 9, c.height / 2, k === i ? 10 : 8, 0, Math.PI * 2); c2.fill();
       });
@@ -1411,6 +1409,83 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       tex.needsUpdate = true;
     }
 
+    // партия за игровым столиком: доска слева, кто играет и чей ход — справа (что видно зрителю)
+    const GAME_NAME = { chess: 'Шахматы', checkers: 'Шашки', battleship: 'Морской бой', connect4: 'Четыре в ряд', reversi: 'Реверси' };
+    const PIECE = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+    function game(gm) {
+      const nm = gm.names || {};
+      frame(GAME_NAME[gm.kind] || 'Игра', `${tr('Столик')} ${(gm.table || 0) + 1}${gm.ai ? ` · ${tr('с ИИ')}` : ''}`);
+      const b = String(gm.board || '');
+      const top = 150, size = LH - top - 60;
+      let x0 = 64;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (gm.kind === 'chess' || gm.kind === 'checkers' || gm.kind === 'reversi') {
+        const cell = size / 8;
+        for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+          const dark = (r + c) % 2 === 1;
+          ctx.fillStyle = gm.kind === 'reversi' ? '#166534' : dark ? (gm.kind === 'chess' ? '#b58863' : '#6b4f3a') : (gm.kind === 'chess' ? '#f0d9b5' : '#e9dcc4');
+          ctx.fillRect(x0 + c * cell, top + r * cell, cell, cell);
+          if (gm.kind === 'reversi') { ctx.strokeStyle = '#14532d'; ctx.lineWidth = 2; ctx.strokeRect(x0 + c * cell, top + r * cell, cell, cell); }
+          const v = b[r * 8 + c] || '.';
+          const cx2 = x0 + c * cell + cell / 2, cy2 = top + r * cell + cell / 2;
+          if (gm.kind === 'chess' && v !== '.') {
+            const white = v === v.toUpperCase();
+            ctx.font = `${Math.round(cell * 0.8)}px "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", serif`;
+            ctx.lineWidth = 5; ctx.strokeStyle = white ? '#1f2937' : '#f8fafc'; ctx.fillStyle = white ? '#ffffff' : '#111827';
+            ctx.strokeText(PIECE[v.toLowerCase()] || '', cx2, cy2 + cell * 0.05); ctx.fillText(PIECE[v.toLowerCase()] || '', cx2, cy2 + cell * 0.05);
+          } else if (gm.kind !== 'chess' && v !== '0' && v !== '.') {
+            const n = Number(v), light = gm.kind === 'reversi' ? n === 2 : n === 1 || n === 2;
+            ctx.fillStyle = light ? '#f8fafc' : '#111827'; ctx.strokeStyle = light ? '#94a3b8' : '#475569'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(cx2, cy2, cell * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            if (gm.kind === 'checkers' && (n === 2 || n === 4)) { ctx.strokeStyle = '#d4b06a'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(cx2, cy2, cell * 0.22, 0, Math.PI * 2); ctx.stroke(); }
+          }
+        }
+        x0 += size;
+      } else if (gm.kind === 'battleship') {
+        // два поля: куда стрелял каждый игрок (корабли не видны, только попадания)
+        const fs = (size - 70) , cell = Math.min(fs / 10, (LW * 0.62 - 40) / 20);
+        [0, 1].forEach((k) => {
+          const gx = x0 + k * (cell * 10 + 40), gy = top + 50;
+          ctx.fillStyle = '#94a3b8'; ctx.font = `500 30px ${BF}`; ctx.textAlign = 'left';
+          ctx.fillText(cut(ctx, `${tr('Стреляет')} ${nm[k + 1] || ''}`, cell * 10), gx, top + 18);
+          for (let i = 0; i < 100; i++) {
+            const v = b[k * 100 + i] || '.', x = gx + (i % 10) * cell, y = gy + Math.floor(i / 10) * cell;
+            ctx.fillStyle = v === 's' ? '#7f1d1d' : v === 'h' ? '#dc2626' : '#1e3a5f';
+            ctx.fillRect(x + 2, y + 2, cell - 4, cell - 4);
+            if (v === 'm') { ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(x + cell / 2, y + cell / 2, cell * 0.12, 0, Math.PI * 2); ctx.fill(); }
+          }
+        });
+        x0 += cell * 20 + 40;
+      } else if (gm.kind === 'connect4') {
+        const cell = Math.min(size / 6, (LW * 0.55) / 7);
+        ctx.fillStyle = '#1d4ed8'; ctx.beginPath(); ctx.roundRect(x0, top, cell * 7, cell * 6, 24); ctx.fill();
+        for (let i = 0; i < 42; i++) {
+          const v = b[i] || '0';
+          ctx.fillStyle = v === '1' ? '#ef4444' : v === '2' ? '#facc15' : '#0f172a';
+          ctx.beginPath(); ctx.arc(x0 + (i % 7) * cell + cell / 2, top + Math.floor(i / 7) * cell + cell / 2, cell * 0.38, 0, Math.PI * 2); ctx.fill();
+        }
+        x0 += cell * 7;
+      }
+      // справа: игроки и чей ход
+      const sx = x0 + 70, sw = LW - sx - 64;
+      const COLOR = { chess: ['белые', 'чёрные'], checkers: ['белые', 'чёрные'], reversi: ['чёрные', 'белые'] }[gm.kind];
+      ctx.textAlign = 'left';
+      [1, 2].forEach((p, k) => {
+        const y = top + 60 + k * 150;
+        const on = !gm.winner && !gm.waiting && gm.turn === p, won = gm.winner === p;
+        ctx.fillStyle = on || won ? 'rgba(212,176,106,0.16)' : 'rgba(30,41,59,0.72)';
+        ctx.beginPath(); ctx.roundRect(sx, y - 50, sw, 120, 20); ctx.fill();
+        ctx.fillStyle = won ? '#4ade80' : on ? '#d4b06a' : '#f8fafc'; ctx.font = `700 44px ${BF}`;
+        ctx.fillText(cut(ctx, nm[p] || (p === 2 && gm.waiting ? tr('ждём соперника') : ''), sw - 48), sx + 28, y);
+        ctx.fillStyle = '#94a3b8'; ctx.font = `500 28px ${BF}`;
+        ctx.fillText(cut(ctx, won ? tr('победа') : on ? tr('ходит') : COLOR ? tr(COLOR[k]) : '', sw - 48), sx + 28, y + 44);
+      });
+      ctx.fillStyle = '#94a3b8'; ctx.font = `500 30px ${BF}`;
+      const line = gm.waiting ? 'Ждём соперника за столиком' : gm.winner === 3 ? 'Ничья' : gm.winner ? 'Партия окончена' : 'Идёт партия';
+      ctx.fillText(cut(ctx, tr(line), sw), sx + 4, top + 400);
+      tex.needsUpdate = true;
+    }
+
     let bannerUrl = '', bannerImg = null, key = '';
     function cover(img) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1425,9 +1500,10 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
      * can — этот человек переключает слайды и меняет их содержимое (руководитель; у большого экрана — редакторы).
      */
     function set(cfg = {}) {
-      const mode = slides.includes(cfg.mode) ? cfg.mode : 'board';
+      const mode = cfg.mode === 'game' && cfg.game ? 'game' : slides.includes(cfg.mode) ? cfg.mode : slides[0];
       mesh.material = scrMat;
-      drawCaption(mode);
+      // у чилл-зоны слайды живые (видео и партии), подпись и точки задаёт office-app
+      drawCaption(cfg.caption || SLIDE_NAME[mode] || '', cfg.index != null ? cfg.index : Math.max(0, slides.indexOf(mode)), cfg.count != null ? cfg.count : slides.length);
       nav.forEach((m) => { m.visible = !!cfg.can; });
       if (mode !== 'board') hits = [];
       const lang = window.BlockoI18n ? window.BlockoI18n.lang : '';
@@ -1442,14 +1518,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
         img.src = cfg.image;
         return;
       }
-      const k = JSON.stringify([mode, lang, !!cfg.can, mode === 'video' ? cfg.videos : mode === 'stats' ? [cfg.stats, cfg.face] : [cfg.tab, cfg.columns, cfg.cards, cfg.users]]);
+      const k = JSON.stringify([mode, lang, !!cfg.can, mode === 'video' ? cfg.videos : mode === 'stats' ? [cfg.stats, cfg.face] : mode === 'game' ? cfg.game : [cfg.tab, cfg.columns, cfg.cards, cfg.users]]);
       if (k === key) return;
       key = k;
       if (mode === 'video') {
         const n = (cfg.videos || []).length;
         if (!n) note('Видео', cfg.can ? ['Нажмите, чтобы добавить ссылку YouTube', 'Можно несколько роликов: играют по очереди и по кругу'] : ['Видео пока не выбрано', which === 'boss' ? 'Ролики ставит руководитель' : 'Ролики ставят руководитель и редакторы'], 'play');
-        else note('Видео', [n > 1 ? `${tr('Роликов')}: ${n}` : 'Ролик YouTube', which === 'boss' ? 'Играет, пока вы в кабинете' : 'Подойдите ближе: играет без звука по кругу'], 'play');
-      } else if (mode === 'stats') stats(cfg.stats || [], cfg.face || { summary: { doing: 0, open: 0, doneWeek: 0, overdue: 0, people: 0, team: 0 }, team: [], plan: { text: '' } });
+        else note(which === 'chill' ? 'Релакс-видео' : 'Видео', [n > 1 ? `${tr('Роликов')}: ${n}` : 'Ролик YouTube', which === 'boss' ? 'Играет, пока вы в кабинете' : which === 'chill' ? 'Играет, пока вы в чилл-зоне' : 'Подойдите ближе: играет без звука по кругу'], 'play');
+      } else if (mode === 'game') game(cfg.game);
+      else if (mode === 'stats') stats(cfg.stats || [], cfg.face || { summary: { doing: 0, open: 0, doneWeek: 0, overdue: 0, people: 0, team: 0 }, team: [], plan: { text: '' } });
       else board(cfg.columns || [], cfg.cards || [], cfg.users || {}, cfg.tab || '');
     }
     /** Задача под точкой экрана (uv из raycast): id или '' */
@@ -1464,6 +1541,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   }
   const SL = {
     boss: slideScreen({ mesh: plScreen, parent: plG, cx: 0, cy: plY, cz: tvZ + 0.07, w: pl.w, h: pl.h, px: { w: 1920, h: 1080 }, slides: ['board', 'banner', 'video', 'stats'], which: 'boss' }),
+    chill: slideScreen({ mesh: rxScreen, parent: g, cx: rx.x, cy: rx.y, cz: rx.z + 0.07, w: rx.w, h: rx.h, px: { w: 1920, h: 1080 }, slides: ['video'], which: 'chill', navGap: 0.3 }),
     hall: slideScreen({ mesh: screen, parent: g, cx: scrX, cy: 2.0, cz: wz + 0.245, w: scrW, h: scrH, px: { w: 2400, h: 960 }, slides: ['board', 'banner', 'video'], which: 'hall', navGap: 0.34 }),
   };
 
@@ -1561,7 +1639,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     /** Размер холста под экран комнаты и «перерисовал — обнови текстуру» */
     showCanvasSize: (room) => (showScr[room] ? { w: showScr[room].c.width, h: showScr[room].c.height } : null),
     markShow: (room) => { const S2 = showScr[room]; if (S2 && S2.vt && S2.vt.isCanvasTexture) S2.vt.needsUpdate = true; },
-    setRelaxHole, relaxMesh: rxScreen, relaxPx: { w: rxCanvas.width, h: rxCanvas.height }, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
+    relaxMesh: rxScreen, relaxPx: SL.chill.css, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
     drawLogo, paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaPx: SL.boss.css, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: SL.hall.css, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
