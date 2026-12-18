@@ -296,11 +296,12 @@
   /** Соседний слайд: dir = 1 — вправо, −1 — влево, по кругу */
   const plasmaStep = (mode, dir) => PLASMA_SLIDES[(PLASMA_SLIDES.indexOf(mode) + (dir < 0 ? PLASMA_SLIDES.length - 1 : 1)) % PLASMA_SLIDES.length];
 
-  // релакс-экран в чилл-зоне: готовые ролики; свой ролик — любая ссылка YouTube
+  // релакс-экран в чилл-зоне: готовые ролики (первый — по умолчанию); свой ролик — любая ссылка YouTube
   const RELAX_VIDEOS = [
+    { id: '-GJepBlWjKc', name: 'Горящий камин', note: 'Тёплый огонь и треск дров', icon: 'flame' },
     { id: 'jfKfPfyJRdk', name: 'Лофи-радио', note: 'Девушка за учёбой, круглосуточный эфир', icon: 'headphones' },
   ];
-  /** ID ролика для релакс-экрана: выбранный в проекте или лофи-радио */
+  /** ID ролика для релакс-экрана: выбранный в проекте или горящий камин */
   function relaxVideo(v) {
     const id = v && typeof v === 'object' ? ytId(v.video) : '';
     return id || RELAX_VIDEOS[0].id;
