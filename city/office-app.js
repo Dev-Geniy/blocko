@@ -2755,7 +2755,7 @@ const screenCfg = () => { const v = Dr() ? Dr().normPlasma(S.board && S.board.of
 // плазма в кабинете руководителя: своя настройка в документе доски (bossScreen), меняет только руководитель
 const SCREEN_FIELD = { hall: 'officeScreen', boss: 'bossScreen', chill: 'chillScreen' };
 const plasmaCfg = () => (Dr() ? Dr().normPlasma(S.board && S.board.bossScreen) : NO_SCREEN);
-// релакс-экран в чилл-зоне: только видео; пока никто не выбрал своё — лофи-радио
+// релакс-экран в чилл-зоне: только видео; пока никто не выбрал своё — горящий камин
 const relaxCfg = () => ({ mode: 'video', image: '', video: (Dr() && Dr().relaxVideo(S.board && S.board.chillScreen)) || '' });
 // Звук релакс-видео. Для всех (настройка проекта): 'all' — звук видео вместо музыки, иначе — музыка.
 // Лично у себя (в этом браузере): 'video' — слышу видео только я, 'mute' — у себя без звука видео.
