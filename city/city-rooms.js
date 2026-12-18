@@ -194,7 +194,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const bw = plan.backWall, wz = bw.z;
   const wallW = bw.x2 - bw.x1, wallCx = (bw.x1 + bw.x2) / 2;
   g.add(block(wallW, 4.5, 0.25, mat(T.wall), wallCx, 0, wz)); // стены в полтора раза выше
-  g.add(block(wallW, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
+  g.add(block(wallW + 0.02, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
   wall(wallCx, wz, wallW, 0.4, true);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
   plate.position.set(bw.x1 + 4.6, 3.95, wz + 0.14); g.add(plate);
@@ -316,7 +316,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   for (const sp of plan.spines) {
     const len = sp.z2 - sp.z1, cz = (sp.z1 + sp.z2) / 2;
     g.add(block(0.24, GH + 0.2, len, spineMat, sp.x, 0, cz));
-    g.add(block(0.26, 0.1, len, mat(T.accent), sp.x, GH + 0.1, cz));
+    g.add(block(0.26, 0.11, len + 0.02, mat(T.accent), sp.x, GH + 0.1, cz)); // кант на 1 см выше стены: без мерцания граней
     wall(sp.x, cz, 0.3, len, true);
   }
   // сплошные стены (у руководителя — южная до двери): толщина внутрь кабинета, на ней висят вещи
@@ -327,13 +327,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       const len = s.z2 - s.z1, cz = (s.z1 + s.z2) / 2;
       if (len < 0.05) continue;
       g.add(block(0.24, GH + 0.2, len, mat(T.wall), s.x1, 0, cz));
-      g.add(block(0.26, 0.1, len + 0.02, mat(T.accent), s.x1, GH + 0.1, cz));
+      g.add(block(0.26, 0.11, len + 0.02, mat(T.accent), s.x1, GH + 0.1, cz));
       wall(s.x1, cz, 0.3, len, true);
       continue;
     }
     const len = s.x2 - s.x1, cx = (s.x1 + s.x2) / 2;
     g.add(block(len, GH + 0.2, 0.26, mat(T.wall), cx, 0, s.z1 - 0.13));
-    g.add(block(len + 0.02, 0.1, 0.28, mat(T.accent), cx, GH + 0.1, s.z1 - 0.13));
+    g.add(block(len + 0.02, 0.11, 0.28, mat(T.accent), cx, GH + 0.1, s.z1 - 0.13));
     wall(cx, s.z1 - 0.13, len, 0.3, true);
   }
   for (const s of plan.glass) {
@@ -462,7 +462,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // ---------- стена команды у лифта: фото и имена всех, кто в проекте ----------
   const tw = plan.teamWall, twW = tw.x2 - tw.x1, twCx = (tw.x1 + tw.x2) / 2;
   g.add(block(twW, 3.2, 0.25, mat(0xf8fafc), twCx, 0, tw.z));
-  g.add(block(twW, 0.1, 0.27, mat(T.accent), twCx, 3.1, tw.z));
+  g.add(block(twW + 0.02, 0.11, 0.27, mat(T.accent), twCx, 3.1, tw.z));
   wall(twCx, tw.z, twW, 0.4, true);
   const teamCanvas = document.createElement('canvas'); teamCanvas.width = 2048; teamCanvas.height = 640;
   const teamTex = new THREE.CanvasTexture(teamCanvas); teamTex.colorSpace = THREE.SRGBColorSpace; teamTex.anisotropy = 4;
