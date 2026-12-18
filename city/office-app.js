@@ -4000,7 +4000,7 @@ function startDemo() {
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
-  const names = ['Аня', 'Борис', 'Вика', 'Олег', 'Ира', 'Дима', 'Света'];
+  const names = ['Аня', 'Борис', 'Вика', 'Олег', 'Ира', 'Дима', 'Света'].map((n) => window.blockoDemoName ? window.blockoDemoName(n) : n);
   const users = { me: { name: 'Вы' } };
   names.forEach((n, i) => { users[`demo${i}`] = { name: n }; });
   const board = {

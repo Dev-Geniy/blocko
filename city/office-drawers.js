@@ -181,8 +181,8 @@ export function initDrawers(ctx) {
     if (DEMO) {
       const t = Date.now();
       data.msgs = [
-        { id: 'd1', uid: 'demo0', name: 'Аня', text: 'Доброе утро! Лендинг сегодня докрашу.', ts: t - 40 * 60000 },
-        { id: 'd2', uid: 'demo3', name: 'Олег', text: 'Клиент прислал правки к прайсу, кину в задачу.', ts: t - 12 * 60000 },
+        { id: 'd1', uid: 'demo0', name: (window.blockoDemoName ? window.blockoDemoName('Аня') : 'Аня'), text: 'Доброе утро! Лендинг сегодня докрашу.', ts: t - 40 * 60000 },
+        { id: 'd2', uid: 'demo3', name: (window.blockoDemoName ? window.blockoDemoName('Олег') : 'Олег'), text: 'Клиент прислал правки к прайсу, кину в задачу.', ts: t - 12 * 60000 },
       ];
       refreshChat();
       return;

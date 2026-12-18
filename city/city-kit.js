@@ -61,6 +61,14 @@ export function softBlock(w, h, d, material, x = 0, y = 0, z = 0, { r = 0.05, ca
 }
 
 /** Коробка, стоящая на полу: y — низ, а не центр */
+/** Имя демо-сотрудника на языке гостя: в английском офисе — Anna, в украинском — Ганна */
+const DEMO_NAMES = {
+  en: { 'Аня': 'Anna', 'Борис': 'Ben', 'Вика': 'Vicky', 'Олег': 'Oliver', 'Ира': 'Irene', 'Дима': 'Dan', 'Света': 'Sophie' },
+  uk: { 'Аня': 'Ганна', 'Борис': 'Богдан', 'Вика': 'Віка', 'Олег': 'Олег', 'Ира': 'Ірина', 'Дима': 'Дмитро', 'Света': 'Світлана' },
+};
+export const demoName = (n) => ((typeof window !== 'undefined' && window.BlockoI18n && DEMO_NAMES[window.BlockoI18n.lang]) || {})[n] || n;
+if (typeof window !== 'undefined') window.blockoDemoName = demoName;
+
 export function block(w, h, d, material, x = 0, y = 0, z = 0, opts) {
   return box(w, h, d, material, x, y + h / 2, z, opts);
 }
