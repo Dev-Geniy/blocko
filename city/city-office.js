@@ -534,7 +534,7 @@
     const ids = Array.from(new Set((members || []).filter(Boolean)));
     if (owner && ids.includes(owner)) out.set(owner, 0);
     const rank = (id) => ((u[id] || {}).role === 'viewer' ? 1 : 0);
-    const name = (id) => String((u[id] || {}).name || '');
+    const name = (id) => String((u[id] || {}).sort || (u[id] || {}).name || ''); // sort — ключ порядка (в демо), иначе имя
     const rest = ids.filter((id) => id !== owner)
       .sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b), 'ru') || String(a).localeCompare(String(b)));
     rest.slice(0, n - 1).forEach((id, k) => out.set(id, k + 1));
