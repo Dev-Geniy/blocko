@@ -302,21 +302,22 @@
     for (const dz of hallRows) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
     // кабинет директора (угловой, 8,6 × 9,6 м), директор сидит лицом к комнате:
     //  - за спиной — большой логотип с названием проекта (западная стена);
-    //  - по левую руку (у северного окна) — три стенда аналитики, дальше приставной столик и диван для приёма;
-    //  - напротив (у восточного окна) — библиотека из трёх книжных шкафов;
-    //  - по правую руку (южная стена, сплошная) — плазма напротив дивана, ближе к столу — календарь, задачи, часы;
+    //  - по левую руку (у северного окна) — приставной столик и диван для приёма;
+    //  - напротив (у восточного окна) — книжный шкаф;
+    //  - по правую руку (южная стена, сплошная) — плазма со слайдами (доска, баннер, видео, показатели) напротив дивана,
+    //    ближе к столу — календарь, задачи, часы;
     //  - перед столом — два кресла для посетителей.
     const cb = cabinet;
     const bd = desks[0];
     const guests = [];
     for (const dz of [-0.75, 0.75]) { guests.push({ x: bd.dx + 1.6, z: bd.dz + dz, rot: -Math.PI / 2 }); seat('cabinet', bd.dx + 1.6, bd.dz + dz, -Math.PI / 2, 'armchair', { cab: 0, guest: true, part: 'desk' }); }
-    const stands = [0.95, 2.3, 3.65].map((dx) => ({ x: cb.x1 + dx, z: cb.z1 + 1.3, w: 1.2, h: 0.8, y: 1.35, d: 0.4, rot: 0 }));
+    const stands = []; // стенды аналитики переехали на плазму (слайд «Показатели»)
     const sideTable = { x: cb.x1 + 4.55, z: cb.z1 + 0.75, w: 0.5, d: 0.5 };
     tables.push(sideTable);
     const cabSofa = { x: cb.x1 + 5.95, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
     tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
-    const shelves = [-2.3, 0, 2.3].map((o) => ({ x: cb.x2 - 0.3, z: bd.dz + o, w: 1.6 }));
+    const shelves = [{ x: cb.x2 - 0.3, z: bd.dz, w: 1.8 }];
     // большая плазма (≈165") на низкой тумбе у южной стены: с дивана у окна её хорошо видно
     const plasma = { x: cabSofa.x, z: cb.z2 - 0.12 - 0.25, w: 3.6, h: 2.03, rot: Math.PI, stand: { w: 3.9, d: 0.5, h: 0.52 } };
     plasma.spot = { x: plasma.x, z: plasma.z - 2.6 };

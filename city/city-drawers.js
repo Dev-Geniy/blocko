@@ -268,9 +268,33 @@
     if (mode === 'video' && !video) return { mode: 'board', image, video: '' };
     return { mode, image, video };
   }
-  function ytEmbed(id) {
-    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${id}&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
+  /** Ролик по кругу без звука; list — несколько роликов подряд (плейлист), потом снова с первого */
+  function ytEmbed(id, list) {
+    const pl = Array.isArray(list) && list.length > 1 ? list.join(',') : id;
+    return `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=1&loop=1&playlist=${pl}&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1`;
   }
+
+  // ---------- плазма руководителя: слайды доска → баннер → видео → показатели ----------
+  const PLASMA_SLIDES = ['board', 'banner', 'video', 'stats'];
+  /** Показатели для слайда «Показатели»: руководитель выбирает, какие видны */
+  const PLASMA_STATS = ['doing', 'doneWeek', 'overdue', 'open', 'people', 'team', 'plan'];
+  const PLASMA_STATS_DEF = ['doing', 'doneWeek', 'overdue', 'people', 'team', 'plan'];
+  const VIDEOS_MAX = 10;
+  /**
+   * Настройка плазмы из документа доски (bossScreen): какой слайд сейчас, баннер, список роликов, показатели.
+   * Старый формат ({ mode, image, video }) читается так же: video — первый ролик списка.
+   */
+  function normPlasma(v) {
+    const o = v && typeof v === 'object' ? v : {};
+    const mode = PLASMA_SLIDES.includes(o.mode) ? o.mode : 'board';
+    const image = typeof o.image === 'string' && /^https:\/\/[^\s"'<>]{4,600}$/.test(o.image) ? o.image : '';
+    const raw = (Array.isArray(o.videos) ? o.videos : []).concat(o.video ? [o.video] : []);
+    const videos = [...new Set(raw.map(ytId).filter(Boolean))].slice(0, VIDEOS_MAX);
+    const stats = Array.isArray(o.stats) ? PLASMA_STATS.filter((k) => o.stats.includes(k)) : PLASMA_STATS_DEF.slice();
+    return { mode, image, video: videos[0] || '', videos, stats };
+  }
+  /** Соседний слайд: dir = 1 — вправо, −1 — влево, по кругу */
+  const plasmaStep = (mode, dir) => PLASMA_SLIDES[(PLASMA_SLIDES.indexOf(mode) + (dir < 0 ? PLASMA_SLIDES.length - 1 : 1)) % PLASMA_SLIDES.length];
 
   // релакс-экран в чилл-зоне: готовые ролики; свой ролик — любая ссылка YouTube
   const RELAX_VIDEOS = [
@@ -283,7 +307,7 @@
   }
 
   return {
-    SCREEN_MODES, ytId, normScreen, ytEmbed, RELAX_VIDEOS, relaxVideo,
+    SCREEN_MODES, ytId, normScreen, ytEmbed, PLASMA_SLIDES, PLASMA_STATS, VIDEOS_MAX, normPlasma, plasmaStep, RELAX_VIDEOS, relaxVideo,
     NOTE_SEP, parseNotes, joinNotes, noteTitle, bulletize, bulletEnter, linkFace,
     LISTS, TOOLS, W_MIN, W_MAX, W_DEF, MAX_LINKS,
     keyAction, isTyping, normState, toggle, setWidth, widthOf, togglePin, visible,

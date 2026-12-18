@@ -194,7 +194,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const bw = plan.backWall, wz = bw.z;
   const wallW = bw.x2 - bw.x1, wallCx = (bw.x1 + bw.x2) / 2;
   g.add(block(wallW, 4.5, 0.25, mat(T.wall), wallCx, 0, wz)); // стены в полтора раза выше
-  g.add(block(wallW + 0.02, 0.12, 0.27, mat(T.accent), wallCx, 0, wz));
+  g.add(block(wallW + 0.06, 0.12, 0.33, mat(T.accent), wallCx, 0, wz, { cast: false }));
   wall(wallCx, wz, wallW, 0.4, true);
   const plate = textPlane(`${Office.floorLabel(idx)} · ${name}`, 7.2, 0.8, { bg: hex(T.accent), color: '#ffffff' });
   plate.position.set(bw.x1 + 4.6, 3.95, wz + 0.14); g.add(plate);
@@ -313,10 +313,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const GH = 3.0;
   // сплошные стены, к которым стоят кабинеты: с обеих сторон на них висят календарь, задачи, часы, картина
   const spineMat = mat(T.wall);
+  // цветной кант по верху стены: заметно шире и выше самой стены и без теней — иначе тонкая полоска мерцает
+  const kantMat = mat(T.accent);
+  const kant = (w, d, kx, kz) => block(w, 0.14, d, kantMat, kx, GH + 0.09, kz, { cast: false });
   for (const sp of plan.spines) {
     const len = sp.z2 - sp.z1, cz = (sp.z1 + sp.z2) / 2;
     g.add(block(0.24, GH + 0.2, len, spineMat, sp.x, 0, cz));
-    g.add(block(0.26, 0.11, len + 0.02, mat(T.accent), sp.x, GH + 0.1, cz)); // кант на 1 см выше стены: без мерцания граней
+    g.add(kant(0.32, len + 0.06, sp.x, cz)); // кант шире стены на 4 см с каждой стороны и выше на 3 см: грани не мерцают
     wall(sp.x, cz, 0.3, len, true);
   }
   // сплошные стены (у руководителя — южная до двери): толщина внутрь кабинета, на ней висят вещи
@@ -327,13 +330,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       const len = s.z2 - s.z1, cz = (s.z1 + s.z2) / 2;
       if (len < 0.05) continue;
       g.add(block(0.24, GH + 0.2, len, mat(T.wall), s.x1, 0, cz));
-      g.add(block(0.26, 0.11, len + 0.02, mat(T.accent), s.x1, GH + 0.1, cz));
+      g.add(kant(0.32, len + 0.06, s.x1, cz));
       wall(s.x1, cz, 0.3, len, true);
       continue;
     }
     const len = s.x2 - s.x1, cx = (s.x1 + s.x2) / 2;
     g.add(block(len, GH + 0.2, 0.26, mat(T.wall), cx, 0, s.z1 - 0.13));
-    g.add(block(len + 0.02, 0.11, 0.28, mat(T.accent), cx, GH + 0.1, s.z1 - 0.13));
+    g.add(kant(len + 0.06, 0.34, cx, s.z1 - 0.13));
     wall(cx, s.z1 - 0.13, len, 0.3, true);
   }
   for (const s of plan.glass) {
@@ -462,7 +465,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // ---------- стена команды у лифта: фото и имена всех, кто в проекте ----------
   const tw = plan.teamWall, twW = tw.x2 - tw.x1, twCx = (tw.x1 + tw.x2) / 2;
   g.add(block(twW, 3.2, 0.25, mat(0xf8fafc), twCx, 0, tw.z));
-  g.add(block(twW + 0.02, 0.11, 0.27, mat(T.accent), twCx, 3.1, tw.z));
+  g.add(block(twW + 0.06, 0.14, 0.33, mat(T.accent), twCx, 3.09, tw.z, { cast: false }));
   wall(twCx, tw.z, twW, 0.4, true);
   const teamCanvas = document.createElement('canvas'); teamCanvas.width = 2048; teamCanvas.height = 640;
   const teamTex = new THREE.CanvasTexture(teamCanvas); teamTex.colorSpace = THREE.SRGBColorSpace; teamTex.anisotropy = 4;
@@ -1023,7 +1026,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
   }
   const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
-  chillSign2.position.set(kcx, 2.3, kwz + 0.08); g.add(chillSign2);
+  // над релакс-экраном (верх экрана — 2 м): вывеска с зазором, не впритык
+  chillSign2.position.set(kcx, Math.max(2.3, plan.relax.y + plan.relax.h / 2 + 0.55), kwz + 0.08); g.add(chillSign2);
 
   // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
   const rx = plan.relax;
@@ -1092,127 +1096,11 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (columns.length > cols.length) { ctx.fillStyle = '#71717a'; ctx.font = '500 19px Inter, system-ui, sans-serif'; ctx.textAlign = 'right'; ctx.fillText(`ещё колонок: ${columns.length - cols.length}`, Wc - 18, Hc - 8); }
     tx.needsUpdate = true;
   }
-  drawBoard([], []);
-
-  // ---------- большой экран: доска, баннер (картинка) или видео ----------
+  // ---------- большой экран у входа: слайды (см. slideScreen ниже) ----------
   // Видео играет в iframe за холстом: на месте экрана WebGL оставляет прозрачное «окно».
-  const screenMat = screen.material;
   const holeMat = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, blending: THREE.NoBlending });
-  let bannerUrl = '', bannerImg = null;
-  function drawCover(img) {
-    const ctx = canvas.getContext('2d');
-    const Wc = canvas.width, Hc = canvas.height;
-    ctx.fillStyle = '#0b0f19'; ctx.fillRect(0, 0, Wc, Hc);
-    const k = Math.max(Wc / img.width, Hc / img.height);
-    const w = img.width * k, h = img.height * k;
-    ctx.drawImage(img, (Wc - w) / 2, (Hc - h) / 2, w, h);
-    tex.needsUpdate = true;
-  }
-  function drawNote(title, sub) {
-    const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
-    title = tr(title); sub = tr(sub);
-    const ctx = canvas.getContext('2d');
-    const Wc = canvas.width, Hc = canvas.height;
-    const gr = ctx.createLinearGradient(0, 0, Wc, Hc); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#1e3a8a');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, Wc, Hc);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.beginPath(); ctx.moveTo(Wc / 2 - 34, Hc / 2 - 110); ctx.lineTo(Wc / 2 + 46, Hc / 2 - 70); ctx.lineTo(Wc / 2 - 34, Hc / 2 - 30); ctx.closePath(); ctx.fill();
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '700 44px Inter, system-ui, sans-serif'; ctx.fillText(title, Wc / 2, Hc / 2 + 40);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '500 26px Inter, system-ui, sans-serif'; ctx.fillText(sub, Wc / 2, Hc / 2 + 100);
-    tex.needsUpdate = true;
-  }
-  // mode: 'board' | 'banner' | 'video'. Для доски экран рисует drawBoard.
-  function setScreen(cfg = {}) {
-    const mode = cfg.mode || 'board';
-    screen.material = screenMat;
-    if (mode === 'banner' && cfg.image) {
-      if (bannerUrl === cfg.image && bannerImg) { drawCover(bannerImg); return; }
-      bannerUrl = cfg.image; bannerImg = null;
-      drawNote('Баннер загружается…', '');
-      const img = new Image(); img.crossOrigin = 'anonymous';
-      img.onload = () => { if (bannerUrl !== cfg.image) return; bannerImg = img; drawCover(img); };
-      img.onerror = () => { if (bannerUrl === cfg.image) drawNote('Не получилось показать картинку', 'Загрузите баннер заново'); };
-      img.src = cfg.image;
-    } else if (mode === 'video') {
-      drawNote('Видео на экране', 'Подойдите ближе: оно играет без звука по кругу');
-    }
-  }
-  function setScreenHole(on) { screen.material = on ? holeMat : screenMat; }
 
-  // ---------- плазма в кабинете руководителя: на тумбе напротив дивана, своя настройка (доска, баннер, видео) ----------
-  const pl = plan.plasma;
-  const plCanvas = document.createElement('canvas'); plCanvas.width = 1280; plCanvas.height = 720;
-  const plTex = new THREE.CanvasTexture(plCanvas); plTex.colorSpace = THREE.SRGBColorSpace; plTex.anisotropy = 4;
-  textures.push(plTex);
-  const plMat = new THREE.MeshBasicMaterial({ map: plTex });
-  // строится лицом к +z и поворачивается: rot — куда смотрит экран
-  const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
-  const plG = new THREE.Group(); plG.position.set(pl.x, 0, pl.z); plG.rotation.y = pl.rot; g.add(plG);
-  // на стене (wall) — тонкий кронштейн; иначе — низкая тумба из ореха, плазма стоит на ней на ножках
-  const sd = pl.stand || { w: 1.6, d: 0.45, h: 0.5 };
-  const plY = pl.wall ? pl.y : sd.h + 0.1 + pl.h / 2;
-  const tvZ = pl.wall ? 0 : -sd.d / 2 + 0.12; // экран ближе к стене, перед ним — место на тумбе
-  if (pl.wall) {
-    plG.add(box(0.5, 0.3, 0.04, standM, 0, plY, -0.02));
-  } else {
-    const lift = 0.08; // тумба на тонких ножках, «парит» над полом
-    plG.add(box(sd.w, sd.h - lift, sd.d, oak, 0, lift + (sd.h - lift) / 2, 0));
-    plG.add(box(sd.w + 0.02, 0.03, sd.d + 0.02, mat(0x1c1917, { roughness: 0.35 }), 0, sd.h + 0.015, 0)); // столешница
-    const front = sd.d / 2 + 0.004, seam = mat(0x2b1a10, { roughness: 0.6 });
-    for (const k of [-1, 0, 1]) plG.add(box(0.012, sd.h - lift - 0.08, 0.01, seam, k * sd.w / 4, lift + (sd.h - lift) / 2, front)); // фасады
-    plG.add(box(sd.w - 0.1, 0.012, 0.01, mat(0x9a7b4f, { metalness: 0.6, roughness: 0.3 }), 0, sd.h - 0.07, front)); // латунная планка
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) plG.add(box(0.04, lift, 0.04, standM, sx * (sd.w / 2 - 0.12), lift / 2, sz * (sd.d / 2 - 0.08)));
-    // ножки плазмы и саундбар
-    for (const sx of [-1, 1]) plG.add(box(0.06, 0.1, 0.18, standM, sx * (pl.w / 2 - 0.35), sd.h + 0.08, tvZ));
-    plG.add(box(Math.min(1.4, pl.w * 0.45), 0.07, 0.1, mat(0x18181b, { roughness: 0.5 }), 0, sd.h + 0.065, tvZ + 0.2));
-    // мягкая подсветка за экраном
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(pl.w + 0.5, pl.h + 0.4), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.12, depthWrite: false }));
-    glow.position.set(0, plY, tvZ - 0.06); plG.add(glow);
-  }
-  plG.add(box(pl.w + 0.06, pl.h + 0.06, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), 0, plY, tvZ + 0.02));
-  const plScreen = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h), plMat);
-  plScreen.position.set(0, plY, tvZ + 0.05);
-  plScreen.userData.hit = { kind: 'plasma', cab: 0 };
-  plG.add(plScreen); wallHits.push(plScreen);
-  if (!pl.wall) { const plTurned = Math.abs(Math.sin(pl.rot)) > 0.5; wall(pl.x, pl.z, plTurned ? pl.stand.d : pl.stand.w, plTurned ? pl.stand.w : pl.stand.d); }
-  let plBannerUrl = '', plBannerImg = null;
-  function plCover(img) {
-    const ctx = plCanvas.getContext('2d');
-    ctx.fillStyle = '#0b0f19'; ctx.fillRect(0, 0, plCanvas.width, plCanvas.height);
-    const k = Math.max(plCanvas.width / img.width, plCanvas.height / img.height);
-    ctx.drawImage(img, (plCanvas.width - img.width * k) / 2, (plCanvas.height - img.height * k) / 2, img.width * k, img.height * k);
-    plTex.needsUpdate = true;
-  }
-  function plNote(title, sub) {
-    const tr = (v) => (v && window.BlockoI18n ? window.BlockoI18n.t(v) : v);
-    const ctx = plCanvas.getContext('2d');
-    const Wc = plCanvas.width, Hc = plCanvas.height;
-    const gr = ctx.createLinearGradient(0, 0, Wc, Hc); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#1e3a8a');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, Wc, Hc);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.font = '700 52px Inter, system-ui, sans-serif'; ctx.fillText(tr(title), Wc / 2, Hc / 2 - 10);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = '500 30px Inter, system-ui, sans-serif'; ctx.fillText(tr(sub || ''), Wc / 2, Hc / 2 + 56);
-    plTex.needsUpdate = true;
-  }
-  plNote('Плазма', '');
-  /** Что на плазме: { mode: 'board', columns, cards } | { mode: 'banner', image } | { mode: 'video' } */
-  function setPlasma(cfg = {}) {
-    plScreen.material = plMat;
-    if (cfg.mode === 'banner' && cfg.image) {
-      if (plBannerUrl === cfg.image && plBannerImg) { plCover(plBannerImg); return; }
-      plBannerUrl = cfg.image; plBannerImg = null;
-      plNote('Баннер загружается…', '');
-      const img = new Image(); img.crossOrigin = 'anonymous';
-      img.onload = () => { if (plBannerUrl !== cfg.image) return; plBannerImg = img; plCover(img); };
-      img.onerror = () => { if (plBannerUrl === cfg.image) plNote('Не получилось показать картинку', 'Загрузите баннер заново'); };
-      img.src = cfg.image;
-    } else if (cfg.mode === 'video') plNote('Видео на плазме', 'Играет, пока вы в кабинете');
-    else paintTasks(plCanvas, plTex, cfg.columns || [], cfg.cards || []);
-  }
-  function setPlasmaHole(on) { plScreen.material = on ? holeMat : plMat; }
-
-  // ---------- кабинет руководителя: логотип за спиной и стенды с цифрами проекта ----------
+  // ---------- кабинет руководителя: логотип за спиной ----------
   const BR2 = plan.bossRoom;
   const bossCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; textures.push(t); return { c, t, ctx: c.getContext('2d') }; };
   const BF = 'Inter, system-ui, sans-serif';
@@ -1268,90 +1156,316 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     ctx.shadowBlur = 0;
     logoK.t.needsUpdate = true;
   }
-  // стенды аналитики на ножках: по левую руку от руководителя, лицом в комнату
-  const steel = mat(0x27272a, { roughness: 0.4, metalness: 0.6 });
-  const statK = BR2.stands.map((st, k) => {
-    const sg = new THREE.Group(); sg.position.set(st.x, 0, st.z); sg.rotation.y = st.rot; g.add(sg);
-    sg.add(box(st.w * 0.7, 0.03, st.d, steel, 0, 0.015, 0));
-    for (const sx of [-1, 1]) sg.add(box(0.04, st.y + st.h / 2, 0.04, steel, sx * (st.w / 2 - 0.12), (st.y + st.h / 2) / 2, -0.02));
-    sg.add(box(st.w + 0.06, st.h + 0.06, 0.04, mat(0x1c1917, { roughness: 0.4, metalness: 0.3 }), 0, st.y, 0.01));
-    const K = bossCanvas(720, 480);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(st.w, st.h), new THREE.MeshBasicMaterial({ map: K.t }));
-    m.position.set(0, st.y, 0.035);
-    m.userData.hit = { kind: 'stat', cab: 0, k };
-    sg.add(m); wallHits.push(m);
-    wall(st.x, st.z, st.w, st.d);
-    return K;
-  });
-  const STAT_TITLE = ['Сводка', 'Команда', 'План недели'];
-  function statFrame(K, k) {
-    const { ctx, c } = K;
-    const gr = ctx.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#111827');
-    ctx.fillStyle = gr; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = '#d4b06a'; ctx.fillRect(32, 34, 8, 34);
-    ctx.fillStyle = '#f8fafc'; ctx.font = `700 32px ${BF}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(tr(STAT_TITLE[k]), 54, 52);
-    return ctx;
+  // ---------- плазма в кабинете руководителя: слайды «Доска», «Баннер», «Видео», «Показатели» ----------
+  // Какой слайд сейчас и что на нём — решает руководитель (office-app.js), видят все в кабинете. Здесь только картинка.
+  const pl = plan.plasma;
+  // строится лицом к +z и поворачивается: rot — куда смотрит экран
+  const standM = mat(0x27272a, { roughness: 0.5 }), oak = texMat('wood', 1, 0x5b3a26, { roughness: 0.45 });
+  const plG = new THREE.Group(); plG.position.set(pl.x, 0, pl.z); plG.rotation.y = pl.rot; g.add(plG);
+  // на стене (wall) — тонкий кронштейн; иначе — низкая тумба из ореха, плазма стоит на ней на ножках
+  const sd = pl.stand || { w: 1.6, d: 0.45, h: 0.5 };
+  const plY = pl.wall ? pl.y : sd.h + 0.1 + pl.h / 2;
+  const tvZ = pl.wall ? 0 : -sd.d / 2 + 0.12; // экран ближе к стене, перед ним — место на тумбе
+  if (pl.wall) {
+    plG.add(box(0.5, 0.3, 0.04, standM, 0, plY, -0.02));
+  } else {
+    const lift = 0.08; // тумба на тонких ножках, «парит» над полом
+    plG.add(box(sd.w, sd.h - lift, sd.d, oak, 0, lift + (sd.h - lift) / 2, 0));
+    plG.add(box(sd.w + 0.02, 0.03, sd.d + 0.02, mat(0x1c1917, { roughness: 0.35 }), 0, sd.h + 0.015, 0)); // столешница
+    const front = sd.d / 2 + 0.004, seam = mat(0x2b1a10, { roughness: 0.6 });
+    for (const k of [-1, 0, 1]) plG.add(box(0.012, sd.h - lift - 0.08, 0.01, seam, k * sd.w / 4, lift + (sd.h - lift) / 2, front)); // фасады
+    plG.add(box(sd.w - 0.1, 0.012, 0.01, mat(0x9a7b4f, { metalness: 0.6, roughness: 0.3 }), 0, sd.h - 0.07, front)); // латунная планка
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) plG.add(box(0.04, lift, 0.04, standM, sx * (sd.w / 2 - 0.12), lift / 2, sz * (sd.d / 2 - 0.08)));
+    // ножки плазмы и саундбар
+    for (const sx of [-1, 1]) plG.add(box(0.06, 0.1, 0.18, standM, sx * (pl.w / 2 - 0.35), sd.h + 0.08, tvZ));
+    plG.add(box(Math.min(1.4, pl.w * 0.45), 0.07, 0.1, mat(0x18181b, { roughness: 0.5 }), 0, sd.h + 0.065, tvZ + 0.2));
+    // мягкая подсветка за экраном
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(pl.w + 0.5, pl.h + 0.4), new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.12, depthWrite: false }));
+    glow.position.set(0, plY, tvZ - 0.06); plG.add(glow);
   }
-  let statKey = '';
-  /** f — из BlockoBossWall.faces: summary, team, plan */
-  function drawStats(f) {
-    const key = JSON.stringify(f);
-    if (key === statKey) return;
-    statKey = key;
-    const W = 720;
-    const big = (ctx, n, label, x, y, col) => {
-      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = col; ctx.font = `800 64px ${BF}`; ctx.fillText(String(n), x, y);
-      const w = ctx.measureText(String(n)).width;
-      ctx.fillStyle = '#94a3b8'; ctx.font = `500 22px ${BF}`; ctx.fillText(cut(ctx, tr(label), (x > 100 ? W - x : 640) - w - 20), x + w + 12, y - 6);
-    };
-    // 1. сводка: в работе и выполнено; специалисты; просрочено
-    {
-      const ctx = statFrame(statK[0], 0), sm = f.summary;
-      big(ctx, sm.doing, 'в работе', 36, 170, '#60a5fa');
-      big(ctx, sm.doneWeek, 'выполнено за 7 дней', 370, 170, '#4ade80');
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(36, 200, W - 72, 2);
-      big(ctx, sm.people, `${tr('специалистов в работе из')} ${sm.team}`, 36, 290, '#f8fafc');
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(36, 320, W - 72, 2);
-      big(ctx, sm.overdue, sm.overdue ? 'задач просрочено' : 'просроченных задач нет', 36, 410, sm.overdue ? '#f87171' : '#94a3b8');
-      statK[0].t.needsUpdate = true;
-    }
-    // 2. команда: имя и направление; в работе; выполнено за неделю (в срок %)
-    {
-      const ctx = statFrame(statK[1], 1);
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#64748b'; ctx.font = `500 18px ${BF}`; ctx.textAlign = 'right';
-      ctx.fillText(tr('в работе'), 470, 100); ctx.fillText(tr('сделано · в срок'), W - 32, 100);
-      if (!f.team.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 24px ${BF}`; ctx.textAlign = 'left'; ctx.fillText(tr('Назначьте задачи людям —'), 36, 180); ctx.fillText(tr('здесь появится их работа.'), 36, 218); }
-      f.team.forEach((p, i) => {
-        const y = 146 + i * 56;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#e2e8f0'; ctx.font = `600 24px ${BF}`; ctx.fillText(cut(ctx, p.name, 250), 36, y - (p.area ? 9 : 0));
-        if (p.area) { ctx.fillStyle = '#d4b06a'; ctx.font = `500 16px ${BF}`; ctx.fillText(cut(ctx, p.area, 250), 36, y + 15); }
-        ctx.textAlign = 'right';
-        ctx.fillStyle = p.doing ? '#60a5fa' : '#475569'; ctx.font = `700 28px ${BF}`; ctx.fillText(String(p.doing), 470, y);
-        ctx.fillStyle = p.done ? '#4ade80' : '#475569'; ctx.fillText(String(p.done), W - 120, y);
-        ctx.fillStyle = p.onTime == null ? '#475569' : p.onTime >= 80 ? '#4ade80' : p.onTime >= 50 ? '#facc15' : '#f87171';
-        ctx.font = `600 22px ${BF}`; ctx.fillText(p.onTime == null ? '—' : `${p.onTime}%`, W - 32, y);
-        if (i < f.team.length - 1) { ctx.fillStyle = '#1e293b'; ctx.fillRect(36, y + 27, W - 72, 1); }
+  plG.add(box(pl.w + 0.06, pl.h + 0.06, 0.05, mat(0x0a0a0a, { roughness: 0.3, metalness: 0.4 }), 0, plY, tvZ + 0.02));
+  const plScreen = new THREE.Mesh(new THREE.PlaneGeometry(pl.w, pl.h)); // картинку даёт slideScreen ниже
+  plScreen.position.set(0, plY, tvZ + 0.05);
+  plG.add(plScreen);
+  if (!pl.wall) { const plTurned = Math.abs(Math.sin(pl.rot)) > 0.5; wall(pl.x, pl.z, plTurned ? pl.stand.d : pl.stand.w, plTurned ? pl.stand.w : pl.stand.d); }
+
+  // ---------- экраны со слайдами: плазма руководителя и большой экран у входа ----------
+  // Слайды: доска проекта, баннер, видео YouTube (играет в iframe поверх экрана), показатели (только плазма).
+  // Какой слайд сейчас и что на нём — решает office-app.js (руководитель или редакторы), видят все. Здесь только картинка.
+  // Рисуем в «логических» пикселях высотой 1080 (холст масштабирует): на широком экране просто больше колонок.
+  const SLIDE_NAME = { board: 'Доска проекта', banner: 'Баннер', video: 'Видео', stats: 'Показатели' };
+  const navTex = (dir) => {
+    const K = bossCanvas(256, 256), { ctx } = K;
+    ctx.fillStyle = 'rgba(15,23,42,0.92)'; ctx.beginPath(); ctx.arc(128, 128, 120, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 8; ctx.strokeStyle = '#d4b06a'; ctx.stroke();
+    ctx.lineWidth = 20; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#f8fafc';
+    ctx.beginPath(); ctx.moveTo(128 - dir * 22, 82); ctx.lineTo(128 + dir * 26, 128); ctx.lineTo(128 - dir * 22, 174); ctx.stroke();
+    K.t.needsUpdate = true;
+    return K.t;
+  };
+  const navTexs = { '-1': navTex(-1), 1: navTex(1) };
+  const fmtDue = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${m[3]}.${m[2]}` : ''; };
+  const STAT_TILE = {
+    doing: { label: 'В работе', col: '#60a5fa' },
+    doneWeek: { label: 'Выполнено за 7 дней', col: '#4ade80' },
+    overdue: { label: 'Просрочено', col: '#f87171' },
+    open: { label: 'Открытых задач', col: '#f8fafc' },
+    people: { label: 'Людей в работе', col: '#f8fafc' },
+  };
+  /**
+   * mesh — плоскость экрана; parent, cx, cy, cz — где рядом с ней (в координатах parent, экран смотрит в +z) поставить
+   * стрелки и подпись; w, h — размер экрана; px — ширина и высота холста; slides — какие слайды; which — 'boss' | 'hall'.
+   */
+  function slideScreen({ mesh, parent, cx, cy, cz, w, h, px, slides, which, navGap = 0.32 }) {
+    const K = bossCanvas(px.w, px.h), ctx = K.ctx, tex = K.t;
+    const u = px.h / 1080, LW = px.w / u, LH = 1080;
+    const scrMat = new THREE.MeshBasicMaterial({ map: tex });
+    mesh.material = scrMat;
+    mesh.userData.hit = { kind: 'slides', which, cab: which === 'boss' ? 0 : undefined };
+    if (!wallHits.includes(mesh)) wallHits.push(mesh);
+    const nav = [-1, 1].map((dir) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.17, 48), new THREE.MeshBasicMaterial({ map: navTexs[dir], transparent: true }));
+      m.position.set(cx + dir * (w / 2 + navGap), cy, cz);
+      m.userData.hit = { kind: 'slideNav', which, dir, cab: which === 'boss' ? 0 : undefined };
+      m.visible = false;
+      parent.add(m); wallHits.push(m);
+      return m;
+    });
+    const capK = bossCanvas(1024, 96);
+    const cap = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.15), new THREE.MeshBasicMaterial({ map: capK.t, transparent: true }));
+    cap.position.set(cx, cy + h / 2 + (which === 'hall' ? 0.26 : 0.17), cz);
+    parent.add(cap);
+    let capKey = '';
+    function drawCaption(mode) {
+      const key = `${mode}:${window.BlockoI18n ? window.BlockoI18n.lang : ''}`;
+      if (key === capKey) return;
+      capKey = key;
+      const c2 = capK.ctx, c = capK.c;
+      c2.clearRect(0, 0, c.width, c.height);
+      c2.fillStyle = 'rgba(15,23,42,0.9)'; c2.beginPath(); c2.roundRect(4, 4, c.width - 8, c.height - 8, 44); c2.fill();
+      const i = Math.max(0, slides.indexOf(mode));
+      c2.font = `600 40px ${BF}`; c2.textBaseline = 'middle'; c2.textAlign = 'left';
+      const label = tr(SLIDE_NAME[mode] || '');
+      const dotsW = slides.length * 30, tw = Math.min(c2.measureText(label).width, c.width - dotsW - 140);
+      const x0 = (c.width - (tw + 40 + dotsW)) / 2;
+      c2.fillStyle = '#f8fafc'; c2.fillText(cut(c2, label, tw + 1), x0, c.height / 2 + 2);
+      slides.forEach((s, k) => {
+        c2.fillStyle = k === i ? '#d4b06a' : 'rgba(148,163,184,0.45)';
+        c2.beginPath(); c2.arc(x0 + tw + 40 + k * 30 + 9, c.height / 2, k === i ? 10 : 8, 0, Math.PI * 2); c2.fill();
       });
-      statK[1].t.needsUpdate = true;
+      capK.t.needsUpdate = true;
     }
-    // 3. план недели: пункты с точками (пишет руководитель)
-    {
-      const ctx = statFrame(statK[2], 2);
-      const lines = (window.BlockoBossWall ? window.BlockoBossWall.planLines(f.plan.text) : []).slice(0, 6);
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      if (!lines.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 24px ${BF}`; ctx.fillText(tr('Плана пока нет.'), 36, 140); ctx.fillText(tr('Руководитель пишет его здесь.'), 36, 178); }
-      lines.forEach((l, i) => {
-        const y = 118 + i * 56;
-        ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.arc(46, y, 7, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#e2e8f0'; ctx.font = `500 26px ${BF}`; ctx.fillText(cut(ctx, l, W - 100), 66, y);
+    const begin = () => ctx.setTransform(u, 0, 0, u, 0, 0);
+    // общий вид слайда: тёмный фон, золотая черта и заголовок
+    function frame(title, right) {
+      begin();
+      const gr = ctx.createLinearGradient(0, 0, 0, LH); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#111827');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, LW, LH);
+      ctx.fillStyle = '#d4b06a'; ctx.fillRect(64, 58, 12, 56);
+      ctx.fillStyle = '#f8fafc'; ctx.font = `700 54px ${BF}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(cut(ctx, tr(title), LW - 700), 98, 88);
+      if (right) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 32px ${BF}`; ctx.textAlign = 'right'; ctx.fillText(cut(ctx, right, 560), LW - 64, 90); }
+    }
+    function note(title, sub, icon) {
+      frame(title);
+      const X = LW / 2, Y = LH / 2;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (icon === 'play') {
+        ctx.fillStyle = 'rgba(212,176,106,0.95)'; ctx.beginPath(); ctx.arc(X, Y - 90, 86, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.moveTo(X - 26, Y - 132); ctx.lineTo(X + 40, Y - 90); ctx.lineTo(X - 26, Y - 48); ctx.closePath(); ctx.fill();
+      } else if (icon === 'image') {
+        ctx.strokeStyle = 'rgba(212,176,106,0.95)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.roundRect(X - 110, Y - 170, 220, 160, 18); ctx.stroke();
+        ctx.fillStyle = 'rgba(212,176,106,0.95)'; ctx.beginPath(); ctx.moveTo(X - 84, Y - 34); ctx.lineTo(X - 24, Y - 104); ctx.lineTo(X + 22, Y - 56); ctx.lineTo(X + 48, Y - 80); ctx.lineTo(X + 86, Y - 34); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.arc(X + 50, Y - 128, 16, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#f8fafc'; ctx.font = `700 60px ${BF}`; ctx.fillText(cut(ctx, tr(sub[0] || ''), LW - 200), X, Y + 70);
+      if (sub[1]) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 38px ${BF}`; ctx.fillText(cut(ctx, tr(sub[1]), LW - 200), X, Y + 150); }
+      tex.needsUpdate = true;
+    }
+
+    // доска: колонки вкладки в тёмном стиле; задачи нажимаются (office-app открывает задачу крупно)
+    let hits = [];
+    function board(columns, cards, users, tabName) {
+      hits = [];
+      const total = cards.filter((c) => !c.archived && columns.some((col) => String(col.id) === String(c.columnId))).length;
+      frame(tabName ? `${tr('Доска')} · ${tabName}` : 'Доска проекта', total ? `${tr('задач')}: ${total}` : '');
+      const cols = columns.slice(0, LW > 2200 ? 6 : 5);
+      if (!cols.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = `500 44px ${BF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tr('На этой вкладке пока нет колонок'), LW / 2, LH / 2);
+        tex.needsUpdate = true; return;
+      }
+      const top = 160, gap = 28, side = 64, bottom = 56;
+      const cw = (LW - side * 2 - gap * (cols.length - 1)) / cols.length;
+      const TINT = ['#60a5fa', '#facc15', '#4ade80', '#f472b6', '#a78bfa', '#38bdf8'];
+      const d = new Date(), tKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      cols.forEach((col, i) => {
+        const x = side + i * (cw + gap);
+        const list = cards.filter((c) => String(c.columnId) === String(col.id) && !c.archived).sort((a, b) => (a.order || 0) - (b.order || 0));
+        const tint = TINT[i % TINT.length];
+        ctx.fillStyle = 'rgba(30,41,59,0.72)'; ctx.beginPath(); ctx.roundRect(x, top, cw, LH - top - bottom, 22); ctx.fill();
+        ctx.fillStyle = tint; ctx.beginPath(); ctx.roundRect(x, top, cw, 8, [22, 22, 0, 0]); ctx.fill();
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        const cnt = String(list.length);
+        ctx.font = `700 28px ${BF}`;
+        const cntW = ctx.measureText(cnt).width + 28;
+        ctx.font = `700 36px ${BF}`;
+        ctx.fillStyle = '#f8fafc'; ctx.fillText(cut(ctx, col.name || tr('Колонка'), cw - cntW - 64), x + 24, top + 56);
+        ctx.font = `700 28px ${BF}`;
+        ctx.fillStyle = 'rgba(148,163,184,0.18)'; ctx.beginPath(); ctx.roundRect(x + cw - 24 - cntW, top + 38, cntW, 38, 19); ctx.fill();
+        ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center'; ctx.fillText(cnt, x + cw - 24 - cntW / 2, top + 58);
+        const cardH = 104, cardGap = 14, y0 = top + 104;
+        const fit = Math.max(1, Math.floor((LH - bottom - 24 - y0 - 44) / (cardH + cardGap)));
+        const show = list.length > fit + 1 ? list.slice(0, fit) : list.slice(0, fit + 1);
+        show.forEach((c, k) => {
+          const yy = y0 + k * (cardH + cardGap);
+          ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.roundRect(x + 16, yy, cw - 32, cardH, 16); ctx.fill();
+          ctx.fillStyle = tint; ctx.beginPath(); ctx.roundRect(x + 16, yy, 7, cardH, [16, 0, 0, 16]); ctx.fill();
+          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#e2e8f0'; ctx.font = `600 32px ${BF}`;
+          ctx.fillText(cut(ctx, c.title || tr('Без названия'), cw - 76), x + 40, yy + 38);
+          // кто делает и срок
+          const who = (Array.isArray(c.tags) ? c.tags : []).map(String).filter((t) => /^tag_user_/.test(t)).map((t) => (users[t.slice(9)] || {}).name).filter(Boolean);
+          const due = fmtDue(c.dueDate), late = due && String(c.dueDate).slice(0, 10) < tKey && i < cols.length - 1;
+          ctx.font = `500 25px ${BF}`;
+          let mx = x + 40;
+          if (due) { ctx.fillStyle = late ? '#f87171' : '#94a3b8'; ctx.fillText(due, mx, yy + 78); mx += ctx.measureText(due).width + 22; }
+          if (who.length) { ctx.fillStyle = '#d4b06a'; ctx.fillText(cut(ctx, who.join(', '), x + cw - 40 - mx), mx, yy + 78); }
+          hits.push({ x: x + 16, y: yy, w: cw - 32, h: cardH, id: String(c.id) });
+        });
+        if (list.length > show.length) {
+          ctx.fillStyle = '#94a3b8'; ctx.font = `500 28px ${BF}`; ctx.textAlign = 'left';
+          ctx.fillText(`${tr('и ещё')} ${list.length - show.length}`, x + 26, y0 + show.length * (cardH + cardGap) + 22);
+        }
       });
-      statK[2].t.needsUpdate = true;
+      if (columns.length > cols.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 26px ${BF}`; ctx.textAlign = 'right'; ctx.fillText(`${tr('ещё колонок')}: ${columns.length - cols.length}`, LW - side, LH - 26); }
+      tex.needsUpdate = true;
     }
+
+    // показатели: плитки с цифрами, команда и план недели — что выбрал руководитель
+    function stats(keys, f) {
+      frame('Показатели', tr('за последние 7 дней'));
+      const tiles = keys.filter((k) => STAT_TILE[k]);
+      const panels = keys.filter((k) => k === 'team' || k === 'plan');
+      if (!tiles.length && !panels.length) {
+        ctx.fillStyle = '#94a3b8'; ctx.font = `500 44px ${BF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(tr('Руководитель выбирает показатели, нажав на плазму'), LW / 2, LH / 2);
+        tex.needsUpdate = true; return;
+      }
+      const side = 64, gap = 28, top = 160, bottom = 56;
+      let y = top;
+      const sm = f.summary;
+      if (tiles.length) {
+        const th = panels.length ? 250 : LH - top - bottom;
+        const tw = (LW - side * 2 - gap * (tiles.length - 1)) / tiles.length;
+        tiles.forEach((k, i) => {
+          const x = side + i * (tw + gap), t = STAT_TILE[k], n = sm[k];
+          ctx.fillStyle = 'rgba(30,41,59,0.72)'; ctx.beginPath(); ctx.roundRect(x, y, tw, th, 22); ctx.fill();
+          ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+          const big = panels.length ? 120 : 200;
+          ctx.fillStyle = k === 'overdue' && !n ? '#64748b' : t.col; ctx.font = `800 ${big}px ${BF}`;
+          ctx.fillText(String(n), x + 32, y + th / 2 + big * 0.36 - (panels.length ? 20 : 30));
+          ctx.fillStyle = '#94a3b8'; ctx.font = `500 ${panels.length ? 30 : 38}px ${BF}`;
+          const lab = k === 'people' ? `${tr(t.label)} · ${tr('из')} ${sm.team}` : k === 'overdue' && !n ? tr('Просроченных нет') : tr(t.label);
+          ctx.fillText(cut(ctx, lab, tw - 56), x + 32, y + th - (panels.length ? 34 : 56));
+        });
+        y += th + gap;
+      }
+      if (!panels.length) { tex.needsUpdate = true; return; }
+      const ph = LH - bottom - y;
+      const pw = (LW - side * 2 - gap * (panels.length - 1)) / panels.length;
+      panels.forEach((k, i) => {
+        const x = side + i * (pw + gap);
+        ctx.fillStyle = 'rgba(30,41,59,0.72)'; ctx.beginPath(); ctx.roundRect(x, y, pw, ph, 22); ctx.fill();
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#f8fafc'; ctx.font = `700 36px ${BF}`; ctx.fillText(tr(k === 'team' ? 'Команда' : 'План недели'), x + 32, y + 50);
+        const rowsTop = y + 110, rowH = Math.min(78, (ph - 130) / 6);
+        const fitRows = Math.max(1, Math.floor((ph - 120) / rowH));
+        if (k === 'team') {
+          const right = x + pw - 32;
+          ctx.fillStyle = '#64748b'; ctx.font = `500 24px ${BF}`; ctx.textAlign = 'right';
+          ctx.fillText(tr('в работе'), right - 250, y + 52); ctx.fillText(tr('сделано · в срок'), right, y + 52);
+          if (!f.team.length) { ctx.textAlign = 'left'; ctx.fillStyle = '#94a3b8'; ctx.font = `500 32px ${BF}`; ctx.fillText(cut(ctx, tr('Назначьте задачи людям — здесь появится их работа.'), pw - 64), x + 32, rowsTop + 20); }
+          f.team.slice(0, fitRows).forEach((p, r) => {
+            const yy = rowsTop + r * rowH + rowH / 2 - 10;
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#e2e8f0'; ctx.font = `600 32px ${BF}`; ctx.fillText(cut(ctx, p.name, pw - 420), x + 32, yy - (p.area ? 12 : 0));
+            if (p.area) { ctx.fillStyle = '#d4b06a'; ctx.font = `500 22px ${BF}`; ctx.fillText(cut(ctx, p.area, pw - 420), x + 32, yy + 20); }
+            ctx.textAlign = 'right';
+            ctx.fillStyle = p.doing ? '#60a5fa' : '#475569'; ctx.font = `700 38px ${BF}`; ctx.fillText(String(p.doing), right - 250, yy);
+            ctx.fillStyle = p.done ? '#4ade80' : '#475569'; ctx.fillText(String(p.done), right - 110, yy);
+            ctx.fillStyle = p.onTime == null ? '#475569' : p.onTime >= 80 ? '#4ade80' : p.onTime >= 50 ? '#facc15' : '#f87171';
+            ctx.font = `600 30px ${BF}`; ctx.fillText(p.onTime == null ? '—' : `${p.onTime}%`, right, yy);
+          });
+        } else {
+          const lines = window.BlockoBossWall ? window.BlockoBossWall.planLines(f.plan.text) : [];
+          if (!lines.length) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 32px ${BF}`; ctx.fillText(cut(ctx, tr('Плана пока нет. Руководитель пишет его здесь.'), pw - 64), x + 32, rowsTop + 20); }
+          lines.slice(0, fitRows).forEach((l, r) => {
+            const yy = rowsTop + r * rowH + rowH / 2 - 10;
+            ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.arc(x + 44, yy, 9, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#e2e8f0'; ctx.font = `500 34px ${BF}`; ctx.fillText(cut(ctx, l, pw - 110), x + 70, yy);
+          });
+          if (lines.length > fitRows) { ctx.fillStyle = '#94a3b8'; ctx.font = `500 26px ${BF}`; ctx.fillText(`${tr('и ещё')} ${lines.length - fitRows}`, x + 70, y + ph - 30); }
+        }
+      });
+      tex.needsUpdate = true;
+    }
+
+    let bannerUrl = '', bannerImg = null, key = '';
+    function cover(img) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = '#0b0f19'; ctx.fillRect(0, 0, px.w, px.h);
+      const k = Math.max(px.w / img.width, px.h / img.height);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, (px.w - img.width * k) / 2, (px.h - img.height * k) / 2, img.width * k, img.height * k);
+      tex.needsUpdate = true;
+    }
+    /**
+     * cfg: { mode, can, columns, cards, users, tab, image, videos, stats, face }.
+     * can — этот человек переключает слайды и меняет их содержимое (руководитель; у большого экрана — редакторы).
+     */
+    function set(cfg = {}) {
+      const mode = slides.includes(cfg.mode) ? cfg.mode : 'board';
+      mesh.material = scrMat;
+      drawCaption(mode);
+      nav.forEach((m) => { m.visible = !!cfg.can; });
+      if (mode !== 'board') hits = [];
+      const lang = window.BlockoI18n ? window.BlockoI18n.lang : '';
+      if (mode === 'banner') {
+        if (!cfg.image) { key = ''; bannerUrl = ''; note('Баннер', cfg.can ? ['Нажмите, чтобы выбрать картинку', 'PNG, JPG, WebP — любого размера, кадр выберете сами'] : ['Баннер пока не выбран', which === 'boss' ? 'Его ставит руководитель' : 'Его ставят руководитель и редакторы'], 'image'); return; }
+        if (bannerUrl === cfg.image && bannerImg) { if (key !== `b${cfg.image}`) { key = `b${cfg.image}`; cover(bannerImg); } return; }
+        bannerUrl = cfg.image; bannerImg = null; key = '';
+        note('Баннер', ['Баннер загружается…'], 'image');
+        const img = new Image(); img.crossOrigin = 'anonymous';
+        img.onload = () => { if (bannerUrl !== cfg.image) return; bannerImg = img; key = `b${cfg.image}`; cover(img); };
+        img.onerror = () => { if (bannerUrl === cfg.image) note('Баннер', ['Не получилось показать картинку', cfg.can ? 'Нажмите, чтобы загрузить её заново' : 'Её можно загрузить заново'], 'image'); };
+        img.src = cfg.image;
+        return;
+      }
+      const k = JSON.stringify([mode, lang, !!cfg.can, mode === 'video' ? cfg.videos : mode === 'stats' ? [cfg.stats, cfg.face] : [cfg.tab, cfg.columns, cfg.cards, cfg.users]]);
+      if (k === key) return;
+      key = k;
+      if (mode === 'video') {
+        const n = (cfg.videos || []).length;
+        if (!n) note('Видео', cfg.can ? ['Нажмите, чтобы добавить ссылку YouTube', 'Можно несколько роликов: играют по очереди и по кругу'] : ['Видео пока не выбрано', which === 'boss' ? 'Ролики ставит руководитель' : 'Ролики ставят руководитель и редакторы'], 'play');
+        else note('Видео', [n > 1 ? `${tr('Роликов')}: ${n}` : 'Ролик YouTube', which === 'boss' ? 'Играет, пока вы в кабинете' : 'Подойдите ближе: играет без звука по кругу'], 'play');
+      } else if (mode === 'stats') stats(cfg.stats || [], cfg.face || { summary: { doing: 0, open: 0, doneWeek: 0, overdue: 0, people: 0, team: 0 }, team: [], plan: { text: '' } });
+      else board(cfg.columns || [], cfg.cards || [], cfg.users || {}, cfg.tab || '');
+    }
+    /** Задача под точкой экрана (uv из raycast): id или '' */
+    function cardAt(uv) {
+      if (!uv) return '';
+      const x = uv.x * LW, y = (1 - uv.y) * LH;
+      const hh = hits.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+      return hh ? hh.id : '';
+    }
+    set({ mode: 'board' });
+    return { set, cardAt, hole: (on) => { mesh.material = on ? holeMat : scrMat; }, canvas: K.c, css: { w: Math.round(px.w / 1.5), h: Math.round(px.h / 1.5) } };
   }
+  const SL = {
+    boss: slideScreen({ mesh: plScreen, parent: plG, cx: 0, cy: plY, cz: tvZ + 0.07, w: pl.w, h: pl.h, px: { w: 1920, h: 1080 }, slides: ['board', 'banner', 'video', 'stats'], which: 'boss' }),
+    hall: slideScreen({ mesh: screen, parent: g, cx: scrX, cy: 2.0, cz: wz + 0.245, w: scrW, h: scrH, px: { w: 2400, h: 960 }, slides: ['board', 'banner', 'video'], which: 'hall', navGap: 0.34 }),
+  };
 
   // ---------- зоны: что рисовать, когда герой в кабинете, переговорной, зале или в общем пространстве ----------
   // Стены, стекло, пол и всё большое — каркас, его видно всегда. Мебель и вещи — по зонам.
@@ -1442,14 +1556,14 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
     chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
-    setScreen, setScreenHole, screenMesh: screen,
+    slides: SL, screenMesh: screen,
     setShow, showRooms: () => Object.keys(showScr),
     /** Размер холста под экран комнаты и «перерисовал — обнови текстуру» */
     showCanvasSize: (room) => (showScr[room] ? { w: showScr[room].c.width, h: showScr[room].c.height } : null),
     markShow: (room) => { const S2 = showScr[room]; if (S2 && S2.vt && S2.vt.isCanvasTexture) S2.vt.needsUpdate = true; },
     setRelaxHole, relaxMesh: rxScreen, relaxPx: { w: rxCanvas.width, h: rxCanvas.height }, relaxSize: { w: rx.w, h: rx.h }, relaxSpot: { x: x + rx.spot.x, z: z + rx.spot.z },
-    setPlasma, setPlasmaHole, drawLogo, drawStats, statCanvases: statK.map((k) => k.c), paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaCanvas: plCanvas, plasmaPx: { w: plCanvas.width, h: plCanvas.height }, plasmaSize: { w: pl.w, h: pl.h },
-    plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: { w: canvas.width, h: canvas.height }, screenSize: { w: scrW, h: scrH },
+    drawLogo, paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaPx: SL.boss.css, plasmaSize: { w: pl.w, h: pl.h },
+    plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: SL.hall.css, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
     // по проходу вдоль стеклянных комнат: мимо столов и перегородок

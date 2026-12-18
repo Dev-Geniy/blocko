@@ -255,7 +255,7 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(t.g.read('boards/b1').spaces[2].name, 'Деньги');
 
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'video', youtube_url: 'https://youtu.be/dQw4w9WgXcQ' });
-  assert.deepEqual(t.g.read('boards/b1').officeScreen, { mode: 'video', image: '', video: 'dQw4w9WgXcQ' });
+  assert.deepEqual(t.g.read('boards/b1').officeScreen, { mode: 'video', image: '', video: 'dQw4w9WgXcQ', videos: ['dQw4w9WgXcQ'] });
   const badScr = await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'banner', image_url: 'http://x.com/a.png' });
   assert.equal(badScr.isError, true);
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'board' });
