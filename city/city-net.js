@@ -67,7 +67,7 @@ export function demoRoom({ onMessage }) {
       reply({
         t: 'welcome', you: 'me', name: s.nick || 'Вы', look: s.look || null, prefs: { noUrgent: !!s.noUrgent },
         // Олег сейчас в офисе сам: гуляет у входа в бизнес-центр
-        players: [{ id: 'demo3', name: 'Олег', pos: { x: 5, z: 28, r: Math.PI, l: 0 } }],
+        players: [{ id: 'demo3', name: (window.blockoDemoName ? window.blockoDemoName('Олег') : 'Олег'), pos: { x: 5, z: 28, r: Math.PI, l: 0 } }],
       });
     },
     close() {},
