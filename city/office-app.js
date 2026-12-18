@@ -616,7 +616,8 @@ function membersSorted() {
   const b = S.board || {};
   const users = b.users || {};
   const ids = Array.from(new Set([b.owner, ...(b.members || [])].filter(Boolean)));
-  return ids.sort((a, c) => (a === b.owner ? -1 : c === b.owner ? 1 : String((users[a] || {}).name || '').localeCompare(String((users[c] || {}).name || ''), 'ru')));
+  const key = (id) => String((users[id] || {}).sort || (users[id] || {}).name || '');
+  return ids.sort((a, c) => (a === b.owner ? -1 : c === b.owner ? 1 : key(a).localeCompare(key(c), 'ru')));
 }
 
 // Силуэт коллеги в другой зоне: капсула и голова, общий материал, без теней и анимации
@@ -4326,9 +4327,10 @@ function startDemo() {
   $('cityDemo').classList.remove('hidden');
   $('cityDemo').classList.add('flex');
   S.uid = 'me';
-  const names = ['Аня', 'Борис', 'Вика', 'Олег', 'Ира', 'Дима', 'Света'].map((n) => window.blockoDemoName ? window.blockoDemoName(n) : n);
+  const ruNames = ['Аня', 'Борис', 'Вика', 'Олег', 'Ира', 'Дима', 'Света'];
   const users = { me: { name: 'Вы' } };
-  names.forEach((n, i) => { users[`demo${i}`] = { name: n }; });
+  // sort — русское имя: переведённые имена шли бы по алфавиту иначе, и кабинеты в демо менялись бы от языка
+  ruNames.forEach((n, i) => { users[`demo${i}`] = { name: window.blockoDemoName ? window.blockoDemoName(n) : n, sort: n }; });
   const board = {
     title: 'Демо-проект', owner: 'me', members: Object.keys(users), users,
     spaces: [{ id: 'default', name: 'Главная' }, { id: 'mk', name: 'Маркетинг' }],
