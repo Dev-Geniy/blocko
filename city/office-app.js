@@ -2,7 +2,7 @@
 // Камера только от 3-го и от 1-го лица. Кто «в работе», тот приходит через ресепшен и лифт и садится за стол;
 // закончил — уходит тем же путём. Офис только читает данные Blocko и никак не меняет доски и задачи.
 import { THREE, buildOfficeWorld, labelSprite } from './office-world.js';
-import { makePerson, setPersonName, setPersonBadge, setPersonLook, animatePerson } from './city-person.js';
+import { makePerson, setPersonName, setPersonBadge, setPersonLook, animatePerson, setBlobShadows } from './city-person.js';
 import { connectRoom, demoRoom } from './city-net.js';
 import { buildRoom, screenTextures } from './city-rooms.js';
 import { initDrawers } from './office-drawers.js';
@@ -37,16 +37,24 @@ const PLASMA = createScreenVideo(THREE, canvas); // и на плазме в ка
 const RELAX = createScreenVideo(THREE, canvas); // и на релакс-экране в чилл-зоне
 let drawers = null; // шапка со шторками (office-drawers.js), появляется с первым проектом
 const coarse = matchMedia('(pointer: coarse)').matches;
+// Графика: «Минимум», «Средне», «Максимум» или «Авто» (по умолчанию). Меняет чёткость картинки и тени.
+// Рабочее — экраны, видео, показ, слайды — всегда в полном качестве: это свои текстуры, они не зависят от уровня
+const GFX_KEY = 'blocko_gfx';
+const GFX = {
+  low: { pr: 1, shadows: false, map: 0 },
+  mid: { pr: 1.25, shadows: true, map: 1024 },
+  high: { pr: 2, shadows: true, map: 2048 },
+};
+const gfxPref = () => { try { const v = localStorage.getItem(GFX_KEY); return GFX[v] ? v : 'auto'; } catch (e) { return 'auto'; } };
+let gfxLevel = gfxPref() === 'auto' ? (coarse ? 'mid' : 'high') : gfxPref();
 if (window.__officeNo3d) throw new Error('Браузер не запускает 3D');
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: gfxLevel !== 'low' && (!coarse || devicePixelRatio < 2), powerPreference: 'high-performance' });
 } catch (e) {
   if (window.BlockoOfficeFail) window.BlockoOfficeFail('Не получилось запустить 3D.', 'Включите аппаратное ускорение в настройках браузера или откройте офис в свежем Chrome, Edge или Safari.');
   throw e;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.5));
-renderer.shadowMap.enabled = !coarse;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -56,8 +64,6 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1100);
 const hemi = new THREE.HemisphereLight(0xffffff, 0x9fae94, 0.8);
 const sun = new THREE.DirectionalLight(0xfff3df, 1.6);
-sun.castShadow = true;
-sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 const SHADOW_SPAN = 34;
@@ -65,6 +71,45 @@ Object.assign(sun.shadow.camera, { left: -SHADOW_SPAN, right: SHADOW_SPAN, top: 
 // свет ламп в помещении: вечером и ночью внутри светло, снаружи — лишь отсвет
 const roomLight = new THREE.HemisphereLight(0xfff1dc, 0xa8a29e, 0);
 scene.add(hemi, sun, sun.target, roomLight);
+const GFX_NOTE = {
+  low: 'Сейчас минимум: без теней и попроще картинка — плавнее на слабых устройствах и меньше нагрузки во время созвонов.',
+  mid: 'Сейчас средне: мягкие тени попроще и чуть меньше чёткость.',
+  high: 'Сейчас максимум: чёткая картинка и подробные тени.',
+};
+/** Выбор в настройках: уровень или «Авто»; запоминаем на этом устройстве */
+function setGfx(pref) {
+  try { if (pref === 'auto') localStorage.removeItem(GFX_KEY); else localStorage.setItem(GFX_KEY, pref); } catch (e) { /* ок */ }
+  GFX_AUTO.drops = 0; GFX_AUTO.acc = 0; GFX_AUTO.n = 0;
+  applyGfx(pref === 'auto' ? (coarse ? 'mid' : 'high') : pref);
+}
+// Авто: если долго меньше ~30 кадров в секунду — снижаем на ступень (не чаще раза в 20 секунд, не ниже минимума)
+const GFX_AUTO = { acc: 0, n: 0, drops: 0, wait: 8 };
+function watchFps(dt) {
+  if (gfxPref() !== 'auto' || gfxLevel === 'low' || document.hidden) return;
+  if (GFX_AUTO.wait > 0) { GFX_AUTO.wait -= dt; return; } // первые секунды — загрузка, не меряем
+  GFX_AUTO.acc += dt; GFX_AUTO.n += 1;
+  if (GFX_AUTO.acc < 6) return;
+  const fps = GFX_AUTO.n / GFX_AUTO.acc;
+  GFX_AUTO.acc = 0; GFX_AUTO.n = 0;
+  if (fps >= 30) return;
+  applyGfx(gfxLevel === 'high' ? 'mid' : 'low');
+  GFX_AUTO.drops += 1; GFX_AUTO.wait = 20;
+  if (GFX_AUTO.drops === 1) toast(tr('Офис подтормаживал — графика стала проще. Настроить: «Мой герой» → «Профиль» → «Графика».'));
+}
+/** Применить уровень графики на лету: чёткость, тени и их размер, пятно-тень под героями, если теней нет */
+function applyGfx(level) {
+  const g = GFX[level] || GFX.high;
+  gfxLevel = GFX[level] ? level : 'high';
+  renderer.setPixelRatio(Math.min(devicePixelRatio, g.pr));
+  renderer.shadowMap.enabled = g.shadows;
+  sun.castShadow = g.shadows; // меняет набор света — шейдеры пересоберутся сами
+  if (g.map && sun.shadow.mapSize.x !== g.map) {
+    sun.shadow.mapSize.set(g.map, g.map);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+  setBlobShadows(!g.shadows);
+}
+applyGfx(gfxLevel);
 scene.fog = new THREE.Fog(0xdbeafe, 220, 720); // дымка: дальние башни и горы мягко тают
 
 // Небо: купол с плавным переходом от горизонта к зениту, всегда вокруг камеры
@@ -1673,7 +1718,15 @@ $('cityMeBtn').addEventListener('click', () => {
       <label class="mt-3 flex items-center gap-3 text-sm"><span class="shrink-0 text-gray-500">Яркость</span>
         <input id="cityLightLevel" type="range" min="0" max="100" step="5" class="flex-1 accent-blue-600" aria-label="Яркость света в офисе" />
         <span id="cityLightPct" class="w-10 text-right tabular-nums text-gray-500"></span></label>
-      <p class="mt-4 text-xs text-gray-500">Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.</p>
+      <div class="mt-4 font-medium">Графика <span class="text-xs font-normal text-gray-500">— только на этом устройстве</span></div>
+      <div id="cityGfxBtns" class="mt-2 grid gap-2" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+        <button type="button" data-gfx="auto" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium text-sm">Авто</button>
+        <button type="button" data-gfx="low" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium text-sm">Минимум</button>
+        <button type="button" data-gfx="mid" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium text-sm">Средне</button>
+        <button type="button" data-gfx="high" class="h-10 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium text-sm">Максимум</button>
+      </div>
+      <p id="cityGfxNote" class="mt-2 text-xs text-gray-500"></p>
+      <p class="mt-4 text-xs text-gray-500">${coarse ? 'Управление: джойстик слева внизу — идти, пальцем по экрану — осмотреться, кнопка с человечком — камера от 3-го или 1-го лица.' : 'Управление: WASD или стрелки — идти, Shift — бегом, мышью или пальцем — осмотреться, C — камера от 3-го или 1-го лица, E — действие рядом.'}</p>
     </div>
     <div class="city-sheet-foot">
       <button id="cityLookRandom" type="button" class="h-10 px-3 rounded-xl bg-gray-100 dark:bg-gray-800 font-medium flex items-center gap-1.5" title="Случайная внешность"><i data-lucide="shuffle" class="w-4 h-4"></i><span>Случайно</span></button>
@@ -1749,6 +1802,22 @@ $('cityMeBtn').addEventListener('click', () => {
   });
   $('cityLightLevel').addEventListener('input', (ev) => { setLight({ on: true, level: Number(ev.target.value) / 100 }); paintLight(); });
   paintLight();
+  // графика: кнопки уровня и пояснение, что меняется
+  const paintGfx = () => {
+    const pref = gfxPref();
+    $('cityGfxBtns').querySelectorAll('[data-gfx]').forEach((b) => {
+      const on = b.dataset.gfx === pref;
+      b.classList.toggle('bg-blue-600', on); b.classList.toggle('text-white', on);
+      b.classList.toggle('bg-gray-100', !on); b.classList.toggle('dark:bg-gray-800', !on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    $('cityGfxNote').textContent = tr(GFX_NOTE[gfxLevel]) + (pref === 'auto' ? ' ' + tr('Авто снизит графику само, если офис подтормаживает.') : '') + ' ' + tr('Экраны, видео и презентации всегда в полном качестве.');
+  };
+  $('cityGfxBtns').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-gfx]'); if (!b) return;
+    setGfx(b.dataset.gfx); paintGfx();
+  });
+  paintGfx();
 });
 
 $('cityCam').addEventListener('click', toggleCam);
@@ -4717,8 +4786,10 @@ function updateDoors(dt) {
 let last = performance.now(), slowAcc = 0;
 function frame(nowPerf) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (nowPerf - last) / 1000);
+  const raw = (nowPerf - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = nowPerf;
+  if (raw < 0.5) watchFps(raw);
   if (!S.me) { skyDome.position.copy(camera.position); renderer.render(scene, camera); return; }
   const now = Date.now();
   const t = nowPerf / 1000;

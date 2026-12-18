@@ -141,6 +141,18 @@
   #cityPlace, #cityPlaceMini { bottom: 9.5rem; }
 }
 
+/* Сенсорный экран: клавиатурных подсказок нет; джойстик, кнопки и подсказка места не налезают друг на друга */
+@media (pointer: coarse) {
+  .city-kbd { display: none !important; }
+  #cityPlace, #cityPlaceMini { bottom: 5.25rem; }
+}
+@media (pointer: coarse) and (max-width: 639px) {
+  /* телефон: кнопки — столбиком справа, джойстик слева, подсказка места — над джойстиком */
+  #cityNav { flex-direction: column; align-items: flex-end; padding: 0.5rem; }
+  #cityPlace, #cityPlaceMini { bottom: 12.5rem; left: 0.5rem; transform: none; }
+  #cityPlace { width: calc(100vw - 4.5rem); }
+}
+
 /* ---------- игры чилл-зоны (этап 7): окно на размытом офисе ---------- */
 .city-game { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; background: rgba(15, 23, 42, 0.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .city-game.hidden { display: none; }
