@@ -707,7 +707,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     [F.rug(3.6, 3.6, 0x94a3b8), cs.x, cs.z + 1.5, 0, false], [cs.corner ? F.cornerSofa(0x1f2937, cs.len, cs.corner) : F.sofa(0x1f2937, cs.len), cs.x, cs.z, cs.rot, false], [F.coffeeTable(cs.table ? cs.table.w : 1.2, 0.6), cs.table ? cs.table.x : cs.x, cs.z + 1.35],
     [bossSide, BR.sideTable.x, BR.sideTable.z],
     ...BR.shelves.map((sh) => [F.bookshelf(sh.w), sh.x, sh.z, -Math.PI / 2]),
-    [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z1 - 0.9],
+    // растение: угол у окон занят диваном — ставим вдоль восточного окна сразу за ним
+    [F.plant(1.8), cb.x2 - 0.5, cs.corner ? cs.z - 0.45 + cs.corner + 0.55 : cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z1 - 0.9],
   ]);
   // книга на столике у дивана: нажали — открывается ссылка, которую выбрал руководитель
   const bookHit = bossSide.userData.book || null;
