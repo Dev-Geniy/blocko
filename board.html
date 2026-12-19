@@ -289,6 +289,9 @@
         <i data-lucide="message-square" class="w-4 h-4"></i>
         <span id="chatBadge" class="hidden absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full animate-pulse border-2 border-white dark:border-gray-900 shadow-sm">0</span>
       </button>
+      <button id="btnSimpleMore" type="button" onclick="BlockoSimple.set(false)" class="hidden h-9 px-2.5 items-center gap-1.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors" title="Простой режим включён. Нажмите, чтобы вернуть все функции Blocko" aria-label="Больше возможностей: выключить простой режим">
+        <i data-lucide="sparkles" class="w-4 h-4 pointer-events-none"></i><span class="hidden sm:inline">Больше возможностей</span>
+      </button>
       <button id="addColumnBtn" onclick="addColumn()" class="ml-1 h-9 px-2.5 sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors" title="Добавить колонку">
         <i data-lucide="plus" class="w-4 h-4"></i><span class="hidden lg:inline">Колонка</span>
       </button>
@@ -491,6 +494,16 @@
           <span id="oledTextLabel" class="text-[10px] font-bold text-gray-600 dark:text-gray-400">OLED Black</span>
         </button>
       </div>
+
+      <!-- Простой режим (simple-mode.js): только колонки и задачи, у всей команды. Переключает владелец -->
+      <button type="button" onclick="BlockoSimple.toggle()" id="btnSimpleToggle" aria-pressed="false" class="simple-toggle w-full flex items-center gap-3 p-3 text-left bg-gray-50 dark:bg-gray-900/50 rounded-2xl border border-gray-100 dark:border-gray-800 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-all group active:scale-[.98] shadow-sm hover:shadow" title="Только колонки и задачи, без лишнего">
+        <span class="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400"><i data-lucide="layout-panel-top" class="w-5 h-5 pointer-events-none"></i></span>
+        <span class="flex-1 min-w-0">
+          <span class="flex items-center justify-between gap-2"><b class="text-sm font-semibold text-gray-800 dark:text-gray-100">Простой режим</b><span id="simpleStateLabel" class="simple-state text-[10px] font-bold uppercase tracking-wide text-gray-500">Выключен</span></span>
+          <span class="block mt-0.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400">Только колонки и задачи. Вкладки, журнал, обучения и созвоны прячутся, данные остаются.</span>
+          <span id="simpleOwnerNote" class="hidden block mt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">Переключает владелец доски</span>
+        </span>
+      </button>
       
       <div id="bgSettingsBlock">
         <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Обои проекта</h4>
@@ -4154,7 +4167,9 @@ function render() {
   });
   // Локальная доска: общий список карточек (нужен для порядка новых карточек)
   if (isLocalBoard) allCards = columns.flatMap(col => (col.cards || []).map(card => ({ ...card, columnId: card.columnId != null ? card.columnId : col.id })));
-  // Старт новой доски: шаблоны и три шага (board-start.js)
+  // Простой режим доски (simple-mode.js): только колонки и задачи
+  if (window.BlockoSimple) { try { BlockoSimple.apply(); } catch (e) { console.warn('simple-mode', e); } }
+  // Старт новой доски: выбор шаблона на пустой доске (board-start.js)
   if (window.BlockoBoardStart) { try { BlockoBoardStart.update(); } catch (e) { console.warn('board-start', e); } }
   // Ссылка с главной («Первые шаги» → «Пригласить»): board.html?b=…&invite=1 — один раз подсказываем, как пригласить
   if (!window.blockoInviteFired && !isLocalBoard && new URLSearchParams(location.search).get('invite') === '1' && window.BlockoBoardStart && BlockoBoardStart.invite) {
@@ -6542,6 +6557,7 @@ document.addEventListener('webkitfullscreenchange', updateFocusUI); // Подд�
 <script src="welcome.js"></script>
 <script src="templates.js"></script>
 <script src="board-start.js"></script>
+<script src="simple-mode.js"></script>
 <script src="board-objects.js"></script>
 <script src="image-markup.js"></script>
 <script src="page-modal.js"></script>
