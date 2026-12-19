@@ -147,5 +147,23 @@
     return { kind, text: kind === 'name' ? name : time, colon, a: Math.min(1, edge / CLOCK.fade), alt: true };
   }
 
-  return { faces, normPlan, planLines, initials, logoFace, bookLink, clockFace, CLOCK, ms, PLAN_MAX };
+  /**
+   * Новогоднее оформление двора: каждый год само с 20 декабря по 15 января (по дате у зрителя).
+   * Руководитель может выключить (officeNewYear: false); по умолчанию в сезон включено.
+   */
+  function newYearSeason(now) {
+    const d = new Date(now), m = d.getMonth(), day = d.getDate();
+    return (m === 11 && day >= 20) || (m === 0 && day <= 15);
+  }
+  function newYearOn(board, now) {
+    if (board && board.officeNewYear === false) return false;
+    return newYearSeason(now);
+  }
+  /** Какой год встречаем: в декабре — следующий, в январе — текущий */
+  function newYearNumber(now) {
+    const d = new Date(now);
+    return d.getMonth() === 11 ? d.getFullYear() + 1 : d.getFullYear();
+  }
+
+  return { faces, normPlan, planLines, initials, logoFace, bookLink, clockFace, CLOCK, newYearSeason, newYearOn, newYearNumber, ms, PLAN_MAX };
 });

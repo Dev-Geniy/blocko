@@ -260,6 +260,44 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
   const glowTex = new THREE.CanvasTexture(glowCv);
   const glowM = new THREE.Mesh(new THREE.PlaneGeometry(clockW * 0.8, 9), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xdbeafe, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   glowM.rotation.x = -Math.PI / 2; glowM.position.set(0, 0.035, D / 2 + 4.5); glowM.visible = false; g.add(glowM);
+  // цифры наступающего года над часами (только в новогодний сезон): тоже на стекле, видно только с улицы
+  const yearW = Math.min(18, clockW * 0.7), yearH = Math.min(3.8, FH - SLAB - 1.2);
+  const yearCv = document.createElement('canvas'); yearCv.width = 2048; yearCv.height = Math.round(2048 * yearH / yearW);
+  const yearTex = new THREE.CanvasTexture(yearCv); yearTex.colorSpace = THREE.SRGBColorSpace; yearTex.anisotropy = 8;
+  const yearMat = new THREE.MeshBasicMaterial({ map: yearTex, transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: [plane] });
+  const yearM = new THREE.Mesh(new THREE.PlaneGeometry(yearW, yearH), yearMat);
+  yearM.renderOrder = 3; yearM.visible = false; g.add(yearM);
+  let yearKey = '';
+  function drawYear(text, nb) {
+    const ctx = yearCv.getContext('2d'), cw = yearCv.width, ch = yearCv.height;
+    ctx.clearRect(0, 0, cw, ch);
+    // снежинки-искорки вокруг цифр: всегда на одних местах
+    let s = 7;
+    const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+    ctx.strokeStyle = 'rgba(224,242,254,0.9)'; ctx.lineCap = 'round';
+    for (let k = 0; k < 16; k++) {
+      const x = r() * cw, y = r() * ch, rad = ch * (0.025 + r() * 0.035);
+      if (Math.abs(x - cw / 2) < cw * 0.36 && Math.abs(y - ch / 2) < ch * 0.3) continue; // не на цифрах
+      ctx.lineWidth = Math.max(2, rad * 0.18);
+      ctx.beginPath();
+      for (let q = 0; q < 3; q++) { const a = (q * Math.PI) / 3; ctx.moveTo(x - Math.cos(a) * rad, y - Math.sin(a) * rad); ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
+      ctx.stroke();
+    }
+    // золотые цифры с тёплым ореолом, белый блик сверху
+    const size = Math.round(ch * 0.78);
+    ctx.font = `800 ${size}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const gr = ctx.createLinearGradient(0, ch * 0.15, 0, ch * 0.85);
+    gr.addColorStop(0, '#fff7d6'); gr.addColorStop(0.45, '#fcd34d'); gr.addColorStop(1, '#f59e0b');
+    ctx.shadowColor = 'rgba(251,191,36,0.95)'; ctx.shadowBlur = Math.round(ch * (0.05 + 0.13 * nb));
+    ctx.fillStyle = gr; ctx.fillText(text, cw / 2, ch * 0.54);
+    ctx.shadowBlur = 0; ctx.lineWidth = Math.max(3, ch * 0.012); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText(text, cw / 2, ch * 0.54);
+    yearTex.needsUpdate = true;
+  }
+  /** Год над часами: место — этаж над часами, а если этаж один — на крыше над фасадом */
+  function placeYear() {
+    if (levels >= 2) yearM.position.set(0, Office.levelY(2) + (FH - SLAB) / 2, D / 2 + 0.1);
+    else yearM.position.set(0, Office.levelY(levels || 1) + FH - SLAB + 1.1 + yearH / 2 + 0.2, D / 2 + 0.1);
+  }
   let clockKey = '';
   function drawClock(f, nb) {
     const ctx = clockCv.getContext('2d'), cw = clockCv.width, ch = clockCv.height;
@@ -291,12 +329,19 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     }
     clockTex.needsUpdate = true;
   }
-  /** Часы: f — из BlockoBossWall.clockFace, night — 0 днём … 1 ночью */
-  function setClock(f, night) {
+  /** Часы: f — из BlockoBossWall.clockFace, night — 0 днём … 1 ночью; year — цифры года в новогодний сезон, иначе пусто */
+  function setClock(f, night, year) {
     if (!f) return;
     const on = levels > 0;
     clockM.visible = on;
     const nb = Math.max(0, Math.min(1, (night - 0.35) / 0.4)); // вечер: как лампы в окнах
+    yearM.visible = on && !!year;
+    if (yearM.visible) {
+      placeYear();
+      yearMat.opacity = 0.85 + 0.15 * nb;
+      const yk = `${year}|${Math.round(nb * 8)}`;
+      if (yk !== yearKey) { yearKey = yk; drawYear(String(year), Math.round(nb * 8) / 8); }
+    }
     glowM.visible = on && nb > 0.02;
     glowM.material.opacity = 0.32 * nb;
     if (!on) return;
@@ -320,7 +365,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     clearUpper();
     scene.remove(g);
     g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose(); clockTex.dispose(); glowTex.dispose(); clockMat.dispose(); glowM.material.dispose();
+    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose(); clockTex.dispose(); glowTex.dispose(); clockMat.dispose(); glowM.material.dispose(); yearTex.dispose(); yearMat.dispose();
     for (const r of own) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     own.length = 0;
   }
