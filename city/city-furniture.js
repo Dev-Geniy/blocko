@@ -58,6 +58,32 @@ export function sofa(color = 0x64748b, len = 2.2) {
 }
 export const armchair = (color) => sofa(color, 1.0);
 
+/**
+ * Угловой диван: основная часть вдоль x (lenA, лицом к +z), с правого (+x) конца — вторая часть к +z (lenB),
+ * сидят на ней лицом к −x. Угол общий. Подлокотники — у свободных концов.
+ */
+export function cornerSofa(color = 0x1f2937, lenA = 2.2, lenB = 1.9) {
+  const m = mat(color, { roughness: 0.95 });
+  const cush = mat(new THREE.Color(color).multiplyScalar(1.15).getHex(), { roughness: 0.95 });
+  const D = 0.9, ex = lenA / 2; // глубина сиденья; правый край
+  const legX = ex - D / 2, z0 = -D / 2, legCz = z0 + lenB / 2;
+  const parts = [
+    softBlock(lenA, 0.42, D, m, 0, 0, 0, { r: 0.08 }), // основание вдоль x
+    softBlock(D, 0.42, lenB - D, m, legX, 0, z0 + D + (lenB - D) / 2, { r: 0.08 }), // основание второй части
+    softBlock(lenA, 0.52, 0.24, m, 0, 0.36, -0.33, { r: 0.1 }), // спинка вдоль x
+    softBlock(0.24, 0.52, lenB, m, ex - 0.12, 0.36, legCz, { r: 0.1 }), // спинка второй части
+    softBlock(0.24, 0.32, D, m, -ex + 0.12, 0.36, 0, { r: 0.1 }), // левый подлокотник
+    softBlock(D, 0.32, 0.24, m, legX, 0.36, z0 + lenB - 0.12, { r: 0.1 }), // подлокотник в конце второй части
+  ];
+  // подушки: основная часть до угла, угол, вторая часть после угла
+  const runA = lenA - 0.24 - D, nA = Math.max(1, Math.round(runA / 0.7)), swA = runA / nA;
+  for (let i = 0; i < nA; i++) parts.push(softBlock(swA - 0.04, 0.14, 0.62, cush, -ex + 0.24 + swA * (i + 0.5), 0.38, 0.1, { r: 0.06 }));
+  parts.push(softBlock(D - 0.3, 0.14, 0.62, cush, legX - 0.1, 0.38, 0.1, { r: 0.06 }));
+  const runB = lenB - D - 0.24, nB = Math.max(1, Math.round(runB / 0.7)), swB = runB / nB;
+  for (let i = 0; i < nB; i++) parts.push(softBlock(0.62, 0.14, swB - 0.04, cush, legX - 0.1, 0.38, z0 + D + swB * (i + 0.5), { r: 0.06 }));
+  return item(lenA, D, ...parts);
+}
+
 export function coffeeTable(w = 1.1, d = 0.6) {
   return item(w, d, softBlock(w, 0.05, d, mat(C.woodDark, { roughness: 0.5 }), 0, 0.36, 0, { r: 0.02 }), ...legs4(w, d, 0.36, mat(C.dark)));
 }
