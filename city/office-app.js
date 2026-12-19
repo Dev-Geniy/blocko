@@ -625,7 +625,7 @@ function updateMe(dt, now) {
   S.me.rotation.y += d * Math.min(1, dt * 10);
   // шаг героя — по тому, сколько он реально прошёл (у стены не «бежит на месте»)
   const went = dt > 0 ? Math.hypot(S.pos.x - was.x, S.pos.z - was.z) / dt : 0;
-  animatePerson(S.me, now / 1000, S.sitting ? 'rest' : (moving && went > 0.3 ? 'walk' : 'idle'), { speed: went });
+  animatePerson(S.me, now / 1000, S.sitting ? (S.sitting.kind === 'desk' ? 'sit' : 'rest') : (moving && went > 0.3 ? 'walk' : 'idle'), { speed: went });
   // свой статус — в шапке (кнопка статуса), над своей головой его не рисуем: он для окружающих
   if (S.me && S.me.userData.badgeKey) setPersonBadge(S.me, '', false);
   // В комнату — только пока двигаемся, ~4 раза в секунду, и один раз при остановке
@@ -1146,7 +1146,7 @@ function nearPlace() {
     const r = S.room;
     offer({ type: 'lift', key: 'office' }, r.elevator, 3);
     offer({ type: 'screen', key: `s${S.screenTab}` }, r.screenSpot, 3.2);
-    for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}` }, d.seat, 1.9);
+    for (const d of r.desks) offer({ type: 'seat', desk: d, key: `${d.i}:${d.busy}:${S.sitting && S.sitting.desk === d ? 1 : 0}` }, d.seat, 1.9);
     // закрытая дверь чужого кабинета: постучать
     if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
@@ -1289,6 +1289,9 @@ function placeActions(type, near = {}) {
       if (!owner && myCab() >= 0) { note = 'Кабинет ждёт нового сотрудника. Ваш кабинет — с вашим именем на двери.'; break; }
       note = mine ? 'Ваш кабинет. На компьютере — настоящая доска проекта. Календарь, задачи, листочки и часы на стене открываются нажатием.' : 'Кабинет пока свободен: можно поработать здесь. На компьютере — настоящая доска проекта.';
       acts.push(act('Сесть за компьютер', () => sitAt(d), { main: true, disabled: d.busy && !mine }));
+      // просто сесть в кресло за столом, без компьютера; сидя — встать
+      if (S.sitting && S.sitting.desk === d) acts.push(act('Встать', standUp));
+      else acts.push(act('Сесть', () => sitDesk(d), { disabled: d.busy && !mine }));
       if (mine && owner) acts.push(act('Обустроить кабинет', openCabinetSetup));
       if (owner && !mine && canAssign()) acts.push(act('Поставить задачу', () => openNewTask(owner)));
       // Стол руководителя: экран команды — кто в работе, над чем, отчёты за день (workday.js)
@@ -3089,6 +3092,19 @@ function standUp() {
   renderPlace(true);
 }
 
+/** Сесть в кресло за столом, не открывая компьютер: сидишь, смотришь, говоришь */
+function sitDesk(d) {
+  const sp = sitSpot(d);
+  const face = d.face != null ? d.face : Math.PI;
+  S.sitting = { x: sp.x, z: sp.z, rot: face, kind: 'desk', desk: d };
+  S.pos = { x: sp.x, z: sp.z };
+  S.rot = face; S.me.rotation.y = face;
+  S.me.position.set(sp.x, d.y, sp.z);
+  updateCut();
+  sendPos();
+  setTimeout(sendPos, 300);
+  renderPlace(true);
+}
 function sitAt(d) {
   S.sitting = null;
   S.myDesk = { desk: d };
