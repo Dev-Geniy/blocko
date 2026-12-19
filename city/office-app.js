@@ -2144,7 +2144,6 @@ function onStage() {
   const r = S.office;
   return !!(r && S.room === r && S.zone === 'hall' && r.plan && Office.atStage && Office.atStage(r.plan, S.pos.x - r.x, S.pos.z - r.z));
 }
-const STAGE_HINT = 'В зале показывают со сцены: подойдите к ноутбуку справа от экрана.';
 function allShows() {
   const m = new Map(S.shows);
   if (S.myShow) m.set(S.uid || 'me', { room: S.myShow.room, kind: S.myShow.kind, sid: 'me', at: S.myShow.at });
@@ -2154,7 +2153,7 @@ const showWho = (uid) => (uid === (S.uid || 'me') ? 'Вы' : personName(uid));
 async function startShow(kind) {
   const rk = showRoom();
   if (!rk) { toast('Показывать можно в переговорной или в зале презентаций.'); return; }
-  if (rk === 'hall' && !onStage()) { toast(STAGE_HINT); return; }
+  if (rk === 'hall' && !onStage()) return; // в зале показывают только со сцены, у ноутбука
   const md = navigator.mediaDevices;
   if (!md || (kind === 'screen' ? !md.getDisplayMedia : !md.getUserMedia)) { toast(kind === 'screen' ? 'Этот браузер не умеет показывать экран. Откройте офис в Chrome, Edge или Firefox на компьютере.' : 'Этот браузер не даёт камеру.'); return; }
   if (LIVE && !voice) { toast('Показ подключится, когда вы войдёте в офис проекта.'); return; }
@@ -2297,7 +2296,7 @@ function showActions(acts, set, chair) {
   let note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Показать презентацию — «Показать экран».';
   if (!canShare) note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Экран показывают с компьютера.';
   const stage = rm !== 'hall' || onStage();
-  if (rm === 'hall' && canShare && !stage) note = 'Все в зале слышат друг друга. Показать экран можно со сцены: подойдите к ноутбуку справа от экрана.';
+  if (rm === 'hall' && !stage) note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу.';
   if (S.myShow) note = rm === 'hall' ? 'Вы показываете экран. Можно включить своё видео над головой — его увидят все в зале.' : 'Вы показываете экран. Видят все в комнате.';
   else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.${canShare && stage ? ' Ваш показ сменит этот.' : ''}`;
   set(SHOW_ROOM_NAME[rm], note);
