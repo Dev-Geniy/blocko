@@ -1166,12 +1166,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       im.src = face.img;
     }
     if (ready) {
-      // логотип — в том же знаке вместо букв: латунная рамка, светлая плашка, картинка целиком с полями
+      // логотип — в том же знаке вместо букв: латунная рамка, тонкая белая окантовка, картинка со скруглёнными углами
       ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(mx - 10, my - 10, S + 20, S + 20, 96); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.fill();
-      ctx.save(); ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.clip();
+      const B = 7; // толщина белой окантовки
+      ctx.save(); ctx.beginPath(); ctx.roundRect(mx + B, my + B, S - 2 * B, S - 2 * B, 88 - B); ctx.clip();
       const iw = logoImg.naturalWidth || logoImg.width || S, ih = logoImg.naturalHeight || logoImg.height || S; // у SVG размера может не быть
-      const P = S * 0.8, k = Math.min(P / iw, P / ih);
+      // почти квадратная картинка заполняет знак целиком; вытянутая — помещается целиком на белом
+      const box = S - 2 * B, ar = iw / ih;
+      const k = ar > 0.8 && ar < 1.25 ? Math.max(box / iw, box / ih) : Math.min(box * 0.9 / iw, box * 0.9 / ih);
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(logoImg, c.width / 2 - iw * k / 2, my + S / 2 - ih * k / 2, iw * k, ih * k);
       ctx.restore();
