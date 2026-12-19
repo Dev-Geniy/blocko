@@ -630,8 +630,16 @@
         <span class="text-sm text-gray-500">К оплате</span>
         <span class="text-right"><b class="text-3xl font-extrabold tracking-tight">$${q.usd}</b><span class="block text-xs text-gray-400">${B.uah(q.usd)}</span></span>
       </div>
+      ${giftNote(q.usd)}
       <button type="button" id="tCreate" class="mt-5 w-full h-14 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-bold">Получить счёт на $${q.usd}</button>
       ${trustLine()}`;
+  }
+  /** Новогодний подарок-скидка: будет учтена в счёте (сервер сам уменьшит сумму) */
+  function giftNote(usd) {
+    const g = data && data.giftOff;
+    if (!g || !(usd > 0)) return '';
+    const off = g.kind === 'pct' ? Math.min(50, Math.round(usd * 27) / 100) : Math.min(27, usd - 1);
+    return `<p class="mt-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-sm font-semibold px-3 py-2">🎁 Новогодний подарок: −$${off} будет учтён в счёте</p>`;
   }
 
   function renderPay() {

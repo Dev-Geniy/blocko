@@ -39,6 +39,18 @@ export const PLANS = {
   halfYearDiscountPct: 10,
 };
 
+// Новогодний подарок (gifts.js): размеры призов
+export const GIFT = { storageBytes: 270 * MB, offUsd: 27, offPct: 27, offPctMaxUsd: 50, videoFreeWeekMin: 300, videoMonthMin: 1200 };
+
+/** Скидка-подарок на счёт: { usd, uah, giftOffUsd } или null. Работает, пока не истекла и не использована оплатой */
+export function giftDiscount(bill, q, now = Date.now()) {
+  const g = bill && bill.giftOff;
+  if (!g || g.used || !(Number(g.until) > now) || !(Number(q.usd) > 0)) return null;
+  const off = g.kind === 'pct' ? Math.min(GIFT.offPctMaxUsd, Math.round(q.usd * GIFT.offPct) / 100) : GIFT.offUsd;
+  const usd = Math.max(1, Math.round((q.usd - off) * 100) / 100);
+  return { usd, uah: round10(usd * PLANS.uahRate), giftOffUsd: Math.round((q.usd - usd) * 100) / 100, giftKind: g.kind };
+}
+
 // Пересчёт читает все карточки и чат команды, поэтому не чаще: экран тарифа — раз в 10 минут,
 // фоновая проверка на главной — раз в 6 часов (между пересчётами хранилище растёт при каждой загрузке)
 const DETAILS_STALE_MS = 10 * 60 * 1000;
@@ -69,6 +81,13 @@ export function activePacks(rec, now = Date.now()) {
 /** Лимиты по тарифу из записи billing (plan, trialEndsAt, paidSeats, packs, addons) */
 export function limitsFor(rec, now = Date.now()) {
   const r = rec || {};
+  const base = planLimits(r, now);
+  // Новогодние подарки (gifts.js): +270 МБ и +1 место — поверх любого тарифа, пока не истёк срок
+  if (Number(r.giftStorageUntil) > now) base.storageLimit += GIFT.storageBytes;
+  if (Number(r.giftSeatUntil) > now) base.editorsLimit += 1;
+  return base;
+}
+function planLimits(r, now) {
   const packs = activePacks(r, now);
   const packBytes = (Number(packs.plus10) || 0) * PLANS.packs.plus10.gb * GB + (Number(packs.plus100) || 0) * PLANS.packs.plus100.gb * GB;
   const trialActive = r.plan === 'trial' && Number(r.trialEndsAt) > now;
@@ -220,6 +239,7 @@ export function publicView(record, usage, now = Date.now()) {
     overReason: r.overReason || null, graceEndsAt: r.graceEndsAt || null,
     trialEndsAt: r.trialEndsAt || null, paidSeats: r.paidSeats || 0, paidUntil: r.paidUntil || null, packs: r.packs || {},
     addons: r.addons && Number(r.addons.until) > now ? { packs: r.addons.packs || {}, until: r.addons.until } : null,
+    giftOff: r.giftOff && !r.giftOff.used && Number(r.giftOff.until) > now ? { kind: r.giftOff.kind, until: r.giftOff.until } : null,
     computedAt: r.computedAt || now,
     people: usage ? (usage.people[0] && 'editor' in usage.people[0] ? usage.people : usage.people.map((p) => ({ ...p, editor: (usage.editors || []).includes(p.uid) }))) : undefined,
     perBoard: usage ? usage.perBoard : undefined,
@@ -526,19 +546,24 @@ export function invoiceView(id, d) {
     freeMonths: d.freeMonths != null ? d.freeMonths : (d.annual ? 2 : 0), discountPct: d.discountPct || 0,
     usd: d.usd, uah: d.uah, fullUsd: d.fullUsd || d.usd, status: d.status, claim: d.claim || null,
     thanksAt: d.thanksAt || null, rejectReason: d.rejectReason || null, confirmedAt: d.confirmedAt || null,
-    paidUntil: d.paidUntil || null, createdAt: d.createdAt, renewalFor: d.renewalFor || null,
+    paidUntil: d.paidUntil || null, createdAt: d.createdAt, renewalFor: d.renewalFor || null, giftOffUsd: d.giftOffUsd || 0,
   };
 }
 
 async function quoteInvoice(ctx) {
-  return priceInvoice(ctx.data || {});
+  const q = priceInvoice(ctx.data || {});
+  const bill = ctx.uid ? await ctx.db.get(`billing/${ctx.uid}`).catch(() => null) : null;
+  const g = giftDiscount(bill, q);
+  return g ? { ...q, fullUsd: q.fullUsd, usdBeforeGift: q.usd, usd: g.usd, uah: g.uah, giftOffUsd: g.giftOffUsd } : q;
 }
 
 async function createInvoice(ctx) {
   const { uid, db, token, data } = ctx;
   const q = priceInvoice(data || {});
+  const bill = await db.get(`billing/${uid}`).catch(() => null);
+  const gift = giftDiscount(bill, q);
+  if (gift) Object.assign(q, { usd: gift.usd, uah: gift.uah });
   if (q.addon) {
-    const bill = await db.get(`billing/${uid}`).catch(() => null);
     if (limitsFor(bill).plan !== 'team') throw err('failed-precondition', 'Пакеты отдельно докупаются к действующему тарифу «Команда». Выберите места вместе с пакетами.');
   }
   const list = await db.queryEq('invoices', 'uid', uid, 50).catch(() => []);
@@ -549,6 +574,7 @@ async function createInvoice(ctx) {
     seats: q.seats, months: q.months, addon: q.addon, packs: q.packs, annual: q.annual, freeMonths: q.freeMonths, discountPct: q.discountPct, usd: q.usd, uah: q.uah, fullUsd: q.fullUsd,
     rate: PLANS.uahRate, status: 'issued', createdAt: Date.now(),
   };
+  if (gift) rec.giftOffUsd = gift.giftOffUsd;
   await db.set(`invoices/${id}`, rec);
   return invoiceView(id, rec);
 }
@@ -612,6 +638,8 @@ async function adminInvoiceDecision(ctx) {
   if (data.decision === 'confirm') {
     if (inv.status === 'paid') throw err('failed-precondition', 'Счёт уже подтверждён.');
     const bill = (await db.get(`billing/${inv.uid}`).catch(() => null)) || {};
+    // скидка-подарок в счёте — использована
+    if (Number(inv.giftOffUsd) > 0 && bill.giftOff && !bill.giftOff.used) await db.set(`billing/${inv.uid}`, { giftOff: { ...bill.giftOff, used: true, usedOn: id } }, { merge: true });
     if (inv.addon || Number(inv.seats) === 0) {
       // Только пакеты к действующему тарифу: свой срок, места и оплаченный период не меняются
       const cur = bill.addons && Number(bill.addons.until) > now ? Number(bill.addons.until) : now;

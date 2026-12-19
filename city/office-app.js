@@ -825,10 +825,17 @@ const chairRay = new THREE.Raycaster();
     down = null;
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8 || performance.now() - d.t > 500) return;
     const r = S.room;
-    if (!r || !r.wallHits || S.atPc) return;
+    if (S.atPc) return;
     const rect = canvas.getBoundingClientRect();
     v2.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(v2, camera);
+    // новогодний двор: нажали на подарок рядом — окно с поздравлением и рулеткой (newyear-gift.js)
+    const gifts = world.newYear && world.newYear.giftHits ? world.newYear.giftHits() : [];
+    if (gifts.length && window.BlockoNewYearGift) {
+      const gh = ray.intersectObjects(gifts, false)[0];
+      if (gh && Math.hypot(gh.point.x - S.pos.x, gh.point.z - S.pos.z) < 9) { openNewYearGift(); return; }
+    }
+    if (!r || !r.wallHits) return;
     const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; }; // спрятанное зонами не нажимается
     const hit = ray.intersectObjects(r.wallHits, false).find((h) => shown(h.object));
     // только то, к чему герой подошёл: через весь этаж не нажимается
@@ -845,6 +852,15 @@ const chairRay = new THREE.Raycaster();
     else if (pa && pa.note) toast(pa.note);
   });
 }
+
+/** Новогодний подарок: в демо и у гостя — рулетка понарошку; шапка Деда Мороза сразу появится в редакторе внешности */
+function openNewYearGift() {
+  const NY = window.BlockoNewYearGift;
+  if (!NY) return;
+  NY.open({ demo: DEMO, onPrize: (id) => { if (id === 'santa') S.giftSanta = true; } });
+}
+// свой приз сезона: шапка Деда Мороза видна в «Внешности героя» только получившим
+if (!DEMO && window.BlockoNewYearGift) setTimeout(() => { window.BlockoNewYearGift.mine().then((id) => { if (id === 'santa') S.giftSanta = true; }).catch(() => {}); }, 4000);
 
 /** Нажали на кресло или диван рядом (не игровой пуф): садимся, как кнопкой «Сесть» */
 function tapChair(r) {
@@ -1524,7 +1540,7 @@ function lookEditorHtml(look, group) {
   return rows.map(([part, i]) => `
     <div class="mt-3 first:mt-0">
       <div class="text-xs text-gray-500 mb-1.5">${esc(part.name)}: <span class="font-medium text-gray-800 dark:text-gray-200">${esc(part.options[look[i]].name)}</span></div>
-      <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (i === 1 && !Look.hairOk(look[Look.BODY], k) ? '' : o.color
+      <div class="flex flex-wrap gap-1.5">${part.options.map((o, k) => (i === 1 && !Look.hairOk(look[Look.BODY], k) ? '' : o.gift && !S.giftSanta && look[i] !== k ? '' : o.color
     ? `<button type="button" data-part="${i}" data-opt="${k}" title="${esc(o.name)}" aria-label="${esc(o.name)}" aria-pressed="${look[i] === k}" class="${part.colorOf !== undefined ? 'w-7 h-7' : 'w-8 h-8'} rounded-full border-2 transition ${look[i] === k ? 'border-blue-600 ring-2 ring-blue-500/30 scale-110' : 'border-white dark:border-gray-700 shadow hover:scale-105'}" style="background:${o.color}"></button>`
     : `<button type="button" data-part="${i}" data-opt="${k}" aria-pressed="${look[i] === k}" class="h-8 px-2.5 rounded-lg text-sm transition ${look[i] === k ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}">${esc(o.name)}</button>`)).join('')}</div>
     </div>`).join('');
