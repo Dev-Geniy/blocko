@@ -8,8 +8,8 @@ import { ApiError } from './firestore.js';
 import { requireBoardReader } from './handlers.js';
 import { randomHex } from './oauth.js';
 import { dupKeys } from './leads.js';
-import { fireCrmHook, HOOK_HANDLERS } from './crm-hooks.js';
-import { LEAD_HANDLERS } from './leads.js';
+import { fireCrmHook, HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
+import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -133,6 +133,71 @@ async function viaHandler(ctx, fn, data) {
   return fn({ uid: ctx.uid, token: { uid: ctx.uid, name: u.name || '', email: u.email || '' }, data, db: ctx.db, env: ctx.env || {}, fetch: ctx.fetch, origin: ctx.origin || '' });
 }
 const hookView = (h) => ({ enabled: !!(h && h.url), url: (h && h.url) || null, secret: (h && h.secret) || null, sent: h && h.sent, last_status: h && h.lastStatus, last_error: h && h.lastError });
+
+// ---------- настройки CRM: как в мастере «Новая CRM» и окне «Настройки CRM» (crm-core.js) ----------
+const CRM_TEMPLATES = {
+  sales: [['Новая заявка', 'slate'], ['Связались', 'blue'], ['Встреча / КП', 'violet'], ['Переговоры', 'amber'], ['Успех', 'emerald', 'won'], ['Отказ', 'rose', 'lost']],
+  orders: [['Новый заказ', 'slate'], ['Подтверждён', 'blue'], ['Оплачен', 'violet'], ['Отправлен', 'cyan'], ['Выполнен', 'emerald', 'won'], ['Отменён', 'rose', 'lost']],
+  booking: [['Заявка', 'slate'], ['Записан', 'blue'], ['Подтвердил', 'violet'], ['Пришёл', 'emerald', 'won'], ['Не пришёл', 'rose', 'lost']],
+};
+const STAGE_COLORS = ['slate', 'blue', 'violet', 'amber', 'cyan', 'pink', 'emerald', 'rose'];
+const CURRENCIES = ['UAH', 'USD', 'EUR', 'PLN'];
+const CRM_ROLES = ['admin', 'edit', 'own', 'view'];
+const boardRole = (board, uid) => (board.owner === uid ? 'owner' : ((board.users || {})[uid] || {}).role || 'viewer');
+const boardTeam = (board) => [...new Set([board.owner, ...(board.members || [])].filter((x) => typeof x === 'string' && x))];
+const spacesOf = (board) => (Array.isArray(board.spaces) && board.spaces.length ? board.spaces : [{ id: 'default', name: 'Главная' }]).map((x) => ({ ...x }));
+function stageOut(x) { return x.kind ? { id: x.id, name: x.name, color: x.color, kind: x.kind } : { id: x.id, name: x.name, color: x.color }; }
+async function crmTab(ctx, boardId, fn) {
+  return ctx.db.runTransaction(async (tx) => {
+    const b = (await tx.get(`boards/${boardId}`)) || {};
+    const spaces = spacesOf(b);
+    const out = fn(spaces);
+    tx.update(`boards/${boardId}`, { spaces });
+    return out;
+  });
+}
+const addTab = (ctx, boardId, name, crmId) => crmTab(ctx, boardId, (sp) => {
+  const ex = sp.find((x) => x.type === 'crm' && x.crmId === crmId);
+  if (ex) return ex.id;
+  const sid = `space_crm_${Date.now().toString(36)}`;
+  sp.push({ id: sid, name: String(name).slice(0, 60), type: 'crm', crmId });
+  return sid;
+});
+const removeTab = (ctx, boardId, sid) => crmTab(ctx, boardId, (sp) => { const i = sp.findIndex((x) => x.id === sid); if (i >= 0 && sp.length > 1) sp.splice(i, 1); });
+const renameTab = (ctx, boardId, sid, name) => crmTab(ctx, boardId, (sp) => { const x = sp.find((y) => y.id === sid); if (x) x.name = String(name).slice(0, 60); });
+function needAdmin(crm, role) {
+  if (role !== 'admin') throw err('permission-denied', `Настройки CRM «${crm.name || ''}» меняет только её администратор.`);
+}
+/** Новый список этапов: [{id?, name, color?, result?: won|lost}] — как в «Настройках CRM» */
+function stagesIn(v, crm) {
+  if (!Array.isArray(v)) throw err('invalid-argument', 'stages: список этапов.');
+  if (v.length < 2 || v.length > 12) throw err('invalid-argument', 'Этапов должно быть от 2 до 12.');
+  const old = new Map(stagesOf(crm).map((x) => [x.id, x]));
+  const seen = new Set();
+  const out = v.map((raw, i) => {
+    const o = raw && typeof raw === 'object' ? raw : { name: raw };
+    const name = text(o.name, `название этапа ${i + 1}`, 40, { required: true });
+    let sid = o.id ? String(o.id) : '';
+    if (sid && !old.has(sid)) throw err('invalid-argument', `Нет этапа с id ${sid}. Для нового этапа id не указывайте.`);
+    if (!sid) sid = rid('st_');
+    if (seen.has(sid)) throw err('invalid-argument', 'Один этап указан дважды.');
+    seen.add(sid);
+    const color = o.color ? String(o.color) : (old.get(sid) || {}).color || 'blue';
+    if (!STAGE_COLORS.includes(color)) throw err('invalid-argument', `Цвет этапа: ${STAGE_COLORS.join(', ')}.`);
+    const kind = o.result === undefined ? (old.get(sid) || {}).kind || '' : String(o.result || '');
+    if (kind && !['won', 'lost'].includes(kind)) throw err('invalid-argument', 'result этапа: won (успех), lost (отказ) или пусто.');
+    return kind ? { id: sid, name, color, kind } : { id: sid, name, color };
+  });
+  if (!out.some((x) => !x.kind)) throw err('invalid-argument', 'Нужен хотя бы один рабочий этап (без result).');
+  return out;
+}
+const crmView = (board, crm, crmId, boardId) => ({
+  id: crmId, name: crm.name, currency: crm.currency || 'UAH', rot_days: crm.rotDays || 14,
+  board_tab: !!(crm.spaceId && spacesOf(board).some((x) => x.id === crm.spaceId)),
+  stages: stagesOf(crm).map((s) => (s.kind ? { id: s.id, name: s.name, color: s.color, result: s.kind } : { id: s.id, name: s.name, color: s.color })),
+  access: Object.entries(crm.access || {}).map(([u, r]) => ({ id: u, name: ((board.users || {})[u] || {}).name || 'Участник', role: r, role_name: ROLE_NAMES[r] || r })),
+  url: url(boardId, crmId),
+});
 
 export const CRM_TOOLS = [
   {
@@ -483,6 +548,146 @@ export const CRM_TOOLS = [
       }
       const test = a.test === true ? await viaHandler(ctx, HOOK_HANDLERS.crmHookTest, { boardId, crmId }) : undefined;
       return { webhook: saved || (await viaHandler(ctx, HOOK_HANDLERS.crmHookGet, { boardId, crmId })), test };
+    },
+  },
+
+  {
+    name: 'create_crm', title: 'Создать CRM', readOnly: false,
+    description: 'Новая CRM в облачном проекте (владелец или редактор проекта). template — набор этапов: sales (продажи и услуги, по умолчанию), '
+      + 'orders (заказы), booking (запись клиентов). board_tab — вкладка-воронка на доске (по умолчанию да). Пользователь и владелец проекта — администраторы CRM; '
+      + 'доступ остальным выдаёт set_crm_access.',
+    inputSchema: S({
+      board_id: BOARD, name: STR('название CRM'), template: { type: 'string', enum: Object.keys(CRM_TEMPLATES) },
+      currency: { type: 'string', enum: CURRENCIES }, board_tab: { type: 'boolean' },
+    }, ['board_id', 'name']),
+    async run(ctx, a) {
+      const boardId = id(a.board_id, 'board_id (из list_boards)');
+      if (boardId.startsWith('local_')) throw err('failed-precondition', 'CRM есть только в облачных проектах.');
+      const board = await requireBoardReader(ctx.db, boardId, ctx.uid);
+      if (!['owner', 'editor'].includes(boardRole(board, ctx.uid))) throw err('permission-denied', 'CRM создают владелец или редактор проекта.');
+      await readonlyGuard(ctx, board);
+      const name = text(a.name, 'название CRM', 80, { required: true });
+      const template = a.template && CRM_TEMPLATES[a.template] ? a.template : 'sales';
+      const currency = a.currency && CURRENCIES.includes(a.currency) ? a.currency : 'UAH';
+      const crmId = rid('crm_');
+      const access = { [board.owner]: 'admin', [ctx.uid]: 'admin' };
+      const now = Date.now();
+      await ctx.db.set(`boards/${boardId}/crms/${crmId}`, {
+        name, template, color: 'blue', currency, rotDays: 14,
+        stages: CRM_TEMPLATES[template].map(([n, c, kind]) => (kind ? { id: rid('st_'), name: n, color: c, kind } : { id: rid('st_'), name: n, color: c })),
+        access, members: Object.keys(access), spaceId: null, createdBy: ctx.uid, createdAt: now, updatedAt: now,
+      });
+      if (a.board_tab !== false) {
+        const sid = await addTab(ctx, boardId, name, crmId).catch(() => null);
+        if (sid) await ctx.db.update(`boards/${boardId}/crms/${crmId}`, { spaceId: sid, updatedAt: Date.now() });
+      }
+      const crm = await ctx.db.get(`boards/${boardId}/crms/${crmId}`);
+      return { crm: crmView(await ctx.db.get(`boards/${boardId}`), crm, crmId, boardId) };
+    },
+  },
+  {
+    name: 'get_crm_settings', title: 'Настройки CRM', readOnly: true,
+    description: 'Настройки CRM: название, валюта, через сколько дней клиент без движения считается «залежавшимся», вкладка на доске, этапы с цветами и итогами, кто имеет доступ и с какой ролью.',
+    inputSchema: S({ board_id: BOARD, crm_id: CRM }, ['board_id', 'crm_id']),
+    async run(ctx, a) {
+      const { boardId, crmId, board, crm } = await openCrm(ctx, a.board_id, a.crm_id);
+      return { crm: crmView(board, crm, crmId, boardId), roles: ROLE_NAMES };
+    },
+  },
+  {
+    name: 'update_crm_settings', title: 'Изменить настройки CRM', readOnly: false,
+    description: 'Меняет только переданное (администратор CRM). stages заменяет весь список этапов по порядку: [{id, name, color, result}] — '
+      + 'у существующих этапов передайте id, у новых id не указывайте; result: won (успех), lost (отказ) или не указывать (рабочий этап). '
+      + 'Этап, на котором есть клиенты, убрать нельзя — сначала перенесите их. Цвета: ' + STAGE_COLORS.join(', ') + '.',
+    inputSchema: S({
+      board_id: BOARD, crm_id: CRM, name: STR('новое название'), currency: { type: 'string', enum: CURRENCIES },
+      rot_days: { type: 'integer', minimum: 1, maximum: 365, description: 'через сколько дней без движения клиент подсвечивается' },
+      board_tab: { type: 'boolean', description: 'вкладка-воронка на доске' },
+      stages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, color: { type: 'string' }, result: { type: 'string' } }, required: ['name'] } },
+    }, ['board_id', 'crm_id']),
+    async run(ctx, a) {
+      const { boardId, crmId, board, crm, role } = await openCrm(ctx, a.board_id, a.crm_id);
+      needAdmin(crm, role);
+      await readonlyGuard(ctx, board);
+      const upd = {};
+      const name = text(a.name, 'название CRM', 80);
+      if (name) upd.name = name;
+      if (a.currency !== undefined) { if (!CURRENCIES.includes(a.currency)) throw err('invalid-argument', `Валюта: ${CURRENCIES.join(', ')}.`); upd.currency = a.currency; }
+      if (a.rot_days !== undefined) { const n = Number(a.rot_days); if (!Number.isInteger(n) || n < 1 || n > 365) throw err('invalid-argument', 'rot_days: от 1 до 365.'); upd.rotDays = n; }
+      if (a.stages !== undefined) {
+        const next = stagesIn(a.stages, crm);
+        const keep = new Set(next.map((x) => x.id));
+        const gone = stagesOf(crm).filter((x) => !keep.has(x.id));
+        if (gone.length) {
+          const all = await visibleClients(ctx, boardId, crmId, 'admin');
+          const busy = gone.map((g) => [g, all.filter((c) => c.stage === g.id).length]).filter(([, n]) => n);
+          if (busy.length) throw err('failed-precondition', `На этапах есть клиенты: ${busy.map(([g, n]) => `«${g.name}» — ${n}`).join(', ')}. Сначала перенесите их (update_crm_client).`);
+        }
+        upd.stages = next;
+      }
+      let spaceId = crm.spaceId && spacesOf(board).some((x) => x.id === crm.spaceId) ? crm.spaceId : null;
+      if (a.board_tab === true && !spaceId) spaceId = await addTab(ctx, boardId, upd.name || crm.name, crmId);
+      if (a.board_tab === false && spaceId) { await removeTab(ctx, boardId, spaceId); spaceId = null; }
+      if (upd.name && spaceId && a.board_tab !== false) await renameTab(ctx, boardId, spaceId, upd.name);
+      if ((crm.spaceId || null) !== spaceId) upd.spaceId = spaceId;
+      if (!Object.keys(upd).length) throw err('invalid-argument', 'Нечего менять: передайте хотя бы одно поле.');
+      await ctx.db.update(`boards/${boardId}/crms/${crmId}`, { ...upd, updatedAt: Date.now() });
+      const after = await ctx.db.get(`boards/${boardId}/crms/${crmId}`);
+      return { crm: crmView(await ctx.db.get(`boards/${boardId}`), after, crmId, boardId) };
+    },
+  },
+  {
+    name: 'set_crm_access', title: 'Доступ к CRM', readOnly: false,
+    description: 'Выдаёт или меняет доступ участника проекта к CRM (администратор CRM). role: admin (всё, включая настройки), edit (все клиенты, без настроек), '
+      + 'own (видит и ведёт только своих клиентов), view (только смотрит), none — убрать доступ. Владелец проекта всегда администратор.',
+    inputSchema: S({ board_id: BOARD, crm_id: CRM, member: STR('имя участника проекта или его id'), role: { type: 'string', enum: [...CRM_ROLES, 'none'] } }, ['board_id', 'crm_id', 'member', 'role']),
+    async run(ctx, a) {
+      const { boardId, crmId, board, crm, role } = await openCrm(ctx, a.board_id, a.crm_id);
+      needAdmin(crm, role);
+      const want = String(a.role || '');
+      if (![...CRM_ROLES, 'none'].includes(want)) throw err('invalid-argument', `role: ${CRM_ROLES.join(', ')} или none.`);
+      const q = String(a.member || '').trim();
+      const team = boardTeam(board);
+      let uid = team.includes(q) ? q : '';
+      if (!uid) {
+        const hit = team.filter((u) => lower(((board.users || {})[u] || {}).name) === lower(q));
+        if (hit.length !== 1) throw err('invalid-argument', hit.length ? `Несколько участников «${q}»: укажите id.` : `В проекте нет участника «${q}». Сначала пригласите его (invite_link).`);
+        uid = hit[0];
+      }
+      if (uid === board.owner && want !== 'admin') throw err('failed-precondition', 'Владелец проекта всегда администратор CRM.');
+      if (uid === ctx.uid && want !== 'admin') {
+        const admins = Object.keys(crm.access || {}).filter((u) => crm.access[u] === 'admin');
+        if (admins.length <= 1) throw err('failed-precondition', 'Вы последний администратор CRM: сначала назначьте другого.');
+      }
+      const access = { ...(crm.access || {}) };
+      Object.keys(access).forEach((u) => { if (!team.includes(u) && u !== board.owner) delete access[u]; });
+      if (want === 'none') delete access[uid]; else access[uid] = want;
+      access[board.owner] = 'admin';
+      await ctx.db.update(`boards/${boardId}/crms/${crmId}`, { access, members: Object.keys(access), updatedAt: Date.now() });
+      return { ok: true, member: ((board.users || {})[uid] || {}).name || uid, role: want === 'none' ? 'нет доступа' : ROLE_NAMES[want] };
+    },
+  },
+  {
+    name: 'delete_crm', title: 'Удалить CRM', readOnly: false, destructive: true,
+    description: 'Удаляет CRM навсегда со всеми клиентами и их историей, отключает приём заявок и вебхук, убирает вкладку с доски. '
+      + 'Перед вызовом обязательно спросите пользователя. confirm_name — точное название CRM. Удаляет администратор CRM или владелец проекта.',
+    inputSchema: S({ board_id: BOARD, crm_id: CRM, confirm_name: STR('название CRM, как в Blocko') }, ['board_id', 'crm_id', 'confirm_name']),
+    async run(ctx, a) {
+      const { boardId, crmId, board, crm, role } = await openCrm(ctx, a.board_id, a.crm_id);
+      if (role !== 'admin' && board.owner !== ctx.uid) throw err('permission-denied', 'Удалить CRM может её администратор или владелец проекта.');
+      if (lower(a.confirm_name) !== lower(crm.name)) throw err('invalid-argument', `Название не совпадает: CRM называется «${crm.name}».`);
+      const base = `boards/${boardId}/crms/${crmId}`;
+      const clientIds = await ctx.db.listIds(`${base}/clients`, MAX_CLIENTS).catch(() => []);
+      for (const cid of clientIds) {
+        const evIds = await ctx.db.listIds(`${base}/clients/${cid}/events`, 300).catch(() => []);
+        const writes = [...evIds.map((e) => ({ delete: ctx.db.docName(`${base}/clients/${cid}/events/${e}`) })), { delete: ctx.db.docName(`${base}/clients/${cid}`) }];
+        for (let i = 0; i < writes.length; i += 400) await ctx.db.commit(writes.slice(i, i + 400));
+      }
+      await dropCrmLeads(ctx.db, boardId, crmId).catch(() => {});
+      await dropCrmHooks(ctx.db, boardId, crmId).catch(() => {});
+      if (crm.spaceId) await removeTab(ctx, boardId, crm.spaceId).catch(() => {});
+      await ctx.db.delete(base);
+      return { ok: true, deleted: crm.name, clients: clientIds.length };
     },
   },
 ];

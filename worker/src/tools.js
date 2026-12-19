@@ -16,6 +16,7 @@ import { CHAT_TOOLS } from './chat-tools.js';
 import { WORK_TOOLS } from './work-tools.js';
 import { PLAN_TOOLS } from './renewal.js';
 import { PROJECT_TOOLS } from './project-tools.js';
+import { DM_TOOLS } from './dm-tools.js';
 import Repeat from './repeat.js';
 
 const err = (code, message) => new ApiError(code, message);
@@ -205,6 +206,18 @@ function tableFrom(headers, rows) {
 
 // ---------- инструменты ----------
 /** ID ролика YouTube из ссылки (watch, youtu.be, shorts, embed, live) или из самого ID */
+// ---------- шаблоны задач: поле cardTemplates доски, как в board.html (до 30, видны всей команде) ----------
+const CARD_TPL_MAX = 30;
+const cardTemplatesOf = (board) => (Array.isArray(board.cardTemplates) ? board.cardTemplates.filter((t) => t && t.id) : []);
+function findCardTemplate(board, want) {
+  const q = String(want || '').trim();
+  const list = cardTemplatesOf(board);
+  const t = list.find((x) => x.id === q) || list.find((x) => String(x.name || '').toLowerCase() === q.toLowerCase());
+  if (!t) throw err('not-found', list.length ? `Нет шаблона «${q}». Шаблоны: ${list.map((x) => x.name).join(', ')}.` : 'В проекте пока нет шаблонов задач.');
+  return t;
+}
+const tplView = (board, t) => ({ id: t.id, name: t.name, title: t.title, description: t.description || undefined, priority: t.priority || 'normal', tags: tagNames(board, t.tags), checklist: t.checklist || [] });
+
 export function youtubeId(input) {
   const s = String(input || '').trim();
   if (/^[\w-]{11}$/.test(s)) return s;
@@ -577,23 +590,28 @@ export const TOOLS = [
       rows: { type: 'array', items: { type: 'array', items: { type: 'string' } }, description: 'строки (table)' },
       assignees: { type: 'array', items: { type: 'string' }, description: 'ответственные (task): имена участников или их id из get_board' },
       url: STR('адрес (link)'), target_date: STR('дата и время окончания (timer)'), options: { type: 'array', items: { type: 'string' }, description: 'варианты (poll)' },
-    }, ['board_id', 'column_id', 'title']),
+      template: STR('шаблон задачи (название или id из list_card_templates): подставит описание, приоритет, теги и чек-лист, если они не переданы'),
+    }, ['board_id', 'column_id']),
     async run(ctx, a) {
       const { uid } = ctx;
       const { boardId, board, db } = await access(ctx, a.board_id, 'write');
       const col = findColumn(board, a.column_id);
+      const tpl = a.template ? findCardTemplate(board, a.template) : null;
+      if (tpl && a.type && a.type !== 'task') throw err('invalid-argument', 'Шаблон подходит только для задачи (type: task).');
       const type = choice(a.type, CARD_TYPES, 'Тип') || 'task';
-      const title = text(a.title, 'название карточки', 300, { required: true });
+      const title = text(a.title || (tpl && tpl.title), 'название карточки', 300, { required: true });
       const cards = await loadCards(db, boardId);
       const prefix = { task: 'card', table: 'table', todo: 'todo', link: 'link', timer: 'timer', poll: 'poll' }[type];
       const cardId = `${prefix}_${Date.now()}_${randomHex(3)}`;
       const card = { title, author: author(board, uid), archived: false, columnId: col.id, order: cards.filter((c) => String(c.columnId) === col.id).length, comments: [], createdAt: new Date().toISOString(), via: 'claude' };
       if (type === 'task') {
         Object.assign(card, {
-          description: text(a.description, 'описание', 20000) || '', tags: (await resolveTags(db, boardId, strList(a.tags, 'Теги', 20, 40))) || [],
+          description: text(a.description, 'описание', 20000) || (tpl && tpl.description) || '', tags: (await resolveTags(db, boardId, strList(a.tags, 'Теги', 20, 40))) || [],
           image: null, imageThumb: null, youtubeRaw: null, youtubeEmbed: null, dueDate: dateStr(a.due_date) || '',
-          priority: choice(a.priority, PRIORITIES, 'Приоритет') || 'normal', storyPoints: null, checklist: checklistIn(a.checklist) || [],
+          priority: choice(a.priority, PRIORITIES, 'Приоритет') || (tpl && PRIORITIES.includes(tpl.priority) ? tpl.priority : 'normal'),
+          storyPoints: tpl && tpl.storyPoints ? tpl.storyPoints : null, checklist: checklistIn(a.checklist) || (tpl ? checklistIn(tpl.checklist || []) || [] : []),
         });
+        if (tpl && !a.tags) { const known = new Set((board.tags || []).map((x) => x && x.id)); card.tags = (tpl.tags || []).filter((x) => known.has(x) || String(x).startsWith('tag_user_')); }
         const people = assigneeTags(board, a.assignees);
         if (people.length) card.tags = [...new Set([...card.tags, ...people])];
         const rf = repeatFields(a.repeat, card.dueDate);
@@ -618,6 +636,86 @@ export const TOOLS = [
       }
       await db.set(`boards/${boardId}/cards/${cardId}`, { ...card, updatedAt: FV.serverTimestamp() });
       await log(db, boardId, board, uid, `Создал(а) карточку «${title}»`, 'plus-circle');
+      return { card_id: cardId, url: `https://blocko.cloud/board.html?b=${boardId}&c=${cardId}` };
+    },
+  },
+  {
+    name: 'list_card_templates', title: 'Шаблоны задач', readOnly: true,
+    description: 'Шаблоны задач проекта: название, заголовок, описание, приоритет, теги и чек-лист. Новую задачу по шаблону создаёт create_card с параметром template.',
+    inputSchema: S({ board_id: BOARD }, ['board_id']),
+    async run(ctx, a) {
+      const { board } = await access(ctx, a.board_id);
+      return { templates: cardTemplatesOf(board).map((t) => tplView(board, t)), max: CARD_TPL_MAX, note: NOTE };
+    },
+  },
+  {
+    name: 'save_card_template', title: 'Сохранить шаблон задачи', readOnly: false,
+    description: 'Сохраняет шаблон задачи для всей команды проекта. Из готовой задачи: card_id (берутся название, описание, приоритет, теги и пункты чек-листа). '
+      + 'Или поля напрямую: title, description, priority, tags (названия), checklist. name — название шаблона (по умолчанию заголовок). Шаблон с тем же названием обновляется. До 30 шаблонов.',
+    inputSchema: S({
+      board_id: BOARD, name: STR('название шаблона'), card_id: CARD, title: STR('заголовок задачи'), description: STR('описание'),
+      priority: { type: 'string', enum: PRIORITIES }, tags: { type: 'array', items: { type: 'string' } }, checklist: { type: 'array', items: { type: 'string' } },
+    }, ['board_id']),
+    async run(ctx, a) {
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      let base = {};
+      if (a.card_id) {
+        const { card } = await loadCard(db, boardId, a.card_id);
+        if (cardType(card) !== 'task') throw err('invalid-argument', 'Шаблон можно сделать только из задачи.');
+        base = { title: card.title || '', description: card.description || '', priority: card.priority || 'normal', storyPoints: card.storyPoints || null, tags: (card.tags || []).filter((x) => !String(x).startsWith('tag_user_')), checklist: (card.checklist || []).map((x) => String((x && x.text) || '').slice(0, 300)).filter(Boolean) };
+      }
+      const title = text(a.title, 'заголовок', 200) || base.title || '';
+      const name = (text(a.name, 'название шаблона', 60) || title).slice(0, 60);
+      if (!name) throw err('invalid-argument', 'Укажите name или title шаблона.');
+      const tpl = {
+        id: `tpl_${Date.now()}`, name, title: (title || name).slice(0, 200),
+        description: (a.description !== undefined ? text(a.description, 'описание', 5000) : base.description || '').slice(0, 5000),
+        priority: choice(a.priority, PRIORITIES, 'Приоритет') || base.priority || 'normal',
+        storyPoints: base.storyPoints || null,
+        tags: a.tags !== undefined ? (await resolveTags(db, boardId, strList(a.tags, 'Теги', 20, 40))) || [] : base.tags || [],
+        checklist: (a.checklist !== undefined ? strList(a.checklist, 'Чек-лист', 50, 300) || [] : base.checklist || []).filter(Boolean).slice(0, 50),
+      };
+      const list = cardTemplatesOf(board);
+      const same = list.findIndex((t) => String(t.name).toLowerCase() === name.toLowerCase());
+      if (same < 0 && list.length >= CARD_TPL_MAX) throw err('failed-precondition', `Шаблонов уже ${CARD_TPL_MAX}: удалите ненужный (delete_card_template).`);
+      const next = same >= 0 ? list.map((t, i) => (i === same ? { ...tpl, id: t.id } : t)) : [...list, tpl];
+      await db.update(`boards/${boardId}`, { cardTemplates: next });
+      const fresh = { ...board, tags: (await db.get(`boards/${boardId}`) || board).tags };
+      await log(db, boardId, board, ctx.uid, `Сохранил(а) шаблон задачи «${name}»`, 'bookmark-plus');
+      return { template: tplView(fresh, same >= 0 ? { ...tpl, id: list[same].id } : tpl), updated: same >= 0 };
+    },
+  },
+  {
+    name: 'delete_card_template', title: 'Удалить шаблон задачи', readOnly: false, destructive: true,
+    description: 'Удаляет шаблон задачи у всей команды. Задачи, созданные по нему, остаются.',
+    inputSchema: S({ board_id: BOARD, template: STR('название или id шаблона') }, ['board_id', 'template']),
+    async run(ctx, a) {
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const t = findCardTemplate(board, a.template);
+      await db.update(`boards/${boardId}`, { cardTemplates: cardTemplatesOf(board).filter((x) => x.id !== t.id) });
+      return { ok: true, deleted: t.name };
+    },
+  },
+  {
+    name: 'duplicate_card', title: 'Копия карточки', readOnly: false,
+    description: 'Создаёт копию карточки в той же колонке (или в column_id) без комментариев. Название — с пометкой «(Копия)», если не задано title.',
+    inputSchema: S({ board_id: BOARD, card_id: CARD, column_id: STR('колонка для копии'), title: STR('название копии') }, ['board_id', 'card_id']),
+    async run(ctx, a) {
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const { card } = await loadCard(db, boardId, a.card_id);
+      const col = a.column_id ? findColumn(board, a.column_id) : findColumn(board, card.columnId);
+      const cards = await loadCards(db, boardId);
+      const copy = JSON.parse(JSON.stringify(card));
+      delete copy.id; delete copy.repeatOf; delete copy.updatedAt;
+      const prefix = { task: 'card', table: 'table', todo: 'todo', link: 'link', timer: 'timer', poll: 'poll' }[cardType(card)] || 'card';
+      const cardId = `${prefix}_${Date.now()}_${randomHex(3)}`;
+      Object.assign(copy, {
+        title: text(a.title, 'название', 300) || `${card.title || 'Без названия'} (Копия)`, comments: [], archived: false, columnId: col.id,
+        order: cards.filter((c) => String(c.columnId) === col.id).length, createdAt: new Date().toISOString(), author: author(board, ctx.uid), via: 'claude',
+      });
+      if (copy.type === 'poll' && Array.isArray(copy.options)) copy.options = copy.options.map((o) => ({ ...o, votes: [] }));
+      await db.set(`boards/${boardId}/cards/${cardId}`, { ...copy, updatedAt: FV.serverTimestamp() });
+      await log(db, boardId, board, ctx.uid, `Скопировал(а) карточку «${card.title || ''}»`, 'copy');
       return { card_id: cardId, url: `https://blocko.cloud/board.html?b=${boardId}&c=${cardId}` };
     },
   },
@@ -838,4 +936,5 @@ export const TOOLS = [
   ...WORK_TOOLS,
   ...PLAN_TOOLS,
   ...PROJECT_TOOLS,
+  ...DM_TOOLS,
 ];
