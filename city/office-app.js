@@ -4417,6 +4417,8 @@ function startDemo() {
     spaces: [{ id: 'default', name: 'Главная' }, { id: 'mk', name: 'Маркетинг' }],
     columns: [{ id: 'todo', name: 'Сделать' }, { id: 'doing', name: 'В работе' }, { id: 'done', name: 'Готово' }, { id: 'mk1', name: 'Идеи', spaceId: 'mk' }, { id: 'mk2', name: 'Опубликовано', spaceId: 'mk' }],
     tags: [{ id: 'tg_design', name: 'Дизайн' }, { id: 'tg_sales', name: 'Продажи' }, { id: 'tg_mk', name: 'Маркетинг' }],
+    // на стене у директора — логотип Blocko, а не буквы проекта (картинки — только по https, на сайте так и есть)
+    bossLogo: location.protocol === 'https:' ? new URL('/assets/icon-512.png', location.origin).href : '',
     weekPlan: { text: ['Запустить новый лендинг', 'Два созвона с клиентами в день', 'Нанять дизайнера', 'Отчёт для инвестора к пятнице'].map(tr).join('\n'), by: tr('Вы') },
   };
   // Ещё два проекта — свои этажи: видно табло и лифт между этажами
