@@ -57,7 +57,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
   const cm = (color, extra) => clipMat(plane, color, extra);
   const M = {
     slab: cm(C.slab), core: cm(C.core), frame: cm(C.frame, { metalness: 0.5, roughness: 0.35 }), accent: cm(C.accent),
-    lift: cm(0xcbd5e1, { metalness: 0.75, roughness: 0.25 }), roof: cm(0x71717a), column: cm(0xf8fafc),
+    lift: cm(0xcbd5e1, { metalness: 0.75, roughness: 0.25 }), roof: cm(0x71717a), column: cm(0xf8fafc), unit: cm(0xa1a1aa),
   };
   const upperTex = glassTexture({ band: SLAB / FH + 0.03 });
   const lobbyTex = glassTexture({ band: 0.03, transom: 0.22 });
@@ -206,7 +206,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     }
     upper.add(block(5, 1.6, 4, M.core, 6, roofY + SLAB, -6));
     upper.add(block(3, 1.2, 3, M.roof, -4, roofY + SLAB, 6));
-    for (let i = 0; i < 3; i++) upper.add(block(1.2, 0.8, 1.2, mat(0xa1a1aa), 10 + i * 1.6, roofY + SLAB, 8));
+    for (let i = 0; i < 3; i++) upper.add(block(1.2, 0.8, 1.2, M.unit, 10 + i * 1.6, roofY + SLAB, 8)); // режется вместе с крышей, иначе висит в небе
     logoSprite = labelSprite('Blocko Office', { size: 44, color: '#ffffff', bg: 'rgba(37,99,235,0.97)', scale: 1.4 });
     logoSprite.position.set(0, roofY + 5, 0); upper.add(logoSprite);
 
