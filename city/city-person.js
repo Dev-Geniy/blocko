@@ -307,8 +307,8 @@ function template(look) {
     S.eyes.add(G.ballHi, M.eye, at(0, 0, -0.022), [0, ry, 0], [0.104, 0.124, 0.05]);
     S.eyes.add(G.ballHi, iris, at(sx * 0.004, -0.01, 0.008), [0, ry, 0], [0.08, 0.094, 0.03]);
     S.eyes.add(G.ballHi, M.pupil, at(sx * 0.005, -0.012, 0.022), [0, ry, 0], [0.046, 0.056, 0.02]);
-    S.eyes.add(G.ballLo, M.shine, at(0.03, 0.03, 0.04), [], [0.027, 0.029, 0.012]);
-    S.eyes.add(G.ballLo, M.shine, at(-0.024, -0.04, 0.036), [], [0.013, 0.013, 0.008]);
+    S.eyes.add(G.ballLo, M.shine, at(0.03, 0.03, 0.035), [], [0.027, 0.029, 0.01]);
+    S.eyes.add(G.ballLo, M.shine, at(-0.024, -0.04, 0.032), [], [0.013, 0.013, 0.007]);
     S.eyes.add(once('lash', () => G.ring(0.104, 0.011, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], fem ? [1, 1.18, 1.5] : [1, 1.18, 1]);
     if (fem) for (const k of [0, 1]) S.eyes.add(once('lashWing', () => G.capsule(0.009, 0.035)), M.pupil, at(sx * (0.09 + k * 0.012), 0.07 - k * 0.03, 0.01), [0, ry, -sx * (0.9 + k * 0.4)], 1); // реснички в уголке
   }
@@ -416,18 +416,22 @@ function accFor(S, d, hairM, skin) {
   if (g.id !== 'none') {
     const frame = accMat(g);
     for (const sx of [-1, 1]) {
-      // оправа больше глаза и стоит перед ним: глаз (и ресницы) не вылезают за стекло
-      const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y) + 0.068;
-      if (g.id === 'glasses') hd.add(once('rim2', () => G.ring(0.13, 0.014)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], [1, 0.98, 1]);
-      else if (g.id === 'round') hd.add(once('rimRound2', () => G.ring(0.138, 0.011)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], 1);
+      // оправа больше глаза и стоит сразу перед ним (на 1 см впереди бликов): не висит в воздухе и не прячет глаз
+      const ex = sx * EYE_X, ry = sx * 0.3, zs = faceZ(ex, EYE_Y) + 0.048;
+      const R = g.id === 'round' ? 0.136 : g.id === 'shades' ? 0.148 : 0.128;
+      if (g.id === 'glasses') hd.add(once('rim3', () => G.ring(0.128, 0.013)), frame, [ex, EYE_Y, zs], [0, ry, 0], [1, 0.96, 1]);
+      else if (g.id === 'round') hd.add(once('rimRound3', () => G.ring(0.136, 0.011)), frame, [ex, EYE_Y, zs], [0, ry, 0], 1);
       else {
-        hd.add(G.ball, M.lens, [ex, EYE_Y + 0.005, zs - 0.012], [0, sx * 0.3, 0], [0.152, 0.132, 0.034]);
-        hd.add(once('rimShade2', () => G.ring(0.15, 0.013, Math.PI)), frame, [ex, EYE_Y + 0.005, zs], [0, sx * 0.3, 0], [1, 0.88, 1]);
+        hd.add(G.ball, M.lens, [ex, EYE_Y + 0.004, zs - 0.006], [0, ry, 0], [0.15, 0.128, 0.03]);
+        hd.add(once('rimShade3', () => G.ring(0.148, 0.012, Math.PI)), frame, [ex, EYE_Y + 0.004, zs], [0, ry, 0], [1, 0.86, 1]);
       }
-      // дужка от края оправы к уху
-      hd.add(G.cube, frame, [sx * 0.345, EYE_Y + 0.02, zs - 0.17], [0, sx * 0.62, 0], [0.012, 0.012, 0.3]);
+      // дужка: от края оправы до уха, вплотную к голове
+      const fx = ex + sx * R * Math.cos(0.3), fz = zs - R * Math.sin(0.3), bx = sx * 0.418, bz = 0.02, by = EYE_Y + 0.03;
+      const len = Math.hypot(fx - bx, fz - bz);
+      hd.add(G.cube, frame, [(fx + bx) / 2, by, (fz + bz) / 2], [0, Math.atan2(fx - bx, fz - bz), 0], [0.013, 0.013, len]);
     }
-    hd.add(G.cube, frame, [0, EYE_Y + (g.id === 'shades' ? 0.07 : 0.03), faceZ(0, 0) + 0.065], [], [g.id === 'shades' ? 0.56 : 0.06, 0.016, 0.016]);
+    // перемычка над носом
+    hd.add(G.cube, frame, [0, EYE_Y + (g.id === 'shades' ? 0.06 : 0.03), faceZ(0, EYE_Y) + 0.05], [], [g.id === 'shades' ? 0.08 : 0.06, 0.016, 0.016]);
   }
   const h = d.headwear;
   if (h.id === 'cap') {
@@ -459,10 +463,13 @@ function accFor(S, d, hairM, skin) {
   const ph = d.headphones;
   if (ph.id === 'headphones') {
     const body = accMat(ph), pad = mat('#111827', { roughness: 0.7 });
-    hd.add(once('band', () => G.ring(0.47, 0.03, Math.PI)), body, [0, 0.0, -0.02], [0, 0, 0], 1);
+    // поверх шапки или кепки дужка шире; под шляпой дужку не видно — только чашки
+    const hw = d.headwear.id, over = hw === 'beanie' || hw === 'santa' || hw === 'cap', under = hw === 'hat';
+    const cx = over ? 0.47 : 0.44;
+    if (!under) hd.add(once(over ? 'bandOver' : 'band', () => G.ring(over ? 0.53 : 0.47, 0.03, Math.PI)), body, [0, over ? 0.02 : 0.0, -0.02], [0, 0, 0], over ? [0.92, 1, 1] : 1);
     for (const sx of [-1, 1]) {
-      hd.add(G.cyl, body, [sx * 0.44, -0.04, 0], [0, 0, Math.PI / 2], [0.11, 0.08, 0.11]);
-      hd.add(G.cyl, pad, [sx * 0.485, -0.04, 0], [0, 0, Math.PI / 2], [0.08, 0.02, 0.08]);
+      hd.add(G.cyl, body, [sx * cx, -0.04, 0], [0, 0, Math.PI / 2], [0.11, 0.08, 0.11]);
+      hd.add(G.cyl, pad, [sx * (cx + 0.045), -0.04, 0], [0, 0, Math.PI / 2], [0.08, 0.02, 0.08]);
     }
   }
   // борода и усы убраны из редактора: старые сохранения с ними показываются без них
