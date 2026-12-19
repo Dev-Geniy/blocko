@@ -22,6 +22,10 @@ const GUEST_CODE = String(params.get('guest') || '').trim();
 const GUEST = /^[A-Za-z0-9_-]{20,64}$/.test(GUEST_CODE);
 const DEMO = params.has('demo') || GUEST;
 const LIVE = !DEMO || GUEST; // есть онлайн-комната, голос и показ
+// предпросмотр: ?newyear=preview — новогоднее оформление сейчас, вне сезона; ?evening=1 — небо и огни как в 8 вечера.
+// Только у того, кто открыл ссылку, и только пока открыта страница
+const NY_PREVIEW = params.get('newyear') === 'preview';
+const EVENING_PREVIEW = params.get('evening') === '1';
 const HIDE_CARD_KEY = 'blocko_city_hide_card';
 const BOARDS_KEY = 'blocko_city_boards';
 const CAM_KEY = 'blocko_office_cam';
@@ -1072,7 +1076,7 @@ function updateRoomLight(dt) {
 
 function updateSky(now) {
   const d = new Date(now);
-  const h = d.getHours() + d.getMinutes() / 60;
+  const h = EVENING_PREVIEW ? 20 : d.getHours() + d.getMinutes() / 60;
   const day = Math.max(0, Math.min(1, (Math.sin(((h - 6) / 24) * Math.PI * 2) + 0.25) * 1.4));
   const sky = new THREE.Color(0x0f172a).lerp(new THREE.Color(0xdbeafe), day);
   scene.background = sky;
@@ -3522,7 +3526,7 @@ function updateClock(t) {
   if (!bw || !bw.clockFace) return;
   const now = Date.now();
   // новогодний двор: каждый год сам с 20 декабря по 15 января, руководитель может выключить
-  const ny = !!bw.newYearOn && bw.newYearOn(S.board, now);
+  const ny = NY_PREVIEW || (!!bw.newYearOn && bw.newYearOn(S.board, now));
   if (world.newYear) { world.newYear.setOn(ny); world.newYear.update(S.night || 0, t); }
   if (!tower.setClock || (tower.group && !tower.group.visible)) return;
   tower.setClock(bw.clockFace(S.board, now, CLOCK_H12), S.night || 0, ny ? bw.newYearNumber(now) : null);
