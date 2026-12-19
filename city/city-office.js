@@ -299,6 +299,8 @@
     }
     // конференц-зал: ряды мягких кресел лицом к экрану у окон
     const hallScreen = { x: (hall.x1 + hall.x2) / 2, z: ez - 0.4, w: 7 };
+    // сцена зала: ноутбук справа от экрана; показывают экран и своё видео над головой только отсюда
+    const hallStage = { x: hallScreen.x + hallScreen.w / 2 + 0.8, z: hallScreen.z - 1.8, r: 2.4 };
     const hallRows = [6.2, 8.4, 10.6, 12.8].filter((dz) => dz <= ez - splitZ - 1.6).slice(0, Math.max(1, Math.ceil(n / 5)));
     for (const dz of hallRows) for (const dx of [1.6, 3.3, 5.0, 6.7, 8.4]) seat('hall', -ex + dx, ez - dz, 0, 'armchair');
     // кабинет директора (угловой, 8,6 × 9,6 м), директор сидит лицом к комнате:
@@ -387,7 +389,7 @@
 
     return {
       W, D, size, desks, cabins, spines, blocks, meeting, hall, cabinet, chill, work, coffee, screen: work, doors, glass, chairs, tables,
-      sofas, armchairs, lounges, cabSofa, plasma, bossRoom, solid, kitchen, relax, games, hallScreen, meetingTable: mt,
+      sofas, armchairs, lounges, cabSofa, plasma, bossRoom, solid, kitchen, relax, games, hallScreen, hallStage, meetingTable: mt,
       cols: 1, rows: cabins.length,
       teamWall: { x1: -ex, x2: roomsX, z: teamZ },
       backWall: { x1: roomsX, x2: westFront, z: screenZ },
@@ -819,11 +821,17 @@
     return d >= fade ? 0 : 1 - d / fade;
   }
 
+  /** Стоит ли человек на сцене зала, у ноутбука (координаты внутри этажа): только отсюда показывают экран в зале */
+  function atStage(plan, x, z) {
+    const s = plan && plan.hallStage;
+    return !!s && Math.hypot(x - s.x, z - s.z) <= s.r;
+  }
+
   return {
     toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
     CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel, wayfinding, navGraph, navRoute, navGrid, gridRoute, cabLabel,
-    commuteOf, commutePath, pathLength, pathAt,
+    commuteOf, commutePath, pathLength, pathAt, atStage,
   };
 });
