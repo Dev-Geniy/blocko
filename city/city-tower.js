@@ -248,83 +248,102 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
 
   // ---------- часы на фасаде: светящиеся цифры на стекле над входом, видно только с улицы ----------
   // Плоскость смотрит наружу (одна сторона): изнутри здания её не видно. Режется срезом вместе с этажом.
-  const clockW = Math.max(12, W - 20), clockH = Math.min(4.4, FH - SLAB - 0.8); // по бокам — таблички этажей
+  // Табло — между колоннами фасада (±W/4), перед ними: часы слева от средней колонны, минуты справа, двоеточие — на ней.
+  const clockW = Math.max(12, W / 2 - 1.2), clockH = Math.min(4.2, FH - SLAB - 0.9);
+  const FZ = D / 2 + 0.24; // перед колоннами фасада
   const clockCv = document.createElement('canvas'); clockCv.width = 2048; clockCv.height = Math.round(2048 * clockH / clockW);
   const clockTex = new THREE.CanvasTexture(clockCv); clockTex.colorSpace = THREE.SRGBColorSpace; clockTex.anisotropy = 8;
   const clockMat = new THREE.MeshBasicMaterial({ map: clockTex, transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: [plane] });
   const clockM = new THREE.Mesh(new THREE.PlaneGeometry(clockW, clockH), clockMat);
-  clockM.position.set(0, Office.levelY(1) + (FH - SLAB) / 2, D / 2 + 0.1); clockM.renderOrder = 3; g.add(clockM);
+  clockM.position.set(0, Office.levelY(1) + (FH - SLAB) / 2, FZ); clockM.renderOrder = 3; g.add(clockM);
+  // мягкий ореол: свет от табло и цифр года рассеивается по стеклу вокруг
+  const haloCv = document.createElement('canvas'); haloCv.width = haloCv.height = 256;
+  { const gx = haloCv.getContext('2d'), rg = gx.createRadialGradient(128, 128, 0, 128, 128, 128); rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(0.45, 'rgba(255,255,255,0.32)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); gx.fillStyle = rg; gx.fillRect(0, 0, 256, 256); }
+  const haloTex = new THREE.CanvasTexture(haloCv);
+  const haloMat = (color) => new THREE.MeshBasicMaterial({ map: haloTex, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, clippingPlanes: [plane] });
+  const clockHalo = new THREE.Mesh(new THREE.PlaneGeometry(clockW * 1.35, clockH * 2.2), haloMat(0x7dd3fc));
+  clockHalo.position.set(0, clockM.position.y, FZ - 0.02); clockHalo.renderOrder = 2; g.add(clockHalo);
   // вечером — мягкое свечение на тротуаре перед входом
   const glowCv = document.createElement('canvas'); glowCv.width = 256; glowCv.height = 128;
   { const gx = glowCv.getContext('2d'), rg = gx.createRadialGradient(128, 0, 4, 128, 0, 128); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); gx.fillStyle = rg; gx.fillRect(0, 0, 256, 128); }
   const glowTex = new THREE.CanvasTexture(glowCv);
-  const glowM = new THREE.Mesh(new THREE.PlaneGeometry(clockW * 0.8, 9), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xdbeafe, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  const glowM = new THREE.Mesh(new THREE.PlaneGeometry(clockW, 9), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xdbeafe, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   glowM.rotation.x = -Math.PI / 2; glowM.position.set(0, 0.035, D / 2 + 4.5); glowM.visible = false; g.add(glowM);
-  // цифры наступающего года над часами (только в новогодний сезон): тоже на стекле, видно только с улицы
-  const yearW = Math.min(18, clockW * 0.7), yearH = Math.min(3.8, FH - SLAB - 1.2);
+  // цифры наступающего года над часами (только в новогодний сезон): неон с ореолом, тоже только с улицы
+  const yearW = Math.max(14, Math.min(W * 0.56, 26)), yearH = yearW * 0.3;
   const yearCv = document.createElement('canvas'); yearCv.width = 2048; yearCv.height = Math.round(2048 * yearH / yearW);
   const yearTex = new THREE.CanvasTexture(yearCv); yearTex.colorSpace = THREE.SRGBColorSpace; yearTex.anisotropy = 8;
   const yearMat = new THREE.MeshBasicMaterial({ map: yearTex, transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: [plane] });
   const yearM = new THREE.Mesh(new THREE.PlaneGeometry(yearW, yearH), yearMat);
   yearM.renderOrder = 3; yearM.visible = false; g.add(yearM);
+  const yearHalo = new THREE.Mesh(new THREE.PlaneGeometry(yearW * 1.5, yearH * 2.4), haloMat(0xffb547));
+  yearHalo.renderOrder = 2; yearHalo.visible = false; g.add(yearHalo);
   let yearKey = '';
   function drawYear(text, nb) {
     const ctx = yearCv.getContext('2d'), cw = yearCv.width, ch = yearCv.height;
     ctx.clearRect(0, 0, cw, ch);
-    // снежинки-искорки вокруг цифр: всегда на одних местах
-    let s = 7;
-    const r = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
-    ctx.strokeStyle = 'rgba(224,242,254,0.9)'; ctx.lineCap = 'round';
-    for (let k = 0; k < 16; k++) {
-      const x = r() * cw, y = r() * ch, rad = ch * (0.025 + r() * 0.035);
-      if (Math.abs(x - cw / 2) < cw * 0.36 && Math.abs(y - ch / 2) < ch * 0.3) continue; // не на цифрах
-      ctx.lineWidth = Math.max(2, rad * 0.18);
-      ctx.beginPath();
-      for (let q = 0; q < 3; q++) { const a = (q * Math.PI) / 3; ctx.moveTo(x - Math.cos(a) * rad, y - Math.sin(a) * rad); ctx.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
-      ctx.stroke();
-    }
-    // золотые цифры с тёплым ореолом, белый блик сверху
-    const size = Math.round(ch * 0.78);
-    ctx.font = `800 ${size}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const gr = ctx.createLinearGradient(0, ch * 0.15, 0, ch * 0.85);
-    gr.addColorStop(0, '#fff7d6'); gr.addColorStop(0.45, '#fcd34d'); gr.addColorStop(1, '#f59e0b');
-    ctx.shadowColor = 'rgba(251,191,36,0.95)'; ctx.shadowBlur = Math.round(ch * (0.05 + 0.13 * nb));
-    ctx.fillStyle = gr; ctx.fillText(text, cw / 2, ch * 0.54);
-    ctx.shadowBlur = 0; ctx.lineWidth = Math.max(3, ch * 0.012); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.strokeText(text, cw / 2, ch * 0.54);
+    const size = Math.round(ch * 0.74), y = ch * 0.53;
+    ctx.font = `900 ${size}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    // неон: широкий тёплый ореол, золотая трубка, белая сердцевина
+    const glow = 0.5 + 0.5 * nb;
+    ctx.shadowColor = `rgba(255,120,40,${0.75 * glow})`; ctx.shadowBlur = ch * 0.16;
+    ctx.strokeStyle = 'rgba(255,140,50,0.55)'; ctx.lineWidth = ch * 0.07; ctx.strokeText(text, cw / 2, y);
+    ctx.shadowColor = `rgba(255,200,80,${0.95 * glow})`; ctx.shadowBlur = ch * 0.07;
+    const gr = ctx.createLinearGradient(0, ch * 0.15, 0, ch * 0.9);
+    gr.addColorStop(0, '#fff3c4'); gr.addColorStop(0.5, '#fbbf24'); gr.addColorStop(1, '#f97316');
+    ctx.fillStyle = gr; ctx.fillText(text, cw / 2, y);
+    ctx.shadowBlur = ch * 0.03; ctx.shadowColor = 'rgba(255,255,255,0.9)';
+    ctx.strokeStyle = 'rgba(255,252,235,0.95)'; ctx.lineWidth = ch * 0.012; ctx.strokeText(text, cw / 2, y);
+    ctx.shadowBlur = 0;
     yearTex.needsUpdate = true;
   }
-  /** Год над часами: место — этаж над часами, а если этаж один — на крыше над фасадом */
+  /** Год над часами: на этаже над часами, а если этаж один — на крыше над фасадом */
   function placeYear() {
-    if (levels >= 2) yearM.position.set(0, Office.levelY(2) + (FH - SLAB) / 2, D / 2 + 0.1);
-    else yearM.position.set(0, Office.levelY(levels || 1) + FH - SLAB + 1.1 + yearH / 2 + 0.2, D / 2 + 0.1);
+    const y = levels >= 2 ? Office.levelY(2) + (FH - SLAB) / 2 + 0.3 : Office.levelY(levels || 1) + FH - SLAB + 1.1 + yearH / 2 + 0.2;
+    yearM.position.set(0, y, FZ + 0.02); yearHalo.position.set(0, y, FZ - 0.01);
+  }
+  /** Где на фасаде табло и год (координаты здания): новогодние звёзды их обходят */
+  function facadeKeep() {
+    placeYear();
+    const r = (m, w, h) => ({ x1: -w / 2, x2: w / 2, y1: m.position.y - h / 2, y2: m.position.y + h / 2 });
+    return [r(clockM, clockW + 1, clockH + 1), r(yearM, yearW + 1, yearH + 1)];
   }
   let clockKey = '';
   function drawClock(f, nb) {
     const ctx = clockCv.getContext('2d'), cw = clockCv.width, ch = clockCv.height;
     ctx.clearRect(0, 0, cw, ch);
-    // день: мягкий белый; вечер: ярче и с ореолом
-    ctx.fillStyle = nb > 0 ? '#f8fbff' : 'rgba(255,255,255,0.82)';
-    ctx.shadowColor = 'rgba(147,197,253,0.95)'; ctx.shadowBlur = Math.round(ch * 0.12 * nb);
+    // табло из тонированного стекла: скруглённое, с тонкой светящейся кромкой
+    const pad = ch * 0.04, rr = ch * 0.16;
+    ctx.fillStyle = `rgba(4,10,22,${0.5 + 0.2 * nb})`;
+    ctx.beginPath(); ctx.roundRect(pad, pad, cw - pad * 2, ch - pad * 2, rr); ctx.fill();
+    ctx.strokeStyle = `rgba(125,211,252,${0.35 + 0.35 * nb})`; ctx.lineWidth = ch * 0.012;
+    ctx.shadowColor = 'rgba(56,189,248,0.8)'; ctx.shadowBlur = ch * 0.05 * nb;
+    ctx.beginPath(); ctx.roundRect(pad + ch * 0.03, pad + ch * 0.03, cw - (pad + ch * 0.03) * 2, ch - (pad + ch * 0.03) * 2, rr * 0.8); ctx.stroke();
+    ctx.shadowBlur = 0;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const light = (draw) => {
+      // два прохода: голубой ореол и чистые белые цифры
+      ctx.shadowColor = `rgba(125,211,252,${0.55 + 0.4 * nb})`; ctx.shadowBlur = ch * (0.05 + 0.09 * nb);
+      ctx.fillStyle = 'rgba(224,242,254,0.9)'; draw();
+      ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; draw();
+    };
     if (f.kind === 'name') {
-      let size = Math.round(ch * 0.62);
-      ctx.font = `600 ${size}px Inter, system-ui, sans-serif`;
+      let size = Math.round(ch * 0.42);
+      ctx.font = `500 ${size}px Inter, system-ui, sans-serif`;
       const w = ctx.measureText(f.text).width;
-      if (w > cw * 0.92) { size = Math.floor(size * cw * 0.92 / w); ctx.font = `600 ${size}px Inter, system-ui, sans-serif`; }
-      ctx.fillText(f.text, cw / 2, ch * 0.54);
+      if (w > cw * 0.84) { size = Math.floor(size * cw * 0.84 / w); ctx.font = `500 ${size}px Inter, system-ui, sans-serif`; }
+      light(() => ctx.fillText(f.text, cw / 2, ch * 0.52));
     } else {
-      // цифры по клеткам на всю ширину: время читается издалека и не прыгает, когда меняются цифры
-      const chars = [...f.text];
-      const units = chars.reduce((s, c) => s + (c === ':' ? 0.45 : 1), 0);
-      const cell = Math.min(cw * 0.96 / units, ch * 0.72);
-      ctx.font = `300 ${Math.round(ch * 0.94)}px Inter, system-ui, sans-serif`;
-      let x0 = (cw - cell * units) / 2;
-      for (const c of chars) {
-        const u = c === ':' ? 0.45 : 1;
-        ctx.globalAlpha = c === ':' && !f.colon ? 0.12 : 1;
-        ctx.fillText(c, x0 + cell * u / 2, ch * 0.54);
-        x0 += cell * u;
-      }
+      // часы — в левой половине, минуты — в правой, цифры в одинаковых клетках (не прыгают)
+      const [hh, mm] = f.text.split(':');
+      const size = Math.round(ch * 0.7), cell = size * 0.62;
+      ctx.font = `200 ${size}px Inter, system-ui, sans-serif`;
+      const group = (str, cx) => { const n = str.length; [...str].forEach((c, k) => ctx.fillText(c, cx + (k - (n - 1) / 2) * cell, ch * 0.535)); };
+      light(() => { group(hh, cw * 0.27); group(mm, cw * 0.73); });
+      // двоеточие — две круглые точки на средней колонне, мигают раз в секунду
+      ctx.globalAlpha = f.colon ? 1 : 0.15;
+      light(() => { for (const yy of [0.38, 0.66]) { ctx.beginPath(); ctx.arc(cw / 2, ch * yy, ch * 0.042, 0, Math.PI * 2); ctx.fill(); } });
       ctx.globalAlpha = 1;
     }
     clockTex.needsUpdate = true;
@@ -336,9 +355,13 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     clockM.visible = on;
     const nb = Math.max(0, Math.min(1, (night - 0.35) / 0.4)); // вечер: как лампы в окнах
     yearM.visible = on && !!year;
+    yearHalo.visible = yearM.visible;
+    clockHalo.visible = on;
+    clockHalo.material.opacity = 0.06 + 0.26 * nb;
     if (yearM.visible) {
       placeYear();
-      yearMat.opacity = 0.85 + 0.15 * nb;
+      yearMat.opacity = 0.9 + 0.1 * nb;
+      yearHalo.material.opacity = (0.22 + 0.55 * nb) * (0.9 + 0.1 * Math.sin(Date.now() / 900));
       const yk = `${year}|${Math.round(nb * 8)}`;
       if (yk !== yearKey) { yearKey = yk; drawYear(String(year), Math.round(nb * 8) / 8); }
     }
@@ -365,7 +388,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     clearUpper();
     scene.remove(g);
     g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose(); clockTex.dispose(); glowTex.dispose(); clockMat.dispose(); glowM.material.dispose(); yearTex.dispose(); yearMat.dispose();
+    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose(); clockTex.dispose(); glowTex.dispose(); clockMat.dispose(); glowM.material.dispose(); yearTex.dispose(); yearMat.dispose(); haloTex.dispose(); clockHalo.material.dispose(); yearHalo.material.dispose();
     for (const r of own) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     own.length = 0;
   }
@@ -379,7 +402,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     inside,
     // из любой точки лобби к выходу: на ось входа и наружу
     exit: (p) => [{ x: p.x, z: p.z }, { x: x + (p.x - x > 0 ? 2 : -2), z: Math.max(p.z, z - 4) }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
-    setFloors, setCut, setClock, dispose, levels: () => levels,
+    setFloors, setCut, setClock, facadeKeep, dispose, levels: () => levels,
     cutFor: (level) => (level === 0 ? H1 - 1.2 : Office.levelY(level) + 3.6),
   };
 }
