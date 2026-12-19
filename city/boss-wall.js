@@ -101,11 +101,15 @@
     const s = w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2);
     return s.toUpperCase();
   }
-  /** Логотип за спиной руководителя: своя картинка (https) или знак с буквами; название проекта всегда */
+  const httpsImg = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]{4,600}$/.test(u) ? u : '');
+  /**
+   * Логотип за спиной руководителя: картинка для кабинета (bossLogo), иначе логотип проекта с главной (look.logo),
+   * иначе знак с буквами; название проекта всегда. Картинки — только https.
+   */
   function logoFace(board) {
     const b = board || {};
     const name = String(b.title || b.name || '').trim().slice(0, 60) || 'Офис';
-    const img = typeof b.bossLogo === 'string' && /^https:\/\/[^\s"'<>]{4,600}$/.test(b.bossLogo) ? b.bossLogo : '';
+    const img = httpsImg(b.bossLogo) || httpsImg(b.look && b.look.logo);
     return { name, mark: initials(name), img };
   }
 

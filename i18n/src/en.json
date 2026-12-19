@@ -4148,8 +4148,8 @@
  "Слайды на плазме переключает руководитель.": "Only the manager switches slides on this screen.",
  "Слайды на экране переключают руководитель и редакторы.": "The manager and editors switch slides on this screen.",
  "Слайды переключает руководитель.": "The manager switches the slides.",
- "Слайды переключаются стрелками по бокам плазмы.": "Switch slides with the arrows beside the screen.",
- "Слайды переключаются стрелками по бокам экрана.": "Switch slides with the arrows beside the screen.",
+ "Слайды переключаются стрелками внизу плазмы.": "Switch slides with the arrows at the bottom of the TV.",
+ "Слайды переключаются стрелками внизу экрана.": "Switch slides with the arrows at the bottom of the screen.",
  "Слайды последней презентации": "Slides of the latest presentation",
  "Слева": "Left",
  "Следующая повторяющаяся задача не создалась. Перенесите задачу ещё раз.": "The next recurring task wasn’t created. Move the task again.",
@@ -5629,5 +5629,11 @@
  "🖼 Фото": "🖼 Photo",
  "🟦 перерыв": "🟦 break",
  "🟨 обед": "🟨 lunch",
- "🟩 работа": "🟩 work"
+ "🟩 работа": "🟩 work",
+ "За спиной руководителя — логотип и название проекта «{0}». Сейчас — своя картинка для кабинета.": "Behind the manager — the logo and name of the project “{0}”. Now — your own image for the office.",
+ "За спиной руководителя — логотип и название проекта «{0}». Сейчас — логотип проекта с главной.": "Behind the manager — the logo and name of the project “{0}”. Now — the project logo from the home page.",
+ "За спиной руководителя — логотип и название проекта «{0}». Сейчас — знак с буквами «{1}».": "Behind the manager — the logo and name of the project “{0}”. Now — a mark with the letters “{1}”.",
+ "Логотип в кабинете руководителя": "Logo in the manager’s office",
+ "Логотип в кабинете обновлён.": "The office logo has been updated.",
+ "Логотип проекта": "Project logo"
 }

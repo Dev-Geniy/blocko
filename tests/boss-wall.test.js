@@ -54,3 +54,9 @@ test('логотип: название проекта и буквы; своя к
   assert.equal(B.logoFace({ title: 'A', bossLogo: 'javascript:alert(1)' }).img, '');
   assert.equal(B.logoFace({}).name, 'Офис');
 });
+
+test('логотип: без своей картинки для кабинета — логотип проекта с главной вместо букв', () => {
+  assert.equal(B.logoFace({ title: 'A', look: { logo: 'https://x.com/p.png' } }).img, 'https://x.com/p.png');
+  assert.equal(B.logoFace({ title: 'A', bossLogo: 'https://x.com/b.png', look: { logo: 'https://x.com/p.png' } }).img, 'https://x.com/b.png');
+  assert.equal(B.logoFace({ title: 'A', look: { logo: 'data:image/png;base64,xx' } }).img, '');
+});
