@@ -5775,5 +5775,20 @@
  "Стёкла в офис": "Glass to the office",
  "Стёкла затемнены на {0}%.": "The glass is tinted {0}%.",
  "Стёкла прозрачные.": "The glass is clear.",
- "Тонировка панорамных окон кабинета.": "Tint for the office’s panoramic windows."
+ "Тонировка панорамных окон кабинета.": "Tint for the office’s panoramic windows.",
+ "Книга на столике у дивана": "Book on the side table",
+ "Выберите, что будет открывать эта книга: любой сайт или веб-приложение, например Библию онлайн. Потом поменять можно в «Мой герой» › «Профиль».": "Choose what this book opens: any website or web app, for example the Bible online. You can change it later in “My hero” › “Profile”.",
+ "Книга на столике": "Book on the table",
+ "Не получилось сохранить ссылку.": "Couldn't save the link.",
+ "Открывать в окне офиса (если сайт не разрешает — откроется кнопкой в новой вкладке)": "Open in an office window (if the site doesn't allow it, use the button to open it in a new tab)",
+ "Открыть в новой вкладке": "Open in a new tab",
+ "Подпись, например «Библия»": "Caption, for example “Bible”",
+ "Пусто? Этот сайт не разрешает показывать себя внутри других сайтов — откройте его в новой вкладке.": "Blank? This site doesn't allow being shown inside other sites — open it in a new tab.",
+ "Руководитель ещё не выбрал, что открывает эта книга.": "The manager hasn't chosen what this book opens yet.",
+ "Ссылка книги сохранена.": "The book link has been saved.",
+ "Убрать ссылку": "Remove link",
+ "Нажмите на книгу или кнопку — откроется ваша ссылка.": "Click the book or the button to open your link.",
+ "Выберите, что будет открывать эта книга: сайт или веб-приложение.": "Choose what this book opens: a website or a web app.",
+ "Выбрать ссылку": "Choose a link",
+ "Книга": "Book"
 }
