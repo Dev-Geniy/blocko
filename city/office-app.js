@@ -796,6 +796,7 @@ function wallTap(h) {
   if (h.kind === 'slides') { slideTap(h.which, h.uv); return; }
   if (h.kind === 'slideNav') { stepSlide(h.which, h.dir); return; }
   if (h.kind === 'roomPanel') { openRoomPanel(h.room); return; }
+  if (h.kind === 'book') { openBook(); return; }
   if (h.kind === 'show') { openShowWin(h.room); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
@@ -1099,7 +1100,7 @@ function updateSky(now) {
 }
 
 // ---------- места и действия ----------
-const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', meet: 'video', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users', plasma: 'tv', show: 'presentation' };
+const PLACE_ICON = { reception: 'concierge-bell', seat: 'monitor', lift: 'arrow-up-down', person: 'message-circle', door: 'door-closed', meet: 'video', screen: 'presentation', directory: 'list', chair: 'armchair', team: 'users', plasma: 'tv', show: 'presentation', book: 'book-open', panel: 'sliders-horizontal' };
 
 /** Что рядом с героем: ближайшее из мест и коллег (у каждого места свой радиус) */
 function nearPlace() {
@@ -1129,6 +1130,11 @@ function nearPlace() {
     if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
     if (r === S.office && r.plasmaSpot && S.zone === 'c0') offer({ type: 'plasma', key: 'pl' }, r.plasmaSpot, 2.4);
+    // книга на столике у дивана: открыть свою ссылку
+    if (r === S.office && S.zone === 'c0' && r.plan && r.plan.bossRoom && r.plan.bossRoom.sideTable) {
+      const st = r.plan.bossRoom.sideTable;
+      offer({ type: 'book', key: `bk${BW() ? BW().bookLink(S.board).url : ''}` }, { x: r.x + st.x, z: r.z + st.z }, 1.5);
+    }
     // пульт у двери директора: стёкла и замок
     if (r === S.office && r.panelSpots && S.zone === 'c0') for (const ps of r.panelSpots) if (ps.room === 'c0') offer({ type: 'panel', room: 'c0', key: `pn${panelKey('c0')}` }, ps, 1.7);
     if (r === S.office && r.relaxSpot && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0) offer({ type: 'relax', key: `rx${S.chillMine}${chillShared()}` }, r.relaxSpot, 3.2);
@@ -1287,6 +1293,13 @@ function placeActions(type, near = {}) {
         acts.push(act(lk ? (lk === S.uid ? 'Открыть дверь' : 'Дверь закрыта') : 'Закрыть дверь', () => toggleLock(near.room), { disabled: !!lk && lk !== S.uid }));
         acts.push(act('Стёкла', () => openRoomPanel(near.room)));
       }
+      break;
+    }
+    case 'book': {
+      const bk = BW() ? BW().bookLink(S.board) : { url: '' };
+      name = bk.url ? (bk.title || 'Книга') : 'Книга';
+      note = bk.url ? 'Нажмите на книгу или кнопку — откроется ваша ссылка.' : (canSetPlasma() ? 'Выберите, что будет открывать эта книга: сайт или веб-приложение.' : 'Руководитель ещё не выбрал, что открывает эта книга.');
+      if (bk.url || canSetPlasma()) acts.push(act(bk.url ? 'Открыть' : 'Выбрать ссылку', openBook, { main: true }));
       break;
     }
     case 'panel': {
@@ -1780,7 +1793,7 @@ $('cityMeBtn').addEventListener('click', () => {
         <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 min-w-0 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
         <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
       </div>
-      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div>' : ''}
+      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div><div class="mt-4 font-medium">Книга на столике у дивана</div><div id="cityBookBox" class="mt-2"></div>' : ''}
       <div class="mt-4 font-medium">Что видят коллеги</div>
       <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
         <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
@@ -1824,6 +1837,14 @@ $('cityMeBtn').addEventListener('click', () => {
     bindLogoForm((saved) => { paintLogoBox(); if (saved) toast('Логотип в кабинете обновлён.'); });
   };
   paintLogoBox();
+  // книга на столике: какую ссылку она открывает — меняет руководитель здесь же
+  const bookBox = $('cityBookBox');
+  const paintBookBox = () => {
+    if (!bookBox || !BW() || !S.board) return;
+    bookBox.innerHTML = bookFormHtml();
+    bindBookForm((saved) => { paintBookBox(); if (saved) toast('Ссылка книги сохранена.'); });
+  };
+  paintBookBox();
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
   const changed = () => draft.some((v, i) => v !== saved[i]);
@@ -3456,6 +3477,76 @@ function bindLogoForm(done) {
     } catch (e) { btn.disabled = false; btn.textContent = 'Сохранить'; err.textContent = e && e.message ? e.message : 'Не получилось загрузить картинку.'; err.classList.remove('hidden'); }
   });
 }
+// ---------- книга на столике у дивана директора: своя ссылка (сайт, приложение) ----------
+/** Нажали на книгу: открыть ссылку (в окне офиса или в новой вкладке); ссылки нет — руководитель её задаёт */
+function openBook() {
+  const bk = BW() ? BW().bookLink(S.board) : { url: '' };
+  if (!bk.url) {
+    if (canSetPlasma() && !GUEST) { openSheet('Книга на столике', bookFormHtml(true)); bindBookForm((saved) => { closeSheet(); if (saved) openBook(); }); }
+    else toast('Руководитель ещё не выбрал, что открывает эта книга.');
+    return;
+  }
+  if (bk.frame) openBookWindow(bk);
+  else window.open(bk.url, '_blank', 'noopener');
+}
+/** Окно поверх офиса: сайт во фрейме; если сайт не разрешает показывать себя внутри — кнопка «Открыть в новой вкладке» */
+function openBookWindow(bk) {
+  let w = $('bookWin');
+  if (!w) {
+    w = document.createElement('div');
+    w.id = 'bookWin';
+    w.style.cssText = 'position:fixed;inset:0;z-index:1200;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(3,7,18,.55);backdrop-filter:blur(8px)';
+    document.body.appendChild(w);
+    w.addEventListener('click', (e) => { if (e.target === w) closeBook(); });
+  }
+  w.innerHTML = `<div class="relative w-full h-full max-w-[1200px] flex flex-col rounded-3xl overflow-hidden bg-white dark:bg-gray-900 shadow-2xl">
+    <div class="flex items-center gap-2 px-4 h-14 border-b border-gray-200 dark:border-gray-800">
+      <i data-lucide="book-open" class="w-5 h-5 text-amber-700"></i>
+      <span class="flex-1 min-w-0 truncate font-semibold">${esc(bk.title || bk.url)}</span>
+      <a href="${esc(bk.url)}" target="_blank" rel="noopener noreferrer" class="h-9 px-3 rounded-lg bg-gray-100 dark:bg-gray-800 text-sm font-medium flex items-center gap-1.5"><i data-lucide="external-link" class="w-4 h-4"></i><span>${esc(tr('Открыть в новой вкладке'))}</span></a>
+      <button id="bookX" type="button" class="h-9 w-9 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center" aria-label="${esc(tr('Закрыть'))}"><i data-lucide="x" class="w-5 h-5"></i></button>
+    </div>
+    <iframe src="${esc(bk.url)}" title="${esc(bk.title || '')}" class="flex-1 w-full border-0 bg-white" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-popups allow-forms"></iframe>
+    <p class="px-4 py-2 text-xs text-gray-500 border-t border-gray-200 dark:border-gray-800">${esc(tr('Пусто? Этот сайт не разрешает показывать себя внутри других сайтов — откройте его в новой вкладке.'))}</p>
+  </div>`;
+  w.hidden = false;
+  icons();
+  $('bookX').addEventListener('click', closeBook);
+  S.bookOpen = true;
+}
+function closeBook() { const w = $('bookWin'); if (w) { w.hidden = true; w.innerHTML = ''; } S.bookOpen = false; }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bookOpen) closeBook(); });
+/** Форма ссылки книги (в окне при первом нажатии и в профиле «Мой герой») */
+function bookFormHtml(first = false) {
+  const bk = BW().bookLink(S.board);
+  return `<form id="bkForm" class="grid gap-2">
+    ${first ? `<p class="text-sm text-gray-600 dark:text-gray-300">${esc(tr('Выберите, что будет открывать эта книга: любой сайт или веб-приложение, например Библию онлайн. Потом поменять можно в «Мой герой» › «Профиль».'))}</p>` : ''}
+    <input id="bkUrl" type="url" inputmode="url" maxlength="600" placeholder="https://…" value="${esc(bk.url)}" class="w-full h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+    <input id="bkTitle" maxlength="40" placeholder="${esc(tr('Подпись, например «Библия»'))}" value="${esc(String(((S.board && S.board.bossBook) || {}).title || ''))}" class="w-full h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
+    <label class="flex items-start gap-2 text-sm"><input id="bkFrame" type="checkbox" class="mt-1 w-4 h-4" ${bk.frame ? 'checked' : ''} /><span>${esc(tr('Открывать в окне офиса (если сайт не разрешает — откроется кнопкой в новой вкладке)'))}</span></label>
+    <p id="bkErr" class="hidden text-sm text-red-600"></p>
+    <div class="flex gap-2"><button type="submit" class="flex-1 h-10 rounded-xl bg-blue-600 text-white font-semibold">${esc(tr('Сохранить'))}</button>${bk.url ? `<button id="bkOff" type="button" class="h-10 px-3 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">${esc(tr('Убрать ссылку'))}</button>` : ''}</div>
+  </form>`;
+}
+function bindBookForm(done) {
+  const save = async (v) => {
+    S.board.bossBook = v;
+    done(true);
+    if (DEMO || !S.boardId) return;
+    try { await db.collection('boards').doc(S.boardId).update({ bossBook: v || firebase.firestore.FieldValue.delete(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+    catch (e) { toast('Не получилось сохранить ссылку.'); }
+  };
+  if ($('bkOff')) $('bkOff').addEventListener('click', () => save(null));
+  $('bkForm').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    let url = $('bkUrl').value.trim();
+    if (url && !/^[a-z]+:/i.test(url)) url = `https://${url}`; // ввели «bible.com» — достроим
+    const err = $('bkErr');
+    if (!/^https:\/\/[^\s"'<>]{4,600}$/.test(url)) { err.textContent = tr('Нужна ссылка, которая начинается с https://'); err.classList.remove('hidden'); return; }
+    save({ url, title: $('bkTitle').value.replace(/\s+/g, ' ').trim().slice(0, 40), frame: $('bkFrame').checked });
+  });
+}
+
 function openLogoSetup() {
   openSheet('Логотип в кабинете', logoFormHtml());
   bindLogoForm(() => closeSheet());
@@ -3707,7 +3798,7 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'look', 'officeGlass', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'bossBook', 'look', 'officeGlass', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
       drawScreen(); applyGlass(); renderPlace(true);

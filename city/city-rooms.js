@@ -701,13 +701,17 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // кабинет руководителя: диван и столик для разговора, книжный шкаф, растения
   // кабинет руководителя: свой стиль — орех, тёмная кожа, ковёр под столом и в уголке для приёма
   const cb = plan.cabinet, cs = plan.cabSofa, BR = plan.bossRoom, bdk = plan.desks[0];
+  const bossSide = F.sideTable();
   put([
     [F.rug(3.4, 4.6, 0x334155), bdk.dx + 0.7, bdk.dz, 0, false],
     [F.rug(3.6, 3.6, 0x94a3b8), cs.x, cs.z + 1.5, 0, false], [cs.corner ? F.cornerSofa(0x1f2937, cs.len, cs.corner) : F.sofa(0x1f2937, cs.len), cs.x, cs.z, cs.rot, false], [F.coffeeTable(cs.table ? cs.table.w : 1.2, 0.6), cs.table ? cs.table.x : cs.x, cs.z + 1.35],
-    [F.sideTable(), BR.sideTable.x, BR.sideTable.z],
+    [bossSide, BR.sideTable.x, BR.sideTable.z],
     ...BR.shelves.map((sh) => [F.bookshelf(sh.w), sh.x, sh.z, -Math.PI / 2]),
     [F.plant(1.8), cb.x2 - 0.6, cb.z1 + 0.6], [F.plant(1.6), cb.x1 + 0.55, cb.z1 + 0.6], [F.floorLamp(), cb.x1 + 0.5, bdk.box.z1 - 0.9],
   ]);
+  // книга на столике у дивана: нажали — открывается ссылка, которую выбрал руководитель
+  const bookHit = bossSide.userData.book || null;
+  if (bookHit) bookHit.userData.hit = { kind: 'book', cab: 0 };
   // кабинеты сотрудников: растение и торшер в углу у окна
   for (const c of plan.cabins) if (!c.boss) {
     const front = c.wallX + c.dir * (c.rect.x2 - c.rect.x1);
@@ -896,6 +900,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const genM = { board: basic(gen.board), stick: basic(gen.stick), clock: basic(gen.clock), cal: basic(gen.cal) };
   const wallHits = [];
   for (const k of Object.keys(showScr)) wallHits.push(showScr[k].m); // экраны переговорной и зала
+  if (bookHit) wallHits.push(bookHit);
   const frameM = mat(0x3f3f46, { roughness: 0.6 });
   // У сотрудников вещи на сплошной стене перед столом; у руководителя — на южной стене у двери (слева от него),
   // потому что он сидит спиной к стене с логотипом. Картины у руководителя нет: вместо неё стенды с цифрами.

@@ -113,5 +113,17 @@
     return { name, mark: initials(name), img };
   }
 
-  return { faces, normPlan, planLines, initials, logoFace, ms, PLAN_MAX };
+  /**
+   * Книга на столике у дивана директора: ссылка, которая открывается по нажатию.
+   * url — только https; title — подпись до 40 знаков; frame — открывать в окне офиса (если сайт разрешает), иначе в новой вкладке.
+   */
+  function bookLink(board) {
+    const v = board && board.bossBook && typeof board.bossBook === 'object' ? board.bossBook : {};
+    const url = httpsImg(v.url);
+    let host = '';
+    try { host = url ? new URL(url).hostname.replace(/^www\./, '') : ''; } catch (e) { host = ''; }
+    return { url, title: String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 40) || host, frame: v.frame !== false };
+  }
+
+  return { faces, normPlan, planLines, initials, logoFace, bookLink, ms, PLAN_MAX };
 });

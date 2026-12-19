@@ -243,7 +243,9 @@ export function sideTable() {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.18, 14, 1, true), glowMat()); shade.position.set(0.05, 0.92, -0.04);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), mat(0xb08d57, { metalness: 0.7, roughness: 0.3 })); stem.position.set(0.05, 0.74, -0.04);
   const book = block(0.18, 0.04, 0.24, mat(0x7c2d12), -0.08, 0.6, 0.06);
-  return item(0.52, 0.52, top, leg, foot, shade, stem, book);
+  const g = item(0.52, 0.52, top, leg, foot, shade, stem, book);
+  g.userData.book = book; // книгу на столике можно нажать (у директора — своя ссылка)
+  return g;
 }
 
 export function workDesk(w = 1.4) {

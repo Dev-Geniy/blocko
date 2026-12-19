@@ -55,6 +55,14 @@ test('логотип: название проекта и буквы; своя к
   assert.equal(B.logoFace({}).name, 'Офис');
 });
 
+test('книга директора: только https, подпись по умолчанию — сайт, окно по умолчанию включено', () => {
+  assert.deepStrictEqual(B.bookLink({}), { url: '', title: '', frame: true });
+  assert.deepStrictEqual(B.bookLink({ bossBook: { url: 'https://www.bible.com/ru', frame: false } }), { url: 'https://www.bible.com/ru', title: 'bible.com', frame: false });
+  assert.equal(B.bookLink({ bossBook: { url: 'javascript:alert(1)' } }).url, '');
+  assert.equal(B.bookLink({ bossBook: { url: 'http://x.com' } }).url, '');
+  assert.equal(B.bookLink({ bossBook: { url: 'https://x.com', title: '  Библия   онлайн ' } }).title, 'Библия онлайн');
+});
+
 test('логотип: без своей картинки для кабинета — логотип проекта с главной вместо букв', () => {
   assert.equal(B.logoFace({ title: 'A', look: { logo: 'https://x.com/p.png' } }).img, 'https://x.com/p.png');
   assert.equal(B.logoFace({ title: 'A', bossLogo: 'https://x.com/b.png', look: { logo: 'https://x.com/p.png' } }).img, 'https://x.com/b.png');

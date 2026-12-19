@@ -526,6 +526,28 @@ export const TOOLS = [
     },
   },
   {
+    name: 'set_office_book', title: 'Книга в кабинете директора', readOnly: false,
+    description: 'Что открывает книга на столике у дивана в кабинете директора в Blocko Office: любая https-ссылка (сайт или веб-приложение, например Библия онлайн). title — подпись, in_window — открывать в окне офиса (если сайт разрешает), иначе в новой вкладке. Пустой url убирает ссылку. Меняет только владелец проекта.',
+    inputSchema: S({ board_id: BOARD, url: STR('https-ссылка; пустая строка — убрать'), title: STR('подпись до 40 знаков'), in_window: { type: 'boolean', description: 'открывать в окне офиса (по умолчанию да)' } }, ['board_id', 'url']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'Офис есть только у облачных проектов.');
+      if (board.owner !== uid) throw err('permission-denied', 'Книгу в кабинете директора настраивает только владелец проекта.');
+      let url = String(a.url || '').trim();
+      if (!url) {
+        await db.update(`boards/${boardId}`, { bossBook: FV.delete(), updatedAt: FV.serverTimestamp() });
+        return { ok: true, url: '' };
+      }
+      if (!/^[a-z]+:/i.test(url)) url = `https://${url}`;
+      if (!/^https:\/\/[^\s"'<>]{4,600}$/.test(url)) throw err('invalid-argument', 'Нужна ссылка, которая начинается с https://');
+      const v = { url, title: String(a.title || '').replace(/\s+/g, ' ').trim().slice(0, 40), frame: a.in_window !== false };
+      await db.update(`boards/${boardId}`, { bossBook: v, updatedAt: FV.serverTimestamp() });
+      await log(db, boardId, board, uid, 'Выбрал(а), что открывает книга в кабинете директора', 'book-open');
+      return { ok: true, ...v };
+    },
+  },
+  {
     name: 'set_simple_mode', title: 'Простой режим доски', readOnly: false,
     description: 'Включить или выключить «Простой режим» проекта: на доске остаются колонки и задачи (название, ответственный, срок, чек-лист, комментарии), а вкладки, журнал действий, массовый выбор, другие типы карточек, обучения команды и кнопка созвона прячутся у всех участников. Данные не удаляются и не меняются, лимиты тарифа те же. Переключает только владелец проекта.',
     inputSchema: S({ board_id: BOARD, on: { type: 'boolean', description: 'true — включить простой режим, false — вернуть полный Blocko' } }, ['board_id', 'on']),
