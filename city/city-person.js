@@ -666,8 +666,9 @@ function targetPose(ud, t, state, speed) {
     const type = bike ? 0 : 1;
     q.shL = -0.9 + type * Math.sin(t * 9) * 0.04; q.shR = -0.9 + type * Math.cos(t * 11) * 0.04;
     q.elL = -0.7; q.elR = -0.7;
-    if (rest) { q.shL = -0.45; q.shR = -0.45; q.elL = -0.85; q.elR = -0.85; q.shZL = -0.18; q.shZR = 0.18; }
-    q.shZL = -0.25; q.shZR = 0.25;
+    q.shZL = -0.18; q.shZR = 0.18;
+    // отдыхает: руки опущены, ладони лежат на бёдрах (раньше разворот плеч перетирал позу и руки висели в воздухе)
+    if (rest) { q.shL = -0.32 + Math.sin(t * 0.7 + phase) * 0.02; q.shR = -0.32; q.elL = -0.6; q.elR = -0.6; q.shZL = -0.07; q.shZR = 0.07; }
     q.pelvisY = bike ? 1.0 : 0.68; q.lean = bike ? 0.22 : 0.06;
     q.headX = bike ? -0.12 : Math.sin(t * 1.3 + phase) * 0.04;
     q.headY = bike ? 0 : Math.sin(t * 0.37 + phase) * 0.18 * Math.max(0, Math.sin(t * 0.13 + phase * 2));
