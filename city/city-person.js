@@ -294,7 +294,7 @@ function template(look) {
     if (fem) for (const k of [0, 1]) S.eyes.add(once('lashWing', () => G.capsule(0.009, 0.035)), M.pupil, at(sx * (0.09 + k * 0.012), 0.07 - k * 0.03, 0.01), [0, ry, -sx * (0.9 + k * 0.4)], 1); // реснички в уголке
   }
 
-  hairFor(hd, d.hair, hairM, hairHi, ['cap', 'hat', 'beanie'].includes(d.headwear.id));
+  hairFor(hd, d.hair, hairM, hairHi, ['cap', 'hat', 'beanie', 'santa'].includes(d.headwear.id));
   accFor(S, d, hairM, skin);
 
   // ----- руки: плечо, предплечье, кисть -----
@@ -424,6 +424,13 @@ function accFor(S, d, hairM, skin) {
     hd.add(once('beanie', () => G.cap(0.47, 0.52)), knit, [0, 0.05, -0.02], [-0.15, 0, 0], [1, 0.95, 1]);
     hd.add(once('beanieCuff', () => new THREE.CylinderGeometry(0.47, 0.47, 0.1, 24, 1, true)), mat(shade(h.color, 0.85), { roughness: 0.85, side: THREE.DoubleSide }, 'cloth'), [0, 0.1, -0.02], [-0.15, 0, 0], [1, 1, 1]);
     hd.add(G.ballLo, mat(mix(h.color, '#ffffff', 0.55), { roughness: 0.9 }), [0, 0.53, -0.1], [], 0.075); // помпон
+  } else if (h.id === 'santa') {
+    // шапка Деда Мороза (новогодний подарок): красный колпак, свисающий набок, белая опушка и помпон
+    const red = mat('#c81e1e', { roughness: 0.8 }, 'cloth'), fur = mat('#f8fafc', { roughness: 1 }, 'cloth');
+    hd.add(once('beanie', () => G.cap(0.47, 0.52)), red, [0, 0.05, -0.02], [-0.15, 0, 0], [1, 0.95, 1]);
+    hd.add(once('santaTip', () => new THREE.ConeGeometry(0.3, 0.55, 16)), red, [0.12, 0.62, -0.12], [-0.35, 0, -0.75], 1);
+    hd.add(once('santaCuff', () => new THREE.TorusGeometry(0.46, 0.075, 8, 28)), fur, [0, 0.1, -0.02], [Math.PI / 2 - 0.15, 0, 0], [1, 1, 1]);
+    hd.add(G.ballLo, fur, [0.36, 0.72, -0.2], [], 0.09); // помпон на кончике
   } else if (h.id === 'headband') {
     hd.add(once('headband', () => G.ring(0.44, 0.025, Math.PI * 1.15)), accMat(h), [0, 0.13, 0.02], [-1.25, 0, Math.PI * -0.075 + Math.PI], [1, 1.02, 1]);
   }

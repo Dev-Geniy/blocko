@@ -7,7 +7,7 @@
 // Тот же счёт видит Claude (get_plan), а напоминание приходит пушем, письмом и в Telegram (renewalCron).
 // =====================================================================
 import { ApiError } from './firestore.js';
-import { PLANS, priceInvoice, promoCode, invoiceView, limitsFor } from './billing.js';
+import { PLANS, priceInvoice, promoCode, invoiceView, limitsFor, giftDiscount } from './billing.js';
 import { vapidKey, sendPush, sendMail, escHtml } from './reminders.js';
 import { tgReady, deliverTelegram } from './telegram.js';
 
@@ -56,6 +56,8 @@ export async function renewalOfferFor(db, uid, { create = false, email = null, n
   if (!due) return { due: false, plan: limitsFor(bill, now).plan, paidUntil: (bill && bill.paidUntil) || null };
   const p = await renewalParams(db, bill, due);
   const quote = priceInvoice({ seats: p.seats, months: p.months, plus10: p.plus10, plus100: p.plus100, video20: p.video20 });
+  const gift = giftDiscount(bill, quote, now);
+  if (gift) Object.assign(quote, { usd: gift.usd, uah: gift.uah, giftOffUsd: gift.giftOffUsd });
   const list = (await db.queryEq('invoices', 'uid', uid, 50).catch(() => [])).map((d) => ({ id: d.id, ...d.data }));
   let inv = list.filter((d) => d.renewalFor === due.endsAt && d.status !== 'rejected').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))[0] || null;
   if (inv && inv.status === 'paid') return { due: false, paid: true, plan: 'team', paidUntil: inv.paidUntil || null };
@@ -70,6 +72,7 @@ export async function renewalOfferFor(db, uid, { create = false, email = null, n
         discountPct: quote.discountPct, usd: quote.usd, uah: quote.uah, fullUsd: quote.fullUsd, rate: PLANS.uahRate,
         status: 'issued', createdAt: now, renewal: true, renewalFor: due.endsAt,
       };
+      if (gift) rec.giftOffUsd = gift.giftOffUsd;
       await db.set(`invoices/${id}`, rec);
       inv = { id, ...rec };
     }

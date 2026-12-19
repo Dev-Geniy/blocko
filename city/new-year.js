@@ -133,6 +133,7 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     list.forEach((b, k) => { o.position.set(b.x, b.y, b.z); o.scale.setScalar(b.r); o.updateMatrix(); im.setMatrixAt(k, o.matrix); im.setColorAt(k, c.set(b.c)); });
     im.castShadow = true; parent.add(im);
   }
+  const giftMeshes = [];
   /** Подарки: коробка, две ленты крест-накрест и бантик сверху */
   function gifts(parent, list) {
     if (!list.length) return;
@@ -152,6 +153,7 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     });
     boxes.castShadow = true; boxes.receiveShadow = true; rib.castShadow = true;
     parent.add(boxes, rib);
+    giftMeshes.push(boxes, rib); // по ним можно нажать: откроется новогодний подарок
   }
   let seed = 2026;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -242,7 +244,7 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     const key = `${W}|${D}|${n}`;
     if (key === layoutKey) return;
     layoutKey = key;
-    disposeGroup(yard); disposeGroup(building);
+    disposeGroup(yard); disposeGroup(building); giftMeshes.length = 0;
     for (const r of ownWalls) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     ownWalls.length = 0;
     yard = new THREE.Group(); root.add(yard);
@@ -390,5 +392,5 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     starMat.emissiveIntensity = 0.35 + 1.6 * nb * (0.92 + 0.08 * Math.sin(t * 1.3));
     if (light) light.intensity = 55 * nb;
   }
-  return { setOn, update, isOn: () => on };
+  return { setOn, update, isOn: () => on, giftHits: () => (on ? giftMeshes : []) };
 }

@@ -23,7 +23,7 @@ import { ApiError } from './firestore.js';
 import { vapidKey, deliverTo } from './reminders.js';
 import { readDnd } from './dnd.js';
 import { tgReady } from './telegram.js';
-import { limitsFor, activePacks } from './billing.js';
+import { limitsFor, activePacks, GIFT } from './billing.js';
 
 const err = (code, message) => { const e = new ApiError(code, message); e.expose = true; return e; };
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -55,9 +55,10 @@ export function periodKey(kind, now = Date.now()) {
 /** Сколько минут видео у команды и за какой период */
 export function videoAllowance(billing, now = Date.now()) {
   const lim = limitsFor(billing, now);
-  if (lim.plan === 'free') return { plan: 'free', period: periodKey('week', now), limit: VIDEO_LIMITS.freeWeekMin };
+  const gift = !!billing && Number(billing.giftVideoUntil) > now; // новогодний подарок: +20 ч в месяц (+5 ч в неделю на бесплатном)
+  if (lim.plan === 'free') return { plan: 'free', period: periodKey('week', now), limit: VIDEO_LIMITS.freeWeekMin + (gift ? GIFT.videoFreeWeekMin : 0) };
   const packs = activePacks(billing, now).video20;
-  return { plan: lim.plan, period: periodKey('month', now), limit: VIDEO_LIMITS.teamMonthMin + packs * VIDEO_LIMITS.packMin };
+  return { plan: lim.plan, period: periodKey('month', now), limit: VIDEO_LIMITS.teamMonthMin + packs * VIDEO_LIMITS.packMin + (gift ? GIFT.videoMonthMin : 0) };
 }
 function usageView(a, rec) {
   const used = rec && rec.period === a.period ? Math.max(0, Number(rec.minutes) || 0) : 0;

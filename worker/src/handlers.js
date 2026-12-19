@@ -18,6 +18,7 @@ import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
 import { MEET_HANDLERS } from './meets.js';
 import { RENEWAL_HANDLERS } from './renewal.js';
+import { GIFT_HANDLERS } from './gifts.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -382,6 +383,7 @@ export const HANDLERS = {
   ...OAUTH_HANDLERS,
   ...BILLING_HANDLERS,
   ...RENEWAL_HANDLERS,
+  ...GIFT_HANDLERS,
   ...TRAINING_HANDLERS,
   ...COMPANY_HANDLERS,
   ...MAIL_HANDLERS,

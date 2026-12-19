@@ -16,7 +16,8 @@
   const ACC = [c('Чёрный', '#1f2937'), { name: 'Серебро', color: '#c3cad4', metal: true }, { name: 'Золото', color: '#d4a23a', metal: true }, c('Белый', '#f4f4f5'),
     c('Синий Blocko', '#2563eb'), c('Красный', '#dc2626'), c('Зелёный', '#16a34a'), c('Жёлтый', '#eab308'), c('Розовый', '#ec4899'),
     c('Коричневый', '#7c4a2a'), c('Фиолетовый', '#7c3aed'), c('Бирюзовый', '#14b8a6')];
-  const slot = (key, name, opts) => ({ key, group: 'acc', name, slot: true, options: opts.map(([n, id]) => ({ name: n, id })) });
+  // gift: вещь из новогоднего подарка — в случайной внешности не выпадает, в редакторе видна только получившим
+  const slot = (key, name, opts) => ({ key, group: 'acc', name, slot: true, options: opts.map(([n, id, gift]) => (gift ? { name: n, id, gift: true } : { name: n, id })) });
   const tint = (key, name, of) => ({ key, group: 'acc', name, colorOf: of, options: ACC });
   // group — вкладка редактора: face (лицо и волосы), clothes (одежда), acc (аксессуары)
   const PARTS = [
@@ -47,7 +48,7 @@
     // аксессуары: каждый слот сам по себе, можно надеть сразу несколько; у слота свой цвет (colorOf — какой слот он красит)
     slot('glasses', 'Очки', [['Нет', 'none'], ['Очки', 'glasses'], ['Тёмные очки', 'shades'], ['Круглые', 'round']]),
     tint('glassesColor', 'Цвет оправы', 9),
-    slot('headwear', 'Головной убор', [['Нет', 'none'], ['Кепка', 'cap'], ['Шляпа', 'hat'], ['Шапка', 'beanie'], ['Ободок', 'headband']]),
+    slot('headwear', 'Головной убор', [['Нет', 'none'], ['Кепка', 'cap'], ['Шляпа', 'hat'], ['Шапка', 'beanie'], ['Ободок', 'headband'], ['Шапка Деда Мороза', 'santa', true]]),
     tint('headwearColor', 'Цвет головного убора', 11),
     slot('headphones', 'Наушники', [['Нет', 'none'], ['Наушники', 'headphones']]),
     tint('headphonesColor', 'Цвет наушников', 13),
@@ -133,7 +134,7 @@
   function randomLook(rnd = Math.random) {
     const out = PARTS.map((p, i) => {
       if (i === LEGACY) return 0;
-      if (p.slot) return rnd() < 0.3 ? 1 + Math.floor(rnd() * (p.options.length - 1)) : 0;
+      if (p.slot) { const ok = p.options.map((o, k) => k).filter((k) => k > 0 && !p.options[k].gift); return rnd() < 0.3 ? ok[Math.floor(rnd() * ok.length)] : 0; }
       return Math.floor(rnd() * p.options.length);
     });
     const ok = HAIR_OK[out[BODY] ? 1 : 0];
