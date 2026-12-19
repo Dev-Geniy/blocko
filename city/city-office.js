@@ -315,9 +315,13 @@
     const stands = []; // стенды аналитики переехали на плазму (слайд «Показатели»)
     const sideTable = { x: cb.x1 + 4.55, z: cb.z1 + 0.75, w: 0.5, d: 0.5 };
     tables.push(sideTable);
-    const cabSofa = { x: cb.x1 + 5.95, z: cb.z1 + 0.75, rot: 0, len: 2.2 };
+    // угловой диван: вдоль северного окна и вторая часть с восточного конца к комнате (corner — её длина)
+    const cabSofa = { x: cb.x1 + 5.95, z: cb.z1 + 0.75, rot: 0, len: 2.2, corner: 1.9 };
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
-    tables.push({ x: cabSofa.x, z: cabSofa.z + 1.35, w: 1.2, d: 0.6 });
+    // место на второй части, за углом: лицом на запад, к столику
+    seat('cabinet', cabSofa.x + cabSofa.len / 2 - 0.55, cabSofa.z + 0.95, -Math.PI / 2, 'sofa', { cab: 0, guest: true });
+    cabSofa.table = { x: cabSofa.x - 0.4, z: cabSofa.z + 1.35, w: 1.1, d: 0.6 }; // столик сдвинут от второй части
+    tables.push(cabSofa.table);
     const shelves = [{ x: cb.x2 - 0.3, z: bd.dz, w: 1.8 }];
     // большая плазма (≈165") на низкой тумбе у южной стены: с дивана у окна её хорошо видно
     const plasma = { x: cabSofa.x, z: cb.z2 - 0.12 - 0.25, w: 3.6, h: 2.03, rot: Math.PI, stand: { w: 3.9, d: 0.5, h: 0.52 } };
