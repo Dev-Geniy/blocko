@@ -151,7 +151,13 @@ async function setBoardPassword(ctx) {
 // Правила базы не дают участнику удалить чужое сообщение, а удалённый документ доски
 // оставлял бы «осиротевшие» задачи и чат. Поэтому это делает сервер — после проверки доступа.
 // =====================================================================
-const BOARD_SUBCOLLECTIONS = ['cards', 'chat', 'presence', 'activity', 'unlocks'];
+// Всё, что лежит внутри проекта (вложенные — со своими подколлекциями): при удалении стирается целиком,
+// в том числе клиенты CRM с историей, рабочие дни и отчёты, обучения, кабинеты, партии и созвоны.
+const BOARD_TREE = {
+  cards: {}, chat: {}, presence: {}, activity: {}, unlocks: {},
+  meets: {}, trainings: {}, cabinets: {}, games: {}, days: {},
+  crms: { clients: { events: {} } },
+};
 
 // Тот же доступ, что у правил canReadContent: участник, а у доски с паролем — ещё и разблокировка
 export async function requireBoardReader(db, boardId, uid) {
@@ -214,22 +220,36 @@ async function deleteBoard(ctx) {
   return purgeBoard(db, boardId);
 }
 
-async function purgeBoard(db, boardId) {
-  const boardPath = `boards/${boardId}`;
+/** Удаляет подколлекции документа path по дереву tree (сначала вложенные). Возвращает число удалённых записей */
+async function purgeTree(db, path, tree) {
   let removed = 0;
-  for (const sub of BOARD_SUBCOLLECTIONS) {
+  for (const [sub, kids] of Object.entries(tree)) {
+    const nested = Object.keys(kids).length > 0;
     for (let page = 0; page < 100; page++) {
-      const ids = await db.listIds(`${boardPath}/${sub}`, 300);
+      const ids = await db.listIds(`${path}/${sub}`, 300);
       if (!ids.length) break;
-      await db.commit(ids.map((id) => ({ delete: db.docName(`${boardPath}/${sub}/${id}`) })));
+      if (nested) for (const id of ids) removed += await purgeTree(db, `${path}/${sub}/${id}`, kids);
+      await db.commit(ids.map((id) => ({ delete: db.docName(`${path}/${sub}/${id}`) })));
       removed += ids.length;
       if (ids.length < 300) break;
     }
   }
+  return removed;
+}
+
+async function purgeBoard(db, boardId) {
+  const boardPath = `boards/${boardId}`;
   await dropCompanyProfile(db, boardId);
   // Адреса приёма заявок в CRM проекта перестают работать вместе с проектом
   const crmIds = await db.listIds(`${boardPath}/crms`, 300).catch(() => []);
   for (const crmId of crmIds) { await dropCrmLeads(db, boardId, crmId); await dropCrmHooks(db, boardId, crmId); }
+  // Публичные ссылки на обучения проекта перестают открываться
+  const trainingIds = await db.listIds(`${boardPath}/trainings`, 300).catch(() => []);
+  for (const id of trainingIds) {
+    const t = await db.get(`${boardPath}/trainings/${id}`).catch(() => null);
+    if (t && t.publicId) await db.delete(`public_trainings/${t.publicId}`).catch(() => {});
+  }
+  const removed = await purgeTree(db, boardPath, BOARD_TREE);
   await db.commit([{ delete: db.docName(`board_secrets/${boardId}`) }, { delete: db.docName(boardPath) }]);
   return { deleted: true, removed };
 }

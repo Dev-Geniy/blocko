@@ -255,6 +255,24 @@ test('deleteBoard: владелец удаляет проект вместе с�
   assert.equal(r.body.result.deleted, false);
 });
 
+test('deleteBoard: стирает и CRM с клиентами и историей, рабочие дни, обучения с публичной ссылкой, кабинеты, игры, созвоны', async () => {
+  const { g, call } = setup();
+  g.put('boards/b1', { owner: 'owner', members: ['owner'], users: {} });
+  const paths = [
+    'boards/b1/crms/crm1', 'boards/b1/crms/crm1/clients/k1', 'boards/b1/crms/crm1/clients/k1/events/e1',
+    'boards/b1/crms/crm1/clients/k2', 'boards/b1/days/owner_2026-12-19', 'boards/b1/trainings/t1',
+    'boards/b1/cabinets/owner', 'boards/b1/games/gm1', 'boards/b1/meets/mt1',
+  ];
+  for (const p of paths) g.put(p, p.endsWith('t1') ? { title: 'Обучение', publicId: 'pub1' } : { x: 1 });
+  g.put('public_trainings/pub1', { title: 'Обучение' });
+  g.put('boards/b2/crms/c9/clients/k9', { name: 'чужой' });
+  const r = await call('deleteBoard', { boardId: 'b1' }, 'owner');
+  assert.equal(r.body.result.deleted, true);
+  assert.equal(r.body.result.removed, paths.length);
+  for (const p of [...paths, 'boards/b1', 'public_trainings/pub1']) assert.equal(g.has(p), false, p);
+  assert.equal(g.has('boards/b2/crms/c9/clients/k9'), true);
+});
+
 // ---------- модерация ----------
 test('adminModerate: только администратор', async () => {
   const { g, call } = setup();
