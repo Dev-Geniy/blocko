@@ -234,7 +234,15 @@ test('кабинет руководителя: столик и диван у о�
     // диван у окна; один книжный шкаф напротив стола
     assert.ok(p.cabSofa.x - p.cabSofa.len / 2 > sideT.x2 - 0.01, 'диван после столика');
     assert.strictEqual(b.shelves.length, 1, 'один книжный шкаф');
-    assert.ok(p.cabSofa.x + p.cabSofa.len / 2 < b.shelves[0].x - 0.3, 'диван не в шкафу');
+    // угловой диван в углу у окон: вдоль северного окна и вдоль восточного, до шкафа не доходит
+    const cs = p.cabSofa, sh0 = b.shelves[0];
+    const sofaZ2 = cs.z - 0.45 + (cs.corner || 0.9);
+    assert.ok(cs.x + cs.len / 2 < sh0.x - 0.3 || sofaZ2 < sh0.z - sh0.w / 2 - 0.3, 'диван не в шкафу');
+    if (cs.corner) {
+      assert.ok(cs.x + cs.len / 2 > c.rect.x2 - 0.3 && cs.x + cs.len / 2 <= c.rect.x2, 'угол дивана — в углу у окон');
+      const t = cs.table;
+      assert.ok(t.x + t.w / 2 < cs.x + cs.len / 2 - 0.9 - 0.2 && t.z - t.d / 2 > cs.z + 0.45 + 0.2, 'столик не упирается в диван');
+    }
     for (const sh of b.shelves) assert.ok(inR(R(sh.x, sh.z, 0.4, sh.w)), 'шкаф в кабинете');
     assert.ok(b.shelves.some((sh) => Math.abs(sh.z - desk.dz) < 0.01), 'библиотека напротив стола');
     // плазма на стене, до двери, напротив дивана

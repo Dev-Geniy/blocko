@@ -316,15 +316,22 @@
     const sideTable = { x: cb.x1 + 4.55, z: cb.z1 + 0.75, w: 0.5, d: 0.5 };
     tables.push(sideTable);
     // угловой диван: вдоль северного окна и вторая часть с восточного конца к комнате (corner — её длина)
-    const cabSofa = { x: cb.x1 + 5.95, z: cb.z1 + 0.75, rot: 0, len: 2.2, corner: 1.9 };
+    // угловой диван — в самом углу у двух окон: длинная часть вдоль северного окна до восточного,
+    // вторая (corner) — вдоль восточного окна; сидят лицом в комнату
+    const sofaLen = 3.4, sofaEnd = cb.x2 - 0.15;
+    const cabSofa = { x: sofaEnd - sofaLen / 2, z: cb.z1 + 0.75, rot: 0, len: sofaLen, corner: 2.4 };
     for (const p of sofaSpots(cabSofa.x, cabSofa.z, cabSofa.rot, cabSofa.len)) seat('cabinet', p.x, p.z, p.rot, 'sofa', { cab: 0, guest: true });
-    // место на второй части, за углом: лицом на запад, к столику
-    seat('cabinet', cabSofa.x + cabSofa.len / 2 - 0.55, cabSofa.z + 0.95, -Math.PI / 2, 'sofa', { cab: 0, guest: true });
-    cabSofa.table = { x: cabSofa.x - 0.4, z: cabSofa.z + 1.35, w: 1.1, d: 0.6 }; // столик сдвинут от второй части
+    // места на второй части, за углом: лицом на запад, к столику
+    {
+      const from = cabSofa.z + 0.45, to = cabSofa.z - 0.45 + cabSofa.corner - 0.24;
+      const n = Math.max(1, Math.round((to - from) / 0.7)), sw = (to - from) / n;
+      for (let k = 0; k < n; k++) seat('cabinet', sofaEnd - 0.55, from + sw * (k + 0.5), -Math.PI / 2, 'sofa', { cab: 0, guest: true });
+    }
+    cabSofa.table = { x: cabSofa.x - 0.35, z: cabSofa.z + 1.3, w: 1.2, d: 0.6 }; // столик перед углом, не упирается в диван
     tables.push(cabSofa.table);
     const shelves = [{ x: cb.x2 - 0.3, z: bd.dz, w: 1.8 }];
     // большая плазма (≈165") на низкой тумбе у южной стены: с дивана у окна её хорошо видно
-    const plasma = { x: cabSofa.x, z: cb.z2 - 0.12 - 0.25, w: 3.6, h: 2.03, rot: Math.PI, stand: { w: 3.9, d: 0.5, h: 0.52 } };
+    const plasma = { x: cb.x1 + 5.95, z: cb.z2 - 0.12 - 0.25, w: 3.6, h: 2.03, rot: Math.PI, stand: { w: 3.9, d: 0.5, h: 0.52 } };
     plasma.spot = { x: plasma.x, z: plasma.z - 2.6 };
     const logoWall = { x: c0x(cabins[0]), z: bd.dz, w: 4.6, h: 2.2, y: 1.95 };
     const workWall = { z: cb.z2 - 0.28, x1: cb.x1, x2: plasma.x - plasma.stand.w / 2 - 0.1 };
