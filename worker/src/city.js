@@ -44,6 +44,19 @@ const SHOW_ROOMS = ['meeting', 'hall'];
 const SHOW_KINDS = ['screen', 'cam'];
 const SHOW_GAP = 500;
 const roomOfMsg = (v) => (SHOW_ROOMS.includes(v) ? v : null);
+// замок изнутри: кабинет директора (c0), переговорная, зал; тонировка — их стёкла и окна директора на улицу (street)
+const LOCK_ROOMS = ['meeting', 'hall', 'c0'];
+const GLASS_KEYS = ['meeting', 'hall', 'c0', 'street'];
+const GLASS_GAP = 250;
+/** Тонировка из документа доски: { meeting, hall, c0, street } от 0 до 1 с шагом 0,05 */
+export function normGlass(v) {
+  const o = v && typeof v === 'object' ? v : {};
+  const out = {};
+  for (const k of GLASS_KEYS) { const n = Number(o[k]); out[k] = Number.isFinite(n) ? Math.round(Math.max(0, Math.min(1, n)) * 20) / 20 : 0; }
+  return out;
+}
+/** Комната, где сейчас человек, по его последнему pos (g — «этаж:зона»; этаж офиса — 1) */
+const zoneOfSession = (session) => (typeof session.g === 'string' && session.g.startsWith('1:') ? session.g.slice(2) : '');
 // Планёрка: очередь выступающих с таймером; помним в комнате, пока она жива (новые видят её при входе)
 const UID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const STANDUP_STALE = 3 * 3600 * 1000;
@@ -256,7 +269,8 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
   const peerList = (session, me) => peers()
     .filter((p) => p !== session && p.uid && p.uid !== me)
     .map((p) => ({ id: p.uid, name: nameOf(p), pos: p.pos || null, look: p.guest ? (p.look || null) : (player(p.uid).look || null), ...(p.guest ? { guest: true } : {}), ...(p.voice ? { voice: p.voice } : {}),
-      ...(p.show ? { show: p.show } : {}), ...(p.face ? { face: p.face } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}) }));
+      ...(p.show ? { show: p.show } : {}), ...(p.face ? { face: p.face } : {}), ...(p.rec ? { rec: p.rec } : {}), ...(p.recNo ? { recNo: p.recNo } : {}),
+      ...(p.lock ? { lock: p.lock } : {}) }));
 
   async function hello(session, msg) {
     if (isGuestToken(msg.token)) return helloGuest(session, String(msg.token));
@@ -320,9 +334,13 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       const g = typeof msg.g === 'string' && /^[a-z0-9:-]{1,24}$/.test(msg.g) ? msg.g : '';
       const zoneChanged = g !== (session.g || '');
       session.g = g;
-      if (!zoneChanged && t - (session.lastPos || 0) < POS_GAP) return [];
+      // вышел из комнаты, которую закрыл изнутри, — замок снимается сам
+      const freed = session.lock && zoneOfSession(session) !== session.lock ? session.lock : '';
+      if (freed) session.lock = null;
+      const unlock = freed ? [{ to: 'all', msg: { t: 'lock', id: uid, room: freed, on: false } }] : [];
+      if (!zoneChanged && t - (session.lastPos || 0) < POS_GAP) return unlock;
       session.lastPos = t;
-      return [{ to: 'others', msg: { t: 'pos', id: uid, ...session.pos, ...(g ? { g } : {}) } }];
+      return [...unlock, { to: 'others', msg: { t: 'pos', id: uid, ...session.pos, ...(g ? { g } : {}) } }];
     }
 
     if (msg.t === 'voice') {
@@ -344,6 +362,22 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       session.lastHear = t;
       const ids = Array.isArray(msg.ids) ? msg.ids.filter((x) => typeof x === 'string' && UID_RE.test(x)).slice(0, 40) : [];
       return [{ to: 'others', msg: { t: 'hear', id: uid, ids } }];
+    }
+
+    // замок изнутри: закрыть может тот, кто в комнате; снимается кнопкой, выходом из комнаты или уходом из офиса
+    if (msg.t === 'lock') {
+      const room = LOCK_ROOMS.includes(msg.room) ? msg.room : null;
+      if (!room) return err('bad', 'Замок есть только у кабинета директора, переговорной и зала.');
+      if (msg.on !== true) {
+        if (session.lock !== room) return [];
+        session.lock = null;
+        return [{ to: 'all', msg: { t: 'lock', id: uid, room, on: false } }];
+      }
+      if (zoneOfSession(session) !== room) return err('bad', 'Закрыть дверь можно только изнутри.');
+      const other = peers().find((p) => p !== session && p.uid && p.uid !== uid && p.lock === room);
+      if (other) return err('busy', 'Дверь уже закрыта изнутри.');
+      session.lock = room;
+      return [{ to: 'all', msg: { t: 'lock', id: uid, room, on: true } }];
     }
 
     // показ: { room, kind: 'screen'|'cam'|'' (выключил), sid } — у всех, новые узнают из welcome
@@ -378,6 +412,23 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
     await loadState();
     await loadWork(false);
     const out = [];
+
+    // тонировка стёкол: меняет тот, кто внутри комнаты (окна на улицу — из кабинета директора); хранится в доске
+    if (msg.t === 'glass') {
+      const key = GLASS_KEYS.includes(msg.key) ? msg.key : null;
+      if (!key) return err('bad', 'Тонировка есть у переговорной, зала и кабинета директора.');
+      if (zoneOfSession(session) !== (key === 'street' ? 'c0' : key)) return err('bad', 'Затемнить стёкла можно только изнутри комнаты.');
+      const t = now();
+      if (t - (session.lastGlass || 0) < GLASS_GAP) return err('slow', 'Подождите секунду.');
+      session.lastGlass = t;
+      // свежая доска: тонировку мог поменять и Claude, и другой человек
+      let b = work.board || {};
+      try { b = (await db.get(`boards/${boardId}`)) || b; } catch (e) { /* остаётся то, что было */ }
+      const glass = { ...normGlass(b.officeGlass), [key]: normGlass({ [key]: msg.level })[key] };
+      if (work.board) work.board.officeGlass = glass;
+      if (db.update) { try { await db.update(`boards/${boardId}`, { officeGlass: glass }); } catch (e) { /* в комнате всё равно видно сразу; в доске — при следующей попытке */ } }
+      return [{ to: 'all', msg: { t: 'glass', glass, by: uid } }];
+    }
 
     // планёрка: начать, следующий, завершить. Начать может любой, если сейчас её нет; менять — ведущий или руководитель
     if (msg.t === 'standup') {

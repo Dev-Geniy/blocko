@@ -324,6 +324,36 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   // ---------- стеклянные перегородки, двери с табличками ----------
   const gm = glassMat();
   const frame = mat(0x334155, { metalness: 0.4, roughness: 0.4 });
+  // ---------- тонировка стёкол: у переговорной, зала и директора — своё стекло, его затемняют изнутри ----------
+  // ключи: meeting, hall, c0 (дверь директора), street (окна директора на улицу); перегородка между залом и переговорной — обоих
+  const TINT_ROOMS = { meeting: plan.meeting, hall: plan.hall };
+  const tintMats = new Map(); // 'meeting' | 'hall' | 'meeting+hall' | 'c0' → материал
+  const tintMat = (keys) => {
+    const k = keys.join('+');
+    if (!k) return gm;
+    if (!tintMats.has(k)) tintMats.set(k, glassMat());
+    return tintMats.get(k);
+  };
+  /** Какие комнаты с тонировкой ограждает отрезок стекла (лежит на краю их прямоугольника) */
+  const tintKeysOf = (sg) => {
+    const e = 0.06, out = [];
+    for (const [k, r] of Object.entries(TINT_ROOMS)) {
+      if (!r) continue;
+      const vert = Math.abs(sg.x1 - sg.x2) < e;
+      const onX = vert && (Math.abs(sg.x1 - r.x1) < e || Math.abs(sg.x1 - r.x2) < e) && Math.min(sg.z1, sg.z2) >= r.z1 - e && Math.max(sg.z1, sg.z2) <= r.z2 + e;
+      const onZ = !vert && (Math.abs(sg.z1 - r.z1) < e || Math.abs(sg.z1 - r.z2) < e) && Math.min(sg.x1, sg.x2) >= r.x1 - e && Math.max(sg.x1, sg.x2) <= r.x2 + e;
+      if (onX || onZ) out.push(k);
+    }
+    return out;
+  };
+  /** Стекло вдоль переговорной и зала режем на границе комнат: у каждой части — своя тонировка */
+  const glassSegs = [];
+  for (const sg of plan.glass) {
+    const cut = plan.hall && Math.abs(sg.x1 - sg.x2) < 0.06 ? plan.hall.z1 : null;
+    if (cut != null && Math.min(sg.z1, sg.z2) < cut - 0.05 && Math.max(sg.z1, sg.z2) > cut + 0.05) {
+      glassSegs.push({ ...sg, z1: Math.min(sg.z1, sg.z2), z2: cut }, { ...sg, z1: cut, z2: Math.max(sg.z1, sg.z2) });
+    } else glassSegs.push(sg);
+  }
   const GH = 3.0;
   // сплошные стены, к которым стоят кабинеты: с обеих сторон на них висят календарь, задачи, часы, картина
   const spineMat = mat(T.wall);
@@ -353,13 +383,13 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     g.add(kant(len + 0.06, 0.34, cx, s.z1 - 0.13));
     wall(cx, s.z1 - 0.13, len, 0.3, true);
   }
-  for (const s of plan.glass) {
+  for (const s of glassSegs) {
     const len = Math.hypot(s.x2 - s.x1, s.z2 - s.z1);
     if (len < 0.05) continue;
     const along = Math.abs(s.x2 - s.x1) > Math.abs(s.z2 - s.z1); // вдоль x
     const cx = (s.x1 + s.x2) / 2, cz = (s.z1 + s.z2) / 2;
     const sz = (w, h, d) => (along ? [w, h, d] : [d, h, w]);
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(...sz(len, GH, 0.04)), gm);
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(...sz(len, GH, 0.04)), tintMat(tintKeysOf(s)));
     pane.position.set(cx, GH / 2, cz); pane.renderOrder = 2; g.add(pane);
     g.add(box(...sz(len, 0.06, 0.08), frame, cx, GH, cz, { cast: false }));
     g.add(box(...sz(len, 0.08, 0.08), frame, cx, 0.04, cz, { cast: false }));
@@ -387,7 +417,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const d = c.door, len = d.z2 - d.z1, cz = (d.z1 + d.z2) / 2, out = d.out || c.dir;
     g.add(box(0.1, 0.1, len + 0.1, frame, d.x, GH, cz, { cast: false }));
     const leaf = new THREE.Group();
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, GH - 0.12, len), gm); pane.position.y = (GH - 0.12) / 2; pane.renderOrder = 2;
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, GH - 0.12, len), c.boss ? tintMat(['c0']) : gm); pane.position.y = (GH - 0.12) / 2; pane.renderOrder = 2; // у директора — своя тонировка
     leaf.add(pane);
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, 0, (GH - 0.12) / 2, -len / 2 + 0.03, { cast: false }));
     leaf.add(box(0.05, GH - 0.12, 0.05, frame, 0, (GH - 0.12) / 2, len / 2 - 0.03, { cast: false }));
@@ -483,7 +513,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     for (const dd of cabDoors) {
       if (dd.glow && dd.glow.visible) dd.glow.material.opacity = pulse;
       const d = dd.c.door, dx = x + (dd.axis === 'x' ? dd.cx : d.x), dz = z + dd.cz;
-      const want = people.some((p) => Math.hypot(p.x - dx, p.z - dz) < 2.2 && !(locked && locked(dd.i, p.uid))) ? 1 : 0;
+      const want = people.some((p) => Math.hypot(p.x - dx, p.z - dz) < 2.2 && !(locked && locked(dd.i, p.uid, p))) ? 1 : 0;
       if (dd.open !== want) dd.open = want > dd.open ? Math.min(1, dd.open + dt * 2.6) : Math.max(0, dd.open - dt * 1.8);
       // створка уезжает к перегородке (к концу кабинета)
       if (dd.axis === 'x') dd.leaf.position.x = dd.base - dd.open * (dd.len - 0.1);
@@ -1628,6 +1658,115 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     hall: slideScreen({ mesh: screen, parent: g, cx: scrX, cy: 2.0, cz: wz + 0.245, w: scrW, h: scrH, px: { w: 2400, h: 960 }, slides: ['board', 'banner', 'video'], which: 'hall', panel: scrPanel }),
   };
 
+  // ---------- тонировка и замок: окна директора на улицу, стеклянные двери-заслонки, пульты у входа изнутри ----------
+  const cabB = plan.cabins[0];
+  const ezIn = D / 2 - 0.4, exIn = W / 2 - 0.4;
+  // окна директора на улицу (север и восток): тёмная плёнка изнутри, насыщенность регулируется
+  const streetMat = new THREE.MeshBasicMaterial({ color: 0x0b1220, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const streetFilm = [];
+  {
+    const FHH = Office.TOWER.FH - Office.TOWER.SLAB, r = cabB.rect;
+    const north = new THREE.Mesh(new THREE.PlaneGeometry(r.x2 - r.x1, FHH), streetMat);
+    north.position.set((r.x1 + r.x2) / 2, FHH / 2, -D / 2 + 0.14);
+    const east = new THREE.Mesh(new THREE.PlaneGeometry(r.z2 - r.z1, FHH), streetMat);
+    east.rotation.y = -Math.PI / 2; east.position.set(W / 2 - 0.14, FHH / 2, (r.z1 + r.z2) / 2);
+    for (const m of [north, east]) { m.renderOrder = 3; m.visible = false; g.add(m); streetFilm.push(m); }
+  }
+  // переговорная и зал: проём без двери; закрыли изнутри — в проёме тёмная стеклянная заслонка, войти нельзя
+  const lockMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, transparent: true, opacity: 0.85, roughness: 0.15, metalness: 0.2, depthWrite: false, side: THREE.DoubleSide });
+  const lockParts = {};
+  for (const key of ['meeting', 'hall']) {
+    const d = plan.doors[key];
+    if (!d) continue;
+    const len = d.z2 - d.z1, cz = (d.z1 + d.z2) / 2;
+    const panel = new THREE.Group();
+    const glassP = new THREE.Mesh(new THREE.BoxGeometry(0.04, GH - 0.06, len), lockMat); glassP.position.y = (GH - 0.06) / 2; glassP.renderOrder = 2;
+    const sign = textPlane('🔒', 0.36, 0.36, { bg: '#0f172a', color: '#f5e6c4', px: 200 });
+    sign.rotation.y = Math.PI / 2; sign.position.set(0.03, 1.55, 0);
+    const sign2 = sign.clone(); sign2.rotation.y = -Math.PI / 2; sign2.position.x = -0.03;
+    panel.add(glassP, sign, sign2);
+    panel.position.set(d.x, 0, cz); panel.visible = false; panel.userData.frame = true; g.add(panel);
+    const r = { x1: x + d.x - 0.12, z1: z + d.z1, x2: x + d.x + 0.12, z2: z + d.z2, lv: level, room: idx, lock: key, off: true };
+    walls.push(r); mine.push(r);
+    lockParts[key] = { panel, r };
+  }
+  // пульты у входа изнутри: «Стёкла» (тонировка) и «Замок»; у директора — ещё «Окна на улицу». Нажатие — окно настройки
+  const panels = [];
+  const panelAt = (key, px, pz, rot) => {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 320;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; textures.push(tex);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+    m.rotation.y = rot; m.position.set(px, 1.35, pz);
+    m.userData.hit = { kind: 'roomPanel', room: key, cab: key === 'c0' ? 0 : undefined };
+    g.add(m); wallHits.push(m);
+    const p = { key, m, c, tex, spot: { x: x + px + Math.sin(rot) * 0.9, z: z + pz + Math.cos(rot) * 0.9 }, state: '' };
+    panels.push(p);
+    return p;
+  };
+  {
+    const d = cabB.door; // западная стена директора, дверь у южного конца; пульт — севернее двери, на стене изнутри
+    panelAt('c0', d.x + 0.2, d.z1 - 0.3, Math.PI / 2); // перед ореховыми панелями и краем логотипа
+    for (const key of ['meeting', 'hall']) {
+      const dd = plan.doors[key];
+      if (dd) panelAt(key, dd.x - 0.05, dd.z1 - 0.5, -Math.PI / 2);
+    }
+  }
+  const trp2 = (v) => (window.BlockoI18n ? window.BlockoI18n.t(v) : v);
+  function drawPanel(p, tint, locked, street) {
+    const key = `${tint.toFixed(2)}|${locked}|${street == null ? '' : street.toFixed(2)}|${window.BlockoI18n ? window.BlockoI18n.lang : ''}`;
+    if (key === p.state) return;
+    p.state = key;
+    const ctx = p.c.getContext('2d');
+    ctx.clearRect(0, 0, 512, 320);
+    ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.roundRect(4, 4, 504, 312, 36); ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(10, 10, 492, 300, 30); ctx.stroke();
+    const btn = (bx, label, on, color, icon) => {
+      ctx.fillStyle = on ? color : '#1e293b'; ctx.beginPath(); ctx.roundRect(bx, 40, 200, 170, 26); ctx.fill();
+      ctx.fillStyle = on ? '#ffffff' : '#94a3b8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '700 72px Inter, system-ui, sans-serif'; ctx.fillText(icon, bx + 100, 115);
+      ctx.font = '600 30px Inter, system-ui, sans-serif'; ctx.fillStyle = '#e2e8f0'; ctx.fillText(trp2(label), bx + 100, 250);
+    };
+    btn(36, 'Стёкла', tint > 0.01, '#334155', '◐');
+    btn(276, 'Замок', locked, '#b91c1c', locked ? '🔒' : '🔓');
+    p.tex.needsUpdate = true;
+  }
+  const TINT_BASE = new THREE.Color(0xdbeafe), TINT_DARK = new THREE.Color(0x0b1220);
+  const glassNow = { meeting: 0, hall: 0, c0: 0, street: 0 };
+  let locksNow = {};
+  const ghostHide = new Set();
+  function paintTint(m, lv) {
+    m.color.lerpColors(TINT_BASE, TINT_DARK, lv);
+    m.opacity = 0.2 + 0.77 * lv;
+  }
+  /**
+   * Тонировка: levels — { meeting, hall, c0, street } от 0 (прозрачно) до 1. Сильно затемнённую комнату
+   * снаружи не видно: нет даже силуэтов мебели.
+   */
+  function setGlass(levels) {
+    for (const k of Object.keys(glassNow)) glassNow[k] = Math.max(0, Math.min(1, Number((levels || {})[k]) || 0));
+    for (const [k, m] of tintMats) paintTint(m, Math.max(...k.split('+').map((q) => glassNow[q] || 0)));
+    streetMat.opacity = 0.92 * glassNow.street;
+    for (const f of streetFilm) f.visible = glassNow.street > 0.01;
+    ghostHide.clear();
+    for (const k of ['meeting', 'hall', 'c0']) if (glassNow[k] >= 0.5) ghostHide.add(k);
+    for (const [name, gh] of ghosts) { const zg = zoneGroups.get(name); gh.visible = !!zg && !zg.visible && !ghostHide.has(name); }
+    paintPanels();
+  }
+  /** Замки: { meeting|hall|c0: uid } — кто закрыл изнутри. me — свой uid, inside — в какой я комнате */
+  function setLocks(locks, me, inside) {
+    locksNow = locks || {};
+    for (const [k, lp] of Object.entries(lockParts)) {
+      const by = locksNow[k];
+      lp.panel.visible = !!by;
+      lp.r.off = !by || by === me || inside === k; // изнутри выйти можно всегда, закрывший входит и выходит
+    }
+    paintPanels();
+  }
+  function paintPanels() {
+    for (const p of panels) drawPanel(p, glassNow[p.key] || 0, !!locksNow[p.key], p.key === 'c0' ? glassNow.street : null);
+  }
+  paintPanels();
+
   // ---------- зоны: что рисовать, когда герой в кабинете, переговорной, зале или в общем пространстве ----------
   // Стены, стекло, пол и всё большое — каркас, его видно всегда. Мебель и вещи — по зонам.
   const zoneObjs = [];
@@ -1710,12 +1849,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     for (const [name, zg] of zoneGroups) {
       zg.visible = !zone || name === zone;
       const gh = ghosts.get(name);
-      if (gh) gh.visible = !zg.visible;
+      if (gh) gh.visible = !zg.visible && !ghostHide.has(name);
     }
   }
 
   return {
     setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
+    setGlass, setLocks, panelSpots: panels.map((p) => ({ room: p.key, x: p.spot.x, z: p.spot.z })),
+    /** Внутри ли точка кабинета директора (для двери: изнутри выйти можно всегда) */
+    inBoss: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z) === 'c0',
     chillAt: (sx, sz, fade) => Office.chillLevel(plan, sx - x, sz - z, fade), // fade — за сколько метров до зоны уже «рядом»
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     slides: SL, screenMesh: screen,

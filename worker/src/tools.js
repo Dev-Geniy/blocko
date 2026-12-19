@@ -18,6 +18,7 @@ import { PLAN_TOOLS } from './renewal.js';
 import { PROJECT_TOOLS } from './project-tools.js';
 import { DM_TOOLS } from './dm-tools.js';
 import Repeat from './repeat.js';
+import { normGlass } from './city.js';
 
 const err = (code, message) => new ApiError(code, message);
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -502,6 +503,26 @@ export const TOOLS = [
       const what = v.mode === 'video' ? 'видео YouTube' : v.mode === 'banner' ? 'баннер' : 'доску проекта';
       await log(db, boardId, board, uid, `Показал(а) ${boss ? 'на плазме в кабинете руководителя' : 'на большом экране офиса'} ${what}`, 'monitor');
       return { ok: true, screen: boss ? 'boss' : 'hall', ...v };
+    },
+  },
+  {
+    name: 'set_office_glass', title: 'Тонировка стёкол в офисе', readOnly: false,
+    description: 'Затемнить или сделать прозрачными стёкла в Blocko Office: у переговорной (meeting), зала презентаций (hall), двери кабинета директора (boss) или панорамных окон директора на улицу (street). level — насыщенность от 0 (прозрачно) до 100 (полностью тёмное). Сильно затемнённую комнату (от 50) снаружи не видно: ни людей, ни мебели. Кабинет директора и окна на улицу меняет только владелец проекта. Замок двери Claude не ставит: его закрывают изнутри, находясь в комнате.',
+    inputSchema: S({ board_id: BOARD, room: { type: 'string', enum: ['meeting', 'hall', 'boss', 'street'] }, level: { type: 'number', description: '0 — прозрачно, 100 — полностью тёмное' } }, ['board_id', 'room', 'level']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const key = { meeting: 'meeting', hall: 'hall', boss: 'c0', street: 'street' }[a.room];
+      if (!key) throw err('invalid-argument', 'room: meeting, hall, boss или street.');
+      const n = Number(a.level);
+      if (!Number.isFinite(n)) throw err('invalid-argument', 'level — число от 0 до 100.');
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'Офис есть только у облачных проектов.');
+      if ((key === 'c0' || key === 'street') && board.owner !== uid) throw err('permission-denied', 'Стёкла кабинета директора меняет только владелец проекта.');
+      const glass = { ...normGlass(board.officeGlass), [key]: normGlass({ [key]: n / 100 })[key] };
+      await db.update(`boards/${boardId}`, { officeGlass: glass, updatedAt: FV.serverTimestamp() });
+      const names = { meeting: 'переговорной', hall: 'зала презентаций', c0: 'двери кабинета директора', street: 'окон директора на улицу' };
+      await log(db, boardId, board, uid, glass[key] ? `Затемнил(а) стёкла ${names[key]} на ${Math.round(glass[key] * 100)}%` : `Сделал(а) прозрачными стёкла ${names[key]}`, 'monitor');
+      return { ok: true, room: a.room, level: Math.round(glass[key] * 100), glass: Object.fromEntries(Object.entries(glass).map(([k, v]) => [k === 'c0' ? 'boss' : k, Math.round(v * 100)])) };
     },
   },
   {

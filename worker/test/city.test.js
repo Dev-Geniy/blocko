@@ -582,3 +582,43 @@ test('экран чилл-зоны: трансляция партии — тол
   assert.equal(normCast({ kind: 'chess', names: { 1: 'x'.repeat(90) } }).names[1].length, 40);
   assert.deepEqual(normCast({ off: true }), { off: true });
 });
+
+test('замок изнутри: только из комнаты, один на комнату, снимается при выходе', async () => {
+  const { join, send } = setupRoom();
+  const a = await join('u1'), b = await join('u2');
+  const pos = (s, g) => send(s, { t: 'pos', x: 1, z: 1, l: 1, g });
+  // снаружи закрыть нельзя
+  await pos(a.s, '1:open');
+  assert.equal(self(await send(a.s, { t: 'lock', room: 'meeting', on: true }))[0].t, 'err');
+  await pos(a.s, '1:meeting');
+  const on = await send(a.s, { t: 'lock', room: 'meeting', on: true });
+  assert.deepEqual(on.find((o) => o.to === 'all').msg, { t: 'lock', id: 'u1', room: 'meeting', on: true });
+  // второй в той же комнате — уже закрыто
+  await pos(b.s, '1:meeting');
+  assert.equal(self(await send(b.s, { t: 'lock', room: 'meeting', on: true }))[0].t, 'err');
+  // у новых в списке людей видно, кто закрыл
+  const c = await join('u3');
+  const welcome = self(c.out).find((m) => m.t === 'welcome');
+  assert.equal(welcome.players.find((p) => p.id === 'u1').lock, 'meeting');
+  // вышел из комнаты — замок снят сам
+  const out = await pos(a.s, '1:open');
+  assert.ok(out.some((o) => o.to === 'all' && o.msg.t === 'lock' && o.msg.on === false && o.msg.room === 'meeting'));
+  assert.equal(a.s.lock, null);
+  // нет такой комнаты с замком
+  assert.equal(self(await send(a.s, { t: 'lock', room: 'c5', on: true }))[0].t, 'err');
+});
+
+test('тонировка: только изнутри, окна на улицу — из кабинета директора; уровень 0…1', async () => {
+  const { join, send, clock } = setupRoom();
+  const a = await join('u2');
+  await send(a.s, { t: 'pos', x: 1, z: 1, l: 1, g: '1:hall' });
+  const out = await send(a.s, { t: 'glass', key: 'hall', level: 0.73 });
+  assert.deepEqual(out.find((o) => o.to === 'all').msg.glass, { meeting: 0, hall: 0.75, c0: 0, street: 0 });
+  clock.now += 1000;
+  assert.equal(self(await send(a.s, { t: 'glass', key: 'street', level: 1 }))[0].t, 'err');
+  await send(a.s, { t: 'pos', x: 1, z: 1, l: 1, g: '1:c0' });
+  clock.now += 1000;
+  const st = await send(a.s, { t: 'glass', key: 'street', level: 5 });
+  assert.equal(st.find((o) => o.to === 'all').msg.glass.street, 1);
+  assert.equal(st.find((o) => o.to === 'all').msg.glass.hall, 0.75);
+});
