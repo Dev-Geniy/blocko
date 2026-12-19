@@ -248,7 +248,7 @@ export const TOOLS = [
       const cards = await loadCards(db, boardId);
       const cols = columnsOf(board).filter((c) => !a.space_id || c.spaceId === String(a.space_id));
       return {
-        board: { id: boardId, title: board.title || '', role, url: `https://blocko.cloud/board.html?b=${boardId}` },
+        board: { id: boardId, title: board.title || '', role, url: `https://blocko.cloud/board.html?b=${boardId}`, simple_mode: board.simpleMode === true },
         spaces: spacesOf(board).map((s) => (s.type === 'crm' ? { id: s.id, name: s.name, type: 'crm' } : { id: s.id, name: s.name })),
         tags: (board.tags || []).map((t) => t.name),
         people: [...new Set([board.owner, ...(board.members || [])].filter(Boolean))].map((id) => ({ id, name: ((board.users || {})[id] || {}).name || 'Участник', role: id === board.owner ? 'owner' : ((board.users || {})[id] || {}).role || 'viewer' })),
@@ -485,6 +485,20 @@ export const TOOLS = [
       const what = v.mode === 'video' ? 'видео YouTube' : v.mode === 'banner' ? 'баннер' : 'доску проекта';
       await log(db, boardId, board, uid, `Показал(а) ${boss ? 'на плазме в кабинете руководителя' : 'на большом экране офиса'} ${what}`, 'monitor');
       return { ok: true, screen: boss ? 'boss' : 'hall', ...v };
+    },
+  },
+  {
+    name: 'set_simple_mode', title: 'Простой режим доски', readOnly: false,
+    description: 'Включить или выключить «Простой режим» проекта: на доске остаются колонки и задачи (название, ответственный, срок, чек-лист, комментарии), а вкладки, журнал действий, массовый выбор, другие типы карточек, обучения команды и кнопка созвона прячутся у всех участников. Данные не удаляются и не меняются, лимиты тарифа те же. Переключает только владелец проекта.',
+    inputSchema: S({ board_id: BOARD, on: { type: 'boolean', description: 'true — включить простой режим, false — вернуть полный Blocko' } }, ['board_id', 'on']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      if (typeof a.on !== 'boolean') throw err('invalid-argument', 'on: true (включить) или false (выключить).');
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      if (!local && board.owner !== uid) throw err('permission-denied', 'Простой режим включает и выключает только владелец проекта.');
+      await db.update(`boards/${boardId}`, { simpleMode: a.on, updatedAt: FV.serverTimestamp() });
+      await log(db, boardId, board, uid, a.on ? 'Включил(а) простой режим доски' : 'Вернул(а) полный режим доски', 'layout-panel-top');
+      return { ok: true, simple_mode: a.on };
     },
   },
   {

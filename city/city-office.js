@@ -524,6 +524,128 @@
   }
 
   /**
+   * GPS по сетке: настоящий обход стен, стекла, мебели и закрытых дверей.
+   * navGrid({ x1, z1, x2, z2, hard, soft, cell, r }) — карта этажа клетками cell метров:
+   *   hard — прямоугольники { x1, z1, x2, z2 }, сквозь которые не пройти (стены, столы); раздуты на r (половина героя);
+   *   soft — кресла и диваны: пройти можно, но GPS их обходит, если есть путь рядом.
+   * gridRoute(grid, from, to, { zone }) — ломаная от from до to: A* по клеткам, потом «натягиваем нитку» по прямым.
+   *   Цель внутри мебели (стул у стола) — ведём к ближайшему свободному месту рядом, в той же зоне (zone(p) → строка).
+   *   Пути нет — null.
+   */
+  const BLOCK = 255, SOFT = 6;
+  function navGrid({ x1, z1, x2, z2, hard = [], soft = [], cell = 0.2, r = 0.32 }) {
+    const nx = Math.max(1, Math.ceil((x2 - x1) / cell)), nz = Math.max(1, Math.ceil((z2 - z1) / cell));
+    const cost = new Uint8Array(nx * nz).fill(1);
+    const paint = (q, m, v) => {
+      const i1 = Math.max(0, Math.floor((q.x1 - m - x1) / cell)), i2 = Math.min(nx - 1, Math.floor((q.x2 + m - x1) / cell));
+      const j1 = Math.max(0, Math.floor((q.z1 - m - z1) / cell)), j2 = Math.min(nz - 1, Math.floor((q.z2 + m - z1) / cell));
+      for (let j = j1; j <= j2; j++) for (let i = i1; i <= i2; i++) {
+        const cx = x1 + (i + 0.5) * cell, cz = z1 + (j + 0.5) * cell;
+        if (cx <= q.x1 - m || cx >= q.x2 + m || cz <= q.z1 - m || cz >= q.z2 + m) continue;
+        const k = j * nx + i;
+        if (cost[k] < v) cost[k] = v;
+      }
+    };
+    for (const q of soft) paint(q, r * 0.5, SOFT);
+    for (const q of hard) paint(q, r, BLOCK);
+    // края этажа — тоже стена
+    for (let i = 0; i < nx; i++) { cost[i] = BLOCK; cost[(nz - 1) * nx + i] = BLOCK; }
+    for (let j = 0; j < nz; j++) { cost[j * nx] = BLOCK; cost[j * nx + nx - 1] = BLOCK; }
+    return { x1, z1, cell, nx, nz, cost };
+  }
+  function gridRoute(G, from, to, { zone } = {}) {
+    const { nx, nz, cell, cost } = G;
+    const ci = (p) => Math.min(nx - 1, Math.max(0, Math.floor((p.x - G.x1) / cell)));
+    const cj = (p) => Math.min(nz - 1, Math.max(0, Math.floor((p.z - G.z1) / cell)));
+    const ctr = (k) => ({ x: G.x1 + ((k % nx) + 0.5) * cell, z: G.z1 + (Math.floor(k / nx) + 0.5) * cell });
+    // ближайшая свободная клетка (не стена и не кресло); сначала — в той же зоне, что и точка
+    const snap = (p, maxR) => {
+      const i0 = ci(p), j0 = cj(p), k0 = j0 * nx + i0;
+      if (cost[k0] === 1) return k0;
+      const want = zone ? zone(p) : null;
+      let best = -1, bd = Infinity, any = -1, ad = Infinity;
+      const R = Math.ceil(maxR / cell);
+      for (let j = Math.max(0, j0 - R); j <= Math.min(nz - 1, j0 + R); j++) for (let i = Math.max(0, i0 - R); i <= Math.min(nx - 1, i0 + R); i++) {
+        const k = j * nx + i;
+        if (cost[k] !== 1) continue;
+        const c = ctr(k), d = Math.hypot(c.x - p.x, c.z - p.z);
+        if (d > maxR) continue;
+        if (d < ad) { ad = d; any = k; }
+        if (want != null && d < bd && zone(c) === want) { bd = d; best = k; }
+      }
+      if (best >= 0) return best;
+      if (any >= 0) return any;
+      return cost[k0] < BLOCK ? k0 : -1;
+    };
+    const a = snap(from, 3), b = snap(to, 4);
+    if (a < 0 || b < 0) return null;
+    // A*: 8 соседей, по диагонали — только если оба соседа свободны (не режем углы стен)
+    const n = nx * nz, g = new Float32Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), shut = new Uint8Array(n);
+    const bi = b % nx, bj = Math.floor(b / nx);
+    const h = (k) => { const dx = Math.abs((k % nx) - bi), dz = Math.abs(Math.floor(k / nx) - bj); return Math.max(dx, dz) + 0.4142 * Math.min(dx, dz); };
+    // куча на типизированных массивах: быстро и без мусора
+    let hn = 0, hf = new Float32Array(1024), hk = new Int32Array(1024);
+    const push = (f, k) => {
+      if (hn === hf.length) { const f2 = new Float32Array(hn * 2), k2 = new Int32Array(hn * 2); f2.set(hf); k2.set(hk); hf = f2; hk = k2; }
+      let i = hn++;
+      while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= f) break; hf[i] = hf[p]; hk[i] = hk[p]; i = p; }
+      hf[i] = f; hk[i] = k;
+    };
+    const pop = () => {
+      const top = hk[0], f = hf[--hn], k = hk[hn];
+      let i = 0;
+      for (;;) { const l = 2 * i + 1, r = l + 1; let m = -1, mf = f; if (l < hn && hf[l] < mf) { m = l; mf = hf[l]; } if (r < hn && hf[r] < mf) m = r; if (m < 0) break; hf[i] = hf[m]; hk[i] = hk[m]; i = m; }
+      if (hn) { hf[i] = f; hk[i] = k; }
+      return top;
+    };
+    g[a] = 0; push(h(a), a);
+    const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+    let found = false;
+    while (hn) {
+      const u = pop();
+      if (shut[u]) continue;
+      if (u === b) { found = true; break; }
+      shut[u] = 1;
+      const ui = u % nx, uj = Math.floor(u / nx);
+      for (const [di, dj, w] of DIRS) {
+        const i = ui + di, j = uj + dj;
+        if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
+        const v = j * nx + i;
+        if (cost[v] === BLOCK || shut[v]) continue;
+        if (di && dj && (cost[uj * nx + i] === BLOCK || cost[j * nx + ui] === BLOCK)) continue;
+        const ng = g[u] + w * cost[v];
+        if (ng < g[v]) { g[v] = ng; prev[v] = u; push(ng + h(v), v); }
+      }
+    }
+    if (!found) return null;
+    const ids = [];
+    for (let u = b; u >= 0; u = prev[u]) { ids.push(u); if (u === a) break; }
+    ids.reverse();
+    // прямая видимость: по пути нет стен и кресел (с полклетки шагом)
+    const clear = (p, q) => {
+      const len = Math.hypot(q.x - p.x, q.z - p.z), steps = Math.ceil(len / (cell * 0.5));
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps, x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t;
+        if (cost[cj({ x, z }) * nx + ci({ x, z })] !== 1) return false;
+      }
+      return true;
+    };
+    const pts = ids.map(ctr);
+    pts[0] = { x: from.x, z: from.z };
+    if (cost[cj(from) * nx + ci(from)] !== 1) pts.splice(1, 0, ctr(a)); // стоим у мебели — сначала шаг на свободное место
+    const out = [pts[0]];
+    let i = 0;
+    while (i < pts.length - 1) {
+      let j = pts.length - 1;
+      while (j > i + 1 && !clear(pts[i], pts[j])) j--;
+      out.push(pts[j]); i = j;
+    }
+    // цель в свободном месте — ведём точно в неё
+    if (cost[cj(to) * nx + ci(to)] === 1 && clear(out[out.length - 1], to)) out[out.length - 1] = { x: to.x, z: to.z };
+    return out.filter((p, k) => !k || Math.hypot(p.x - out[k - 1].x, p.z - out[k - 1].z) > 0.05);
+  }
+
+  /**
    * Кто в каком кабинете: руководитель — в кабинете 0, дальше редакторы, потом зрители, по имени.
    * Кабинетов столько, сколько мест; кому не хватило — кабинета нет (сидит в чилл-зоне).
    */
@@ -689,7 +811,7 @@
     toggleHidden, keepHidden, placeShown,
     MIN_FLOORS, FREE_EDITORS, MAX_SEATS, ONLINE_WINDOW, LK_WINDOW, LIFT_M, THEMES, TOWER, DESK,
     floorsOf, officeOf, facade, towerFloors, sortBoards, MAX_TOWER, seatsFor, levelY, floorLabel, liftCore, officePlan, sofaSpots, chairsTaken, pickChair, personStatus, assignDesks,
-    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel, wayfinding, navGraph, navRoute, cabLabel,
+    CAB, GROW, officeSize, officeSlots, cabinRoute, assignCabins, zoneOf, chillLevel, wayfinding, navGraph, navRoute, navGrid, gridRoute, cabLabel,
     commuteOf, commutePath, pathLength, pathAt,
   };
 });

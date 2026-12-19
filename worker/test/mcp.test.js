@@ -65,7 +65,7 @@ test('tools/list: все инструменты с пометками', async ()
   const { access_token: tk } = await connect(t);
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
+  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
   for (const x of tools) {
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
@@ -260,6 +260,14 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(badScr.isError, true);
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'board' });
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
+  // простой режим доски: только владелец, данные не трогает
+  const sm = await tool(t, tk, 'set_simple_mode', { board_id: 'b1', on: true });
+  assert.equal(sm.data.simple_mode, true);
+  assert.equal(t.g.read('boards/b1').simpleMode, true);
+  assert.equal((await tool(t, tk, 'get_board', { board_id: 'b1' })).data.board.simple_mode, true);
+  assert.equal((await tool(t, tk, 'set_simple_mode', { board_id: 'b1', on: 'yes' })).isError, true);
+  await tool(t, tk, 'set_simple_mode', { board_id: 'b1', on: false });
+  assert.equal(t.g.read('boards/b1').simpleMode, false);
   await tool(t, tk, 'set_week_plan', { board_id: 'b1', text: 'Релиз\nНайм' });
   assert.equal(t.g.read('boards/b1').weekPlan.text, 'Релиз\nНайм');
   assert.equal(t.g.read('boards/b1').officeScreen.video, 'dQw4w9WgXcQ');

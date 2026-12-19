@@ -316,3 +316,44 @@ test('зоны этажа: кабинет, переговорная, зал, о�
   assert.ok(O.chillLevel(plan, ch.x1 - 1.5, mz) > 0 && O.chillLevel(plan, ch.x1 - 1.5, mz) < 1);
   assert.equal(O.chillLevel(plan, ch.x1 - 5, mz), 0);
 });
+
+test('GPS по сетке: путь обходит стекло и столы, в кабинет руководителя — через его дверь', () => {
+  const p = O.officePlan(5);
+  const seg = (s) => ({ x1: Math.min(s.x1, s.x2) - 0.1, z1: Math.min(s.z1, s.z2) - 0.1, x2: Math.max(s.x1, s.x2) + 0.1, z2: Math.max(s.z1, s.z2) + 0.1 });
+  const hard = [...p.glass, ...(p.solid || [])].map(seg).concat(p.desks.map((d) => d.box));
+  const G = O.navGrid({ x1: -p.W / 2, z1: -p.D / 2, x2: p.W / 2, z2: p.D / 2, hard });
+  const hits = (a, b) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.05);
+    for (let k = 0; k <= n; k++) {
+      const x = a.x + (b.x - a.x) * (k / n), z = a.z + (b.z - a.z) * (k / n);
+      if (hard.some((r) => x > r.x1 && x < r.x2 && z > r.z1 && z < r.z2)) return true;
+    }
+    return false;
+  };
+  const seat = p.desks[0].seat, d = p.cabins[0].door;
+  const zone = (q) => O.zoneOf(p, q.x, q.z);
+  for (const from of [{ x: 0, z: 0 }, { x: (p.chill.x1 + p.chill.x2) / 2, z: p.chill.z1 + 3 }, { x: p.corridorX, z: p.chill.z2 - 2 }]) {
+    const pts = O.gridRoute(G, from, seat, { zone });
+    assert.ok(pts && pts.length > 1, 'путь найден');
+    for (let k = 1; k < pts.length; k++) assert.ok(!hits(pts[k - 1], pts[k]), `отрезок ${k} не сквозь стену`);
+    const end = pts[pts.length - 1];
+    assert.equal(zone(end), 'c0', 'дошли до кабинета');
+    assert.ok(Math.hypot(end.x - seat.x, end.z - seat.z) < 1.2, 'рядом с креслом');
+    // в кабинет вошли через проём двери
+    const k = pts.findIndex((q) => zone(q) === 'c0');
+    const a = pts[k - 1], b = pts[k], t = (d.x - a.x) / (b.x - a.x), z = a.z + (b.z - a.z) * t;
+    assert.ok(z > d.z1 && z < d.z2, 'через дверь');
+  }
+});
+
+test('GPS по сетке: цель в столе — ближайшее свободное место; кресла обходит; пути нет — null', () => {
+  const G = O.navGrid({ x1: 0, z1: 0, x2: 10, z2: 10, hard: [{ x1: 4, z1: 4, x2: 6, z2: 6 }, { x1: 0, z1: 7.9, x2: 10, z2: 8.1 }], soft: [{ x1: 2, z1: 0.5, x2: 3, z2: 3.5 }] });
+  const pts = O.gridRoute(G, { x: 1, z: 2 }, { x: 5, z: 5 });
+  const end = pts[pts.length - 1];
+  assert.ok(Math.hypot(end.x - 5, end.z - 5) < 1.8 && !(end.x > 3.7 && end.x < 6.3 && end.z > 3.7 && end.z < 6.3));
+  // мягкая мебель на прямой — путь вокруг неё
+  const p2 = O.gridRoute(G, { x: 1, z: 2 }, { x: 4, z: 2 });
+  assert.ok(p2.length > 2);
+  // за сплошной стеной до края — пути нет
+  assert.equal(O.gridRoute(G, { x: 1, z: 2 }, { x: 5, z: 9 }), null);
+});
