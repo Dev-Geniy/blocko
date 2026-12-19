@@ -398,11 +398,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const r = { x1: x + d.x - 0.1, z1: z + d.z1, x2: x + d.x + 0.1, z2: z + d.z2, lv: level, room: idx, door: true, cab: c.i, off: false };
     walls.push(r); mine.push(r);
     // табличка: снаружи над дверью
-    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
+    const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 192; // вдвое чётче
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
-    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt }));
+    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true }));
     plateM.rotation.y = out * Math.PI / 2;
     plateM.position.set(d.x + out * 0.08, GH - 0.3, cz); g.add(plateM);
+    plateM.userData.frame = true; plateM.renderOrder = 5; // табличку видно из коридора всегда, не прячется вместе с кабинетом
     return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, slide: d.slide || 1, canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: -out * 0.006, z: 0 } };
   });
   function xDoor(c) {
@@ -418,11 +419,12 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     leaf.position.set(cx, 0, d.z + xo * 0.07); g.add(leaf);
     const r = { x1: x + d.x1, z1: z + d.z - 0.1, x2: x + d.x2, z2: z + d.z + 0.1, lv: level, room: idx, door: true, cab: c.i, off: false };
     walls.push(r); mine.push(r);
-    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
+    const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 192; // вдвое чётче
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
-    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt }));
+    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true }));
     if (xo < 0) plateM.rotation.y = Math.PI;
     plateM.position.set(cx, GH - 0.3, d.z + xo * 0.08); g.add(plateM); // табличка смотрит в проход
+    plateM.userData.frame = true; plateM.renderOrder = 5;
     // створка уезжает на запад, к стеклу между кабинетами
     return { i: c.i, c, leaf, r, cz: d.z, cx, len, open: 0, base: cx, axis: 'x', canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: 0, z: -xo * 0.006 } };
   }
@@ -435,26 +437,40 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       dd.glow = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.62), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
       dd.glow.rotation.copy(dd.plateM.rotation);
       dd.glow.position.set(dd.plateM.position.x + dd.back.x, dd.plateM.position.y, dd.plateM.position.z + dd.back.z);
-      g.add(dd.glow);
+      dd.glow.renderOrder = 4; g.add(dd.glow);
     }
     if (dd.glow) dd.glow.visible = mine;
+    // рисуем в координатах 512×96, холст вдвое больше — буквы чёткие
     const ctx = dd.canvas.getContext('2d');
-    ctx.fillStyle = mine ? '#dcfce7' : '#ffffff'; ctx.fillRect(0, 0, 512, 96);
-    ctx.fillStyle = dd.c.boss ? '#1e3a8a' : '#334155'; ctx.fillRect(0, 0, 10, 96);
-    const lamp = { free: '#22c55e', busy: '#f59e0b', dnd: '#ef4444', away: '#a1a1aa' }[st] || '#a1a1aa';
-    ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(462, 48, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#0f172a'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-    ctx.font = '700 38px Inter, system-ui, sans-serif';
-    // номер кабинета — в синем квадрате слева, как на табличках в бизнес-центрах
+    ctx.setTransform(dd.canvas.width / 512, 0, 0, dd.canvas.height / 96, 0, 0);
+    ctx.clearRect(0, 0, 512, 96);
     const trp = (v) => (window.BlockoI18n ? window.BlockoI18n.t(v) : v);
-    const badge = dd.c.boss ? '★' : String(dd.c.no != null ? dd.c.no : dd.i);
-    ctx.fillStyle = dd.c.boss ? '#1e3a8a' : '#2563eb'; ctx.fillRect(10, 0, 74, 96);
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.font = '800 44px Inter, system-ui, sans-serif'; ctx.fillText(badge, 47, 50);
-    ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '700 38px Inter, system-ui, sans-serif';
-    const role = dd.c.boss ? trp('Директор') : trp('Кабинет {0}').replace('{0}', badge);
-    ctx.fillText(cut(ctx, name || role, 330), 100, name ? 36 : 48);
-    if (name) { ctx.fillStyle = mine ? '#15803d' : '#64748b'; ctx.font = `${mine ? 700 : 500} 24px Inter, system-ui, sans-serif`; ctx.fillText(mine ? trp('Ваш кабинет') : dd.c.boss ? trp('директор') : role, 100, 74); }
-    if (mine) { ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 8; ctx.strokeRect(4, 4, 504, 88); }
+    const boss = !!dd.c.boss;
+    // основа: светлая табличка со скруглёнными углами и тонкой рамкой (своя — зелёная)
+    ctx.fillStyle = mine ? '#f0fdf4' : '#ffffff';
+    ctx.beginPath(); ctx.roundRect(2, 2, 508, 92, 16); ctx.fill();
+    ctx.lineWidth = mine ? 4 : 2; ctx.strokeStyle = mine ? '#22c55e' : boss ? '#d4b06a' : '#cbd5e1';
+    ctx.beginPath(); ctx.roundRect(mine ? 4 : 3, mine ? 4 : 3, mine ? 504 : 506, mine ? 88 : 90, 15); ctx.stroke();
+    // номер кабинета (у директора — звезда) в квадрате слева, как в бизнес-центрах
+    const badge = boss ? '★' : String(dd.c.no != null ? dd.c.no : dd.i);
+    const bg = ctx.createLinearGradient(12, 12, 84, 84);
+    bg.addColorStop(0, boss ? '#1e3a8a' : '#3b82f6'); bg.addColorStop(1, boss ? '#0f172a' : '#1d4ed8');
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(12, 12, 72, 72, 14); ctx.fill();
+    ctx.fillStyle = boss ? '#f5e6c4' : '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${badge.length > 2 ? 30 : 40}px Inter, system-ui, sans-serif`; ctx.fillText(badge, 48, 50);
+    // имя и подпись
+    const role = boss ? trp('Директор') : trp('Кабинет {0}').replace('{0}', badge);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#0f172a'; ctx.font = '700 34px Inter, system-ui, sans-serif';
+    ctx.fillText(cut(ctx, name || role, 330), 100, name ? 36 : 49);
+    if (name) {
+      ctx.fillStyle = mine ? '#15803d' : '#64748b'; ctx.font = `${mine ? 700 : 500} 22px Inter, system-ui, sans-serif`;
+      ctx.fillText(cut(ctx, mine ? trp('Ваш кабинет') : boss ? trp('директор') : role, 330), 100, 70);
+    }
+    // статус лампочкой: мягкий ореол, белое кольцо, цвет
+    const lamp = { free: '#22c55e', busy: '#f59e0b', dnd: '#ef4444', away: '#a1a1aa' }[st] || '#a1a1aa';
+    ctx.globalAlpha = 0.22; ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(468, 48, 24, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(468, 48, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = lamp; ctx.beginPath(); ctx.arc(468, 48, 13, 0, Math.PI * 2); ctx.fill();
     dd.tex.needsUpdate = true;
   }
   cabDoors.forEach((dd) => drawPlate(dd, '', 'away'));
@@ -1039,10 +1055,27 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
     chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
   }
-  // вывеска — по центру чилл-зоны, высоко на стекле у окон (над экраном казалось, что «Чилл-зона» — это камин)
-  const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
-  chillSign2.rotation.y = -Math.PI / 2; // лицом в комнату, от окна
-  chillSign2.position.set(W / 2 - 0.12, Math.min(3.1, Office.TOWER.FH - Office.TOWER.SLAB - 1.2), (ch.z1 + ch.z2) / 2); g.add(chillSign2);
+  // вывеска — по центру чилл-зоны, высоко на панорамном стекле (над экраном казалось, что «Чилл-зона» — это камин).
+  // Тёмная, как стена директора: глубокий синий, тонкая латунная рамка, светлые буквы
+  const chillSign2 = (() => {
+    const w = 5.0, h = 0.72, c = document.createElement('canvas'); c.width = 1600; c.height = Math.round(1600 * h / w);
+    const ctx = c.getContext('2d'), W2 = c.width, H2 = c.height, R = H2 * 0.22;
+    const bgG = ctx.createLinearGradient(0, 0, 0, H2); bgG.addColorStop(0, '#1e293b'); bgG.addColorStop(1, '#0b1120');
+    ctx.fillStyle = bgG; ctx.beginPath(); ctx.roundRect(4, 4, W2 - 8, H2 - 8, R); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(14, 14, W2 - 28, H2 - 28, R - 10); ctx.stroke();
+    const label = window.BlockoI18n ? window.BlockoI18n.t('Чилл-зона') : 'Чилл-зона';
+    ctx.font = `700 ${Math.round(H2 * 0.46)}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = Math.min(ctx.measureText(label).width, W2 * 0.7);
+    // латунные чёрточки по бокам от слова
+    ctx.fillStyle = '#d4b06a';
+    for (const sx of [-1, 1]) ctx.fillRect(W2 / 2 + sx * (tw / 2 + 50) - (sx < 0 ? 110 : 0), H2 / 2 - 3, 110, 6);
+    ctx.fillStyle = '#f5e6c4'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 10;
+    ctx.fillText(label, W2 / 2, H2 / 2 + 4, W2 * 0.7);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; textures.push(tex);
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  })();
+  chillSign2.rotation.y = -Math.PI / 2; chillSign2.renderOrder = 4; // лицом в комнату, от окна; поверх стекла
+  chillSign2.position.set(W / 2 - 0.12, Math.min(3.75, Office.TOWER.FH - Office.TOWER.SLAB - 0.8), (ch.z1 + ch.z2) / 2); g.add(chillSign2);
 
   // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
   const rx = plan.relax;
@@ -1150,12 +1183,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       im.src = face.img;
     }
     if (ready) {
-      // логотип — в том же знаке вместо букв: латунная рамка, светлая плашка, картинка целиком с полями
+      // логотип — в том же знаке вместо букв: латунная рамка, тонкая белая окантовка, картинка со скруглёнными углами
       ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(mx - 10, my - 10, S + 20, S + 20, 96); ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.fill();
-      ctx.save(); ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.clip();
+      const B = 7; // толщина белой окантовки
+      ctx.save(); ctx.beginPath(); ctx.roundRect(mx + B, my + B, S - 2 * B, S - 2 * B, 88 - B); ctx.clip();
       const iw = logoImg.naturalWidth || logoImg.width || S, ih = logoImg.naturalHeight || logoImg.height || S; // у SVG размера может не быть
-      const P = S * 0.8, k = Math.min(P / iw, P / ih);
+      // почти квадратная картинка заполняет знак целиком; вытянутая — помещается целиком на белом
+      const box = S - 2 * B, ar = iw / ih;
+      const k = ar > 0.8 && ar < 1.25 ? Math.max(box / iw, box / ih) : Math.min(box * 0.9 / iw, box * 0.9 / ih);
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(logoImg, c.width / 2 - iw * k / 2, my + S / 2 - ih * k / 2, iw * k, ih * k);
       ctx.restore();
@@ -1616,6 +1652,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     };
     const classify = (o, depth) => {
       if (o.userData && o.userData.zone) { zoneObjs.push({ o, zone: o.userData.zone }); return; } // вещь сама знает свою зону
+      if (o.userData && o.userData.frame) return; // каркас: таблички на дверях видно из коридора, даже когда кабинет спрятан
       bx.setFromObject(o);
       if (bx.isEmpty()) return; // свет и пустые группы — каркас
       bx.getSize(sz); bx.getCenter(cn);
