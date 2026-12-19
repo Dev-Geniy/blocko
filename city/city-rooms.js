@@ -162,7 +162,7 @@ function photoOf(url, onLoad) {
  * План этажа (зоны, столы, кресла) считает city-office.js: officePlan.
  * Возвращает { idx, level, y, x, z, W, D, desks, chairs, elevator, drawBoard(columns, cards), drawTeam(list), setVisible(on), dispose() }.
  */
-export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tower }) {
+export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tower, seed = '' }) {
   const T = Office.THEMES[theme] || Office.THEMES.light;
   const plan = Office.officePlan(seats);
   const { W, D } = plan;
@@ -923,7 +923,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       : { pic: c.cz - off, tasks: c.cz, cal: c.cz + off, stickY: 1.25 };
     // картина в рамке
     if (!ww) { const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, P.pic, { cast: false }); fr.userData.zone = `c${c.i}`; g.add(fr); }
-    const picMat = new THREE.MeshBasicMaterial({ map: presetTex(CabK ? CabK.DEF.pic : 'sea') });
+    const picMat = new THREE.MeshBasicMaterial({ map: presetTex('sea') });
     const pic = item('picture', 1.2, 0.8, picMat, P.pic, 2.17);
     if (ww) { pic.visible = false; wallHits.splice(wallHits.indexOf(pic), 1); } else pic.position.x = c.wallX + c.dir * 0.165;
     // настенные часы с городами: над календарём, рисуются по настройкам хозяина кабинета
@@ -979,7 +979,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       d.top.material = texMat('wood', 1, set.desk, { roughness: 0.45 });
       for (const f of d.fabric) f.material = mat(set.chair);
     }
-    setPicture(i, v.pic, v.pic === 'own' ? img : null);
+    setPicture(i, v.pic, v.pic === 'own' ? img : null, v.picSeed);
     looks[i] = v;
     drawWorld(i);
   }
@@ -1036,14 +1036,37 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     if (d.getDate() !== calDay) { calDay = d.getDate(); paintCalendar(gen.cal, CabK.calendarFace(d)); }
   }
   /** Картина кабинета i: заготовка по id или своя картинка (Image) */
-  function setPicture(i, id, img) {
+  // случайные фото на картинах: по seed одно и то же у всех; грузятся один раз, пока грузится — «Море»
+  const photoCache = new Map(); // seed → { k, ready, wait: [i] }
+  const roomSeed = String(seed || name || 'blocko').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'blocko';
+  function photoTex(sd, i) {
+    let ph = photoCache.get(sd);
+    if (!ph) {
+      ph = { k: canvasTex(480, 320), ready: false, wait: new Set() };
+      photoCache.set(sd, ph);
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => {
+        paintPicture(ph.k, 'own', im); ph.ready = true;
+        for (const j of ph.wait) { const cw = cabWall[j]; if (cw && cw.picKey === `photo:${sd}`) { cw.picMat.map = ph.k.t; cw.picMat.needsUpdate = true; } }
+        ph.wait.clear();
+      };
+      im.src = CabK && CabK.photoUrl ? CabK.photoUrl(sd) : `https://picsum.photos/seed/${sd}/480/320`;
+    }
+    if (ph.ready) return ph.k.t;
+    ph.wait.add(i);
+    return presetTex('sea');
+  }
+  /** Картина кабинета i: пресет, своя картинка (img) или случайное фото (seed — своё; нет — у каждого кабинета своё) */
+  function setPicture(i, id, img, picSeed) {
     const cw = cabWall[i];
     if (!cw) return;
-    const key = img ? `img:${img.src.length}:${img.src.slice(-24)}` : id;
+    const sd = id === 'photo' ? (picSeed || `${roomSeed}-${i}`) : '';
+    const key = img ? `img:${img.src.length}:${img.src.slice(-24)}` : id === 'photo' ? `photo:${sd}` : id;
     if (cw.picKey === key) return;
     cw.picKey = key;
     if (cw.own) { cw.own.t.dispose(); cw.own = null; }
     if (img) { cw.own = canvasTex(480, 320); paintPicture(cw.own, 'own', img); cw.picMat.map = cw.own.t; }
+    else if (id === 'photo') cw.picMat.map = photoTex(sd, i);
     else cw.picMat.map = presetTex(id);
     cw.picMat.needsUpdate = true;
   }
