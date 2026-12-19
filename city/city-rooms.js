@@ -430,10 +430,10 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     // табличка: снаружи над дверью
     const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 192; // вдвое чётче
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
-    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true }));
+    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true, alphaTest: 0.05 }));
     plateM.rotation.y = out * Math.PI / 2;
     plateM.position.set(d.x + out * 0.08, GH - 0.3, cz); g.add(plateM);
-    plateM.userData.frame = true; plateM.renderOrder = 5; // табличку видно из коридора всегда, не прячется вместе с кабинетом
+    plateM.userData.frame = true; plateM.renderOrder = 1; // видно из коридора всегда; рисуется раньше стёкол — тонировка её закрывает
     return { i: c.i, c, leaf, r, cz, len, open: 0, base: cz, slide: d.slide || 1, canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: -out * 0.006, z: 0 } };
   });
   function xDoor(c) {
@@ -451,10 +451,10 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     walls.push(r); mine.push(r);
     const pc = document.createElement('canvas'); pc.width = 1024; pc.height = 192; // вдвое чётче
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
-    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true }));
+    const plateM = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.36), new THREE.MeshBasicMaterial({ map: pt, transparent: true, alphaTest: 0.05 }));
     if (xo < 0) plateM.rotation.y = Math.PI;
     plateM.position.set(cx, GH - 0.3, d.z + xo * 0.08); g.add(plateM); // табличка смотрит в проход
-    plateM.userData.frame = true; plateM.renderOrder = 5;
+    plateM.userData.frame = true; plateM.renderOrder = 1;
     // створка уезжает на запад, к стеклу между кабинетами
     return { i: c.i, c, leaf, r, cz: d.z, cx, len, open: 0, base: cx, axis: 'x', canvas: pc, tex: pt, plate: { name: '', st: '' }, plateM, back: { x: 0, z: -xo * 0.006 } };
   }
@@ -467,7 +467,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       dd.glow = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 0.62), new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
       dd.glow.rotation.copy(dd.plateM.rotation);
       dd.glow.position.set(dd.plateM.position.x + dd.back.x, dd.plateM.position.y, dd.plateM.position.z + dd.back.z);
-      dd.glow.renderOrder = 4; g.add(dd.glow);
+      dd.glow.renderOrder = 1.5; g.add(dd.glow); // тоже до стёкол, иначе ореол просвечивает сквозь тонировку
     }
     if (dd.glow) dd.glow.visible = mine;
     // рисуем в координатах 512×96, холст вдвое больше — буквы чёткие
