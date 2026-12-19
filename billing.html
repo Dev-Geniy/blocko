@@ -998,6 +998,13 @@
       renderQuote();
       $('extras').open = true;
     }
+    // Из окна продления: открыть счёт или сразу форму «Я оплатил»
+    const m = /^#(invoice|claim)=(inv_[a-z0-9_]{4,40})$/.exec(h);
+    if (m) {
+      const inv = invoices.find((x) => x.id === m[2]);
+      if (inv && m[1] === 'claim' && inv.status !== 'paid') openClaim({ kind: 'invoice', id: inv.id }, inv.claim);
+      else if (inv && inv.status !== 'paid') openInvoice(inv.id);
+    }
     const target = h === '#payTariff' && invoices.length ? $('tInvoicesWrap') : ['#promo', '#grow', '#payTariff', '#video'].includes(h) ? $('checkout') : null;
     if (target) setTimeout(() => target.scrollIntoView({ block: 'start' }), 300);
   }

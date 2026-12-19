@@ -5726,5 +5726,22 @@
  "использовать CRM, заявки и Claude для спама и сбора чужих данных без согласия;": "use the CRM, leads and Claude for spam or to collect other people’s data without consent;",
  "Открываем доску…": "Opening the board…",
  "Открываем CRM…": "Opening CRM…",
- "Открываем кабинет…": "Opening your workspace…"
+ "Открываем кабинет…": "Opening your workspace…",
+ "через {0} {1}": "in {0} {1}",
+ "Пробный месяц закончился {0}": "Trial month ended on {0}",
+ "Тариф «Команда» закончился {0}": "“Team” plan ended on {0}",
+ "Пробный месяц заканчивается {0}": "Trial month ends {0}",
+ "Тариф «Команда» заканчивается {0}": "“Team” plan ends {0}",
+ "Проекты сейчас на бесплатном тарифе. Оплатите счёт, и всё вернётся: данные на месте.": "Your projects are on the free plan now. Pay the invoice and everything comes back: your data is safe.",
+ "Чтобы команда работала дальше, оплатите «Команду». Счёт уже готов по числу ваших редакторов.": "To keep your team working, pay for “Team”. The invoice is ready for your number of editors.",
+ "Продлите сейчас, и команда продолжит работать без перерыва. Счёт уже готов: те же места и срок.": "Renew now and your team keeps working without a break. The invoice is ready: same seats and period.",
+ "Команда · {0}{1} · {2}": "Team · {0}{1} · {2}",
+ "{0} с момента оплаты": "{0} from payment",
+ "ещё {0} после {1}": "another {0} after {1}",
+ "Код в комментарий": "Code for the payment comment",
+ "код": "code",
+ "Счёт на продление": "Renewal invoice",
+ "Оплатили? Нажмите «Я оплатил», и мы включим продление быстрее.": "Paid? Press “I paid” and we’ll activate the renewal faster.",
+ "Изменить места или срок": "Change seats or period",
+ "Сами деньги не спишутся: оплата только по вашей кнопке.": "Nothing is charged automatically: you pay only by your own button."
 }
