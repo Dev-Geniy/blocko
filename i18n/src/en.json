@@ -5639,5 +5639,8 @@
  "За спиной руководителя — логотип и название проекта «{0}». Сейчас — знак с буквами «{1}».": "Behind the manager — the logo and name of the project “{0}”. Now — a mark with the letters “{1}”.",
  "Логотип в кабинете руководителя": "Logo in the manager’s office",
  "Логотип в кабинете обновлён.": "The office logo has been updated.",
- "Логотип проекта": "Project logo"
+ "Логотип проекта": "Project logo",
+ "Открываем доску…": "Opening the board…",
+ "Открываем CRM…": "Opening CRM…",
+ "Открываем кабинет…": "Opening your workspace…"
 }

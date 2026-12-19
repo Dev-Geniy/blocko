@@ -421,7 +421,8 @@ function updateCamera(dt) {
   const d = S.myDesk && S.myDesk.desk;
   const want = S.atPc && d && !REDUCED ? 1 : 0;
   pcFly.w += Math.sign(want - pcFly.w) * Math.min(Math.abs(want - pcFly.w), dt / (want ? 0.75 : 0.55));
-  if (S.atPc && !pcFly.shown && (want === 0 || pcFly.w > 0.8)) { pcFly.shown = true; $('cityPc').classList.add('is-open'); }
+  if (S.atPc && !pcFly.shown && (want === 0 || pcFly.w >= 1)) { pcFly.shown = true; pcFlyEnd(); $('cityPc').classList.add('is-open'); }
+  else if ($('cityPc').classList.contains('is-flying')) pcFlyFrame(d);
   // камера проходит мимо головы героя: пока она у монитора, своего героя не рисуем
   const hide = pcFly.w > 0.3 || (S.cam === 'first' && !S.editing);
   if (S.me && S.me.visible === hide) S.me.visible = !hide;
@@ -432,6 +433,46 @@ function updateCamera(dt) {
   monitorPose(d, pcV.b, pcV.lb);
   camera.position.lerpVectors(pcV.a, pcV.b, k);
   camera.lookAt(pcV.la.lerp(pcV.lb, k));
+}
+// Экран компьютера во время подлёта: панель стоит ровно на месте монитора в кадре и растёт вместе с ним,
+// а под конец плавно доходит до своего места на весь экран. Загрузка страницы видна уже на мониторе.
+const pcCorner = new THREE.Vector3();
+function monitorRect(d) {
+  const m = d.mon || { x: d.x, z: d.z };
+  const fx = Math.sin(d.face || 0), fz = Math.cos(d.face || 0);
+  const hw = 0.405, hh = 0.2275, cy = d.y + 1.25; // экран монитора 0,81 × 0,455 м
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    pcCorner.set(m.x + fz * hw * sx, cy + hh * sy, m.z - fx * hw * sx).project(camera);
+    if (pcCorner.z > 1 || pcCorner.z < -1) return null; // монитор за камерой
+    const px = ((pcCorner.x + 1) / 2) * innerWidth, py = ((1 - pcCorner.y) / 2) * innerHeight;
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+}
+function pcFlyFrame(d) {
+  const panel = document.querySelector('#cityPc .city-pc-panel');
+  if (!panel) return;
+  if (!d || pcFly.w <= 0) {
+    // долетели обратно (или стола уже нет): экран прячется, на мониторе снова заставка
+    panel.style.opacity = '0';
+    if (!S.atPc) pcFlyEnd(true);
+    return;
+  }
+  const F = { x: panel.offsetLeft, y: panel.offsetTop, w: panel.offsetWidth || 1, h: panel.offsetHeight || 1 };
+  const r = monitorRect(d) || F;
+  // последние 15% пути — доводка до места на весь экран, чтобы в конце не было скачка кадра
+  const e = Math.max(0, Math.min(1, (pcFly.w - 0.85) / 0.15)), k = e * e * (3 - 2 * e);
+  const x = r.x + (F.x - r.x) * k, y = r.y + (F.y - r.y) * k, w = r.w + (F.w - r.w) * k, h = r.h + (F.h - r.h) * k;
+  panel.style.transform = `translate(${(x - F.x).toFixed(2)}px, ${(y - F.y).toFixed(2)}px) scale(${(w / F.w).toFixed(4)}, ${(h / F.h).toFixed(4)})`;
+  // сначала монитор прикрыт героем: экран проявляется за первую треть пути
+  panel.style.opacity = String(Math.min(1, pcFly.w / 0.3));
+}
+function pcFlyEnd(hide) {
+  const pc = $('cityPc'), panel = pc.querySelector('.city-pc-panel');
+  pc.classList.remove('is-flying');
+  if (panel) { panel.style.transform = ''; panel.style.opacity = ''; }
+  if (hide) pc.classList.add('hidden');
 }
 function updateCameraBase(dt) {
   const p = S.me.position;
@@ -976,7 +1017,8 @@ function updatePeople(dt, now) {
   if (mine && S.atPc) mine.busy = true;
   for (const d of desks) {
     // свободный компьютер — заставка Blocko, занятый — доска на экране
-    const tex = d.busy ? SCREEN.work : SCREEN.saver;
+    // свой стол во время подлёта и за компьютером — заставка: поверх неё уже открывается настоящий экран
+    const tex = d === mine && (S.atPc || pcFly.w > 0) ? SCREEN.saver : d.busy ? SCREEN.work : SCREEN.saver;
     if (d.screen.map !== tex) { d.screen.map = tex; d.screen.emissiveMap = tex; d.screen.needsUpdate = true; }
     d.screen.emissiveIntensity = d.busy ? 0.85 : 0.6;
     // ярлык задачи над монитором — только когда вы в офисе
@@ -3995,13 +4037,17 @@ function openMessage(uid) {
 function openPc(url) {
   const f = $('pcFrame');
   const want = url || boardUrl();
-  if (f.dataset.want !== want) { f.dataset.want = want; f.src = want; }
+  if (f.dataset.want !== want) { f.dataset.want = want; pcLoading(want); f.src = want; }
   const pc = $('cityPc');
   pc.classList.remove('hidden');
   pc.classList.remove('is-open');
   pcFly.shown = false;
-  $('cityPlace').classList.add('hidden'); $('cityPlaceMini').classList.add('hidden');
+  // есть подлёт — экран сразу на мониторе и растёт вместе с камерой (без подлёта — прежнее появление)
   S.atPc = true;
+  const fly = !REDUCED && S.myDesk && S.myDesk.desk;
+  pc.classList.toggle('is-flying', !!fly);
+  if (fly) pcFlyFrame(S.myDesk.desk);
+  $('cityPlace').classList.add('hidden'); $('cityPlaceMini').classList.add('hidden');
   pcTab(want);
 }
 function closePc() {
@@ -4010,7 +4056,9 @@ function closePc() {
   pc.classList.remove('is-open');
   pcFly.shown = false;
   S.atPc = false;
-  setTimeout(() => { if (!S.atPc) pc.classList.add('hidden'); }, 220);
+  // обратный путь: экран уменьшается обратно в монитор вместе с камерой и прячется у героя
+  if (!REDUCED && pcFly.w > 0 && S.myDesk && S.myDesk.desk) pc.classList.add('is-flying');
+  else setTimeout(() => { if (!S.atPc) { pcFlyEnd(); pc.classList.add('hidden'); } }, 220);
   renderPlace(true);
 }
 /** Подсветка открытой программы на панели компьютера */
@@ -4023,6 +4071,7 @@ function pcTab(url) {
 }
 // страница на экране — со слегка прозрачным фоном: сквозь неё видно размытый офис (свой сайт, тот же адрес)
 $('pcFrame').addEventListener('load', () => {
+  if ($('pcFrame').getAttribute('src')) $('pcLoader').classList.add('is-done');
   try {
     const doc = $('pcFrame').contentDocument;
     if (!doc || doc.getElementById('inOfficeCss')) return;
@@ -4033,7 +4082,14 @@ $('pcFrame').addEventListener('load', () => {
     doc.documentElement.classList.add('in-office');
   } catch (e) { /* чужой сайт — как есть */ }
 });
-function pcGo(url) { $('pcFrame').dataset.want = url; $('pcFrame').src = url; pcTab(url); }
+function pcGo(url) { $('pcFrame').dataset.want = url; pcLoading(url); $('pcFrame').src = url; pcTab(url); }
+/** Заставка загрузки поверх экрана: пока страница не открылась (с подписью, что именно грузится) */
+function pcLoading(url) {
+  const at = String(url || '').split('?')[0];
+  const what = at === 'board.html' ? 'Открываем доску…' : at === 'crm.html' ? 'Открываем CRM…' : at === 'index.html' ? 'Открываем кабинет…' : 'Загружаем…';
+  $('pcLoaderText').textContent = tr(what);
+  $('pcLoader').classList.remove('is-done');
+}
 $('pcClose').addEventListener('click', closePc);
 function boardUrl() {
   if (DEMO) return 'index.html';

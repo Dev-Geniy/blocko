@@ -174,7 +174,16 @@
         <button id="pcFull" type="button" class="city-pc-btn" title="Выйти из офиса и работать в обычном Blocko" aria-label="Выйти из офиса и работать в обычном Blocko"><i data-lucide="maximize-2" class="w-4 h-4"></i></button>
         <button id="pcClose" type="button" class="city-pc-btn" title="Встать из-за стола (Esc)" aria-label="Встать из-за стола"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <iframe id="pcFrame" title="Blocko на рабочем компьютере" class="flex-1 w-full" referrerpolicy="same-origin"></iframe>
+      <div class="relative flex-1 min-h-0">
+        <iframe id="pcFrame" title="Blocko на рабочем компьютере" class="absolute inset-0 w-full h-full" referrerpolicy="same-origin"></iframe>
+        <!-- Загрузка экрана: видна уже на мониторе, пока камера подлетает, и плавно уходит, когда страница готова -->
+        <div id="pcLoader" class="city-pc-loader" aria-hidden="true">
+          <svg viewBox="0 0 100 100" class="city-pc-logo" aria-hidden="true"><defs><linearGradient id="pcLogoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#1d4ed8"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#pcLogoG)"/><g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path d="M50 24 80 39 50 54 20 39Z"/><path d="M20 56 50 71 80 56"/><path d="M20 70 50 85 80 70"/></g></svg>
+          <div class="city-pc-brand"><span>Blocko</span><span class="text-blue-400"> Office</span></div>
+          <div class="city-pc-progress"><i></i></div>
+          <div id="pcLoaderText" class="city-pc-loadtext">Открываем доску…</div>
+        </div>
+      </div>
     </div>
   </div>
 
