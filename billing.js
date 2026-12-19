@@ -214,13 +214,14 @@
     const extra = [p.plus10 ? `+${p.plus10 * 10} ГБ` : '', p.plus100 ? `+${p.plus100 * 100} ГБ` : '', p.video20 ? `+${p.video20 * 20} ч видео` : ''].filter(Boolean).join(', ');
     return `Команда · ${seats}${extra ? ` · ${extra}` : ''} · ${monthsWord(inv.months)}`;
   }
-  function renewModal(r) {
+  function renewModal(r, opts = {}) {
+    const preview = opts.preview === true;
     const inv = r.invoice;
     const t = renewTexts(r);
-    const link = jarLink(PAY.tariffJar || r.jar, inv.uah, `${inv.code} Blocko`);
+    const link = preview ? '#' : jarLink(PAY.tariffJar || r.jar, inv.uah, `${inv.code} Blocko`);
     const card = PAY.tariffCard || '';
     let qr = '';
-    try { if (global.qrcode && link) { const q = global.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createDataURL(3, 6); } } catch (e) { qr = ''; }
+    try { if (!preview && global.qrcode && link) { const q = global.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createDataURL(3, 6); } } catch (e) { qr = ''; }
     const toneCls = t.tone === 'over' ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300' : t.tone === 'warn' ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300';
     const copy = (v, label) => `<button type="button" data-renew-copy="${escHtml(v)}" class="ml-2 h-8 w-8 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 dark:hover:text-gray-200" title="Копировать ${escHtml(label)}" aria-label="Копировать ${escHtml(label)}"><i data-lucide="copy" class="w-4 h-4"></i></button>`;
     const row = (k, v, extra = '') => `<div class="flex items-center justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800 last:border-0"><dt class="text-xs text-gray-500 dark:text-gray-400 shrink-0">${k}</dt><dd class="text-sm font-medium text-right flex items-center justify-end min-w-0">${v}${extra}</dd></div>`;
@@ -234,6 +235,7 @@
     el.setAttribute('aria-labelledby', 'blRenewTitle');
     el.innerHTML = `
       <div class="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 p-5 sm:p-6">
+        ${preview ? '<p class="mb-3 rounded-xl bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 text-xs font-semibold px-3 py-2 text-center">Предпросмотр: так окно выглядит за 3 дня до конца тарифа. Счёт не создан, оплата отключена.</p>' : ''}
         <div class="flex items-start gap-3">
           <span class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${toneCls}"><i data-lucide="${t.tone === 'over' ? 'alarm-clock' : 'calendar-clock'}" class="w-5 h-5"></i></span>
           <div class="min-w-0 flex-1"><h3 id="blRenewTitle" class="text-lg font-extrabold tracking-tight leading-snug">${escHtml(t.title)}</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">${escHtml(t.lead)}</p></div>
@@ -256,7 +258,7 @@
           <a data-renew-pay href="${escHtml(link)}" target="_blank" rel="noopener" class="h-12 rounded-xl bg-[#141414] hover:bg-black text-white font-bold inline-flex items-center justify-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Оплатить ${fmtUah(inv.uah)} в monobank</a>
           <p data-renew-after class="hidden text-center text-xs text-gray-500 dark:text-gray-400">Оплатили? Нажмите «Я оплатил», и мы включим продление быстрее.</p>
           <div class="grid grid-cols-2 gap-2">
-            <a href="billing.html#claim=${encodeURIComponent(inv.id)}" class="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center">Я оплатил</a>
+            <a href="${preview ? '#' : `billing.html#claim=${encodeURIComponent(inv.id)}`}" ${preview ? 'data-renew-demo' : ''} class="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center">Я оплатил</a>
             <button type="button" data-renew-skip class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-sm font-semibold">Пропустить</button>
           </div>
           <a href="billing.html#payTariff" class="mt-1 text-center text-xs font-medium text-gray-500 hover:text-gray-900 dark:hover:text-white">Изменить места или срок</a>
@@ -264,11 +266,12 @@
         <p class="mt-3 text-[11px] leading-relaxed text-gray-400 text-center">Сами деньги не спишутся: оплата только по вашей кнопке.</p>
       </div>`;
     document.body.appendChild(el);
-    const close = () => { skipRenew(r.endsAt); el.remove(); document.removeEventListener('keydown', onKey); };
+    const close = () => { if (!preview) skipRenew(r.endsAt); el.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
     el.querySelectorAll('[data-renew-skip]').forEach((b) => { b.onclick = close; });
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    if (preview) el.querySelectorAll('[data-renew-pay], [data-renew-demo]').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
     el.querySelector('[data-renew-pay]').addEventListener('click', () => { const a = el.querySelector('[data-renew-after]'); if (a) a.classList.remove('hidden'); });
     el.querySelectorAll('[data-renew-copy]').forEach((b) => b.addEventListener('click', () => {
       const v = b.getAttribute('data-renew-copy');
@@ -288,10 +291,22 @@
     return renewModal(r);
   }
 
+  /** ?renew=preview — показать окно продления на примере: цена по вашим местам, счёт не создаётся, оплата отключена */
+  async function previewRenewal(b) {
+    const team = b && b.plan === 'team';
+    const seats = Math.max(1, Number(team ? b.paidSeats : 0) || Math.max(0, (Number(b && b.editorsUsed) || 0) - 2) || 1);
+    const q = await global.BlockoAPI.call('quoteInvoice', { seats, months: 1 }).catch(() => null);
+    const end = team && Number(b.paidUntil) > Date.now() ? Number(b.paidUntil) : Date.now() + 3 * DAY;
+    return renewModal({
+      kind: team ? 'team' : 'trial', daysLeft: 3, expired: false, endsAt: end,
+      invoice: { id: 'preview', code: 'BLK-0000', seats, months: 1, packs: {}, uah: q ? q.uah : 0, usd: q ? q.usd : 0 },
+    }, { preview: true });
+  }
   /** Проверка при открытии рабочего пространства: окно продления или уведомление о лимите, если пора */
   async function check() {
     try {
       const b = await get();
+      if (/[?&]renew=preview(&|$)/.test(location.search) && global.BlockoAPI) { await previewRenewal(b); return; }
       const shown = await checkRenewal(b).catch(() => false);
       if (!shown) notify(b);
       return b;

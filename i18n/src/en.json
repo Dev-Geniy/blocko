@@ -5743,5 +5743,6 @@
  "Счёт на продление": "Renewal invoice",
  "Оплатили? Нажмите «Я оплатил», и мы включим продление быстрее.": "Paid? Press “I paid” and we’ll activate the renewal faster.",
  "Изменить места или срок": "Change seats or period",
- "Сами деньги не спишутся: оплата только по вашей кнопке.": "Nothing is charged automatically: you pay only by your own button."
+ "Сами деньги не спишутся: оплата только по вашей кнопке.": "Nothing is charged automatically: you pay only by your own button.",
+ "Предпросмотр: так окно выглядит за 3 дня до конца тарифа. Счёт не создан, оплата отключена.": "Preview: this is how the window looks 3 days before your plan ends. No invoice was created and payment is turned off."
 }
