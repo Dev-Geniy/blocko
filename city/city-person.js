@@ -29,6 +29,20 @@ const G = {
   ring: (r, tube, arc = Math.PI * 2) => new THREE.TorusGeometry(r, tube, 6, 22, arc),
   shadow: new THREE.PlaneGeometry(1.15, 1.15),
 };
+/** Рот «D»: нижняя половина овала, верх — мягкая дуга вниз (уголки приподняты) */
+function mouthGeo() {
+  const w = 0.064, h = 0.05, s = new THREE.Shape();
+  s.moveTo(-w, 0);
+  for (let k = 1; k <= 18; k++) { const a = Math.PI + (k / 18) * Math.PI; s.lineTo(Math.cos(a) * w, Math.sin(a) * h); }
+  s.quadraticCurveTo(0, -0.016, -w, 0);
+  return new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: false, curveSegments: 10 });
+}
+/** Язычок в нижней части рта */
+function tongueGeo() {
+  const s = new THREE.Shape();
+  s.absellipse(0, 0, 0.034, 0.017, 0, Math.PI * 2, false, 0);
+  return new THREE.ExtrudeGeometry(s, { depth: 0.003, bevelEnabled: false, curveSegments: 14 });
+}
 const geoCache = new Map();
 const once = (key, make) => { if (!geoCache.has(key)) geoCache.set(key, make()); return geoCache.get(key); };
 
@@ -92,7 +106,7 @@ function softShadow() {
 }
 const M = {
   eye: mat('#ffffff', { roughness: 0.25 }, 'gloss'), pupil: mat('#0b0b0f', { roughness: 0.15 }, 'gloss'), shine: new THREE.MeshBasicMaterial({ color: 0xffffff }),
-  mouth: mat('#7f2d2d', { roughness: 0.5 }), sole: mat('#f5f5f4'), metal: mat('#1f2937', { metalness: 0.55, roughness: 0.3 }), shirt: mat('#f8fafc', null, 'cloth'),
+  mouth: mat('#5b1a24', { roughness: 0.55 }), mouthF: mat('#7a1d38', { roughness: 0.5 }), tongue: mat('#f0788f', { roughness: 0.45 }, 'gloss'), sole: mat('#f5f5f4'), metal: mat('#1f2937', { metalness: 0.55, roughness: 0.3 }), shirt: mat('#f8fafc', null, 'cloth'),
   lens: mat('#0b1220', { metalness: 0.6, roughness: 0.08 }), lace: mat('#fafafa'), gold: mat('#d4a017', { metalness: 0.7, roughness: 0.3 }),
   leather: mat('#7c4a24', { roughness: 0.45 }),
   shadow: new THREE.MeshBasicMaterial({ color: 0x000000, map: softShadow(), transparent: true, opacity: 0.85, depthWrite: false }),
@@ -275,7 +289,11 @@ function template(look) {
     hd.add(once('brow', () => G.capsule(0.017, 0.07)), hairM, [bx, by + (fem ? 0.01 : 0), faceZ(bx, by) + 0.003], [0, sx * 0.32, Math.PI / 2 + sx * (fem ? 0.22 : 0.12)], fem ? [0.7, 1, 0.8] : 1);
   }
   hd.add(G.ballLo, skinDark, [0, -0.11, faceZ(0, -0.11) + 0.004], [], [0.034, 0.026, 0.025]);
-  hd.add(once('smile', () => G.ring(0.055, 0.013, Math.PI)), fem ? mat(mix(d.skin, '#c2185b', 0.6), { roughness: 0.35 }, 'gloss') : M.mouth, [0, -0.205, faceZ(0, -0.205) - 0.003], [0.15, 0, Math.PI], fem ? [1.05, 1, 1.6] : 1);
+  // рот: маленькая открытая улыбка буквой «D» с язычком, по наклону лица (не тонкая линия)
+  const my = -0.2, mz = faceZ(0, my) - 0.004;
+  hd.add(once('mouthD', mouthGeo), fem ? M.mouthF : M.mouth, [0, my, mz], [0.5, 0, 0], 1);
+  { const ty = -0.03, tz = 0.0095, c = Math.cos(0.5), sn = Math.sin(0.5); // точка на передней стороне рта, с тем же наклоном
+    hd.add(once('tongue', tongueGeo), M.tongue, [0, my + ty * c - tz * sn, mz + ty * sn + tz * c], [0.5, 0, 0], 1); }
 
   // глаза (отдельная часть: моргают)
   const iris = mat(IRIS[d.hairColor] || '#4a2c17', { roughness: 0.2 }, 'gloss');
@@ -285,12 +303,13 @@ function template(look) {
   for (const sx of [-1, 1]) {
     const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y), ry = sx * 0.33;
     const at = (dx, dy, dz) => [ex + dx, dy, zs + dz];
-    S.eyes.add(G.ballHi, M.eye, at(0, 0, -0.022), [0, ry, 0], [0.1, 0.12, 0.05]);
-    S.eyes.add(G.ballHi, iris, at(sx * 0.004, -0.008, 0.008), [0, ry, 0], [0.074, 0.088, 0.03]);
-    S.eyes.add(G.ballHi, M.pupil, at(sx * 0.005, -0.01, 0.022), [0, ry, 0], [0.042, 0.052, 0.02]);
-    S.eyes.add(G.ballLo, M.shine, at(sx * 0.0 + 0.028, 0.032, 0.04), [], [0.022, 0.024, 0.012]);
-    S.eyes.add(G.ballLo, M.shine, at(-0.022, -0.035, 0.036), [], [0.011, 0.011, 0.008]);
-    S.eyes.add(once('lash', () => G.ring(0.1, 0.012, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], fem ? [1, 1.18, 1.5] : [1, 1.18, 1]);
+    // крупные круглые глаза: белок, радужка с тёплым низом, зрачок, два блика — «живой» мультяшный взгляд
+    S.eyes.add(G.ballHi, M.eye, at(0, 0, -0.022), [0, ry, 0], [0.104, 0.124, 0.05]);
+    S.eyes.add(G.ballHi, iris, at(sx * 0.004, -0.01, 0.008), [0, ry, 0], [0.08, 0.094, 0.03]);
+    S.eyes.add(G.ballHi, M.pupil, at(sx * 0.005, -0.012, 0.022), [0, ry, 0], [0.046, 0.056, 0.02]);
+    S.eyes.add(G.ballLo, M.shine, at(0.03, 0.03, 0.04), [], [0.027, 0.029, 0.012]);
+    S.eyes.add(G.ballLo, M.shine, at(-0.024, -0.04, 0.036), [], [0.013, 0.013, 0.008]);
+    S.eyes.add(once('lash', () => G.ring(0.104, 0.011, Math.PI * 0.85)), M.pupil, at(0, 0.004, 0.012), [0, ry, Math.PI * 0.075], fem ? [1, 1.18, 1.5] : [1, 1.18, 1]);
     if (fem) for (const k of [0, 1]) S.eyes.add(once('lashWing', () => G.capsule(0.009, 0.035)), M.pupil, at(sx * (0.09 + k * 0.012), 0.07 - k * 0.03, 0.01), [0, ry, -sx * (0.9 + k * 0.4)], 1); // реснички в уголке
   }
 
@@ -397,16 +416,18 @@ function accFor(S, d, hairM, skin) {
   if (g.id !== 'none') {
     const frame = accMat(g);
     for (const sx of [-1, 1]) {
-      const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y) + 0.03;
-      if (g.id === 'glasses') hd.add(once('rim', () => G.ring(0.105, 0.014)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], [1, 1.05, 1]);
-      else if (g.id === 'round') hd.add(once('rimRound', () => G.ring(0.115, 0.01)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], 1);
+      // оправа больше глаза и стоит перед ним: глаз (и ресницы) не вылезают за стекло
+      const ex = sx * EYE_X, zs = faceZ(ex, EYE_Y) + 0.068;
+      if (g.id === 'glasses') hd.add(once('rim2', () => G.ring(0.13, 0.014)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], [1, 0.98, 1]);
+      else if (g.id === 'round') hd.add(once('rimRound2', () => G.ring(0.138, 0.011)), frame, [ex, EYE_Y, zs], [0, sx * 0.3, 0], 1);
       else {
-        hd.add(G.ball, M.lens, [ex, EYE_Y + 0.01, zs - 0.005], [0, sx * 0.3, 0], [0.12, 0.095, 0.03]);
-        hd.add(once('rimShade', () => G.ring(0.115, 0.012, Math.PI)), frame, [ex, EYE_Y + 0.01, zs], [0, sx * 0.3, 0], [1.05, 0.85, 1]);
+        hd.add(G.ball, M.lens, [ex, EYE_Y + 0.005, zs - 0.012], [0, sx * 0.3, 0], [0.152, 0.132, 0.034]);
+        hd.add(once('rimShade2', () => G.ring(0.15, 0.013, Math.PI)), frame, [ex, EYE_Y + 0.005, zs], [0, sx * 0.3, 0], [1, 0.88, 1]);
       }
-      hd.add(G.cube, frame, [sx * 0.32, EYE_Y + 0.02, zs - 0.18], [0, sx * 0.45, 0], [0.012, 0.012, 0.28]);
+      // дужка от края оправы к уху
+      hd.add(G.cube, frame, [sx * 0.345, EYE_Y + 0.02, zs - 0.17], [0, sx * 0.62, 0], [0.012, 0.012, 0.3]);
     }
-    hd.add(G.cube, frame, [0, EYE_Y + (g.id === 'shades' ? 0.08 : 0.02), faceZ(0, 0) + 0.03], [], [g.id === 'shades' ? 0.5 : 0.07, 0.016, 0.016]);
+    hd.add(G.cube, frame, [0, EYE_Y + (g.id === 'shades' ? 0.07 : 0.03), faceZ(0, 0) + 0.065], [], [g.id === 'shades' ? 0.56 : 0.06, 0.016, 0.016]);
   }
   const h = d.headwear;
   if (h.id === 'cap') {
@@ -432,7 +453,8 @@ function accFor(S, d, hairM, skin) {
     hd.add(once('santaCuff', () => new THREE.TorusGeometry(0.46, 0.075, 8, 28)), fur, [0, 0.1, -0.02], [Math.PI / 2 - 0.15, 0, 0], [1, 1, 1]);
     hd.add(G.ballLo, fur, [0.36, 0.72, -0.2], [], 0.09); // помпон на кончике
   } else if (h.id === 'headband') {
-    hd.add(once('headband', () => G.ring(0.44, 0.025, Math.PI * 1.15)), accMat(h), [0, 0.13, 0.02], [-1.25, 0, Math.PI * -0.075 + Math.PI], [1, 1.02, 1]);
+    // ободок: дуга через макушку от уха до уха, чуть ближе ко лбу; концы — над ушами
+    hd.add(once('headbandArc', () => new THREE.TorusGeometry(0.468, 0.03, 8, 36, Math.PI * 0.86)), accMat(h), [0, -0.01, -0.02], [0.32, 0, Math.PI * 0.07], [1, 0.97, 1]);
   }
   const ph = d.headphones;
   if (ph.id === 'headphones') {
@@ -443,12 +465,7 @@ function accFor(S, d, hairM, skin) {
       hd.add(G.cyl, pad, [sx * 0.485, -0.04, 0], [0, 0, Math.PI / 2], [0.08, 0.02, 0.08]);
     }
   }
-  if (d.beard === 'beard' || d.beard === 'stubble') {
-    // аккуратная бородка по линии челюсти, рот остаётся виден; щетина — тонкий полупрозрачный тон
-    const m = d.beard === 'beard' ? hairM : mat(mix(d.skin, d.hairColor, 0.45), { roughness: 0.9 });
-    hd.add(once('beard', () => new THREE.SphereGeometry(0.43, 22, 10, Math.PI * 0.15, Math.PI * 0.7, Math.PI * 0.7, Math.PI * 0.25)), m, [0, 0.0, 0.01], [], d.beard === 'beard' ? [1.0, 0.97, 1.0] : [0.985, 0.96, 0.985]);
-  }
-  if (d.beard === 'beard' || d.beard === 'stache') hd.add(once('stache', () => G.capsule(0.025, 0.12)), hairM, [0, -0.155, faceZ(0, -0.155) + 0.012], [0, 0, Math.PI / 2], 1);
+  // борода и усы убраны из редактора: старые сохранения с ними показываются без них
   const n = d.neck;
   if (n.id === 'scarf') {
     const wool = mat(n.color, { roughness: 0.85 }, 'cloth');
