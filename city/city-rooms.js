@@ -908,6 +908,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       if (ww) { o.rotation.y = Math.PI; o.position.set(along, yy, ww.z + 0.005); }
       else { o.rotation.y = c.dir * Math.PI / 2; o.position.set(wx, yy, along); }
       o.userData.hit = { kind, cab: c.i };
+      // вещь знает свой кабинет: иначе у сплошной стены её относило к соседу за стеной (и она просвечивала силуэтом)
+      o.userData.zone = `c${c.i}`;
       g.add(o); wallHits.push(o); return o;
     };
     // где что висит: вдоль стены (z у сотрудника, x у руководителя)
@@ -915,7 +917,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       ? { pic: ww.x1 + 1.2, tasks: ww.x1 + 1.2, cal: ww.x1 + 2.65, stickY: 1.05 }
       : { pic: c.cz - off, tasks: c.cz, cal: c.cz + off, stickY: 1.25 };
     // картина в рамке
-    if (!ww) { const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, P.pic, { cast: false }); g.add(fr); }
+    if (!ww) { const fr = box(0.04, 0.9, 1.3, frameM, c.wallX + c.dir * 0.14, 2.17, P.pic, { cast: false }); fr.userData.zone = `c${c.i}`; g.add(fr); }
     const picMat = new THREE.MeshBasicMaterial({ map: presetTex(CabK ? CabK.DEF.pic : 'sea') });
     const pic = item('picture', 1.2, 0.8, picMat, P.pic, 2.17);
     if (ww) { pic.visible = false; wallHits.splice(wallHits.indexOf(pic), 1); } else pic.position.x = c.wallX + c.dir * 0.165;
@@ -940,11 +942,11 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       // у руководителя облицовка — на стене с рабочими вещами и стендами
       const ww = plan.bossRoom.linerWall || plan.bossRoom.workWall, len = ww.x2 - ww.x1 - 0.06;
       const o = box(len, 3.15, 0.012, plainWall, (ww.x1 + ww.x2) / 2, 1.6, ww.z + 0.016, { cast: false });
-      g.add(o); return o;
+      o.userData.zone = `c${c.i}`; g.add(o); return o;
     }
     const len = c.rect.z2 - c.rect.z1 - 0.06;
     const o = box(0.012, 3.15, len, plainWall, c.wallX + c.dir * 0.126, 1.6, (c.rect.z1 + c.rect.z2) / 2, { cast: false });
-    g.add(o); return o;
+    o.userData.zone = `c${c.i}`; g.add(o); return o;
   });
   const lamps = plan.cabins.map((c) => {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4e0, emissiveIntensity: 0.7, roughness: 0.4 });
