@@ -13,6 +13,7 @@ import { handleMcp } from './mcp.js';
 import { uploadFile, serveFile } from './files.js';
 import { billingCron } from './billing.js';
 import { remindersCron, trialCron } from './reminders.js';
+import { renewalCron } from './renewal.js';
 import { handleTelegramWebhook, WEBHOOK_PATH, deliverTelegram } from './telegram.js';
 import { CityRoom as CityRoomBase, cityRoute } from './city.js';
 import { handleLead, LEAD_PATH_RE } from './leads.js';
@@ -208,12 +209,13 @@ export class CityRoom extends CityRoomBase {
 export default {
   fetch: (request, env, ctx) => handle(request, env, ctx && ctx.waitUntil ? { waitUntil: (p) => ctx.waitUntil(p) } : {}),
   // Ежедневно: команды сверх лимита (через 7 дней — «только чтение», после исправления — снова норма)
-  // Каждый час: напоминания о сроках задач и о конце пробного месяца (у кого сейчас 9 утра)
+  // Каждый час: напоминания о сроках задач, о конце пробного месяца и о продлении «Команды» (у кого сейчас 9 утра)
   scheduled: (event, env, ctx) => {
     const db = getDb(env, {});
     if (event && event.cron === HOURLY_CRON) {
       ctx.waitUntil(remindersCron(db, env).then((r) => console.log('[reminders]', JSON.stringify(r))).catch((e) => console.error('[cron reminders]', e)));
       ctx.waitUntil(trialCron(db, env).then((r) => console.log('[trial]', JSON.stringify(r))).catch((e) => console.error('[cron trial]', e)));
+      ctx.waitUntil(renewalCron(db, env).then((r) => console.log('[renewal]', JSON.stringify(r))).catch((e) => console.error('[cron renewal]', e)));
       return;
     }
     ctx.waitUntil(billingCron(db, env).catch((e) => console.error('[cron]', e)));

@@ -6,7 +6,8 @@
 // сколько бы досок владельца он ни редактировал. Владелец и зрители бесплатны.
 // =====================================================================
 import { ApiError, FV } from './firestore.js';
-import { requireAdmin, adminLog } from './handlers.js';
+import { requireAdmin, adminLog, adminEmails } from './handlers.js';
+import { sendMail, escHtml } from './reminders.js';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -292,7 +293,7 @@ async function setMemberRole(ctx) {
 
 // ---------- Предновогодняя акция: персональный код → оплата в monobank → ручное подтверждение ----------
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function promoCode() {
+export function promoCode() {
   const bytes = new Uint8Array(6);
   crypto.getRandomValues(bytes);
   return `BL-${[...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')}`;
@@ -376,6 +377,7 @@ async function claimPromoPayment(ctx) {
   if (!Number.isFinite(paidAt) || paidAt > now + 10 * 60 * 1000 || paidAt < now - 30 * DAY) throw err('invalid-argument', 'Укажите дату и время оплаты.');
   const claim = { payerName, last4: last4 || null, paidAt, note: cleanText(data.note, 300), at: now, via: mine.thanksAt ? 'thanks+form' : 'form' };
   await db.update(`promo/${uid}`, { status: 'claimed', claim, rejectReason: null, updatedAt: now });
+  await notifyAdminsAboutClaim(db, ctx.env, ctx.fetch || ((...a) => fetch(...a)), { kind: 'promo', code: mine.code, uah: mine.priceUah, email: ctx.token && ctx.token.email, name: ctx.token && ctx.token.name, claim }).catch(() => false);
   return promoView({ ...mine, status: 'claimed', claim, rejectReason: null });
 }
 
@@ -518,13 +520,13 @@ export function priceInvoice({ seats, months, plus10 = 0, plus100 = 0, video20 =
   return { seats: s, months: m, addon, packs: { plus10: p10, plus100: p100, video20: v20 }, annual, freeMonths, discountPct, seatsUsd, packsUsd, usd, uah: round10(usd * PLANS.uahRate), fullUsd };
 }
 
-function invoiceView(id, d) {
+export function invoiceView(id, d) {
   return {
     id, code: d.code, seats: d.seats, months: d.months, addon: !!d.addon, packs: d.packs || {}, annual: !!d.annual,
     freeMonths: d.freeMonths != null ? d.freeMonths : (d.annual ? 2 : 0), discountPct: d.discountPct || 0,
     usd: d.usd, uah: d.uah, fullUsd: d.fullUsd || d.usd, status: d.status, claim: d.claim || null,
     thanksAt: d.thanksAt || null, rejectReason: d.rejectReason || null, confirmedAt: d.confirmedAt || null,
-    paidUntil: d.paidUntil || null, createdAt: d.createdAt,
+    paidUntil: d.paidUntil || null, createdAt: d.createdAt, renewalFor: d.renewalFor || null,
   };
 }
 
@@ -573,7 +575,23 @@ async function claimInvoicePayment(ctx) {
   if (!Number.isFinite(paidAt) || paidAt > now + 10 * 60 * 1000 || paidAt < now - 30 * DAY) throw err('invalid-argument', 'Укажите дату и время оплаты.');
   const claim = { payerName, last4: last4 || null, paidAt, note: cleanText(data.note, 300), at: now, via: inv.thanksAt ? 'thanks+form' : 'form' };
   await db.update(`invoices/${id}`, { status: 'claimed', claim, rejectReason: null, updatedAt: now });
+  await notifyAdminsAboutClaim(db, ctx.env, ctx.fetch || ((...a) => fetch(...a)), { kind: 'invoice', code: inv.code, uah: inv.uah, email: inv.email, name: inv.name, claim }).catch(() => false);
   return invoiceView(id, { ...inv, status: 'claimed', claim, rejectReason: null });
+}
+
+
+/** «Я оплатил»: письмо администраторам, чтобы подтвердить платёж быстрее (ошибки письма не мешают заявке) */
+export async function notifyAdminsAboutClaim(db, env, fetchImpl, { kind, code, uah, email, name, claim }) {
+  if (!env || !env.BREVO_API_KEY) return false;
+  const to = await adminEmails(db).catch(() => []);
+  const site = String(env.SITE_URL || 'https://blocko.cloud').replace(/\/+$/, '');
+  const when = new Date(claim.paidAt).toLocaleString('ru-RU', { timeZone: 'Europe/Kyiv' });
+  const title = `Blocko: «Я оплатил» · ${code} · ${uah} ₴`;
+  const lines = [`${kind === 'promo' ? 'Акция' : 'Счёт'} ${code} на ${uah} ₴`, `Клиент: ${name || ''} ${email || ''}`.trim(), `Отправитель: ${claim.payerName}${claim.last4 ? ` · карта *${claim.last4}` : ''}`, `Когда: ${when}`, claim.note ? `Комментарий: ${claim.note}` : ''].filter(Boolean);
+  const html = `<div style="font:14px/1.5 system-ui,sans-serif;padding:24px"><p style="font-weight:700;font-size:18px;margin:0 0 8px">Проверить платёж</p>${lines.map((l) => `<p style="margin:0">${escHtml(l)}</p>`).join('')}<p style="margin:16px 0 0"><a href="${escHtml(`${site}/admin.html`)}">Открыть администрирование</a></p></div>`;
+  let sent = false;
+  for (const addr of [...new Set(to)].slice(0, 5)) if (await sendMail(env, fetchImpl, addr, title, html, `${lines.join('\n')}\n\n${site}/admin.html`).catch(() => false)) sent = true;
+  return sent;
 }
 
 /** Месяцы к дате (календарные) */

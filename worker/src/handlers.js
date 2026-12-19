@@ -17,6 +17,7 @@ import { WORKDAY_HANDLERS } from './workday.js';
 import { LEAD_HANDLERS, dropCrmLeads } from './leads.js';
 import { HOOK_HANDLERS, dropCrmHooks } from './crm-hooks.js';
 import { MEET_HANDLERS } from './meets.js';
+import { RENEWAL_HANDLERS } from './renewal.js';
 
 const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_PASSWORD_ATTEMPTS = 5;
@@ -258,9 +259,9 @@ async function purgeBoard(db, boardId) {
 // МОДЕРАЦИЯ (только администраторы): блокировка, состав доски, удаление доски.
 // Каждое действие пишется в system_logs с причиной и email администратора.
 // =====================================================================
-const MASTER_EMAIL = 'uajerryua@gmail.com';
+export const MASTER_EMAIL = 'uajerryua@gmail.com';
 
-async function adminEmails(db) {
+export async function adminEmails(db) {
   const sys = await db.get('system/admins');
   return [MASTER_EMAIL, ...((sys && sys.emails) || [])].map((e) => String(e).toLowerCase());
 }
@@ -380,6 +381,7 @@ export const HANDLERS = {
   adminModerate,
   ...OAUTH_HANDLERS,
   ...BILLING_HANDLERS,
+  ...RENEWAL_HANDLERS,
   ...TRAINING_HANDLERS,
   ...COMPANY_HANDLERS,
   ...MAIL_HANDLERS,

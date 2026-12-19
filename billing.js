@@ -175,11 +175,125 @@
     requestAnimationFrame(() => el.classList.add('is-in'));
   }
 
-  /** Проверка при открытии рабочего пространства: показать уведомление, если пора */
+  // ---------- продление тарифа («автооплата» без списаний) ----------
+  // За 3 дня до конца оплаченного периода (и неделю после) владелец видит окно со счётом на продление:
+  // те же места и срок, банка monobank с суммой и кодом. «Пропустить» прячет окно до завтра,
+  // «Я оплатил» открывает форму на странице тарифа. Деньги сами не списываются.
+  const RENEW_KEY = 'blocko_renew_skip';
+  function renewSkipped(endsAt) {
+    try { const v = JSON.parse(localStorage.getItem(RENEW_KEY) || 'null'); return !!v && v.endsAt === endsAt && v.day === new Date().toDateString(); } catch (e) { return false; }
+  }
+  function skipRenew(endsAt) {
+    try { localStorage.setItem(RENEW_KEY, JSON.stringify({ endsAt, day: new Date().toDateString() })); } catch (e) { /* приватный режим */ }
+  }
+  /** По данным тарифа: пора ли спрашивать сервер о продлении (без лишних запросов) */
+  function renewWindow(b) {
+    const end = b && (b.plan === 'team' ? Number(b.paidUntil) : b.plan === 'trial' ? Number(b.trialEndsAt) : 0);
+    const now = Date.now();
+    return end > 0 && now >= end - 3 * DAY && now < end + 7 * DAY;
+  }
+  const monthsWord = (n) => `${n} ${plural(n, 'месяц', 'месяца', 'месяцев')}`;
+  function renewTexts(r) {
+    const trial = r.kind === 'trial';
+    const d = r.daysLeft;
+    const when = d <= 0 ? 'сегодня' : d === 1 ? 'завтра' : `через ${d} ${plural(d, 'день', 'дня', 'дней')}`;
+    const title = r.expired
+      ? (trial ? `Пробный месяц закончился ${fmtDate(r.endsAt)}` : `Тариф «Команда» закончился ${fmtDate(r.endsAt)}`)
+      : (trial ? `Пробный месяц заканчивается ${when}` : `Тариф «Команда» заканчивается ${when}`);
+    const lead = r.expired
+      ? 'Проекты сейчас на бесплатном тарифе. Оплатите счёт, и всё вернётся: данные на месте.'
+      : trial
+        ? 'Чтобы команда работала дальше, оплатите «Команду». Счёт уже готов по числу ваших редакторов.'
+        : 'Продлите сейчас, и команда продолжит работать без перерыва. Счёт уже готов: те же места и срок.';
+    const tone = r.expired || d <= 0 ? 'over' : d === 1 ? 'warn' : 'info';
+    return { title, lead, tone };
+  }
+  function renewTariffLine(inv) {
+    const seats = `${inv.seats} ${plural(inv.seats, 'платное место', 'платных места', 'платных мест')} + 2 бесплатных`;
+    const p = inv.packs || {};
+    const extra = [p.plus10 ? `+${p.plus10 * 10} ГБ` : '', p.plus100 ? `+${p.plus100 * 100} ГБ` : '', p.video20 ? `+${p.video20 * 20} ч видео` : ''].filter(Boolean).join(', ');
+    return `Команда · ${seats}${extra ? ` · ${extra}` : ''} · ${monthsWord(inv.months)}`;
+  }
+  function renewModal(r) {
+    const inv = r.invoice;
+    const t = renewTexts(r);
+    const link = jarLink(PAY.tariffJar || r.jar, inv.uah, `${inv.code} Blocko`);
+    const card = PAY.tariffCard || '';
+    let qr = '';
+    try { if (global.qrcode && link) { const q = global.qrcode(0, 'M'); q.addData(link); q.make(); qr = q.createDataURL(3, 6); } } catch (e) { qr = ''; }
+    const toneCls = t.tone === 'over' ? 'bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300' : t.tone === 'warn' ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300';
+    const copy = (v, label) => `<button type="button" data-renew-copy="${escHtml(v)}" class="ml-2 h-8 w-8 inline-flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 dark:hover:text-gray-200" title="Копировать ${escHtml(label)}" aria-label="Копировать ${escHtml(label)}"><i data-lucide="copy" class="w-4 h-4"></i></button>`;
+    const row = (k, v, extra = '') => `<div class="flex items-center justify-between gap-3 py-2 border-b border-gray-100 dark:border-gray-800 last:border-0"><dt class="text-xs text-gray-500 dark:text-gray-400 shrink-0">${k}</dt><dd class="text-sm font-medium text-right flex items-center justify-end min-w-0">${v}${extra}</dd></div>`;
+    const prev = document.getElementById('blRenew');
+    if (prev) prev.remove();
+    const el = document.createElement('div');
+    el.id = 'blRenew';
+    el.className = 'fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-gray-950/50 backdrop-blur-sm';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'blRenewTitle');
+    el.innerHTML = `
+      <div class="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 rounded-t-3xl sm:rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-800 p-5 sm:p-6">
+        <div class="flex items-start gap-3">
+          <span class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${toneCls}"><i data-lucide="${t.tone === 'over' ? 'alarm-clock' : 'calendar-clock'}" class="w-5 h-5"></i></span>
+          <div class="min-w-0 flex-1"><h3 id="blRenewTitle" class="text-lg font-extrabold tracking-tight leading-snug">${escHtml(t.title)}</h3><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">${escHtml(t.lead)}</p></div>
+          <button type="button" data-renew-skip class="w-9 h-9 -mr-1 -mt-1 rounded-xl text-gray-400 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center shrink-0" aria-label="Пропустить"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="mt-4 rounded-2xl border border-gray-200 dark:border-gray-800 p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div><p class="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Счёт на продление</p><p class="mt-0.5 font-mono text-sm font-bold">№ ${escHtml(inv.code)}</p></div>
+            ${qr ? `<img src="${qr}" alt="QR-код для оплаты в monobank" class="hidden sm:block w-20 h-20 rounded-xl border border-gray-200 dark:border-gray-700 bg-white p-1">` : ''}
+          </div>
+          <dl class="mt-2">
+            ${row('Тариф', `<span class="truncate">${escHtml(renewTariffLine(inv))}</span>`)}
+            ${row('Срок', escHtml(r.expired ? `${monthsWord(inv.months)} с момента оплаты` : `ещё ${monthsWord(inv.months)} после ${fmtDate(r.endsAt)}`))}
+            ${card ? row('Карта банки', `<span class="font-mono">${escHtml(card)}</span>`, copy(card.replace(/\s+/g, ''), 'номер карты')) : ''}
+            ${row('Код в комментарий', `<span class="font-mono font-bold">${escHtml(inv.code)}</span>`, copy(inv.code, 'код'))}
+            ${row('К оплате', `<span class="text-2xl font-extrabold">${fmtUah(inv.uah)}</span><span class="ml-1.5 text-xs text-gray-400">$${escHtml(inv.usd)}</span>`)}
+          </dl>
+        </div>
+        <div class="mt-4 grid gap-2">
+          <a data-renew-pay href="${escHtml(link)}" target="_blank" rel="noopener" class="h-12 rounded-xl bg-[#141414] hover:bg-black text-white font-bold inline-flex items-center justify-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> Оплатить ${fmtUah(inv.uah)} в monobank</a>
+          <p data-renew-after class="hidden text-center text-xs text-gray-500 dark:text-gray-400">Оплатили? Нажмите «Я оплатил», и мы включим продление быстрее.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="billing.html#claim=${encodeURIComponent(inv.id)}" class="h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center">Я оплатил</a>
+            <button type="button" data-renew-skip class="h-11 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-sm font-semibold">Пропустить</button>
+          </div>
+          <a href="billing.html#payTariff" class="mt-1 text-center text-xs font-medium text-gray-500 hover:text-gray-900 dark:hover:text-white">Изменить места или срок</a>
+        </div>
+        <p class="mt-3 text-[11px] leading-relaxed text-gray-400 text-center">Сами деньги не спишутся: оплата только по вашей кнопке.</p>
+      </div>`;
+    document.body.appendChild(el);
+    const close = () => { skipRenew(r.endsAt); el.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    el.querySelectorAll('[data-renew-skip]').forEach((b) => { b.onclick = close; });
+    el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    el.querySelector('[data-renew-pay]').addEventListener('click', () => { const a = el.querySelector('[data-renew-after]'); if (a) a.classList.remove('hidden'); });
+    el.querySelectorAll('[data-renew-copy]').forEach((b) => b.addEventListener('click', () => {
+      const v = b.getAttribute('data-renew-copy');
+      const done = () => { b.innerHTML = '<i data-lucide="check" class="w-4 h-4 text-green-500"></i>'; if (global.lucide) lucide.createIcons({ root: b }); setTimeout(() => { b.innerHTML = '<i data-lucide="copy" class="w-4 h-4"></i>'; if (global.lucide) lucide.createIcons({ root: b }); }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(v).then(done).catch(() => {}); else done();
+    }));
+    if (global.lucide) lucide.createIcons({ root: el });
+    return true;
+  }
+  /** Окно продления, если пора. true — окно показано (тогда карточку лимита не показываем) */
+  async function checkRenewal(b) {
+    if (!renewWindow(b) || !global.BlockoAPI) return false;
+    const force = /[?&]renew=1(&|$)/.test(location.search);
+    const r = await global.BlockoAPI.call('renewalOffer', { create: true });
+    if (!r || !r.due || !r.invoice || r.invoice.status !== 'issued') return false;
+    if (!force && renewSkipped(r.endsAt)) return false;
+    return renewModal(r);
+  }
+
+  /** Проверка при открытии рабочего пространства: окно продления или уведомление о лимите, если пора */
   async function check() {
     try {
       const b = await get();
-      notify(b);
+      const shown = await checkRenewal(b).catch(() => false);
+      if (!shown) notify(b);
       return b;
     } catch (e) { return null; }
   }
@@ -257,7 +371,7 @@
   }
 
   global.BlockoBilling = {
-    PRICES, PAY, uah, fmtUah, jarLink, countdown, fmtBytes, pct, level, plural, daysLeft, fmtDate, meter, editorsMeter, storageMeter,
+    PRICES, PAY, uah, fmtUah, jarLink, countdown, checkRenewal, fmtBytes, pct, level, plural, daysLeft, fmtDate, meter, editorsMeter, storageMeter,
     get, invalidate, ownerStatus, notify, check, upload, uploadImage, uploadFile,
   };
 })(window);

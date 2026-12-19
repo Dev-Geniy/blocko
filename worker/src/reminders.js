@@ -98,7 +98,7 @@ export async function sendPush(sub, data, env, fetchImpl, key) {
 }
 
 // ---------- письмо ----------
-async function sendMail(env, fetchImpl, to, subject, html, text) {
+export async function sendMail(env, fetchImpl, to, subject, html, text) {
   const key = String(env.BREVO_API_KEY || '').trim();
   if (!key || !to) return false;
   const res = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
@@ -147,7 +147,7 @@ export function dueTasksFor(board, boardId, cards, uid, name, today, tomorrow, t
   return out;
 }
 
-const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many; };
 const tasksWord = (n) => `${n} ${plural(n, 'задача', 'задачи', 'задач')}`;
 
