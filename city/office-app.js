@@ -154,7 +154,7 @@ const S = {
   cam: 'third', me: null, pos: { x: 0, z: 0 }, rot: 0, moving: false,
   people: new Map(), // uid → {name, status, mesh, live, target, pres, walk}
   presLoaded: false,
-  office: null, room: null, myDesk: null, seats: 3, seating: new Map(), tabs: [], screenTab: 0, letIn: {}, letGuests: {}, invite: null, meets: [],
+  office: null, room: null, myDesk: null, locks: {}, seats: 3, seating: new Map(), tabs: [], screenTab: 0, letIn: {}, letGuests: {}, invite: null, meets: [],
   placeKey: '', placeHidden: '', prefs: { noUrgent: false },
   cards: [], cardsUnsub: null, screenTimer: null,
   level: 0, // 0 — площадь и лобби, дальше — этаж офиса текущего проекта (у каждого проекта свой)
@@ -639,6 +639,9 @@ function updateZone() {
   if (z === S.zone && r === S.zoneRoom) return;
   S.zone = z; S.zoneRoom = r;
   if (r && r.setZone) r.setZone(z);
+  // вышли из комнаты, которую закрыли изнутри, — замок снимается (сервер снимет и сам)
+  for (const [k, by] of Object.entries(S.locks || {})) if (by === S.uid && z !== k) setLock(k, false);
+  applyLocks();
   if (S.office && S.office !== r && S.office.setZone) S.office.setZone('');
   sendPos();
   // вышел из комнаты, где писал, — запись останавливается; экран комнаты смотрим только внутри
@@ -792,6 +795,7 @@ function wallTap(h) {
   if (h.kind === 'calendar') { if (drawers) drawers.openWin('calendar'); return; }
   if (h.kind === 'slides') { slideTap(h.which, h.uv); return; }
   if (h.kind === 'slideNav') { stepSlide(h.which, h.dir); return; }
+  if (h.kind === 'roomPanel') { openRoomPanel(h.room); return; }
   if (h.kind === 'show') { openShowWin(h.room); return; }
   if (h.kind === 'logo') { if (canSetPlasma()) openLogoSetup(); else toast(`Логотип проекта «${BW() ? BW().logoFace(S.board).name : officeName()}».`); return; }
   if (h.cab !== myCab()) {
@@ -877,7 +881,10 @@ function plateState(uid, now) {
   return b.dnd ? 'dnd' : (b.text ? 'busy' : 'free');
 }
 /** Дверь кабинета закрыта для гостя, если хозяин просил не беспокоить */
-function doorLocked(i, uid) {
+function doorLocked(i, uid, at) {
+  // кабинет директора закрыт изнутри: войти нельзя никому, кроме закрывшего; изнутри выйти можно всегда
+  const lockBy = i === 0 && S.locks ? S.locks.c0 : '';
+  if (lockBy && lockBy !== uid && !(at && S.office && S.office.inBoss && S.office.inBoss(at.x, at.z))) return true;
   const owner = S.cabUid && S.cabUid[i];
   if (!owner || owner === uid) return false;
   const now = Date.now();
@@ -1008,7 +1015,7 @@ function updatePeople(dt, now) {
     }
     // в другой зоне коллега виден лёгким силуэтом: понятно, что там кто-то есть
     let ghost = false;
-    if (vis && r && S.room === r && S.zone && r.zoneOf(m.x, m.z) !== S.zone) { vis = false; ghost = true; }
+    if (vis && r && S.room === r && S.zone && r.zoneOf(m.x, m.z) !== S.zone) { vis = false; ghost = !tintHides(r.zoneOf(m.x, m.z)); }
     p.mesh.visible = vis;
     ghostOf(p, ghost, m);
     if (vis) animatePerson(p.mesh, t, state, { speed: p.speed });
@@ -1122,6 +1129,8 @@ function nearPlace() {
     if (r === S.office && r.doorSpots) for (const ds of r.doorSpots) if (doorLocked(ds.i, S.uid)) offer({ type: 'door', cab: ds.i, key: `d${ds.i}` }, ds, 2.1);
     offer({ type: 'team', key: 't' }, r.teamSpot, 3);
     if (r === S.office && r.plasmaSpot && S.zone === 'c0') offer({ type: 'plasma', key: 'pl' }, r.plasmaSpot, 2.4);
+    // пульт у двери директора: стёкла и замок
+    if (r === S.office && r.panelSpots && S.zone === 'c0') for (const ps of r.panelSpots) if (ps.room === 'c0') offer({ type: 'panel', room: 'c0', key: `pn${panelKey('c0')}` }, ps, 1.7);
     if (r === S.office && r.relaxSpot && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0) offer({ type: 'relax', key: `rx${S.chillMine}${chillShared()}` }, r.relaxSpot, 3.2);
     // идёт или скоро созвон: у переговорной (или зала) — «Присоединиться»
     if (r === S.office && !S.sitting) {
@@ -1134,7 +1143,7 @@ function nearPlace() {
     if (shr) {
       let chair = null, cd = 1.3;
       if (!S.sitting) for (const c of r.chairs) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < cd && r.zoneOf(c.x, c.z) === shr) { cd = d; chair = c; } }
-      return { type: 'show', room: shr, chair, key: `sh${shr}${chair ? chair.i : ''}${showKey()}` };
+      return { type: 'show', room: shr, chair, key: `sh${shr}${chair ? chair.i : ''}${showKey()}${panelKey(shr)}` };
     }
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
@@ -1272,6 +1281,24 @@ function placeActions(type, near = {}) {
     }
     case 'show': {
       showActions(acts, (n, t) => { name = n; note = t; }, near.chair);
+      // переговорная и зал: стёкла и замок — с любого места в комнате
+      if (near.room === 'meeting' || near.room === 'hall') {
+        const lk = S.locks && S.locks[near.room];
+        acts.push(act(lk ? (lk === S.uid ? 'Открыть дверь' : 'Дверь закрыта') : 'Закрыть дверь', () => toggleLock(near.room), { disabled: !!lk && lk !== S.uid }));
+        acts.push(act('Стёкла', () => openRoomPanel(near.room)));
+      }
+      break;
+    }
+    case 'panel': {
+      const lk = S.locks && S.locks[near.room], lv = glassOf(near.room);
+      name = 'Пульт у двери';
+      // две фразы — каждая переводится отдельно
+      const glassLine = lv > 0.01 ? tr('Стёкла затемнены на {0}%.').replace('{0}', String(Math.round(lv * 100))) : tr('Стёкла прозрачные.');
+      const doorLine = lk ? (lk === S.uid ? tr('Дверь закрыта вами: снимется, когда выйдете.') : tr('Дверь закрыл(а) {0}.').replace('{0}', personName(lk))) : tr('Дверь открыта.');
+      note = `${glassLine} ${doorLine}`;
+      acts.push(act(lv > 0.01 ? 'Сделать прозрачными' : 'Затемнить стёкла', () => setGlassLevel(near.room, lv > 0.01 ? 0 : 0.85), { main: true }));
+      acts.push(act(lk ? (lk === S.uid ? 'Открыть дверь' : 'Дверь закрыта') : 'Закрыть дверь', () => toggleLock(near.room), { disabled: !!lk && lk !== S.uid }));
+      acts.push(act('Настроить', () => openRoomPanel(near.room)));
       break;
     }
     case 'team': {
@@ -1297,6 +1324,7 @@ function placeActions(type, near = {}) {
       const dnd = plateState(owner, Date.now()) === 'dnd';
       name = `Кабинет: ${who}`;
       note = dnd ? `${who} просит не беспокоить. Лучше написать — ответит, когда освободится.` : `${who} у себя, дверь закрыта. Постучите — откроет или ответит «чуть позже».`;
+      if (near.cab === 0 && S.locks && S.locks.c0 && S.locks.c0 !== S.uid) note = `${tr('Дверь закрыта изнутри.')} ${note}`;
       if (!dnd) acts.push(act('Постучать', () => knockTo(owner, 'knock'), { main: true }));
       acts.push(act('Написать', () => openMessage(owner), { main: dnd }));
       if (canAssign()) acts.push(act('Поставить задачу', () => openNewTask(owner)));
@@ -1375,7 +1403,9 @@ function onRoom(m) {
     // Внешность: на сервере — главная; если там ещё пусто, а в браузере выбрана — отправим
     if (Array.isArray(m.look)) applyMyLook(m.look);
     else if (S.look && room.api) room.api.send({ t: 'look', look: S.look });
+    S.locks = {}; // переподключились: свой замок снят (сервер забыл прежнее соединение), чужие — из списка людей
     for (const pl of m.players || []) {
+      if (pl.lock) S.locks[pl.lock] = pl.id;
       const p = personFor(pl.id, pl.guest ? `${pl.name} · ${tr('гость')}` : pl.name);
       if (Array.isArray(pl.look)) setPersonLook(p.mesh, pl.look);
       p.live = true;
@@ -1395,10 +1425,13 @@ function onRoom(m) {
     if (S.myFace && S.myFace.sid) { const f = S.myFace; setTimeout(() => { if (S.myFace === f && room.api) room.api.send({ t: 'face', room: f.room, sid: f.sid, on: true }); }, 600); }
     sendPos(); // сразу сказать, где я: иначе меня не видно, пока не пошевелюсь
     syncShows(); paintRec();
+    applyLocks();
     if (voice) voice.reannounce();
     renderPlace(true);
   }
   if (m.t === 'err') { toast(m.text || 'Не получилось.'); }
+  if (m.t === 'lock') onLockMsg(m);
+  if (m.t === 'glass') { if (S.board) S.board.officeGlass = m.glass; applyGlass(); renderPlace(true); }
   if (m.t === 'knock') onKnock(m);
   if (m.t === 'seats') seatsFromRoom(m.n);
   if (m.t === 'knockAns') onKnockAns(m);
@@ -1416,7 +1449,7 @@ function onRoom(m) {
     p.target = { x: tower.door.x, z: tower.door.z, r: Math.PI, l: 0 }; p.mesh.position.set(tower.door.x, 0, tower.door.z); p.lv = 0;
   }
   if (m.t === 'gameCast') { gotCast(m.from, m.cast); return; }
-  if (m.t === 'leave') { S.casts.delete(m.id); drawChill(); const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.heardBy.delete(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
+  if (m.t === 'leave') { dropLocksOf(m.id); S.casts.delete(m.id); drawChill(); const p = S.people.get(m.id); if (p) p.live = false; if (voice) voice.removePeer(m.id); S.heardBy.delete(m.id); S.shows.delete(m.id); S.faces.delete(m.id); S.recs.delete(m.id); S.recNo.delete(m.id); syncShows(); paintRec(); }
   if (m.t === 'voice' && voice && m.id !== S.uid) voice.setPeer(m.id, m);
   if (m.t === 'hear' && m.id !== S.uid) S.heardBy.set(m.id, new Set(Array.isArray(m.ids) ? m.ids : []));
   if (m.t === 'show' || m.t === 'showStop') onShowMsg(m);
@@ -1908,9 +1941,89 @@ function buildOffice() {
   paintWall();
   applyLooks(true);
   drawTeamWall();
+  applyGlass(); applyLocks();
   if (wasIn) goOffice(true);
   else S.room = null;
   S.office.setVisible(!!S.room);
+}
+
+// ---------- стёкла и замок: переговорная, зал, кабинет директора ----------
+// Тонировка хранится в доске (officeGlass), меняет тот, кто внутри; сервер комнаты записывает и рассылает всем.
+// Замок — живой: держится, пока закрывший в комнате и в офисе; вышел, ушёл офлайн, закрыл вкладку — снят.
+const GLASS_KEYS = ['meeting', 'hall', 'c0', 'street'];
+const ROOM_NAME = { meeting: 'Переговорная', hall: 'Зал презентаций', c0: 'Кабинет директора' };
+function glassAll() {
+  const o = (S.board && S.board.officeGlass) || {};
+  const out = {};
+  for (const k of GLASS_KEYS) { const n = Number(o[k]); out[k] = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0; }
+  return out;
+}
+const glassOf = (k) => glassAll()[k] || 0;
+/** Сильно затемнённая комната: снаружи не видно ни людей, ни силуэтов */
+const tintHides = (zone) => (zone === 'meeting' || zone === 'hall' || zone === 'c0') && glassOf(zone) >= 0.5;
+const panelKey = (k) => `${Math.round(glassOf(k) * 20)}${S.locks && S.locks[k] ? (S.locks[k] === S.uid ? 'M' : 'L') : ''}${k === 'c0' ? Math.round(glassOf('street') * 20) : ''}`;
+function applyGlass() { if (S.office && S.office.setGlass) S.office.setGlass(glassAll()); }
+function applyLocks() { if (S.office && S.office.setLocks) S.office.setLocks(S.locks || {}, S.uid, S.zone); }
+function onLockMsg(m) {
+  if (!S.locks) S.locks = {};
+  if (m.on) S.locks[m.room] = m.id;
+  else if (S.locks[m.room] === m.id) delete S.locks[m.room];
+  applyLocks(); renderPlace(true);
+}
+function dropLocksOf(uid) {
+  let any = false;
+  for (const [k, by] of Object.entries(S.locks || {})) if (by === uid) { delete S.locks[k]; any = true; }
+  if (any) { applyLocks(); renderPlace(true); }
+}
+const liveRoom = () => !!(room.api && S.live && !DEMO && !GUEST);
+/** Закрыть или открыть дверь изнутри (только в своей комнате; открыть — тот, кто закрыл) */
+function setLock(k, on) {
+  if (on && S.zone !== k) { toast('Закрыть дверь можно только изнутри.'); return; }
+  if (GUEST) { toast('Гостю дверь не закрыть.'); return; }
+  if (liveRoom()) room.api.send({ t: 'lock', room: k, on: !!on });
+  // сразу у себя, не дожидаясь ответа; сервер разошлёт остальным (и откажет, если уже закрыто)
+  onLockMsg({ id: S.uid, room: k, on: !!on });
+}
+function toggleLock(k) {
+  const by = S.locks && S.locks[k];
+  if (by && by !== S.uid) { toast(tr('Дверь закрыл(а) {0}. Откроется, когда выйдет.').replace('{0}', personName(by))); return; }
+  setLock(k, !by);
+  if (!by) toast('Дверь закрыта изнутри. Откроется сама, когда вы выйдете.');
+}
+let glassTimer = 0;
+/** Тонировка: k — meeting | hall | c0 | street, lv 0…1. Только изнутри комнаты (street — из кабинета директора) */
+function setGlassLevel(k, lv) {
+  const inside = k === 'street' ? 'c0' : k;
+  if (S.zone !== inside) { toast('Пульт работает изнутри комнаты.'); return; }
+  if (GUEST) { toast('Гостю стёкла не затемнить.'); return; }
+  const v = Math.round(Math.max(0, Math.min(1, lv)) * 20) / 20;
+  if (S.board) S.board.officeGlass = { ...glassAll(), [k]: v };
+  applyGlass(); renderPlace(true);
+  if (!liveRoom()) return;
+  clearTimeout(glassTimer);
+  glassTimer = setTimeout(() => room.api && room.api.send({ t: 'glass', key: k, level: v }), 300);
+}
+/** Окно пульта: насыщенность тонировки ползунком, замок; у директора — ещё окна на улицу */
+function openRoomPanel(k) {
+  if (S.zone !== k) { toast('Пульт работает изнутри комнаты.'); return; }
+  const by = S.locks && S.locks[k];
+  const pct = (v) => Math.round(v * 100);
+  const slider = (key, label, hint) => `<div class="grid gap-1">
+      <div class="flex items-center justify-between"><span class="font-medium">${esc(tr(label))}</span><span id="gl_${key}_v" class="text-sm tabular-nums text-gray-500">${pct(glassOf(key))}%</span></div>
+      <input id="gl_${key}" type="range" min="0" max="100" step="5" value="${pct(glassOf(key))}" class="w-full accent-blue-600" aria-label="${esc(tr(label))}" />
+      <p class="text-xs text-gray-500">${esc(tr(hint))}</p>
+    </div>`;
+  openSheet(ROOM_NAME[k] || 'Пульт', `<div class="grid gap-4">
+    ${slider(k, k === 'c0' ? 'Стекло двери' : 'Стёкла в офис', k === 'c0' ? 'Затемнённую дверь снаружи не просвечивает.' : 'Сильно затемнённую комнату снаружи не видно: ни людей, ни мебели.')}
+    ${k === 'c0' ? slider('street', 'Окна на улицу', 'Тонировка панорамных окон кабинета.') : ''}
+    <button id="glLock" type="button" class="h-11 rounded-xl font-semibold ${by ? 'bg-red-600 text-white' : 'bg-gray-100 dark:bg-gray-800'}" ${by && by !== S.uid ? 'disabled' : ''}>${esc(tr(by ? (by === S.uid ? 'Открыть дверь' : 'Дверь закрыта') : 'Закрыть дверь изнутри'))}</button>
+    <p class="text-xs text-gray-500">${esc(tr('Замок снимается кнопкой, а ещё сам — когда закрывший выходит из комнаты или из офиса.'))}</p>
+  </div>`);
+  for (const key of k === 'c0' ? ['c0', 'street'] : [k]) {
+    const el = $(`gl_${key}`);
+    el.addEventListener('input', () => { $(`gl_${key}_v`).textContent = `${el.value}%`; setGlassLevel(key, Number(el.value) / 100); });
+  }
+  $('glLock').addEventListener('click', () => { toggleLock(k); closeSheet(); });
 }
 
 /** Стена команды: все участники проекта, руководитель первым */
@@ -3594,10 +3707,10 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'look', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'look', 'officeGlass', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
-      drawScreen(); renderPlace(true);
+      drawScreen(); applyGlass(); renderPlace(true);
     }, () => {});
     S.cardsUnsub = db.collection('boards').doc(boardId).collection('cards').onSnapshot((snap) => {
       if (boardId !== S.boardId) return;
@@ -4727,7 +4840,7 @@ const gpsM4 = new THREE.Matrix4(), gpsQ = new THREE.Quaternion(), gpsY = new THR
 function gpsGrid(r) {
   const now = performance.now();
   if (GPS.gridRoom === r && GPS.grid && now - GPS.gridAt < 3000) return GPS.grid;
-  const hard = (r.navHard || []).filter((w) => !w.door); // дверь кабинета — проход (закрыта — GPS доведёт до неё, можно постучать)
+  const hard = (r.navHard || []).filter((w) => !w.door && !(w.lock && w.off)); // дверь кабинета — проход (закрыта — GPS доведёт до неё, можно постучать)
   GPS.grid = Office.navGrid({ x1: r.x - r.W / 2, z1: r.z - r.D / 2, x2: r.x + r.W / 2, z2: r.z + r.D / 2, hard, soft: r.navSoft || [], cell: r.W * r.D > 1500 ? 0.25 : 0.2 });
   GPS.gridRoom = r; GPS.gridAt = now;
   return GPS.grid;

@@ -66,7 +66,7 @@ test('tools/list: все инструменты с пометками', async ()
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
   assert.equal(new Set(names).size, names.length, 'имена не повторяются');
-  for (const n of ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client', 'list_crm_clients', 'get_crm_client', 'update_crm_client', 'add_crm_note', 'delete_crm_client', 'crm_summary', 'get_crm_lead_form', 'set_crm_lead_form', 'get_crm_webhook', 'set_crm_webhook', 'read_chat', 'send_chat_message', 'delete_chat_message']) {
+  for (const n of ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_office_glass', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client', 'list_crm_clients', 'get_crm_client', 'update_crm_client', 'add_crm_note', 'delete_crm_client', 'crm_summary', 'get_crm_lead_form', 'set_crm_lead_form', 'get_crm_webhook', 'set_crm_webhook', 'read_chat', 'send_chat_message', 'delete_chat_message']) {
     assert.ok(names.includes(n), n);
   }
   for (const x of tools) {
@@ -263,6 +263,13 @@ test('проекты, вкладки и колонки', async () => {
   assert.equal(badScr.isError, true);
   await tool(t, tk, 'set_office_screen', { board_id: 'b1', mode: 'board' });
   assert.equal(t.g.read('boards/b1').officeScreen.mode, 'board');
+  // тонировка стёкол офиса
+  const gl = await tool(t, tk, 'set_office_glass', { board_id: 'b1', room: 'hall', level: 73 });
+  assert.equal(gl.data.level, 75);
+  assert.deepEqual(t.g.read('boards/b1').officeGlass, { meeting: 0, hall: 0.75, c0: 0, street: 0 });
+  await tool(t, tk, 'set_office_glass', { board_id: 'b1', room: 'street', level: 40 });
+  assert.equal(t.g.read('boards/b1').officeGlass.street, 0.4);
+  assert.equal((await tool(t, tk, 'set_office_glass', { board_id: 'b1', room: 'lobby', level: 10 })).isError, true);
   // простой режим доски: только владелец, данные не трогает
   const sm = await tool(t, tk, 'set_simple_mode', { board_id: 'b1', on: true });
   assert.equal(sm.data.simple_mode, true);
