@@ -14,7 +14,7 @@ export function createScreenVideo(THREE, canvas) {
   dom.appendChild(camEl);
   canvas.parentNode.insertBefore(dom, canvas);
 
-  let parked = false;
+  let parked = false, pre = false; // pre — грузится заранее, ещё не видно
   let frame = null, box = null, url = '', target = null, px = { w: 1280, h: 512 }, size = { w: 6, h: 2.4 };
   const m = new THREE.Matrix4(), sc = new THREE.Matrix4();
 
@@ -38,7 +38,19 @@ export function createScreenVideo(THREE, canvas) {
       camEl.appendChild(box);
     }
     dom.style.display = '';
+    pre = false;
     if (parked) { parked = false; post('playVideo'); }
+  }
+
+  /** Загрузить заранее: iframe создаётся и ролик идёт, но слой спрятан; show() просто показывает его — без ожидания */
+  function preload(mesh, embedUrl, pxSize, worldSize) {
+    if (frame && url === embedUrl) {
+      // уже загружен (или был виден, а вы отошли к краю): играет дальше, но слой спрятан
+      target = mesh;
+      if (parked) { parked = false; post('playVideo'); }
+    } else show(mesh, embedUrl, pxSize, worldSize);
+    pre = true;
+    dom.style.display = 'none';
   }
 
   /** Пауза без закрытия: iframe остаётся, слой спрятан */
@@ -50,7 +62,7 @@ export function createScreenVideo(THREE, canvas) {
   }
 
   function hide() {
-    parked = false;
+    parked = false; pre = false;
     if (!target && !frame) return;
     target = null;
     if (box) box.remove();
@@ -59,7 +71,7 @@ export function createScreenVideo(THREE, canvas) {
   }
 
   function render(camera) {
-    if (!target || !frame || parked) return;
+    if (!target || !frame || parked || pre) return;
     const w = dom.clientWidth, h = dom.clientHeight;
     const fov = camera.projectionMatrix.elements[5] * h / 2;
     dom.style.perspective = `${fov}px`;
@@ -78,5 +90,5 @@ export function createScreenVideo(THREE, canvas) {
     if (frame && frame.contentWindow) frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
   }
 
-  return { show, hide, park, render, post, get on() { return !!target && !parked; }, get parked() { return parked; } };
+  return { show, hide, park, preload, render, post, get on() { return !!target && !parked && !pre; }, get parked() { return parked; }, get loading() { return pre; } };
 }
