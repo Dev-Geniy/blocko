@@ -1604,6 +1604,7 @@ function cabinetHtml(v) {
     ${row('Отделка стены', CabK.MATERIALS, 'mat')}
     ${row('Мебель', CabK.SETS, 'set')}
     ${row('Картина', CabK.PICTURES.filter((p) => p.id !== 'own'), 'pic')}
+    ${v.pic === 'photo' ? '<button type="button" data-act="reroll" class="mt-2 h-9 px-3 rounded-lg text-sm bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center gap-1.5"><i data-lucide="shuffle" class="w-4 h-4"></i><span>Другое фото</span></button>' : ''}
     <div class="mt-2 flex items-center gap-2"><label class="h-9 px-3 rounded-lg text-sm cursor-pointer flex items-center gap-1.5 ${v.pic === 'own' ? 'bg-blue-600 text-white' : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700'}"><i data-lucide="image-plus" class="w-4 h-4"></i><span>${v.pic === 'own' ? 'Своя картинка' : 'Загрузить свою'}</span><input id="cabPicFile" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" /></label>
     <span id="cabPicErr" class="text-xs text-red-500"></span></div>
     ${clocksHtml(v.clocks || [])}`;
@@ -1669,6 +1670,12 @@ function openCabinetSetup() {
         clocks.push({ tz: next, style: clocks.length ? clocks[clocks.length - 1].style : 'classic' });
       } else clocks.splice(Number(del.dataset.clkDel), 1);
       draft.look = CabK.normCabinet({ ...draft.look, clocks });
+      redraw();
+      return;
+    }
+    // случайное фото: «Другое фото» — новый seed
+    if (ev.target.closest('[data-act="reroll"]')) {
+      draft.look = CabK.normCabinet({ ...draft.look, pic: 'photo', picSeed: Math.random().toString(36).slice(2, 12) });
       redraw();
       return;
     }
@@ -1954,7 +1961,7 @@ function buildOffice() {
   // кабинетов столько, сколько мест: не помещаются — этаж становится больше
   // здание снаружи — по размеру этажа: башня растёт вместе с командой, этаж не свисает над нижними этажами
   { const pl = Office.officePlan(S.seats); world.resizeTower(pl.W, pl.D); }
-  S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower });
+  S.office = buildRoom(scene, world.walls, floorIdxOf(S.boardId), { name, seats: S.seats, theme: 'light', tower, seed: S.boardId || 'demo' });
   S.myDesk = null;
   updateCabins();
   paintPlates();

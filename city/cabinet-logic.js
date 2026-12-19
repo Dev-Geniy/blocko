@@ -105,6 +105,8 @@
     { id: 'dark', name: 'Тёмный', desk: 0x27272a, chair: 0x52525b, accent: 0x7c3aed },
   ];
   const PICTURES = [
+    // случайное фото (как случайный фон доски): у каждого кабинета своё; «Другое фото» — новый seed
+    { id: 'photo', name: 'Случайное фото', colors: [0xe0f2fe, 0x0f766e, 0xfef3c7] },
     { id: 'sea', name: 'Море', colors: [0x7dd3fc, 0x0369a1, 0xfde68a] },
     { id: 'mountains', name: 'Горы', colors: [0xbae6fd, 0x475569, 0xf8fafc] },
     { id: 'forest', name: 'Лес', colors: [0xd9f99d, 0x166534, 0x365314] },
@@ -193,7 +195,10 @@
   function ymd(t) { const d = new Date(t); return [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()]; }
   const DEF_CLOCKS = [{ tz: 'local', style: 'classic' }];
 
-  const DEF = { light: 'day', bright: 3, wall: 'white', mat: 'plain', set: 'classic', pic: 'sea', picData: '', clocks: DEF_CLOCKS };
+  const DEF = { light: 'day', bright: 3, wall: 'white', mat: 'plain', set: 'classic', pic: 'photo', picData: '', picSeed: '', clocks: DEF_CLOCKS };
+  const SEED_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  /** Случайное фото для картины: по seed всегда одно и то же (у всех коллег), разные seed — разные фото */
+  const photoUrl = (seed) => `https://picsum.photos/seed/${encodeURIComponent(String(seed || 'blocko'))}/480/320`;
   const PIC_MAX = 200000;
   const PIC_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -212,8 +217,10 @@
       set: pick(SETS, r.set, DEF.set),
       pic: pick(PICTURES, r.pic, DEF.pic),
       picData: '',
+      picSeed: '',
       clocks: normClocks(r.clocks),
     };
+    if (out.pic === 'photo' && typeof r.picSeed === 'string' && SEED_RE.test(r.picSeed)) out.picSeed = r.picSeed;
     if (out.pic === 'own') {
       const data = typeof r.picData === 'string' ? r.picData : '';
       if (data.length <= PIC_MAX && PIC_RE.test(data)) out.picData = data;
@@ -228,6 +235,6 @@
     return { color: l.color, intensity: 0.25 + c.bright * 0.17 };
   }
 
-  return { stickersOf, calendarFace, tasksFace, clockFace, LIGHTS, WALLS, MATERIALS, SETS, PICTURES, DEF, PIC_MAX, normCabinet, lightOf,
+  return { stickersOf, calendarFace, tasksFace, clockFace, LIGHTS, WALLS, MATERIALS, SETS, PICTURES, DEF, PIC_MAX, normCabinet, lightOf, photoUrl,
     CLOCK_STYLES, CLOCKS_MAX, ZONES, zoneCity, worldFace, deviceTz };
 });

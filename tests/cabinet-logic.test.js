@@ -57,7 +57,13 @@ test('часы рабочего дня: время, а под ним — ско�
 test('«Обустроить кабинет»: только из списка, чужое — по умолчанию, картинка своя — до 200 КБ', () => {
   assert.deepStrictEqual(C.normCabinet(null), C.DEF);
   const ok = C.normCabinet({ light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', extra: 1 });
-  assert.deepStrictEqual(ok, { light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', picData: '', clocks: [{ tz: 'local', style: 'classic' }] });
+  assert.deepStrictEqual(ok, { light: 'cool', bright: 5, wall: 'sage', mat: 'wood', set: 'loft', pic: 'sea', picData: '', picSeed: '', clocks: [{ tz: 'local', style: 'classic' }] });
+  // случайное фото: seed сохраняется только у него и только безопасный
+  assert.equal(C.DEF.pic, 'photo');
+  assert.equal(C.normCabinet({ pic: 'photo', picSeed: 'b1-3-k9' }).picSeed, 'b1-3-k9');
+  assert.equal(C.normCabinet({ pic: 'photo', picSeed: '../evil?x=1' }).picSeed, '');
+  assert.equal(C.normCabinet({ pic: 'sea', picSeed: 'abc' }).picSeed, '');
+  assert.equal(C.photoUrl('b1-3'), 'https://picsum.photos/seed/b1-3/480/320');
   const bad = C.normCabinet({ light: 'disco', bright: 'много', wall: '#f00', mat: 'gold', set: 'x', pic: 'http://evil' });
   assert.deepStrictEqual(bad, C.DEF);
   assert.equal(C.normCabinet({ bright: 0 }).bright, 1);

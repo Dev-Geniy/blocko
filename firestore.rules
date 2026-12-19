@@ -251,14 +251,15 @@ service cloud.firestore {
             && (l.size() < 3 || clockOk(l[2]));
         }
         function cabinetOk(d) {
-          return d.keys().hasOnly(['light', 'bright', 'wall', 'mat', 'set', 'pic', 'picData', 'clocks', 'updatedAt'])
+          return d.keys().hasOnly(['light', 'bright', 'wall', 'mat', 'set', 'pic', 'picData', 'picSeed', 'clocks', 'updatedAt'])
             && (!('clocks' in d) || clocksOk(d.clocks))
             && d.get('light', 'day') in ['warm', 'day', 'cool']
             && d.get('bright', 3) is int && d.get('bright', 3) >= 1 && d.get('bright', 3) <= 5
             && d.get('wall', 'white') in ['white', 'sand', 'sage', 'sky', 'graphite']
             && d.get('mat', 'plain') in ['plain', 'wood', 'brick', 'concrete']
             && d.get('set', 'classic') in ['classic', 'loft', 'scandi', 'dark']
-            && d.get('pic', 'sea') in ['sea', 'mountains', 'forest', 'city', 'abstract', 'own']
+            && d.get('pic', 'sea') in ['photo', 'sea', 'mountains', 'forest', 'city', 'abstract', 'own']
+            && d.get('picSeed', '') is string && d.get('picSeed', '').matches('[A-Za-z0-9_-]{0,64}')
             && d.get('picData', '') is string && d.get('picData', '').size() <= 200000
             && (d.get('picData', '') == '' || d.get('picData', '').matches('data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+'))
             && d.get('updatedAt', 0) is number;
