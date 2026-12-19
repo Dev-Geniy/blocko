@@ -65,11 +65,14 @@ test('tools/list: все инструменты с пометками', async ()
   const { access_token: tk } = await connect(t);
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
-  assert.deepEqual(names, ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client'].sort());
+  assert.equal(new Set(names).size, names.length, 'имена не повторяются');
+  for (const n of ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client', 'list_crm_clients', 'get_crm_client', 'update_crm_client', 'add_crm_note', 'delete_crm_client', 'crm_summary', 'get_crm_lead_form', 'set_crm_lead_form', 'get_crm_webhook', 'set_crm_webhook', 'read_chat', 'send_chat_message', 'delete_chat_message']) {
+    assert.ok(names.includes(n), n);
+  }
   for (const x of tools) {
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
-    assert.equal(x.annotations.destructiveHint, false);
+    assert.equal(x.annotations.destructiveHint, x.name.startsWith('delete_'), x.name);
     assert.ok(x.title && x.description);
   }
   assert.equal(tools.find((x) => x.name === 'get_board').annotations.readOnlyHint, true);

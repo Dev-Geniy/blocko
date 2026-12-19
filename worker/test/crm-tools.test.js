@@ -127,3 +127,88 @@ test('add_crm_client: права и проверки', async () => {
   t.g.put('billing/u1', { status: 'readonly' });
   assert.match((await tool(t, tk, 'add_crm_client', { board_id: B, crm_id: C, name: 'Z' })).text, /только для чтения/);
 });
+
+// ---------- изменение клиента, история, сводка, заявки, вебхук ----------
+test('update_crm_client: поля, этап с историей и вебхуком, следующий шаг', async () => {
+  const { t, got } = crmSetup();
+  t.g.put(`crm_hooks/${B}__${C}`, { boardId: B, crmId: C, url: HOOK, secret: 'whsec_x', sent: 0 });
+  t.g.put(`crm_hook_marks/${B}__${C}__cl_old`, { crm: `${B}__${C}`, stage: 'st_talk' });
+  const { access_token: tk } = await connect(t, 'u1');
+  const r = await tool(t, tk, 'update_crm_client', {
+    board_id: B, crm_id: C, client_id: 'cl_old', amount: 1200, stage: 'Успех', next_step: 'Отправить договор', next_step_at: '2026-12-21T15:00',
+  });
+  assert.equal(r.isError, false, r.text);
+  const doc = t.g.read(`boards/${B}/crms/${C}/clients/cl_old`);
+  assert.equal(doc.amount, 1200);
+  assert.equal(doc.stage, 'st_won');
+  assert.ok(doc.closedAt > 0);
+  assert.equal(doc.nextStep.text, 'Отправить договор');
+  assert.equal(new Date(doc.nextStep.at).toISOString(), '2026-12-21T13:00:00.000Z');
+  const ev = t.g.paths().filter((p) => p.startsWith(`boards/${B}/crms/${C}/clients/cl_old/events/`)).map((p) => t.g.read(p));
+  assert.deepEqual(ev.map((e) => e.type), ['stage']);
+  assert.equal(ev[0].from, 'st_talk');
+  assert.equal(got.length, 1);
+
+  // шаг выполнен: уходит в историю
+  const done = await tool(t, tk, 'update_crm_client', { board_id: B, crm_id: C, client_id: 'cl_old', next_step: '' });
+  assert.equal(done.isError, false, done.text);
+  assert.equal(t.g.read(`boards/${B}/crms/${C}/clients/cl_old`).nextStep, null);
+  const ev2 = t.g.paths().filter((p) => p.startsWith(`boards/${B}/crms/${C}/clients/cl_old/events/`)).map((p) => t.g.read(p));
+  assert.ok(ev2.some((e) => e.type === 'step' && e.text === 'Отправить договор'));
+});
+
+test('update_crm_client: «только свои» не меняет чужих и не передаёт клиента; «просмотр» не меняет', async () => {
+  const { t } = crmSetup();
+  const { access_token: tk2 } = await connect(t, 'u2');
+  assert.match((await tool(t, tk2, 'update_crm_client', { board_id: B, crm_id: C, client_id: 'cl_old', name: 'X' })).text, /не найден/);
+  assert.match((await tool(t, tk2, 'update_crm_client', { board_id: B, crm_id: C, client_id: 'cl_m', owner: 'Анна' })).text, /только свои/);
+  const ok = await tool(t, tk2, 'update_crm_client', { board_id: B, crm_id: C, client_id: 'cl_m', company: 'Кафе 2' });
+  assert.equal(ok.isError, false, ok.text);
+  const { access_token: tk3 } = await connect(t, 'u3');
+  assert.match((await tool(t, tk3, 'update_crm_client', { board_id: B, crm_id: C, client_id: 'cl_m', name: 'Y' })).text, /просмотр/);
+});
+
+test('add_crm_note, get_crm_client, list_crm_clients, crm_summary, delete_crm_client', async () => {
+  const { t } = crmSetup();
+  const { access_token: tk } = await connect(t, 'u1');
+  assert.equal((await tool(t, tk, 'add_crm_note', { board_id: B, crm_id: C, client_id: 'cl_old', type: 'call', text: 'Перезвонить в пятницу' })).isError, false);
+  const g = await tool(t, tk, 'get_crm_client', { board_id: B, crm_id: C, client_id: 'cl_old' });
+  assert.equal(g.isError, false, g.text);
+  assert.equal(g.data.history[0].type, 'call');
+  assert.equal(g.data.history[0].by, 'Анна');
+
+  const now = Date.now();
+  t.g.put(`boards/${B}/crms/${C}/clients/cl_new`, { name: 'Свежая заявка', source: 'Сайт', stage: 'st_new', ownerId: 'u1', createdAt: now - 3600e3, amount: 300 });
+  t.g.put(`boards/${B}/crms/${C}/clients/cl_late`, { name: 'Просрочка', stage: 'st_talk', ownerId: 'u1', createdAt: now - 40 * 864e5, nextStep: { text: 'Позвонить', at: now - 864e5 } });
+  const fresh = await tool(t, tk, 'list_crm_clients', { board_id: B, crm_id: C, created_days: 2, source: 'сайт' });
+  assert.deepEqual(fresh.data.clients.map((c) => c.id), ['cl_new']);
+  const late = await tool(t, tk, 'list_crm_clients', { board_id: B, crm_id: C, overdue_step: true });
+  assert.deepEqual(late.data.clients.map((c) => c.id), ['cl_late']);
+  const sum = await tool(t, tk, 'crm_summary', { board_id: B, crm_id: C });
+  assert.equal(sum.data.total_clients, 4);
+  assert.equal(sum.data.overdue_steps, 1);
+  assert.equal(sum.data.stages[0].amount, 300);
+
+  assert.match((await tool(t, tk, 'delete_crm_client', { board_id: B, crm_id: C, client_id: 'cl_old', confirm_name: 'Не он' })).text, /не совпадает/);
+  const del = await tool(t, tk, 'delete_crm_client', { board_id: B, crm_id: C, client_id: 'cl_old', confirm_name: 'олег' });
+  assert.equal(del.isError, false, del.text);
+  assert.equal(t.g.paths().some((p) => p.startsWith(`boards/${B}/crms/${C}/clients/cl_old`)), false);
+});
+
+test('приём заявок и вебхук через Claude: только администратор CRM', async () => {
+  const { t } = crmSetup();
+  const { access_token: tk } = await connect(t, 'u1');
+  const on = await tool(t, tk, 'set_crm_lead_form', { board_id: B, crm_id: C, enabled: true, stage: 'Переговоры', source: 'Сайт' });
+  assert.equal(on.isError, false, on.text);
+  assert.equal(on.data.enabled, true);
+  assert.match(on.data.url, /\/lead\//);
+  assert.equal(on.data.rules.stage, 'st_talk');
+  const read = await tool(t, tk, 'get_crm_lead_form', { board_id: B, crm_id: C });
+  assert.equal(read.data.url, on.data.url);
+  const { access_token: tk2 } = await connect(t, 'u2');
+  assert.equal((await tool(t, tk2, 'get_crm_lead_form', { board_id: B, crm_id: C })).isError, true);
+
+  const hook = await tool(t, tk, 'set_crm_webhook', { board_id: B, crm_id: C, url: HOOK, test: true });
+  assert.equal(hook.isError, false, hook.text);
+  assert.equal(hook.data.test.ok, true);
+});
