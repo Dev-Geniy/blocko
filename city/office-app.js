@@ -2928,23 +2928,30 @@ function updateScreenVideo() {
   slideVideo(PLASMA, 'boss', r && r.plasmaMesh, S.zone === 'c0', r && r.plasmaPx, r && r.plasmaSize);
   // релакс-экран: играет, пока герой в чилл-зоне
   const rc = relaxCfg();
-  const rNear = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && r.chillAt(S.pos.x, S.pos.z) > 0 && !S.atPc && !S.editing && !document.hidden && !fullHides('chill')
-    && Math.hypot(S.pos.x - r.relaxSpot.x, S.pos.z - r.relaxSpot.z) < 16);
+  // в чилл-зоне костёр горит с любого места зоны; на подходе (за 12 м) ролик уже грузится, чтобы горел, когда вы войдёте
+  const rBase = !!(r && r.relaxMesh && rc.video && S.room === r && r.chillAt && !S.atPc && !S.editing && !document.hidden && !fullHides('chill'));
+  const rNear = rBase && r.chillAt(S.pos.x, S.pos.z) > 0;
+  const rSoon = rBase && !rNear && r.chillAt(S.pos.x, S.pos.z, 12) > 0;
   // на экране партия: видео на паузе и спрятано, вернулись к видео — играет дальше
-  const rOn = rNear && chillSlideNow().id === 'video';
+  const rVideo = chillSlideNow().id === 'video';
+  const rOn = rNear && rVideo;
   const rSound = rOn && chillVideoSound();
   S.relaxSound = rSound;
+  // ссылка одна и та же (без звука), звук включается командой плееру — иначе ролик грузился бы заново
+  const rUrl = rc.video ? Dr().ytEmbed(rc.video) + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}` : '';
   if (rOn) {
-    const url = Dr().ytEmbed(rc.video).replace('mute=1', rSound ? 'mute=0' : 'mute=1') + `&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-    RELAX.show(r.relaxMesh, url, r.relaxPx, r.relaxSize); RELAX.render(camera);
+    RELAX.show(r.relaxMesh, rUrl, r.relaxPx, r.relaxSize); RELAX.render(camera);
     // громкость — по тому, насколько вы в чилл-зоне: у края тише, как и музыка
     if (rSound) {
       const vol = Math.round(100 * Math.min(1, r.chillAt(S.pos.x, S.pos.z)));
       const t = performance.now();
       if (vol !== S.relaxVol || t - (S.relaxVolAt || 0) > 3000) { S.relaxVol = vol; S.relaxVolAt = t; RELAX.post('unMute'); RELAX.post('setVolume', [vol]); }
-    } else S.relaxVol = -1;
-  } else if (RELAX.on && rNear) RELAX.park();
-  else if (!rNear && (RELAX.on || RELAX.parked)) RELAX.hide();
+    } else if (S.relaxVol !== -1) { S.relaxVol = -1; RELAX.post('mute'); }
+  } else if (rSoon && rVideo) {
+    if (S.relaxVol !== -1) { S.relaxVol = -1; RELAX.post('mute'); }
+    RELAX.preload(r.relaxMesh, rUrl, r.relaxPx, r.relaxSize);
+  } else if (RELAX.on && (rNear || rSoon)) RELAX.park();
+  else if (!rNear && !rSoon && (RELAX.on || RELAX.parked || RELAX.loading)) { RELAX.hide(); S.relaxVol = -1; }
   if (r && r.slides && r.relaxHole !== rOn) { r.relaxHole = rOn; r.slides.chill.hole(rOn); }
 }
 async function saveScreen(cfg, which = 'hall') {

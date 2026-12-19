@@ -1716,7 +1716,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
 
   return {
     setZone, zoneOf: (sx, sz) => Office.zoneOf(plan, sx - x, sz - z),
-    chillAt: (sx, sz) => Office.chillLevel(plan, sx - x, sz - z),
+    chillAt: (sx, sz, fade) => Office.chillLevel(plan, sx - x, sz - z, fade), // fade — за сколько метров до зоны уже «рядом»
     doorSpots: cabDoors.map((dd) => ({ i: dd.i, x: x + (dd.axis === 'x' ? dd.cx : dd.c.door.x), z: z + dd.cz })),
     slides: SL, screenMesh: screen,
     setShow, showRooms: () => Object.keys(showScr),
