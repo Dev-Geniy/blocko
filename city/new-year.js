@@ -98,16 +98,8 @@ function firRadius(tiers, y) {
   return best;
 }
 
-/**
- * opts: plazaTrees — [{ g, x, z, s, wall }] (обычные деревья площади), cityCrowns — InstancedMesh крон в городе,
- * walls — столкновения, tower — бизнес-центр (W, D, levels(), group, plane), plaza — половина стороны площади.
- */
-export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza }) {
-  let built = false, on = false, layoutKey = '';
-  const root = new THREE.Group(); root.visible = false; scene.add(root); // двор: виден и с улицы, и из окон
-  let yard = null, building = null; // перестраиваются, если здание выросло
-  let cityFirs = null, plazaFirs = null;
-  const ownWalls = [];
+/** Общие материалы и сборщики (огоньки, шары, подарки) — для двора и для офиса внутри */
+function makeKit(plane) {
   const geos = [], mats = [];
   const keep = (x) => { if (x.isBufferGeometry) geos.push(x); else mats.push(x); return x; };
 
@@ -115,8 +107,8 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
   const bulbGeo = keep(new THREE.SphereGeometry(1, 6, 4));
   const bulbA = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   const bulbB = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-  const bulbAc = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, clippingPlanes: [tower.plane] }));
-  const bulbBc = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, clippingPlanes: [tower.plane] }));
+  const bulbAc = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, clippingPlanes: plane ? [plane] : null }));
+  const bulbBc = keep(new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, clippingPlanes: plane ? [plane] : null }));
   const ballGeo = keep(new THREE.SphereGeometry(1, 10, 7));
   const ballMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.22 }));
   const firMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.92, flatShading: true }));
@@ -124,7 +116,6 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
   const giftMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 }));
   const ribbonMat = keep(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.35 }));
   const starMat = keep(new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xffc94a, emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.25 }));
-  let light = null, starGlow = null;
 
   /** Огоньки: list — [{x,y,z,r,c}] → две InstancedMesh (мигают по очереди) */
   function bulbs(parent, list, clip) {
@@ -235,6 +226,23 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     }
     return out;
   };
+
+  return { keep, bulbGeo, bulbA, bulbB, bulbAc, bulbBc, ballGeo, ballMat, firMat, boxGeo, giftMat, ribbonMat, starMat, bulbs, balls, gifts, giftMeshes, rnd, pick, WRAPS, giftPile };
+}
+
+/**
+ * opts: plazaTrees — [{ g, x, z, s, wall }] (обычные деревья площади), cityCrowns — InstancedMesh крон в городе,
+ * walls — столкновения, tower — бизнес-центр (W, D, levels(), group, plane), plaza — половина стороны площади.
+ */
+export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza }) {
+  let built = false, on = false, layoutKey = '';
+  const root = new THREE.Group(); root.visible = false; scene.add(root); // двор: виден и с улицы, и из окон
+  let yard = null, building = null; // перестраиваются, если здание выросло
+  let cityFirs = null, plazaFirs = null;
+  const ownWalls = [];
+  const K = makeKit(tower.plane);
+  const { keep, bulbGeo, bulbA, bulbB, bulbAc, bulbBc, ballGeo, ballMat, firMat, boxGeo, ribbonMat, starMat, bulbs, balls, gifts, giftMeshes, rnd, pick, WRAPS, giftPile } = K;
+  let light = null, starGlow = null;
 
   /** Снеговик: три кома, глаза, морковка, шарф и шляпа */
   function snowman(x, z, rot) {
@@ -552,4 +560,72 @@ export function makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza
     if (light) light.intensity = 55 * nb;
   }
   return { setOn, update, isOn: () => on, giftHits: () => (on ? giftMeshes : []) };
+}
+
+/**
+ * Новый год внутри офиса, легко и без перегруза: ёлочка в центре свободной зоны (игрушки, бусы, огоньки, звезда,
+ * подарки на красной юбке), гирлянда над стеной команды, венок у лифта. Координаты — внутри этажа (группа этажа).
+ * tree — центр ёлки; teamWall — { x1, x2, z } стена команды; lift — { x, z } край дверей лифта (двери смотрят на +x).
+ * Возвращает group, rects (столкновения: ствол и подарки) и update(night, t) — огоньки мигают.
+ */
+export function makeOfficeNewYear({ tree, teamWall, lift }) {
+  const K = makeKit(null);
+  const { keep, bulbA, bulbB, firMat, starMat, bulbs, balls, gifts, rnd, pick, giftPile } = K;
+  const g = new THREE.Group();
+  const H = 3.4, { x, z } = tree;
+  const fir = new THREE.Mesh(keep(firGeo(FIR, { seg: 9, paws: true, trunkR: 0.03 })), firMat);
+  fir.scale.setScalar(H); fir.position.set(x, 0.03, z); fir.castShadow = true; g.add(fir);
+  // юбка под ёлкой: красный бархат с белой каймой
+  const skirt = new THREE.Mesh(keep(new THREE.CylinderGeometry(1.85, 1.9, 0.05, 36)), keep(mat(0x9f1239, { roughness: 0.9 })));
+  skirt.position.set(x, 0.045, z); skirt.receiveShadow = true; g.add(skirt);
+  const trim = new THREE.Mesh(keep(new THREE.TorusGeometry(1.87, 0.06, 6, 40)), keep(mat(0xf8fafc, { roughness: 1 })));
+  trim.rotation.x = Math.PI / 2; trim.position.set(x, 0.07, z); g.add(trim);
+  const orn = [];
+  for (let q = 0; q < 42; q++) { const p = onFir(FIR, rnd, 1.0); orn.push({ x: x + p.x * H, y: p.y * H, z: z + p.z * H, r: 0.07 + rnd() * 0.05, c: pick(BALLS) }); }
+  for (let k = 0; k < 90; k++) {
+    const t = k / 90, y = 0.2 + t * 0.7, r = firRadius(FIR, y);
+    if (r > 0.01) { const a = -t * Math.PI * 2 * 4 + 1; orn.push({ x: x + Math.cos(a) * r * H, y: y * H - 0.05, z: z + Math.sin(a) * r * H, r: 0.03, c: 0xf6c453 }); }
+  }
+  balls(g, orn);
+  const lights = [];
+  for (let k = 0; k < 120; k++) {
+    const t = k / 120, y = 0.18 + t * 0.74, r = firRadius(FIR, y) * 1.04;
+    if (r > 0.01) { const a = t * Math.PI * 2 * 5; lights.push({ x: x + Math.cos(a) * r * H, y: y * H, z: z + Math.sin(a) * r * H, r: 0.035, c: k % 6 === 2 ? 0xff6b6b : WARM }); }
+  }
+  bulbs(g, lights, false);
+  const shape = new THREE.Shape();
+  for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 0.1 : 0.26; if (k) shape.lineTo(Math.cos(a) * r, Math.sin(a) * r); else shape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const starGeo = keep(new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 }));
+  starGeo.translate(0, 0, -0.025);
+  for (const ry of [0, Math.PI / 2]) { const s = new THREE.Mesh(starGeo, starMat); s.position.set(x, H + 0.18, z); s.rotation.y = ry; g.add(s); }
+  // подарки вокруг, за краем веток
+  const list = giftPile(x, z, 7, 1.35, 1.7, 0.42, 0.7);
+  gifts(g, list);
+  const rects = [{ x, z, w: 0.6, d: 0.6 }, ...list.map((p) => ({ x: p.x, z: p.z, w: p.w * 0.9, d: p.w * 0.9 }))];
+  // гирлянда над стеной команды, со стороны лифта: провисает между креплениями
+  if (teamWall) {
+    const tw = teamWall, len = tw.x2 - tw.x1, cnt = Math.max(8, Math.round(len / 0.35)), line = [];
+    for (let k = 0; k <= cnt; k++) { const t = k / cnt, f = ((t * len) / 2.4) % 1; line.push({ x: tw.x1 + 0.2 + (len - 0.4) * t, y: 3.0 - 0.22 * Math.sin(Math.PI * f), z: tw.z - 0.2, r: 0.04, c: k % 5 === 2 ? 0xff6b6b : WARM }); }
+    bulbs(g, line, false);
+  }
+  // венок рядом с дверями лифта
+  if (lift) {
+    const wz = lift.z - 1.75, wy = 1.95, wx = lift.x + 0.1;
+    const ring = new THREE.Mesh(keep(new THREE.TorusGeometry(0.36, 0.12, 7, 18)), keep(new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.9, flatShading: true })));
+    ring.rotation.y = Math.PI / 2; ring.position.set(wx, wy, wz); g.add(ring);
+    const bow = keep(new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 }));
+    const box = keep(new THREE.BoxGeometry(1, 1, 1));
+    for (const s of [-1, 1]) { const b = new THREE.Mesh(box, bow); b.scale.set(0.05, 0.13, 0.2); b.position.set(wx + 0.1, wy - 0.42, wz + s * 0.11); b.rotation.x = s * 0.45; g.add(b); }
+    const wl = [];
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; wl.push({ x: wx + 0.11, y: wy + Math.sin(a) * 0.36, z: wz + Math.cos(a) * 0.36, r: 0.028 }); }
+    bulbs(g, wl, false);
+  }
+  function update(night, t) {
+    const nb = Math.max(0, Math.min(1, (night - 0.35) / 0.4));
+    const base = 0.75 + 0.25 * nb;
+    bulbA.color.setScalar(base * (0.82 + 0.18 * Math.sin(t * 2.1)));
+    bulbB.color.setScalar(base * (0.82 + 0.18 * Math.sin(t * 2.1 + Math.PI)));
+    starMat.emissiveIntensity = 0.5 + 0.8 * nb;
+  }
+  return { group: g, rects, update, giftMeshes: K.giftMeshes };
 }

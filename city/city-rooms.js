@@ -3,6 +3,7 @@
 // Только картинка и геометрия; кто где сидит, решает office-app.js.
 import { THREE, mat, texMat, box, softBlock, block, textPlane, disposeGroup, colorOf } from './city-kit.js';
 import * as F from './city-furniture.js';
+import { makeOfficeNewYear } from './new-year.js';
 
 const Office = window.BlockoCityOffice;
 const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
@@ -174,6 +175,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   g.position.set(x, y, z);
   g.visible = false;
   const mine = [];
+  let nyDecor = null; // новогоднее оформление внутри, строится в сезон
   const textures = [];
   const wall = (cx, cz, w, d, tall) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; if (tall) r.tall = true; walls.push(r); mine.push(r); };
   // кресла, диваны и пуфы: сквозь них пройти можно (на них садятся), но GPS ведёт мимо
@@ -1918,6 +1920,25 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     // вещи на стене кабинетов: что нажали (raycast) и чем их заполнить
     wallHits, setMine, drawMine, tickWall, setPicture, setLook,
     setVisible(on) { g.visible = !!on; },
+    /** Новый год внутри: ёлочка в центре свободной зоны, гирлянда над стеной команды, венок у лифта (строится только в сезон) */
+    setNewYear(on) {
+      on = !!on;
+      if (on && !nyDecor) {
+        const wk = plan.work;
+        nyDecor = makeOfficeNewYear({ tree: { x: (wk.x1 + wk.x2) / 2, z: (wk.z1 + wk.z2) / 2 }, teamWall: plan.teamWall, lift: { x: core.x2, z: core.cz } });
+        g.add(nyDecor.group);
+        nyDecor.walls = nyDecor.rects.map((r) => ({ x1: x + r.x - r.w / 2, z1: z + r.z - r.d / 2, x2: x + r.x + r.w / 2, z2: z + r.z + r.d / 2, lv: level, room: idx }));
+      }
+      if (!nyDecor || nyDecor.on === on) return;
+      nyDecor.on = on;
+      nyDecor.group.visible = on;
+      // столкновения и GPS: ёлку и подарки обходят, только пока они стоят
+      for (const r of nyDecor.walls) {
+        if (on) { walls.push(r); mine.push(r); } else { for (const list of [walls, mine]) { const i = list.indexOf(r); if (i >= 0) list.splice(i, 1); } }
+      }
+    },
+    newYearTick(night, t) { if (nyDecor && nyDecor.on) nyDecor.update(night, t); },
+    newYearGifts: () => (nyDecor && nyDecor.on ? nyDecor.giftMeshes : []),
     dispose() {
       scene.remove(g);
       disposeGroup(g);
