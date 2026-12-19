@@ -15,6 +15,8 @@
 
   // Шаги обучения. el — что подсветить (первый видимый из списка), fallback — если основного нет.
   // Шаг, для которого на экране ничего не нашлось, пропускается (кроме шагов без el).
+  // lazy — элемент может появиться позже старта обучения (лента Claude ждёт ответа сервера):
+  // такой шаг проверяется, когда до него дошли, и пропускается, только если элемента так и нет.
   const TOURS = {
     home: [
       { title: 'Добро пожаловать в Blocko', text: 'Покажем главное за минуту. Листайте кнопкой «Далее» или стрелками, Esc — закрыть.' },
@@ -40,7 +42,8 @@
       { el: ['#shareMenuWrapper', '#bmMenu'], title: 'Пригласите команду', text: 'Скопируйте ссылку и отправьте коллеге: редактор меняет задачи, зритель только смотрит и пишет в чат — бесплатно. На телефоне ссылка — в меню «Ещё».' },
       { el: ['#btnChat', '#bmChat'], title: 'Чат проекта', text: 'Обсуждайте работу прямо на доске — всё в одном месте, без лишних мессенджеров.' },
       { el: ['[onclick="toggleArchive()"]', '#bmMenu'], title: 'Архив и настройки', text: 'Выполненное убирайте в архив — оттуда задачу можно вернуть. В настройках проекта: фон, теги и доступ. На телефоне всё это в меню «Ещё».' },
-      { el: '#claudeBanner', title: 'Работайте с Claude', text: 'Подключите своего Claude, и он будет вести эту доску по вашим сообщениям: создавать задачи, менять сроки, переносить карточки. Подключение — в профиле на главной.' },
+      // Лента Claude внизу экрана (claude-banner.js): есть, пока Claude не подключён
+      { el: '#claudeBanner', lazy: true, title: 'Работайте с Claude', text: 'Лента внизу экрана — для Claude. Нажмите в ней «Подключить», и Claude будет вести эту доску по вашим сообщениям: создавать задачи, менять сроки, переносить карточки.' },
     ],
   };
 
@@ -260,12 +263,20 @@
   function show(i) {
     state.i = Math.max(0, Math.min(state.steps.length - 1, i));
     const step = state.steps[state.i];
+    if (step.lazy && step.el && !find(step)) {
+      state.steps.splice(state.i, 1);
+      if (!state.steps.length) return end();
+      return show(state.i);
+    }
     const last = state.i === state.steps.length - 1;
     const el = find(step);
     if (el) {
       // Подсвеченное должно быть видно целиком и не прятаться под карточкой с текстом
       const r = el.getBoundingClientRect();
-      const fits = r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 0 && r.right <= innerWidth;
+      // Лента Claude внизу (claude-banner.js) закрывает низ экрана — то, что под ней, считаем невидимым
+      const cb = document.getElementById('claudeBanner');
+      const cbTop = cb && !cb.contains(el) && Number(getComputedStyle(cb).opacity) > 0 ? cb.getBoundingClientRect().top : innerHeight;
+      const fits = r.top >= 8 && r.bottom <= Math.min(innerHeight, cbTop) - 8 && r.left >= 0 && r.right <= innerWidth;
       if (!fits) el.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center', inline: 'nearest' });
     }
     const next = h('button', { type: 'button', class: 'bw-primary', onclick: () => (last ? end() : show(state.i + 1)) }, last ? 'Готово' : 'Далее');
@@ -302,7 +313,7 @@
 
   function tour(name = isBoard ? 'board' : 'home') {
     if (state) return;
-    const steps = (TOURS[name] || []).filter((st) => !st.el || find(st)).map((st) => ({ ...st, text: st.text.replace('{n}', String((TOURS[name] || []).filter((x) => !x.el || find(x)).length - 1)) }));
+    const steps = (TOURS[name] || []).filter((st) => !st.el || st.lazy || find(st)).map((st) => ({ ...st, text: st.text.replace('{n}', String((TOURS[name] || []).filter((x) => !x.el || find(x)).length - 1)) }));
     if (!steps.length) return;
     state = { name, steps, i: 0, block: h('div', { class: 'bt-block' }), spot: h('div', { class: 'bt-spot' }), card: h('div', { class: 'bt-card', role: 'dialog', 'aria-label': 'Обучение' }) };
     // Клики внутри обучения не должны долетать до обработчиков страницы (закрытие панелей и т.п.)

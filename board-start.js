@@ -1,18 +1,18 @@
 // ==========================================
-// Старт новой доски (board.html): как приветственный экран в чат-приложениях
+// Старт новой доски (board.html): выбор шаблона на пустой доске
 //
-// Ряд 1 — шаблоны (кликабельные): нажали → контурный набросок колонок и
-// карточек → «Применить шаблон?» Применить / Отмена.
-// Ряд 2 — три шага (не кликабельные, мягкие рамки):
-//   1) Доска создана — крупная зелёная галочка;
-//   2) Выберите шаблон ↑ — после применения галочка, стрелка и ряд шаблонов исчезают;
-//   3) Пригласите команду — галочка, когда в проекте появился второй человек,
-//      затем конфетти, и весь ряд шагов убирается, освобождая место для работы.
+// Ряд шаблонов (кликабельные): нажали → контурный набросок колонок и
+// карточек → «Применить шаблон?» Применить / Отмена. Как только на доске
+// появились задачи (шаблон или свои), панель уходит.
+// Плашку «С чего начать» с тремя шагами (Доска создана / Шаблон выбран /
+// Пригласите команду) убрали 19.12.2026: она закрывала доску. Пригласить
+// команду — кнопка «Пригласить» в шапке; подсказка по ней (showInvite)
+// осталась для ссылки с главной board.html?b=…&invite=1.
 //
 // Показывается владельцу новой доски (создана за последние 14 дней),
-// один раз: выбор запоминается в браузере. Офлайн-доска — только шаблоны.
+// пока «×» не нажат: выбор запоминается в браузере. Офлайн-доска — тоже.
 // Зависит от глобальных boardData, columns, allCards, isLocalBoard, BOARD_ID,
-// currentUser, currentSpaceId, db, firebase, persist, render, fireConfetti
+// currentUser, currentSpaceId, db, firebase, persist, render
 // (объявлены в board.html) и от templates.js.
 // ==========================================
 (function (global) {
@@ -33,7 +33,6 @@
   const saveState = (patch) => { try { localStorage.setItem(key(), JSON.stringify({ ...readState(), ...patch })); } catch (e) {} };
 
   let panel = null;
-  let celebrated = false;
 
   function createdAtMs(b) {
     const c = b && b.createdAt;
@@ -62,40 +61,17 @@
   }
 
   // ---------- разметка ----------
-  const check = (size) => `<span class="bs-check ${size || ''}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
-
-  function stepCard(n, done, title, text, extra, action) {
-    const act = action && !done ? ` data-bs-${action} role="button" tabindex="0"` : '';
-    return `<div class="bs-step ${done ? 'is-done' : ''}${act ? ' is-action' : ''}"${act} aria-label="Шаг ${n}${done ? ': выполнен' : ''}">
-      <div class="bs-step-top">${done ? check('bs-check-lg') : `<span class="bs-num">${n}</span>`}${extra || ''}</div>
-      <b>${title}</b><p>${text}</p></div>`;
-  }
-
   function html(ctx) {
     const T = global.BlockoTemplates;
     const tplDone = !!ctx.st.template || ctx.cards > 0;
-    const teamDone = !ctx.local && ctx.members > 1;
-    const showTemplates = !tplDone && ctx.space === 'default' && T;
-    const showSteps = !ctx.local;
-    const tplRow = showTemplates ? `
-      <div class="bs-row-title"><span>Начните с шаблона</span><small>Нажмите — покажем, как будет выглядеть доска</small></div>
+    if (tplDone || ctx.space !== 'default' || !T) return '';
+    return `<div class="bs-head"><span class="bs-row-title"><span>Начните с шаблона</span><small>Нажмите — покажем, как будет выглядеть доска</small></span>
+        <button type="button" class="bs-x" data-bs-close title="Скрыть" aria-label="Скрыть подсказки">${'<i data-lucide="x" class="w-4 h-4"></i>'}</button></div>
       <div class="bs-tpls" role="list">
         ${T.list.map((t) => `<button type="button" role="listitem" class="bs-tpl" data-bs-tpl="${esc(t.id)}">
             <span class="bs-tpl-ic ${T.accent[t.accent] || ''}"><i data-lucide="${esc(t.icon)}" class="w-5 h-5"></i></span>
             <b>${esc(t.title)}</b><span>${esc(t.text)}</span></button>`).join('')}
-      </div>` : '';
-    const steps = showSteps ? `
-      <div class="bs-steps">
-        ${stepCard(1, true, 'Доска создана', 'Проект готов к работе. Колонки можно переименовать и добавить свои.')}
-        ${stepCard(2, tplDone, tplDone ? 'Шаблон выбран' : 'Выберите шаблон', tplDone ? 'Колонки и примеры задач на месте — замените их своими.' : 'Или добавьте первую задачу сами — кнопкой «+» в колонке.',
-          tplDone ? '' : '<span class="bs-arrow" aria-hidden="true"><i data-lucide="arrow-up" class="w-5 h-5"></i></span>')}
-        ${stepCard(3, teamDone, teamDone ? 'Команда в проекте' : 'Пригласите команду', teamDone ? 'Коллеги работают с вами в реальном времени.' : 'Нажмите сюда — покажем, где скопировать ссылку для коллег.',
-          teamDone ? '' : '<span class="bs-arrow bs-arrow-ur" aria-hidden="true"><i data-lucide="arrow-up-right" class="w-5 h-5"></i></span>', 'invite')}
-      </div>` : '';
-    if (!tplRow && !steps) return '';
-    return `<div class="bs-head"><span><b>С чего начать</b>${showSteps ? ' · три шага до работы с командой' : ''}</span>
-        <button type="button" class="bs-x" data-bs-close title="Скрыть" aria-label="Скрыть подсказки">${'<i data-lucide="x" class="w-4 h-4"></i>'}</button></div>
-      ${tplRow}${steps}`;
+      </div>`;
   }
 
   // ---------- место на экране ----------
@@ -108,8 +84,6 @@
   }
 
   function remove(animated) {
-    const share = document.getElementById('shareLinkContainer');
-    if (share) share.classList.remove('bs-pulse');
     if (!panel) return;
     const el = panel;
     panel = null;
@@ -121,22 +95,6 @@
   function update() {
     const ctx = context();
     if (!ctx || !ctx.isOwner || !ctx.fresh || ctx.st.closed || ctx.st.done) return remove(false);
-    const tplDone = !!ctx.st.template || ctx.cards > 0;
-    const teamDone = !ctx.local && ctx.members > 1;
-    // Офлайн-доска: только шаблоны, пока пусто
-    if (ctx.local && tplDone) return remove(false);
-    // Команда пришла — отмечаем шаг, празднуем и освобождаем место
-    if (teamDone && tplDone) {
-      if (!panel) { saveState({ done: true }); return; }
-      if (!celebrated) {
-        celebrated = true;
-        paint(ctx);
-        try { if (typeof global.fireConfetti === 'function') global.fireConfetti(); else if (global.confetti) global.confetti({ particleCount: 140, spread: 80, origin: { y: 0.3 }, disableForReducedMotion: true }); } catch (e) {}
-        saveState({ done: true });
-        setTimeout(() => remove(true), 2200);
-      }
-      return;
-    }
     paint(ctx);
   }
 
@@ -149,24 +107,18 @@
       panel = document.createElement('section');
       panel.id = 'boardStart';
       panel.className = 'bs-panel';
-      panel.setAttribute('aria-label', 'С чего начать');
+      panel.setAttribute('aria-label', 'Начните с шаблона');
       panel.addEventListener('click', onClick);
-      panel.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-bs-invite]')) { e.preventDefault(); showInvite(); } });
       h.appendChild(panel);
     }
-    // Пока доска пустая — по центру; когда шаблон выбран и ряд шаблонов ушёл, шаги опускаются вниз и не закрывают задачи
-    panel.classList.toggle('is-docked', !markup.includes('data-bs-tpl'));
     if (panel.dataset.sig !== markup) {
       panel.innerHTML = markup;
       panel.dataset.sig = markup;
       try { lucide.createIcons({ root: panel }); } catch (e) { try { lucide.createIcons(); } catch (e2) {} }
     }
-    const share = document.getElementById('shareLinkContainer');
-    if (share) share.classList.toggle('bs-pulse', !ctx.local && ctx.members <= 1 && (!!ctx.st.template || ctx.cards > 0));
   }
 
-  // «Пригласите команду»: открываем меню приглашения и подсвечиваем кнопки копирования ссылки
-  // «Пригласите команду» — три подсказки подряд:
+  // Подсказка «Пригласить» (ссылка с главной …&invite=1) — три подсказки подряд:
   // 1) кнопка «Пригласить»; 2) ссылка «Для редактора» — для коллег; 3) «Для зрителя» — для клиентов и наблюдателей
   function showInvite() {
     const W = global.BlockoWelcome;
@@ -175,7 +127,7 @@
       title: 'Ссылка скопирована',
       text: role === 'viewer'
         ? 'Отправьте её клиенту или наблюдателю. Он увидит доску и сможет писать в чат, но ничего не изменит.'
-        : 'Отправьте её коллеге в мессенджер. Когда он войдёт в проект, шаг «Пригласите команду» отметится сам.',
+        : 'Отправьте её коллеге в мессенджер. Открыв ссылку, коллега сразу появится в команде проекта.',
     });
     const roleOf = (t) => (/viewer/.test((t.closest('[onclick]') || t).getAttribute('onclick') || '') ? 'viewer' : 'editor');
     const desk = document.getElementById('shareMenuWrapper');
@@ -215,7 +167,6 @@
   }
 
   function onClick(e) {
-    if (e.target.closest('[data-bs-invite]')) { e.stopPropagation(); setTimeout(showInvite, 0); return; }
     if (e.target.closest('[data-bs-close]')) { saveState({ closed: true }); remove(true); return; }
     const t = e.target.closest('[data-bs-tpl]');
     if (t) preview(t.dataset.bsTpl);

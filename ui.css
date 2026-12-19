@@ -356,6 +356,8 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .bs-row-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; font-size: 14px; font-weight: 650; color: #18181b; }
 .dark .bs-row-title { color: #fafafa; }
 .bs-row-title small { font-size: 12px; font-weight: 500; color: #a1a1aa; }
+.bs-head .bs-row-title { margin-bottom: 0; }
+.bs-tpls:last-child { margin-bottom: 0; }
 .bs-tpls { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .bs-tpl { text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 14px; background: #fff; border: 1.5px solid #e4e4e7; color: #71717a; font-size: 12px; line-height: 1.35; cursor: pointer;
   transition: translate .18s var(--bl-ease, ease), scale .18s var(--bl-ease, ease), border-color .15s, box-shadow .2s; }
@@ -438,3 +440,28 @@ body.compact-mode .card-item { padding: 8px 10px !important; }
 .bl-sk { display: block; border-radius: 6px; background: linear-gradient(90deg, rgba(148,163,184,.12), rgba(148,163,184,.28), rgba(148,163,184,.12)); background-size: 200% 100%; animation: blSk 1.2s linear infinite; }
 @keyframes blSk { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .bl-sk { animation: none; } }
+
+/* =====================================================================
+   Простой режим доски (simple-mode.js): только колонки и задачи.
+   Прячем, но не удаляем: вкладки, журнал, массовый выбор, другие типы карточек,
+   обучения команды и кнопку созвона (если созвон уже идёт — кнопка остаётся, чтобы войти).
+   ===================================================================== */
+body.simple-mode #spacesSubHeaderWrapper,
+body.simple-mode #spacesVerticalSidebar,
+body.simple-mode #mobileSpacesToggle,
+body.simple-mode #headerWrapper button[onclick="toggleSpacesLayout()"],
+body.simple-mode #btnActivityLog,
+body.simple-mode #btnBulkSelect,
+body.simple-mode #btnBulkSelectMobile,
+body.simple-mode #btnTrainings,
+body.simple-mode #mobileMenuDropdown button[onclick^="toggleTrainings()"],
+body.simple-mode #mobileMenuDropdown button[onclick*="BlockoMobile.spaces()"],
+body.simple-mode #bmChips .bm-space,
+body.simple-mode #board [data-action="moreAdd"] { display: none !important; }
+/* отдельным правилом: браузер без :has() не должен терять правило выше */
+body.simple-mode #btnCall:has([data-call-dot].hidden) { display: none !important; }
+#btnSimpleMore:not(.hidden) { display: inline-flex; }
+#btnSimpleToggle.is-on { border-color: rgb(16 185 129 / .55); background: rgb(236 253 245); }
+.dark #btnSimpleToggle.is-on { border-color: rgb(16 185 129 / .45); background: rgb(6 78 59 / .3); }
+#btnSimpleToggle.is-on .simple-state { color: #059669; }
+.dark #btnSimpleToggle.is-on .simple-state { color: #34d399; }
