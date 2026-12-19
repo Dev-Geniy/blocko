@@ -11,13 +11,28 @@
 .city-btn.is-warn { box-shadow: 0 0 0 3px #f59e0b; }
 #cityMic.is-muted { opacity: 0.55; }
 /* Рабочий компьютер: офис за экраном размыт, сам экран — стекло с лёгкой прозрачностью */
-#cityPc { background: rgb(3 7 18 / 0.28); backdrop-filter: blur(10px) saturate(1.1); -webkit-backdrop-filter: blur(10px) saturate(1.1); opacity: 0; transition: opacity .22s ease; }
+#cityPc { background: rgb(3 7 18 / 0.28); backdrop-filter: blur(10px) saturate(1.1); -webkit-backdrop-filter: blur(10px) saturate(1.1); opacity: 0; transition: opacity .22s ease, background-color .4s ease, backdrop-filter .4s ease, -webkit-backdrop-filter .4s ease; }
 #cityPc.is-open { opacity: 1; }
 #cityPc .city-pc-panel { background: rgb(15 23 42 / 0.72); border: 1px solid rgb(255 255 255 / 0.14); box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.08); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); transform: scale(.94); transition: transform .32s cubic-bezier(.2,.9,.25,1.05); }
 #cityPc.is-open .city-pc-panel { transform: none; }
 #cityPc .city-pc-bar { color: #e5e7eb; border-bottom: 1px solid rgb(255 255 255 / 0.08); scrollbar-width: none; }
 #cityPc iframe { background: rgb(255 255 255 / 0.86); border-radius: 0 0 1rem 1rem; }
 .dark #cityPc iframe { background: rgb(3 7 18 / 0.82); }
+/* Подлёт к монитору: экран компьютера сразу стоит на месте монитора и растёт вместе с камерой */
+#cityPc.is-flying { opacity: 1; background: rgb(3 7 18 / 0); backdrop-filter: blur(0px) saturate(1); -webkit-backdrop-filter: blur(0px) saturate(1); pointer-events: none; transition: background-color .3s ease, backdrop-filter .3s ease, -webkit-backdrop-filter .3s ease; }
+#cityPc.is-flying .city-pc-panel { transform-origin: 0 0; transition: none; will-change: transform, opacity; }
+.city-pc-loader { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; border-radius: 0 0 1rem 1rem; color: #fff;
+  background: radial-gradient(60% 70% at 18% 85%, rgb(59 130 246 / 0.25), transparent 70%), radial-gradient(50% 60% at 86% 12%, rgb(139 92 246 / 0.22), transparent 70%), radial-gradient(90% 90% at 50% 42%, #1e3a8a 0%, #0f172a 55%, #020617 100%);
+  transition: opacity .45s ease, visibility 0s linear .45s; }
+.city-pc-loader.is-done { opacity: 0; visibility: hidden; }
+.city-pc-logo { width: clamp(56px, 9vmin, 104px); height: auto; filter: drop-shadow(0 10px 30px rgb(59 130 246 / 0.45)); animation: pcLogoPulse 1.6s ease-in-out infinite; }
+.city-pc-brand { font: 700 clamp(22px, 4vmin, 46px)/1 Inter, system-ui, sans-serif; letter-spacing: -0.01em; }
+.city-pc-progress { width: min(260px, 40%); height: 4px; border-radius: 99px; background: rgb(255 255 255 / 0.12); overflow: hidden; }
+.city-pc-progress i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #60a5fa, #a78bfa); animation: pcLoadBar 1.1s ease-in-out infinite; }
+.city-pc-loadtext { font-size: 0.85rem; color: rgb(203 213 225 / 0.8); }
+@keyframes pcLogoPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes pcLoadBar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .city-pc-logo, .city-pc-progress i { animation: none; } }
 .city-pc-btn { height: 2rem; padding: 0 0.6rem; border-radius: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #d4d4d8; display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; flex-shrink: 0; transition: background .15s, color .15s; }
 .city-pc-btn:hover { background: rgb(255 255 255 / 0.1); color: #fff; }
 .city-pc-btn.is-on { background: rgb(59 130 246 / 0.25); color: #fff; }

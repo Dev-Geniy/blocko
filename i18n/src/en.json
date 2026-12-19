@@ -5723,5 +5723,8 @@
  "входят по ссылке-приглашению на срок до 12 часов. Данные проекта им не показываются. За приглашённых гостей отвечает тот, кто их пригласил.": "enter by invitation link for up to 12 hours. They are not shown project data. Whoever invited guests is responsible for them.",
  "подключается к Blocko по вашему решению и действует от вашего имени, в пределах ваших прав. За действия, которые вы поручили Claude, отвечаете вы. Claude — сервис компании Anthropic, он работает по её условиям. Отключить доступ можно в любой момент в Blocko.": "connects to Blocko at your decision and acts on your behalf, within your permissions. You are responsible for the actions you ask Claude to take. Claude is a service of Anthropic and works under its terms. You can revoke access in Blocko at any time.",
  "записывать встречи тайно или без ведома участников;": "record meetings secretly or without participants’ knowledge;",
- "использовать CRM, заявки и Claude для спама и сбора чужих данных без согласия;": "use the CRM, leads and Claude for spam or to collect other people’s data without consent;"
+ "использовать CRM, заявки и Claude для спама и сбора чужих данных без согласия;": "use the CRM, leads and Claude for spam or to collect other people’s data without consent;",
+ "Открываем доску…": "Opening the board…",
+ "Открываем CRM…": "Opening CRM…",
+ "Открываем кабинет…": "Opening your workspace…"
 }
