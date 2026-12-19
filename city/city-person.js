@@ -217,8 +217,11 @@ function template(look) {
   }
   if (d.top === 'coat') {
     // полы пальто до середины бедра
-    S.pelvis.add(once('coatSkirt', () => new THREE.CylinderGeometry(0.27, 0.32, 0.4, 20, 1, true)), mat(d.topColor, { side: THREE.DoubleSide }, 'cloth'), [0, -0.12, 0], [], [1.12, 1, 0.92]);
-    for (const by of [0.06, -0.12]) for (const sx of [-1, 1]) S.pelvis.add(G.ballLo, M.metal, [sx * 0.07, by, 0.29], [], 0.02);
+    // полы пальто до середины бедра: чуть расширяются книзу, спереди видна линия запаха
+    S.pelvis.add(once('coatSkirt', () => new THREE.CylinderGeometry(0.255, 0.29, 0.34, 20, 1, true)), mat(d.topColor, { side: THREE.DoubleSide }, 'cloth'), [0, -0.09, 0], [], [1.12, 1, 0.92]);
+    S.pelvis.add(G.cube, topDark, [0.04, -0.1, 0.262], [0.11, 0, 0], [0.012, 0.33, 0.012]); // край запаха
+    S.pelvis.add(once('coatHem', () => new THREE.CylinderGeometry(0.292, 0.292, 0.03, 20, 1, true)), mat(shade(d.topColor, 0.72), { side: THREE.DoubleSide }, 'cloth'), [0, -0.245, 0], [], [1.12, 1, 0.92]);
+    for (const sx of [-1, 1]) S.pelvis.add(G.ballLo, M.metal, [sx * 0.07, 0.04, 0.27], [], 0.018);
   }
 
   // ----- корпус и одежда -----
@@ -249,16 +252,17 @@ function template(look) {
       sp.add(G.ballLo, M.lace, [sx * 0.05, 0.41, fz(0.41) + 0.012], [], 0.016);
     }
     sp.add(G.cube, topTrim, [0, 0.16, fz(0.16) + 0.005], [], [0.32, 0.14, 0.02]); // карман-кенгуру
-    sp.add(once('hem', () => new THREE.CylinderGeometry(0.235, 0.235, 0.07, 22)), topTrim, [0, 0.02, 0], [], [1.2, 1, 0.9]);
+    sp.add(once('hem', () => new THREE.CylinderGeometry(0.224, 0.216, 0.07, 22)), topTrim, [0, 0.02, 0], [], [1.17, 1, 0.9]); // резинка по низу: вровень с корпусом, не «юбкой»
   } else if (jacket) {
     // рубашка в вырезе, лацканы, пуговицы, платок в кармане
     const open = d.top === 'vest' ? 0.13 : 0.1;
     sp.add(once('vee', () => new THREE.ConeGeometry(1, 1, 3)), M.shirt, [0, 0.47, fz(0.47) - 0.012], [Math.PI, 0, 0], [open, 0.3, 0.02]);
     if (d.top === 'vest') {
-      const vest = mat(mix(d.topColor, '#a16207', 0.35));
-      sp.add(once('vestCone', () => new THREE.ConeGeometry(1, 1, 3)), vest, [0, 0.4, fz(0.4) - 0.006], [Math.PI, 0, 0], [0.09, 0.18, 0.02]);
-      sp.add(G.cube, vest, [0, 0.22, fz(0.22) - 0.004], [], [0.24, 0.2, 0.012]);
-      for (const by of [0.33, 0.25, 0.17]) sp.add(G.ballLo, M.gold, [0, by, fz(by) + 0.006], [], 0.012);
+      // жилет виден только в вырезе пиджака: узкая полоса тёмного тона между лацканами
+      const vest = mat(mix(d.topColor, '#1f2937', 0.5), null, 'cloth');
+      sp.add(once('vestCone', () => new THREE.ConeGeometry(1, 1, 3)), vest, [0, 0.4, fz(0.4) - 0.006], [Math.PI, 0, 0], [0.085, 0.18, 0.02]);
+      sp.add(G.cube, vest, [0, 0.27, fz(0.27) - 0.004], [], [0.1, 0.12, 0.012]);
+      for (const by of [0.33, 0.27, 0.21]) sp.add(G.ballLo, M.gold, [0, by, fz(by) + 0.006], [], 0.011);
     }
     if (d.top === 'suit' || d.top === 'vest') {
       sp.add(G.cube, mat(tieColor), [0, 0.6, fz(0.6) + 0.004], [], [0.05, 0.04, 0.02]);
