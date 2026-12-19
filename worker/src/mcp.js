@@ -21,6 +21,9 @@ const INSTRUCTIONS = 'Инструменты управляют облачным
   + 'CRM (list_crms, find_crm_clients, list_crm_clients, get_crm_client, add_crm_client, update_crm_client, add_crm_note, crm_summary, приём заявок и вебхук): '
   + 'перед добавлением клиента проверьте через find_crm_clients, нет ли его уже. '
   + 'Чат проекта: read_chat, send_chat_message (покажите текст пользователю перед отправкой). '
+  + 'Проект: update_board, reorder_columns, delete_column, delete_space, invite_link, set_member_role, remove_member, delete_board, board_stats, list_archive, read_activity. '
+  + 'Планер: list_schedules, get_schedule, add_schedule_event, update_schedule_event. Профиль компании: get_company_profile, update_company_profile. '
+  + 'Рассылки Brevo: mail_overview, mail_contacts, mail_add_contacts, mail_campaigns, mail_send_campaign, mail_send_email (письма — только после «да» пользователя). '
   + 'Инструменты с пометкой «удалить навсегда» вызывайте только после явного согласия пользователя.';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id', 'Access-Control-Expose-Headers': 'WWW-Authenticate' };
