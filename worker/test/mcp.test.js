@@ -66,7 +66,7 @@ test('tools/list: все инструменты с пометками', async ()
   const tools = (await rpc(t, tk, 'tools/list')).body.result.tools;
   const names = tools.map((x) => x.name).sort();
   assert.equal(new Set(names).size, names.length, 'имена не повторяются');
-  for (const n of ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_office_glass', 'set_office_book', 'set_office_clock', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client', 'list_crm_clients', 'get_crm_client', 'update_crm_client', 'add_crm_note', 'delete_crm_client', 'crm_summary', 'get_crm_lead_form', 'set_crm_lead_form', 'get_crm_webhook', 'set_crm_webhook', 'read_chat', 'send_chat_message', 'delete_chat_message']) {
+  for (const n of ['add_comment', 'archive_card', 'create_board', 'create_card', 'create_column', 'create_space', 'get_board', 'get_card', 'list_boards', 'move_card', 'my_deadlines', 'rename_space', 'search_cards', 'set_office_screen', 'set_office_glass', 'set_office_book', 'set_office_clock', 'set_office_new_year', 'set_simple_mode', 'set_week_plan', 'list_calls', 'schedule_call', 'cancel_call', 'update_card', 'update_column', 'list_trainings', 'get_training', 'create_training', 'update_training', 'list_crms', 'find_crm_clients', 'add_crm_client', 'list_crm_clients', 'get_crm_client', 'update_crm_client', 'add_crm_note', 'delete_crm_client', 'crm_summary', 'get_crm_lead_form', 'set_crm_lead_form', 'get_crm_webhook', 'set_crm_webhook', 'read_chat', 'send_chat_message', 'delete_chat_message']) {
     assert.ok(names.includes(n), n);
   }
   for (const x of tools) {
@@ -279,6 +279,11 @@ test('проекты, вкладки и колонки', async () => {
   assert.deepEqual(t.g.read('boards/b1').officeClock, { name: true });
   await tool(t, tk, 'set_office_clock', { board_id: 'b1', with_name: false });
   assert.equal(t.g.read('boards/b1').officeClock, undefined);
+  // новогоднее оформление: выключить и включить обратно
+  await tool(t, tk, 'set_office_new_year', { board_id: 'b1', on: false });
+  assert.equal(t.g.read('boards/b1').officeNewYear, false);
+  await tool(t, tk, 'set_office_new_year', { board_id: 'b1', on: true });
+  assert.equal(t.g.read('boards/b1').officeNewYear, undefined);
   // простой режим доски: только владелец, данные не трогает
   const sm = await tool(t, tk, 'set_simple_mode', { board_id: 'b1', on: true });
   assert.equal(sm.data.simple_mode, true);

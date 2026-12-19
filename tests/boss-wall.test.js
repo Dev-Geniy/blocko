@@ -87,3 +87,18 @@ test('часы на фасаде: своё время, двоеточие миг
   // без названия проекта — только время
   assert.strictEqual(B.clockFace({ officeClock: { name: true } }, base + cyc - 3000, false).kind, 'time');
 });
+
+test('новогоднее оформление: каждый год с 20 декабря по 15 января, руководитель может выключить; год — наступающий', () => {
+  const at = (y, m, d, h = 12) => new Date(y, m, d, h).getTime();
+  assert.strictEqual(B.newYearOn(null, at(2026, 11, 19, 23)), false);
+  assert.strictEqual(B.newYearOn(null, at(2026, 11, 20, 0)), true);
+  assert.strictEqual(B.newYearOn({}, at(2026, 11, 31)), true);
+  assert.strictEqual(B.newYearOn({}, at(2027, 0, 1)), true);
+  assert.strictEqual(B.newYearOn({}, at(2027, 0, 15, 23)), true);
+  assert.strictEqual(B.newYearOn({}, at(2027, 0, 16, 0)), false);
+  assert.strictEqual(B.newYearOn({}, at(2031, 11, 25)), true, 'и через годы');
+  assert.strictEqual(B.newYearOn({ officeNewYear: false }, at(2026, 11, 25)), false);
+  assert.strictEqual(B.newYearNumber(at(2026, 11, 20)), 2027);
+  assert.strictEqual(B.newYearNumber(at(2027, 0, 10)), 2027);
+  assert.strictEqual(B.newYearNumber(at(2027, 11, 21)), 2028);
+});

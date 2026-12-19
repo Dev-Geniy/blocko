@@ -5805,5 +5805,9 @@
  "Время и название проекта по очереди": "Time and project name in turn",
  "На фасаде: время и название проекта по очереди.": "Facade: time and project name in turn.",
  "На фасаде: только время.": "Facade: time only.",
- "Не получилось сохранить настройку часов.": "Couldn't save the clock setting."
+ "Не получилось сохранить настройку часов.": "Couldn't save the clock setting.",
+ "Новогоднее оформление двора и здания (каждый год с 20 декабря по 15 января)": "New Year decor of the yard and building (every year from December 20 to January 15)",
+ "Новогоднее оформление включено: с 20 декабря по 15 января.": "New Year decor is on: from December 20 to January 15.",
+ "Новогоднее оформление выключено.": "New Year decor is off.",
+ "Не получилось сохранить настройку оформления.": "Couldn't save the decor setting."
 }

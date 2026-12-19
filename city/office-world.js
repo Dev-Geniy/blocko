@@ -4,6 +4,7 @@
 // Только картинка и геометрия (стены для столкновений). Логика офиса — в office-app.js.
 import { THREE, mat, labelSprite, surfaceTex } from './city-kit.js';
 import { buildTower } from './city-tower.js';
+import { makeNewYear } from './new-year.js';
 
 export { THREE, labelSprite };
 
@@ -102,6 +103,7 @@ function asphaltTex() {
  * Окна домов и башен светятся вечером: материалы попадают в windows, как окна бизнес-центра.
  */
 function buildPanorama(scene, windows) {
+  let cityCrowns = null; // кроны деревьев в городе: под Новый год их сменяют ёлки
   let seed = 9173;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const o = new THREE.Object3D();
@@ -178,6 +180,7 @@ function buildPanorama(scene, windows) {
       crowns.setColorAt(k, col.setHSL(0.27 + rnd() * 0.08, 0.5, 0.33 + rnd() * 0.12));
     });
     for (const m of [trunks, crowns]) { m.matrixAutoUpdate = false; scene.add(m); }
+    cityCrowns = crowns;
   }
 
   // ---------- дома: ближе — ниже, дальше — выше; деловой центр — стеклянные башни ----------
@@ -267,6 +270,7 @@ function buildPanorama(scene, windows) {
   }
 
   buildLandmarks(scene, windows);
+  return { cityCrowns };
 }
 
 /** Сдвиг глубины: плоскость, лежащая чуть выше соседней, всегда рисуется поверх неё (без мерцания вдали) */
@@ -473,6 +477,7 @@ function tree(scene, x, z, s) {
   crown.position.y = 3.0 * s; crown.castShadow = true; g.add(crown);
   g.position.set(x, 0, z);
   scene.add(g);
+  return g;
 }
 
 /**
@@ -508,12 +513,13 @@ export function buildOfficeWorld(scene) {
     wall(x, z, w, d);
   }
   // деревья по площади (не перед входом)
+  const plazaTrees = [];
   for (const [x, z, s] of [[-30, 30, 1.1], [-38, 10, 1], [-34, -22, 1.2], [30, 32, 1], [38, 8, 1.15], [34, -26, 1], [-14, 36, 0.9], [16, 38, 0.95], [0, -38, 1.1], [-24, -38, 0.9], [24, -38, 1]]) {
-    tree(scene, x, z, s);
+    plazaTrees.push({ g: tree(scene, x, z, s), x, z, s });
     wall(x, z, 0.8 * s, 0.8 * s);
   }
 
-  buildPanorama(scene, windows);
+  const { cityCrowns } = buildPanorama(scene, windows);
 
   // Бизнес-центр «Blocko Office» в центре площади
   // Здание растёт вместе с командой (этап 8): перестройка в том же объекте tower, ссылки на него остаются верными
@@ -534,5 +540,7 @@ export function buildOfficeWorld(scene) {
     return true;
   }
 
-  return { walls, windows, tower, plaza: PLAZA, resizeTower };
+  // новогодний двор: строится только в сезон (с 20 декабря по 15 января), включает office-app.js
+  const newYear = makeNewYear(scene, { plazaTrees, cityCrowns, walls, tower, plaza: PLAZA });
+  return { walls, windows, tower, plaza: PLAZA, resizeTower, newYear };
 }

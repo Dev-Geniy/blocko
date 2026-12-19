@@ -1801,7 +1801,7 @@ $('cityMeBtn').addEventListener('click', () => {
         <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 min-w-0 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
         <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
       </div>
-      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div><div class="mt-4 font-medium">Книга на столике у дивана</div><div id="cityBookBox" class="mt-2"></div><div class="mt-4 font-medium">Часы на фасаде</div><label class="mt-2 flex items-start gap-3"><input id="cityClockName" type="checkbox" class="mt-1 w-4 h-4" /><span>Время и название проекта по очереди</span></label>' : ''}
+      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div><div class="mt-4 font-medium">Книга на столике у дивана</div><div id="cityBookBox" class="mt-2"></div><div class="mt-4 font-medium">Часы на фасаде</div><label class="mt-2 flex items-start gap-3"><input id="cityClockName" type="checkbox" class="mt-1 w-4 h-4" /><span>Время и название проекта по очереди</span></label><label class="mt-2 flex items-start gap-3"><input id="cityNewYear" type="checkbox" class="mt-1 w-4 h-4" /><span>Новогоднее оформление двора и здания (каждый год с 20 декабря по 15 января)</span></label>' : ''}
       <div class="mt-4 font-medium">Что видят коллеги</div>
       <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
         <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
@@ -1854,6 +1854,18 @@ $('cityMeBtn').addEventListener('click', () => {
   };
   paintBookBox();
   // часы на фасаде: время и название по очереди — включает руководитель
+  const nyBox = $('cityNewYear');
+  if (nyBox) {
+    nyBox.checked = !(S.board && S.board.officeNewYear === false);
+    nyBox.addEventListener('change', async () => {
+      const on = nyBox.checked;
+      if (S.board) S.board.officeNewYear = on ? null : false;
+      toast(on ? 'Новогоднее оформление включено: с 20 декабря по 15 января.' : 'Новогоднее оформление выключено.');
+      if (DEMO || !S.boardId) return;
+      try { await db.collection('boards').doc(S.boardId).update({ officeNewYear: on ? firebase.firestore.FieldValue.delete() : false, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+      catch (e) { toast('Не получилось сохранить настройку оформления.'); }
+    });
+  }
   const clockBox = $('cityClockName');
   if (clockBox) {
     clockBox.checked = !!(S.board && S.board.officeClock && S.board.officeClock.name);
@@ -3505,9 +3517,15 @@ function drawPlasma() {
 const BW = () => window.BlockoBossWall;
 // часы на фасаде: у каждого своё время, в своём формате (12 или 24 часа)
 const CLOCK_H12 = (() => { try { return !!new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12; } catch (e) { return false; } })();
-function updateClock() {
-  if (!tower.setClock || !BW() || !BW().clockFace || (tower.group && !tower.group.visible)) return;
-  tower.setClock(BW().clockFace(S.board, Date.now(), CLOCK_H12), S.night || 0);
+function updateClock(t) {
+  const bw = BW();
+  if (!bw || !bw.clockFace) return;
+  const now = Date.now();
+  // новогодний двор: каждый год сам с 20 декабря по 15 января, руководитель может выключить
+  const ny = !!bw.newYearOn && bw.newYearOn(S.board, now);
+  if (world.newYear) { world.newYear.setOn(ny); world.newYear.update(S.night || 0, t); }
+  if (!tower.setClock || (tower.group && !tower.group.visible)) return;
+  tower.setClock(bw.clockFace(S.board, now, CLOCK_H12), S.night || 0, ny ? bw.newYearNumber(now) : null);
 }
 function drawBoss() {
   const r = S.office;
@@ -3894,7 +3912,7 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'bossBook', 'officeClock', 'look', 'officeGlass', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'bossBook', 'officeClock', 'officeNewYear', 'look', 'officeGlass', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
       drawScreen(); applyGlass(); renderPlace(true);
@@ -5219,7 +5237,7 @@ function frame(nowPerf) {
   updateScreenVideo();
   updateStages(dt);
   updateHolos(t);
-  updateClock();
+  updateClock(t);
   updateRoomLight(dt);
   updateGoal(t);
   skyDome.position.copy(camera.position);
