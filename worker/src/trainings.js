@@ -196,6 +196,53 @@ export const TRAINING_TOOLS = [
       return { ok: true, url: linkFor(env, boardId, tid) };
     },
   },
+  {
+    name: 'assign_training', title: 'Назначить обучение', readOnly: false,
+    description: 'Назначает участнику проекта обучение (владелец проекта): оно откроется у него в проекте. training_id: "none" — снять назначение. member — имя или id участника.',
+    inputSchema: S({ board_id: BOARD, member: { type: 'string', description: 'имя участника или его id' }, training_id: { type: 'string', description: 'id обучения или "none"' } }, ['board_id', 'member', 'training_id']),
+    async run(ctx, a) {
+      const { uid, db } = ctx;
+      const { boardId, board } = await loadBoard(db, a.board_id, uid);
+      if (board.owner !== uid) throw err('permission-denied', 'Назначает обучения владелец проекта.');
+      const team = [...new Set([board.owner, ...(board.members || [])].filter((x) => typeof x === 'string' && x))];
+      const q = String(a.member || '').trim();
+      let who = team.includes(q) ? q : '';
+      if (!who) {
+        const hit = team.filter((x) => String(((board.users || {})[x] || {}).name || '').trim().toLowerCase() === q.toLowerCase());
+        if (hit.length !== 1) throw err('invalid-argument', hit.length ? `Несколько участников «${q}»: укажите id.` : `В проекте нет участника «${q}».`);
+        who = hit[0];
+      }
+      const name = ((board.users || {})[who] || {}).name || 'Участник';
+      if (String(a.training_id) === 'none') {
+        await db.update(`boards/${boardId}`, { [`users.${who}.training`]: FV.delete() });
+        return { ok: true, member: name, training: null };
+      }
+      const { tid, t } = await loadTraining(db, boardId, a.training_id);
+      await db.update(`boards/${boardId}`, { [`users.${who}.training`]: tid });
+      return { ok: true, member: name, training: t.title || tid };
+    },
+  },
+  {
+    name: 'set_training_public', title: 'Публичная ссылка на обучение', readOnly: false,
+    description: 'Включает или выключает публичную ссылку на обучение (владелец проекта). По ссылке страницу видит любой человек без входа в Blocko — включайте только по просьбе пользователя.',
+    inputSchema: S({ board_id: BOARD, training_id: TRAINING, public: { type: 'boolean' } }, ['board_id', 'training_id', 'public']),
+    async run(ctx, a) {
+      const r = await setTrainingPublic({ uid: ctx.uid, db: ctx.db, env: ctx.env, data: { boardId: a.board_id, trainingId: a.training_id, public: a.public === true } });
+      return r.public ? { public: true, url: r.url } : { public: false };
+    },
+  },
+  {
+    name: 'delete_training', title: 'Удалить обучение', readOnly: false, destructive: true,
+    description: 'Удаляет обучение навсегда (автор или владелец проекта), выключает его публичную ссылку и снимает назначения. Перед вызовом обязательно спросите пользователя. confirm_title — точное название.',
+    inputSchema: S({ board_id: BOARD, training_id: TRAINING, confirm_title: { type: 'string', description: 'название обучения' } }, ['board_id', 'training_id', 'confirm_title']),
+    async run(ctx, a) {
+      const { boardId } = await loadBoard(ctx.db, a.board_id, ctx.uid);
+      const { t } = await loadTraining(ctx.db, boardId, a.training_id);
+      if (String(a.confirm_title || '').trim().toLowerCase() !== String(t.title || '').trim().toLowerCase()) throw err('invalid-argument', `Название не совпадает: обучение называется «${t.title}».`);
+      await deleteTraining({ uid: ctx.uid, db: ctx.db, data: { boardId: a.board_id, trainingId: a.training_id } });
+      return { ok: true, deleted: t.title };
+    },
+  },
 ];
 
 // ---------- операции сайта ----------

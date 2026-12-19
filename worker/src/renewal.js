@@ -193,6 +193,23 @@ export const PLAN_TOOLS = [
     },
   },
   {
+    name: 'list_invoices', title: 'Счета за тариф', readOnly: true,
+    description: 'Последние счета пользователя за тариф Blocko: сумма, места, срок, статус (new — ждёт оплаты, claimed — отмечен «Я оплатил», paid — оплачен, rejected — отклонён) и ссылка на счёт.',
+    inputSchema: S({}),
+    async run(ctx) {
+      const rows = await ctx.db.queryEq('invoices', 'uid', ctx.uid, 50).catch(() => []);
+      const list = rows.map((d) => invoiceView(d.id, d.data)).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0)).slice(0, 20);
+      return {
+        invoices: list.map((v) => ({
+          id: v.id, status: v.status, uah: v.uah, usd: v.usd, seats: v.seats, months: v.months, code: v.code,
+          created: iso(v.createdAt), paid_until: iso(v.paidUntil), renewal: v.renewalFor ? true : undefined,
+          reject_reason: v.rejectReason || undefined, url: `${SITE}/billing.html#invoice=${encodeURIComponent(v.id)}`,
+        })),
+        page: `${SITE}/billing.html`,
+      };
+    },
+  },
+  {
     name: 'renew_plan', title: 'Счёт на продление тарифа', readOnly: false,
     description: 'Выставляет (или показывает уже выставленный) счёт на продление «Команды» с теми же местами, пакетами и сроком: сумма, код в комментарий, '
       + 'ссылка на оплату в monobank и страница счёта. Работает за 3 дня до конца периода и неделю после. Деньги не списываются: оплату делает пользователь.',
