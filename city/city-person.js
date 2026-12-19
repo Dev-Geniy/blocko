@@ -484,8 +484,15 @@ function accFor(S, d, hairM, skin) {
   if (n.id === 'scarf') {
     const wool = mat(n.color, { roughness: 0.85 }, 'cloth');
     sp.add(once('scarf', () => G.ring(0.12, 0.05)), wool, [0, 0.6, 0.01], [Math.PI / 2 - 0.2, 0, 0], [1.05, 1, 1]);
-    sp.add(G.cube, wool, [0.08, 0.44, chestZ(0.44) + 0.04], [0.05, 0, -0.12], [0.1, 0.26, 0.035]);
-    sp.add(G.cube, mat(shade(n.color, 0.8), { roughness: 0.85 }, 'cloth'), [0.095, 0.31, chestZ(0.31) + 0.045], [0.05, 0, -0.12], [0.1, 0.02, 0.037]); // полоска на конце
+    const woolDark = mat(shade(n.color, 0.8), { roughness: 0.85 }, 'cloth');
+    // узел сбоку и два мягких конца разной длины (не плоская табличка) с бахромой
+    sp.add(G.ball, wool, [0.07, 0.555, chestZ(0.555) + 0.035], [], [0.06, 0.05, 0.045]);
+    for (const [x, y, len, rz] of [[0.1, 0.42, 0.2, -0.08], [0.025, 0.45, 0.14, 0.22]]) {
+      const z = chestZ(y) + 0.045 + (x < 0.06 ? 0.012 : 0);
+      sp.add(once('scarfTail' + len, () => G.capsule(0.05, len - 0.1)), wool, [x, y, z], [0.06, 0, rz], [1, 1, 0.42]);
+      const ey = y - len / 2, ex = x + Math.sin(-rz) * (len / 2);
+      for (const k of [-1, 0, 1]) sp.add(G.cyl, woolDark, [ex + k * 0.026, ey + 0.004, z - 0.004 * k * k], [0, 0, rz], [0.008, 0.04, 0.008]);
+    }
   } else if (n.id === 'badge') {
     sp.add(once('lanyard', () => G.ring(0.13, 0.009, Math.PI)), accMat(n), [0, 0.5, 0.04], [Math.PI / 2 + 0.45, 0, Math.PI], [1, 1.5, 1]);
     sp.add(G.cube, mat('#f8fafc', { roughness: 0.3 }), [0, 0.33, chestZ(0.33) + 0.03], [0.08, 0, 0], [0.11, 0.14, 0.01]);
