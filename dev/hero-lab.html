@@ -14,7 +14,14 @@
   <script src="../city/city-look.js"></script>
 </head>
 <body>
-  <div id="bar"></div>
+  <div id="bar">загрузка…</div>
+  <script>
+    // ошибки — прямо на странице: стенд смотрят скриншотом
+    const show = (m) => { const b = document.getElementById('bar'); b.textContent = `${b.textContent} | ${m}`; b.style.background = '#fecaca'; };
+    window.addEventListener('error', (e) => show(`${e.message} @ ${e.filename}:${e.lineno}`));
+    window.addEventListener('unhandledrejection', (e) => show(String(e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+    try { const c = document.createElement('canvas'); if (!(c.getContext('webgl2') || c.getContext('webgl'))) show('нет WebGL'); } catch (e) { show(`WebGL: ${e.message}`); }
+  </script>
   <script type="module">
     // Стенд для проверки героя: несколько внешностей, у каждой — вид спереди, сбоку, на три четверти и сзади.
     // Параметры: ?set=acc|clothes|hair|body&state=idle|walk|sit|rest&t=1.2&zoom=head
