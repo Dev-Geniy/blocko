@@ -52,7 +52,8 @@
     tint('headwearColor', 'Цвет головного убора', 11),
     slot('headphones', 'Наушники', [['Нет', 'none'], ['Наушники', 'headphones']]),
     tint('headphonesColor', 'Цвет наушников', 13),
-    slot('beard', 'Борода и усы', [['Нет', 'none'], ['Борода', 'beard'], ['Усы', 'stache'], ['Щетина', 'stubble']]),
+    // борода и усы больше не показываются и не выбираются; поле осталось, чтобы номера остальных слотов не сдвинулись
+    { ...slot('beard', 'Борода и усы', [['Нет', 'none'], ['Борода', 'beard'], ['Усы', 'stache'], ['Щетина', 'stubble']]), group: 'legacy' },
     slot('neck', 'На шее', [['Нет', 'none'], ['Шарф', 'scarf'], ['Бейдж', 'badge'], ['Цепочка', 'chain']]),
     tint('neckColor', 'Цвет', 16),
     slot('bag', 'Сумка', [['Нет', 'none'], ['Портфель', 'bag'], ['Рюкзак', 'backpack']]),
@@ -133,7 +134,7 @@
   /** Случайная внешность: аксессуаров немного, чтобы герой не выглядел ёлкой */
   function randomLook(rnd = Math.random) {
     const out = PARTS.map((p, i) => {
-      if (i === LEGACY) return 0;
+      if (i === LEGACY || p.group === 'legacy') return 0;
       if (p.slot) { const ok = p.options.map((o, k) => k).filter((k) => k > 0 && !p.options[k].gift); return rnd() < 0.3 ? ok[Math.floor(rnd() * ok.length)] : 0; }
       return Math.floor(rnd() * p.options.length);
     });
