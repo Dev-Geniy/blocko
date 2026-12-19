@@ -5802,5 +5802,10 @@
  "Видео над головой убрано. Камера осталась включённой: вы — на экране зала.": "Video above your head removed. The camera is still on: you're on the hall screen.",
  "Видео над головой включает тот, кто показывает экран со сцены зала.": "Only the person sharing their screen from the hall stage can turn on video above their head.",
  "Ваше видео над головой: его видят все в зале.": "Your video is above your head: everyone in the hall sees it.",
- "ваше видео над головой видят все в зале": "everyone in the hall sees your video above your head"
+ "ваше видео над головой видят все в зале": "everyone in the hall sees your video above your head",
+ "Часы на фасаде": "Facade clock",
+ "Время и название проекта по очереди": "Time and project name in turn",
+ "На фасаде: время и название проекта по очереди.": "Facade: time and project name in turn.",
+ "На фасаде: только время.": "Facade: time only.",
+ "Не получилось сохранить настройку часов.": "Couldn't save the clock setting."
 }

@@ -68,3 +68,22 @@ test('логотип: без своей картинки для кабинета
   assert.equal(B.logoFace({ title: 'A', bossLogo: 'https://x.com/b.png', look: { logo: 'https://x.com/p.png' } }).img, 'https://x.com/b.png');
   assert.equal(B.logoFace({ title: 'A', look: { logo: 'data:image/png;base64,xx' } }).img, '');
 });
+
+test('часы на фасаде: своё время, двоеточие мигает, название по очереди только с галочкой', () => {
+  const at = (h, m, s, ms = 0) => new Date(2026, 11, 19, h, m, s, ms).getTime();
+  const f = B.clockFace({ title: 'Чернов Агентство' }, at(9, 5, 3, 100), false);
+  assert.deepStrictEqual([f.kind, f.text, f.colon, f.a, f.alt], ['time', '09:05', true, 1, false]);
+  assert.strictEqual(B.clockFace({}, at(9, 5, 3, 700), false).colon, false);
+  assert.strictEqual(B.clockFace({}, at(21, 7, 0), true).text, '9:07');
+  assert.strictEqual(B.clockFace({}, at(0, 30, 0), true).text, '12:30');
+  // с галочкой: 24 секунды время, 6 — название, смена плавная
+  const b = { title: '  Чернов   Агентство ', officeClock: { name: true } };
+  const cyc = B.CLOCK.cycle, base = Math.ceil(at(10, 0, 0) / cyc) * cyc;
+  const t1 = B.clockFace(b, base + 10000, false);
+  assert.strictEqual(t1.kind, 'time'); assert.strictEqual(t1.a, 1);
+  const n1 = B.clockFace(b, base + cyc - 3000, false);
+  assert.deepStrictEqual([n1.kind, n1.text, n1.a], ['name', 'Чернов Агентство', 1]);
+  assert.ok(B.clockFace(b, base + cyc - B.CLOCK.name + 100, false).a < 0.5, 'смена — через прозрачность');
+  // без названия проекта — только время
+  assert.strictEqual(B.clockFace({ officeClock: { name: true } }, base + cyc - 3000, false).kind, 'time');
+});
