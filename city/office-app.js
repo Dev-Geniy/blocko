@@ -830,7 +830,7 @@ const chairRay = new THREE.Raycaster();
     v2.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(v2, camera);
     // новогодний двор: нажали на подарок рядом — окно с поздравлением и рулеткой (newyear-gift.js)
-    const gifts = world.newYear && world.newYear.giftHits ? world.newYear.giftHits() : [];
+    const gifts = (world.newYear && world.newYear.giftHits ? world.newYear.giftHits() : []).concat(r && r === S.office && r.newYearGifts ? r.newYearGifts() : []);
     if (gifts.length && window.BlockoNewYearGift) {
       const gh = ray.intersectObjects(gifts, false)[0];
       if (gh && Math.hypot(gh.point.x - S.pos.x, gh.point.z - S.pos.z) < 9) { openNewYearGift(); return; }
@@ -3544,6 +3544,7 @@ function updateClock(t) {
   // новогодний двор: каждый год сам с 20 декабря по 15 января, руководитель может выключить
   const ny = NY_PREVIEW || (!!bw.newYearOn && bw.newYearOn(S.board, now));
   if (world.newYear) { world.newYear.setOn(ny); world.newYear.update(S.night || 0, t); }
+  if (S.office && S.office.setNewYear) { S.office.setNewYear(ny); S.office.newYearTick(S.night || 0, t); }
   if (!tower.setClock || (tower.group && !tower.group.visible)) return;
   tower.setClock(bw.clockFace(S.board, now, CLOCK_H12), S.night || 0, ny ? bw.newYearNumber(now) : null);
 }
