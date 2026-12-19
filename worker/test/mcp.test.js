@@ -72,7 +72,7 @@ test('tools/list: все инструменты с пометками', async ()
   for (const x of tools) {
     assert.equal(x.inputSchema.type, 'object');
     assert.equal(typeof x.annotations.readOnlyHint, 'boolean');
-    assert.equal(x.annotations.destructiveHint, x.name.startsWith('delete_'), x.name);
+    assert.equal(x.annotations.destructiveHint, x.name.startsWith('delete_') || x.name === 'remove_member', x.name);
     assert.ok(x.title && x.description);
   }
   assert.equal(tools.find((x) => x.name === 'get_board').annotations.readOnlyHint, true);

@@ -15,6 +15,7 @@ import { CRM_TOOLS } from './crm-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { WORK_TOOLS } from './work-tools.js';
 import { PLAN_TOOLS } from './renewal.js';
+import { PROJECT_TOOLS } from './project-tools.js';
 import Repeat from './repeat.js';
 
 const err = (code, message) => new ApiError(code, message);
@@ -738,9 +739,103 @@ export const TOOLS = [
       return { ok: true };
     },
   },
+  {
+    name: 'update_board', title: 'Изменить проект', readOnly: false,
+    description: 'Название проекта (только владелец), подпись или компания, журнал действий (вкл/выкл), норма часов в неделю для учёта рабочего времени (1–80).',
+    inputSchema: S({ board_id: BOARD, title: STR('название'), company: STR('компания или подпись'), activity_log: { type: 'boolean' }, week_norm_hours: { type: 'integer', minimum: 1, maximum: 80 } }, ['board_id']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      const patch = {};
+      if (a.title !== undefined) {
+        if (!local && board.owner !== uid) throw err('permission-denied', 'Название проекта меняет только владелец.');
+        patch.title = text(a.title, 'название проекта', 100, { required: true });
+      }
+      if (a.company !== undefined) patch.company = text(a.company, 'подпись', 100) || '';
+      if (typeof a.activity_log === 'boolean') patch.isActivityEnabled = a.activity_log;
+      if (a.week_norm_hours !== undefined) patch.weekNorm = Math.max(1, Math.min(80, Math.round(Number(a.week_norm_hours) || 40)));
+      if (!Object.keys(patch).length) throw err('invalid-argument', 'Нечего менять.');
+      await db.update(`boards/${boardId}`, patch);
+      await log(db, boardId, board, uid, patch.title ? `Переименовал(а) проект в «${patch.title}»` : 'Изменил(а) настройки проекта', 'settings');
+      return { ok: true };
+    },
+  },
+  {
+    name: 'reorder_columns', title: 'Порядок колонок', readOnly: false,
+    description: 'Задаёт порядок колонок во вкладке: column_ids — все id колонок этой вкладки в нужном порядке.',
+    inputSchema: S({ board_id: BOARD, space_id: STR('id вкладки, по умолчанию «Главная»'), column_ids: { type: 'array', items: { type: 'string' } } }, ['board_id', 'column_ids']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const sid = a.space_id ? String(a.space_id) : 'default';
+      const want = (Array.isArray(a.column_ids) ? a.column_ids : []).map(String);
+      await db.runTransaction(async (tx) => {
+        const b = await tx.get(`boards/${boardId}`);
+        const cols = (b.columns || []).map((c) => ({ ...c }));
+        const here = cols.filter((c) => (c.spaceId || 'default') === sid);
+        const ids = here.map((c) => String(c.id));
+        if (want.length !== ids.length || !ids.every((x) => want.includes(x))) throw err('invalid-argument', `Укажите все колонки вкладки, каждую один раз: ${here.map((c) => `${c.id} «${c.name}»`).join(', ')}.`);
+        const sorted = want.map((x) => here.find((c) => String(c.id) === x));
+        let k = 0;
+        tx.update(`boards/${boardId}`, { columns: cols.map((c) => ((c.spaceId || 'default') === sid ? sorted[k++] : c)) });
+      });
+      await log(db, boardId, board, uid, 'Изменил(а) порядок колонок', 'columns');
+      return { ok: true };
+    },
+  },
+  {
+    name: 'delete_column', title: 'Удалить колонку', readOnly: false, destructive: true,
+    description: 'Удаляет колонку. Задачи в ней не теряются: move_cards_to — id колонки, куда перенести задачи, или archive_cards: true — отправить их в архив. Пустую колонку можно удалить без этого. Спросите пользователя перед удалением.',
+    inputSchema: S({ board_id: BOARD, column_id: STR('id колонки'), move_cards_to: STR('id колонки для задач'), archive_cards: { type: 'boolean' } }, ['board_id', 'column_id']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const col = findColumn(board, a.column_id);
+      const cards = (await loadCards(db, boardId)).filter((c) => String(c.columnId) === col.id);
+      let target = null;
+      if (cards.length) {
+        if (a.move_cards_to) { target = findColumn(board, a.move_cards_to); if (target.id === col.id) throw err('invalid-argument', 'Нужна другая колонка.'); }
+        else if (a.archive_cards !== true) throw err('failed-precondition', `В колонке ${cards.length} задач. Укажите move_cards_to или archive_cards: true.`);
+      }
+      const now = FV.serverTimestamp();
+      for (const c of cards) {
+        await db.update(`boards/${boardId}/cards/${c.id}`, target ? { columnId: target.id, via: 'claude', updatedAt: now } : { archived: true, via: 'claude', updatedAt: now });
+      }
+      await db.runTransaction(async (tx) => {
+        const b = await tx.get(`boards/${boardId}`);
+        tx.update(`boards/${boardId}`, { columns: (b.columns || []).filter((c) => String(c.id) !== col.id) });
+      });
+      await log(db, boardId, board, uid, `Удалил(а) колонку «${col.name}»${cards.length ? (target ? `, задачи — в «${target.name}»` : ', задачи — в архив') : ''}`, 'trash-2');
+      return { ok: true, cards_moved: target ? cards.length : 0, cards_archived: target ? 0 : cards.length };
+    },
+  },
+  {
+    name: 'delete_space', title: 'Удалить вкладку', readOnly: false, destructive: true,
+    description: 'Удаляет вкладку вместе с её колонками. Задачи сначала перенесите (move_card) или отправьте в архив: вкладку с задачами не удаляю. Вкладку CRM не удаляет (только отвязывается в самой CRM). Спросите пользователя.',
+    inputSchema: S({ board_id: BOARD, space_id: STR('id вкладки') }, ['board_id', 'space_id']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db } = await access(ctx, a.board_id, 'write');
+      const sid = String(a.space_id || '');
+      const sp = spacesOf(board).find((x) => x.id === sid);
+      if (!sp) throw err('not-found', 'Вкладка не найдена.');
+      if (sp.type === 'crm') throw err('failed-precondition', 'Это вкладка CRM: её убирают в настройках самой CRM.');
+      if (spacesOf(board).length <= 1) throw err('failed-precondition', 'В проекте должна остаться хотя бы одна вкладка.');
+      const colIds = new Set(columnsOf(board).filter((c) => c.spaceId === sid).map((c) => c.id));
+      const left = (await loadCards(db, boardId)).filter((c) => colIds.has(String(c.columnId)) && !c.archived);
+      if (left.length) throw err('failed-precondition', `Во вкладке ${left.length} задач: сначала перенесите их или отправьте в архив.`);
+      await db.runTransaction(async (tx) => {
+        const b = await tx.get(`boards/${boardId}`);
+        tx.update(`boards/${boardId}`, { spaces: spacesOf(b).filter((x) => x.id !== sid), columns: (b.columns || []).filter((c) => (c.spaceId || 'default') !== sid) });
+      });
+      await log(db, boardId, board, uid, `Удалил(а) вкладку «${sp.name}»`, 'trash-2');
+      return { ok: true };
+    },
+  },
   ...TRAINING_TOOLS,
   ...CRM_TOOLS,
   ...CHAT_TOOLS,
   ...WORK_TOOLS,
   ...PLAN_TOOLS,
+  ...PROJECT_TOOLS,
 ];
