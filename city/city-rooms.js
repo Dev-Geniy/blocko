@@ -176,7 +176,17 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
   const mine = [];
   const textures = [];
   const wall = (cx, cz, w, d, tall) => { const r = { x1: x + cx - w / 2, z1: z + cz - d / 2, x2: x + cx + w / 2, z2: z + cz + d / 2, lv: level, room: idx }; if (tall) r.tall = true; walls.push(r); mine.push(r); };
-  const put = (list) => { for (const r of F.arrange(g, list, { ox: x, oz: z })) { r.lv = level; r.room = idx; walls.push(r); mine.push(r); } };
+  // кресла, диваны и пуфы: сквозь них пройти можно (на них садятся), но GPS ведёт мимо
+  const navSoft = [];
+  const put = (list) => {
+    for (const r of F.arrange(g, list, { ox: x, oz: z })) { r.lv = level; r.room = idx; walls.push(r); mine.push(r); }
+    for (const [thing, px, pz, rot = 0, collide = true] of list) {
+      const [w, d] = thing.userData.size || [0, 0];
+      if (collide || !w || !d || thing.userData.pass) continue;
+      const turned = Math.abs(Math.sin(rot)) > 0.5, hw = (turned ? d : w) / 2, hd = (turned ? w : d) / 2;
+      navSoft.push({ x1: x + px - hw, z1: z + pz - hd, x2: x + px + hw, z2: z + pz + hd });
+    }
+  };
   const rectOf = (r) => ({ w: r.x2 - r.x1, d: r.z2 - r.z1, cx: (r.x1 + r.x2) / 2, cz: (r.z1 + r.z2) / 2 });
   const floorPatch = (r, m, h = 0.026) => { const q = rectOf(r); g.add(box(q.w, 0.012, q.d, m, q.cx, h, q.cz, { cast: false })); };
 
@@ -385,7 +395,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const off = out * 0.07; // створка едет снаружи перед стеклом
     leaf.position.set(d.x + off, 0, cz); g.add(leaf);
     // закрытая дверь — стена; открытая — проход
-    const r = { x1: x + d.x - 0.1, z1: z + d.z1, x2: x + d.x + 0.1, z2: z + d.z2, lv: level, room: idx, door: true, off: false };
+    const r = { x1: x + d.x - 0.1, z1: z + d.z1, x2: x + d.x + 0.1, z2: z + d.z2, lv: level, room: idx, door: true, cab: c.i, off: false };
     walls.push(r); mine.push(r);
     // табличка: снаружи над дверью
     const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
@@ -406,7 +416,7 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     leaf.add(box(0.04, 0.5, 0.04, mat(0xd4d4d8, { metalness: 0.7, roughness: 0.3 }), -len / 2 + 0.25, 1.05, 0.05, { cast: false }));
     const xo = d.out || 1;
     leaf.position.set(cx, 0, d.z + xo * 0.07); g.add(leaf);
-    const r = { x1: x + d.x1, z1: z + d.z - 0.1, x2: x + d.x2, z2: z + d.z + 0.1, lv: level, room: idx, door: true, off: false };
+    const r = { x1: x + d.x1, z1: z + d.z - 0.1, x2: x + d.x2, z2: z + d.z + 0.1, lv: level, room: idx, door: true, cab: c.i, off: false };
     walls.push(r); mine.push(r);
     const pc = document.createElement('canvas'); pc.width = 512; pc.height = 96;
     const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; textures.push(pt);
@@ -1029,9 +1039,10 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
     chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
   }
+  // вывеска — по центру чилл-зоны, высоко на стекле у окон (над экраном казалось, что «Чилл-зона» — это камин)
   const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
-  // над релакс-экраном (верх экрана — 2 м): вывеска с зазором, не впритык
-  chillSign2.position.set(kcx, Math.max(2.3, plan.relax.y + plan.relax.h / 2 + 0.66), kwz + 0.08); g.add(chillSign2);
+  chillSign2.rotation.y = -Math.PI / 2; // лицом в комнату, от окна
+  chillSign2.position.set(W / 2 - 0.12, Math.min(3.1, Office.TOWER.FH - Office.TOWER.SLAB - 1.2), (ch.z1 + ch.z2) / 2); g.add(chillSign2);
 
   // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
   const rx = plan.relax;
@@ -1139,8 +1150,15 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
       im.src = face.img;
     }
     if (ready) {
-      const k = Math.min(S / logoImg.width, S / logoImg.height);
-      ctx.drawImage(logoImg, c.width / 2 - logoImg.width * k / 2, my + S / 2 - logoImg.height * k / 2, logoImg.width * k, logoImg.height * k);
+      // логотип — в том же знаке вместо букв: латунная рамка, светлая плашка, картинка целиком с полями
+      ctx.fillStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(mx - 10, my - 10, S + 20, S + 20, 96); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.roundRect(mx, my, S, S, 88); ctx.clip();
+      const iw = logoImg.naturalWidth || logoImg.width || S, ih = logoImg.naturalHeight || logoImg.height || S; // у SVG размера может не быть
+      const P = S * 0.8, k = Math.min(P / iw, P / ih);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(logoImg, c.width / 2 - iw * k / 2, my + S / 2 - ih * k / 2, iw * k, ih * k);
+      ctx.restore();
     } else {
       // знак: латунная рамка, тёмно-синий квадрат, буквы проекта
       const gr = ctx.createLinearGradient(mx, my, mx + S, my + S); gr.addColorStop(0, '#1e3a8a'); gr.addColorStop(1, '#0f172a');
@@ -1672,6 +1690,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     drawLogo, paintBoardOn: (cv, columns, cards) => paintTasks(cv, { needsUpdate: false }, columns, cards), plasmaMesh: plScreen, plasmaPx: SL.boss.css, plasmaSize: { w: pl.w, h: pl.h },
     plasmaSpot: { x: x + pl.spot.x, z: z + pl.spot.z }, screenPx: SL.hall.css, screenSize: { w: scrW, h: scrH },
     idx, level, y, x, z, W, D, desks, chairs, name, canvas, plan,
+    // для GPS: всё, обо что можно удариться на этом этаже (живой список: офис перестроили — он другой), и мягкая мебель
+    navHard: mine, navSoft: navSoft.concat(chairs.filter((c) => c.kind !== 'sofa').map((c) => ({ x1: c.x - 0.3, z1: c.z - 0.3, x2: c.x + 0.3, z2: c.z + 0.3 }))),
     elevator: { x: x + core.exit.x, z: z + core.exit.z },
     // по проходу вдоль стеклянных комнат: мимо столов и перегородок
     aisleX: x + plan.aisleX,

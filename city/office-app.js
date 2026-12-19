@@ -1705,6 +1705,7 @@ $('cityMeBtn').addEventListener('click', () => {
         <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 min-w-0 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
         <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
       </div>
+      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div>' : ''}
       <div class="mt-4 font-medium">Что видят коллеги</div>
       <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
         <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
@@ -1739,6 +1740,15 @@ $('cityMeBtn').addEventListener('click', () => {
   if (!S.editing) S.editing = { dist: cam.dist, pitch: cam.pitch };
   if (S.me) S.me.visible = true;
   $('cityNickSave').addEventListener('click', () => { send({ t: 'name', name: $('cityNick').value }); toast('Имя сохранено.'); });
+  // логотип за спиной руководителя: меняет руководитель прямо здесь (то же, что нажать на логотип в кабинете)
+  const logoBox = $('cityLogoBox');
+  const paintLogoBox = () => {
+    if (!logoBox || !BW() || !S.board) return;
+    logoBox.innerHTML = logoFormHtml();
+    if (window.lucide) window.lucide.createIcons();
+    bindLogoForm((saved) => { paintLogoBox(); if (saved) toast('Логотип в кабинете обновлён.'); });
+  };
+  paintLogoBox();
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
   const changed = () => draft.some((v, i) => v !== saved[i]);
@@ -3243,18 +3253,29 @@ function openPlanSetup() {
     catch (e) { toast('Не получилось сохранить план. Проверьте интернет.'); }
   });
 }
-/** Логотип за спиной руководителя: своя картинка или знак с буквами проекта */
-function openLogoSetup() {
+/** Логотип за спиной руководителя: картинка для кабинета, логотип проекта с главной или знак с буквами проекта */
+function logoFormHtml() {
   const face = BW().logoFace(S.board);
-  openSheet('Логотип в кабинете', `<form id="lgForm" class="grid gap-3">
-    <p class="text-sm text-gray-600 dark:text-gray-300">За спиной руководителя — логотип и название проекта «${esc(face.name)}». Без своей картинки — знак с буквами «${esc(face.mark)}».</p>
-    <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 w-fit"><i data-lucide="upload" class="w-4 h-4"></i><span id="lgName">${face.img ? 'Заменить логотип' : 'Загрузить логотип'}</span><input id="lgFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" /></label>
+  const own = !!(S.board && BW().logoFace({ bossLogo: S.board.bossLogo }).img);
+  const proj = !!BW().logoFace({ look: S.board && S.board.look }).img;
+  const now = own ? `За спиной руководителя — логотип и название проекта «${esc(face.name)}». Сейчас — своя картинка для кабинета.`
+    : proj ? `За спиной руководителя — логотип и название проекта «${esc(face.name)}». Сейчас — логотип проекта с главной.`
+      : `За спиной руководителя — логотип и название проекта «${esc(face.name)}». Сейчас — знак с буквами «${esc(face.mark)}».`;
+  return `<form id="lgForm" class="grid gap-3">
+    <p class="text-sm text-gray-600 dark:text-gray-300">${now}</p>
+    <div class="flex items-center gap-3">
+      ${face.img ? `<img src="${esc(face.img)}" alt="" class="w-14 h-14 rounded-xl object-contain bg-white border border-gray-200 dark:border-gray-700" referrerpolicy="no-referrer" onerror="this.remove()">` : `<span class="w-14 h-14 rounded-xl bg-blue-900 text-amber-100 font-extrabold text-lg flex items-center justify-center">${esc(face.mark)}</span>`}
+      <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-gray-200 dark:border-gray-700 text-sm font-medium cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800 w-fit"><i data-lucide="upload" class="w-4 h-4"></i><span id="lgName">${face.img ? 'Заменить логотип' : 'Загрузить логотип'}</span><input id="lgFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="sr-only" /></label>
+    </div>
     <p class="text-xs text-gray-500">Лучше квадратная картинка PNG с прозрачным фоном.</p>
     <p id="lgErr" class="hidden text-sm text-red-600"></p>
-    <div class="flex gap-2"><button id="lgSave" type="submit" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>${face.img ? '<button id="lgReset" type="button" class="h-11 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">Знак с буквами</button>' : ''}</div>
-  </form>`);
+    <div class="flex gap-2"><button id="lgSave" type="submit" class="flex-1 h-11 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>${own ? `<button id="lgReset" type="button" class="h-11 px-4 rounded-xl bg-gray-100 dark:bg-gray-800 font-semibold">${proj ? 'Логотип проекта' : 'Знак с буквами'}</button>` : ''}</div>
+  </form>`;
+}
+/** Кнопки формы логотипа; done — что сделать после сохранения (закрыть окно или перерисовать блок в профиле) */
+function bindLogoForm(done) {
   const save = async (url) => {
-    S.board.bossLogo = url; drawBoss(); closeSheet();
+    S.board.bossLogo = url; drawBoss(); done(true);
     if (DEMO || !S.boardId) return;
     try { await db.collection('boards').doc(S.boardId).update({ bossLogo: url, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
     catch (e) { toast('Не получилось сохранить логотип.'); }
@@ -3264,14 +3285,18 @@ function openLogoSetup() {
   $('lgForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = $('lgFile').files[0], err = $('lgErr');
-    if (!f) { closeSheet(); return; }
+    if (!f) { done(false); return; }
     if (f.size > 8 * 1024 * 1024) { err.textContent = 'Картинка больше 8 МБ.'; err.classList.remove('hidden'); return; }
     const btn = $('lgSave'); btn.disabled = true; btn.textContent = 'Загружаем…';
     try {
-      if (DEMO || !window.BlockoBilling) { closeSheet(); toast('В демо логотип не сохраняется.'); return; }
+      if (DEMO || !window.BlockoBilling) { done(false); toast('В демо логотип не сохраняется.'); return; }
       await save((await window.BlockoBilling.uploadImage(f, { kind: 'background', boardId: S.boardId })).url);
     } catch (e) { btn.disabled = false; btn.textContent = 'Сохранить'; err.textContent = e && e.message ? e.message : 'Не получилось загрузить картинку.'; err.classList.remove('hidden'); }
   });
+}
+function openLogoSetup() {
+  openSheet('Логотип в кабинете', logoFormHtml());
+  bindLogoForm(() => closeSheet());
 }
 
 // ---------- во весь экран: большой экран или плазма. Видео — со звуком и кнопками YouTube ----------
@@ -3520,7 +3545,7 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'look', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
       drawScreen(); renderPlace(true);
@@ -4620,7 +4645,7 @@ const beacon = new THREE.Group();
 }
 
 // ---------- GPS: стрелки на полу от вас до цели по проходам этажа ----------
-const GPS = { mesh: null, graph: null, plan: null, key: '', pts: null, at: 0 };
+const GPS = { mesh: null, graph: null, plan: null, key: '', pts: null, at: 0, from: null, grid: null, gridRoom: null, gridAt: 0 };
 {
   const sh = new THREE.Shape();
   sh.moveTo(-0.18, 0.2); sh.lineTo(0.06, 0.2); sh.lineTo(0.3, 0); sh.lineTo(0.06, -0.2); sh.lineTo(-0.18, -0.2); sh.lineTo(0.06, 0); sh.closePath();
@@ -4630,9 +4655,26 @@ const GPS = { mesh: null, graph: null, plan: null, key: '', pts: null, at: 0 };
   scene.add(GPS.mesh);
 }
 const gpsM4 = new THREE.Matrix4(), gpsQ = new THREE.Quaternion(), gpsY = new THREE.Vector3(0, 1, 0), gpsV = new THREE.Vector3(), gpsS = new THREE.Vector3(1, 1, 1);
+/**
+ * Карта этажа для GPS — из того, что сейчас стоит на этаже: стены, стекло, столы, кабинеты (офис перестроили — карта новая).
+ * Двери кабинетов — проход. Обновляется раз в 3 секунды: офис могли перестроить.
+ */
+function gpsGrid(r) {
+  const now = performance.now();
+  if (GPS.gridRoom === r && GPS.grid && now - GPS.gridAt < 3000) return GPS.grid;
+  const hard = (r.navHard || []).filter((w) => !w.door); // дверь кабинета — проход (закрыта — GPS доведёт до неё, можно постучать)
+  GPS.grid = Office.navGrid({ x1: r.x - r.W / 2, z1: r.z - r.D / 2, x2: r.x + r.W / 2, z2: r.z + r.D / 2, hard, soft: r.navSoft || [], cell: r.W * r.D > 1500 ? 0.25 : 0.2 });
+  GPS.gridRoom = r; GPS.gridAt = now;
+  return GPS.grid;
+}
 function gpsPath(g) {
   const r = S.office;
   if (r && S.room === r && g.level === S.level && r.plan) {
+    // путь по живой карте: обходит стены, мебель и кресла; цель внутри мебели — ближайшее место рядом
+    if (r.navHard && Office.navGrid) {
+      const pts = Office.gridRoute(gpsGrid(r), { x: S.pos.x, z: S.pos.z }, g.pt, { zone: (p) => r.zoneOf(p.x, p.z) });
+      if (pts && pts.length > 1) return pts;
+    }
     if (GPS.plan !== r.plan) { GPS.plan = r.plan; GPS.graph = Office.navGraph(r.plan); }
     return Office.navRoute(r.plan, { x: S.pos.x - r.x, z: S.pos.z - r.z }, { x: g.pt.x - r.x, z: g.pt.z - r.z }, GPS.graph).map((q) => ({ x: q.x + r.x, z: q.z + r.z }));
   }
@@ -4644,7 +4686,11 @@ function updateGps(t, g) {
   if (!g || S.atPc) { m.visible = false; return; }
   const now = performance.now();
   const key = `${g.pt.x.toFixed(1)},${g.pt.z.toFixed(1)},${g.level},${S.level}`;
-  if (key !== GPS.key || now - GPS.at > 400) { GPS.key = key; GPS.at = now; GPS.pts = gpsPath(g); }
+  // пересчёт: цель другая, вы отошли от пути больше чем на 0,7 м или прошло полторы секунды (двери, люди, мебель)
+  const moved = !GPS.from || Math.hypot(S.pos.x - GPS.from.x, S.pos.z - GPS.from.z) > 0.7;
+  if (!GPS.pts || now - GPS.at > 1500 || ((key !== GPS.key || moved) && now - GPS.at > 400)) { GPS.key = key; GPS.at = now; GPS.from = { x: S.pos.x, z: S.pos.z }; GPS.pts = gpsPath(g); }
+  // между пересчётами путь начинается от вас, а не от места прошлого расчёта
+  if (GPS.pts && GPS.pts.length > 1) GPS.pts[0] = { x: S.pos.x, z: S.pos.z };
   const pts = GPS.pts;
   if (!pts || pts.length < 2) { m.visible = false; return; }
   const y = floorAt(S.level) + 0.05;
