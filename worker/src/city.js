@@ -391,7 +391,9 @@ export function createCityLogic({ boardId, store, db, verify, now = () => Date.n
       if (msg.t === 'face') {
         // камера: в переговорной и зале — квадратик на экране комнаты, в других местах — голограмма над головой
         const sid = typeof msg.sid === 'string' && VOICE_SID.test(msg.sid) ? msg.sid : null;
-        session.face = msg.on === true && sid ? { room, sid, at: t } : null;
+        // big — крупное видео над головой ведущего на сцене зала (только при своём показе в зале)
+        const big = msg.big === true && room === 'hall' && !!session.show && session.show.room === 'hall';
+        session.face = msg.on === true && sid ? { room, sid, at: t, ...(big ? { big: true } : {}) } : null;
         return [{ to: 'others', msg: { t: 'face', id: uid, ...(session.face || { room, sid: null, at: t }), on: !!session.face } }];
       }
       if (msg.t === 'show') {

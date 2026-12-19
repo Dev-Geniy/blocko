@@ -204,7 +204,7 @@ function makeVoice() {
 /** Свой показ или камера переехали в новое соединение: остальные узнают новый адрес и подключатся сами */
 function mediaMoved(kind, sid) {
   if (kind === 'screen' && S.myShow) { S.myShow.sid = sid; room.api && room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid }); }
-  if (kind === 'cam' && S.myFace) { S.myFace.sid = sid; room.api && room.api.send({ t: 'face', room: S.myFace.room, sid, on: true }); }
+  if (kind === 'cam' && S.myFace) { S.myFace.sid = sid; sendFace(S.myFace); }
 }
 // ---------- проверка звука: city/sound-check.js ----------
 S.heardBy = new Map(); // uid → Set: от кого у коллеги реально идёт звук
@@ -647,6 +647,7 @@ function updateZone() {
   // вышел из комнаты, где писал, — запись останавливается; экран комнаты смотрим только внутри
   if (S.myRec && S.myRec.room !== z) { stopRec(); toast('Вы вышли из комнаты — запись остановлена и сохранена.'); }
   if (S.myFace) S.myFace.room = BSH ? BSH.roomOfZone(z) : null;
+  if (S.myFace && S.myFace.big && z !== 'hall') setBigFace(false, true); // ушёл из зала — видео над головой убираем
   if (BSH && BSH.roomOfZone(z) && S.room === S.office) maybeRoomHelp(z);
   if (BSH) { syncShows(); paintRec(); }
 }
@@ -1149,7 +1150,7 @@ function nearPlace() {
     if (shr) {
       let chair = null, cd = 1.3;
       if (!S.sitting) for (const c of r.chairs) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < cd && r.zoneOf(c.x, c.z) === shr) { cd = d; chair = c; } }
-      return { type: 'show', room: shr, chair, key: `sh${shr}${chair ? chair.i : ''}${showKey()}${panelKey(shr)}` };
+      return { type: 'show', room: shr, chair, key: `sh${shr}${chair ? chair.i : ''}${shr === 'hall' && onStage() ? 'S' : ''}${showKey()}${panelKey(shr)}` };
     }
     // кресла и диваны: подсказка — только когда герой подошёл вплотную и ещё не сидит
     if (!S.sitting) for (const c of r.chairs) offer({ type: 'chair', chair: c, key: c.game != null ? `c${c.i}:${S.gamesVer || 0}` : `c${c.i}` }, c, 1.1);
@@ -1435,7 +1436,7 @@ function onRoom(m) {
     if (S.myShow && S.myShow.sid) room.api.send({ t: 'show', room: S.myShow.room, kind: S.myShow.kind, sid: S.myShow.sid });
     if (S.myRec) room.api.send({ t: 'rec', room: S.myRec.room, on: true });
     // камера — через секунду: у показа и камеры свой лимит, но не будем дразнить сервер
-    if (S.myFace && S.myFace.sid) { const f = S.myFace; setTimeout(() => { if (S.myFace === f && room.api) room.api.send({ t: 'face', room: f.room, sid: f.sid, on: true }); }, 600); }
+    if (S.myFace && S.myFace.sid) { const f = S.myFace; setTimeout(() => { if (S.myFace === f) sendFace(f); }, 600); }
     sendPos(); // сразу сказать, где я: иначе меня не видно, пока не пошевелюсь
     syncShows(); paintRec();
     applyLocks();
@@ -2125,6 +2126,12 @@ S.shows = new Map(); // uid → { room, kind, sid, at } — кто что пок
 S.myShow = null; // { room, kind, stream, track, at, beat }
 S.showView = {}; // room → { key, video, uid }
 const showRoom = () => (BSH && S.room && S.room === S.office ? BSH.roomOfZone(S.zone) : null);
+/** Стою на сцене зала у ноутбука: только отсюда в зале показывают экран и своё видео над головой */
+function onStage() {
+  const r = S.office;
+  return !!(r && S.room === r && S.zone === 'hall' && r.plan && Office.atStage && Office.atStage(r.plan, S.pos.x - r.x, S.pos.z - r.z));
+}
+const STAGE_HINT = 'В зале показывают со сцены: подойдите к ноутбуку справа от экрана.';
 function allShows() {
   const m = new Map(S.shows);
   if (S.myShow) m.set(S.uid || 'me', { room: S.myShow.room, kind: S.myShow.kind, sid: 'me', at: S.myShow.at });
@@ -2134,6 +2141,7 @@ const showWho = (uid) => (uid === (S.uid || 'me') ? 'Вы' : personName(uid));
 async function startShow(kind) {
   const rk = showRoom();
   if (!rk) { toast('Показывать можно в переговорной или в зале презентаций.'); return; }
+  if (rk === 'hall' && !onStage()) { toast(STAGE_HINT); return; }
   const md = navigator.mediaDevices;
   if (!md || (kind === 'screen' ? !md.getDisplayMedia : !md.getUserMedia)) { toast(kind === 'screen' ? 'Этот браузер не умеет показывать экран. Откройте офис в Chrome, Edge или Firefox на компьютере.' : 'Этот браузер не даёт камеру.'); return; }
   if (LIVE && !voice) { toast('Показ подключится, когда вы войдёте в офис проекта.'); return; }
@@ -2186,6 +2194,7 @@ function stopShow(quiet) {
   S.myShow = null;
   clearInterval(my.beat);
   my.stream.getTracks().forEach((t) => t.stop());
+  if (S.myFace && S.myFace.big) setBigFace(false, true);
   if (LIVE && voice) { voice.publishTrack('screen', null).catch(() => {}); room.api && room.api.send({ t: 'show', room: my.room, kind: '' }); }
   if (!quiet) toast('Показ остановлен.');
   syncShows(); renderPlace(true);
@@ -2274,11 +2283,14 @@ function showActions(acts, set, chair) {
   const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   let note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Показать презентацию — «Показать экран».';
   if (!canShare) note = 'Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу. Экран показывают с компьютера.';
-  if (S.myShow) note = 'Вы показываете экран. Видят все в комнате.';
-  else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.${canShare ? ' Ваш показ сменит этот.' : ''}`;
+  const stage = rm !== 'hall' || onStage();
+  if (rm === 'hall' && canShare && !stage) note = 'Все в зале слышат друг друга. Показать экран можно со сцены: подойдите к ноутбуку справа от экрана.';
+  if (S.myShow) note = rm === 'hall' ? 'Вы показываете экран. Можно включить своё видео над головой — его увидят все в зале.' : 'Вы показываете экран. Видят все в комнате.';
+  else if (cur && cur.uid !== me) note = `Показывает ${personName(cur.uid)}. Нажмите на экран комнаты — откроется крупно.${canShare && stage ? ' Ваш показ сменит этот.' : ''}`;
   set(SHOW_ROOM_NAME[rm], note);
   if (S.myShow) acts.push(act('Остановить показ', () => stopShow(), { main: true }));
-  else if (canShare) acts.push(act('Показать экран', () => startShow('screen'), { main: true }));
+  else if (canShare && stage) acts.push(act('Показать экран', () => startShow('screen'), { main: true }));
+  if (S.myShow && rm === 'hall') acts.push(act(S.myFace && S.myFace.big ? 'Убрать видео над головой' : 'Видео над головой', () => setBigFace(!(S.myFace && S.myFace.big))));
   if (chair) acts.push(act('Сесть', () => sitChair(chair), { main: !acts.length }));
   const jm = !S.sitting && joinableMeet();
   if (jm && (jm.room === 'hall' ? 'hall' : 'meeting') === rm) acts.push(act('К созвону', () => joinMeet(jm.id)));
@@ -2307,7 +2319,7 @@ S.faceView = new Map(); // uid → { key, video, pull, mode: 'stage'|'holo' }
 S.speak = {}; // room → { uid, since, at }
 S.stage = {}; // room → { canvas, ctx, on, stream }
 S.holos = new Map(); // uid → { mesh, frame, tex, video } — голограмма над головой
-const faceKey = () => `|f${[...S.faces.keys()].join(',')}${S.myFace ? 'm' : ''}`;
+const faceKey = () => `|f${[...S.faces.keys()].join(',')}${S.myFace ? (S.myFace.big ? 'M' : 'm') : ''}`;
 const HOLO_SEE = 16; // голограмму коллеги видно с 16 м (дальше камеру не забираем — бережём минуты и сеть)
 /** Где сейчас человек: этаж, комната переговоров или зал (по месту, а не по сообщению) */
 function faceSpot(uid) {
@@ -2321,7 +2333,23 @@ function faceSpot(uid) {
 }
 /** Одна кнопка «Камера»: в переговорной и зале — квадратик на экране комнаты, в других местах — голограмма над головой */
 function toggleFace() { if (S.myFace) stopFace(); else startFace(); }
-async function startFace() {
+/** Сказать серверу, что камера включена; big — крупное видео над головой ведущего на сцене зала */
+function sendFace(f) {
+  if (f && f.sid && room.api) room.api.send({ t: 'face', room: f.room, sid: f.sid, on: true, ...(f.big ? { big: true } : {}) });
+}
+/** Видео над головой ведущего: только у того, кто показывает экран в зале. Камера уже включена — просто переключаем вид */
+async function setBigFace(on, quiet) {
+  if (!on) {
+    if (!S.myFace || !S.myFace.big) return;
+    S.myFace.big = false; sendFace(S.myFace);
+    if (!quiet) toast('Видео над головой убрано. Камера осталась включённой: вы — на экране зала.');
+    syncShows(); renderPlace(true); return;
+  }
+  if (!S.myShow || S.myShow.room !== 'hall' || showRoom() !== 'hall') { toast('Видео над головой включает тот, кто показывает экран со сцены зала.'); return; }
+  if (S.myFace) { S.myFace.big = true; sendFace(S.myFace); toast('Ваше видео над головой: его видят все в зале.'); syncShows(); renderPlace(true); return; }
+  await startFace({ big: true });
+}
+async function startFace(opts = {}) {
   const md = navigator.mediaDevices;
   if (!md || !md.getUserMedia) { toast('Этот браузер не даёт камеру.'); return; }
   if (LIVE && !voice) { toast('Камера подключится, когда вы войдёте в офис проекта.'); return; }
@@ -2337,13 +2365,14 @@ async function startFace() {
   if (S.myFace) stopFace(true);
   const at = Date.now();
   const rk = showRoom();
-  S.myFace = { room: rk, stream, track, at };
+  const big = !!opts.big && rk === 'hall' && !!S.myShow && S.myShow.room === 'hall';
+  S.myFace = { room: rk, stream, track, at, ...(big ? { big: true } : {}) };
   track.addEventListener('ended', () => { if (S.myFace && S.myFace.track === track) stopFace(); });
   try {
     if (LIVE) {
       const sid = await voice.publishTrack('cam', track);
       S.myFace.sid = sid;
-      room.api && room.api.send({ t: 'face', room: rk, sid, on: true });
+      sendFace(S.myFace);
       S.myFace.beat = setInterval(faceBeat, 60000);
       faceBeat();
     }
@@ -2351,7 +2380,7 @@ async function startFace() {
   // камера без голоса — странно: включаем и микрофон
   const micToo = LIVE && voice && voice.mode() === 'off';
   if (micToo) voice.setMode('on');
-  const where = rk ? 'вы на экране комнаты' : 'над вами голограмма — её видят те, кто рядом';
+  const where = big ? 'ваше видео над головой видят все в зале' : rk ? 'вы на экране комнаты' : 'над вами голограмма — её видят те, кто рядом';
   toast(micToo ? `Камера и микрофон включены: ${where}.` : `Камера включена: ${where}.`);
   syncShows(); renderPlace(true); paintVideoBtn();
 }
@@ -2384,7 +2413,7 @@ function paintVideoBtn() {
   icons();
 }
 function onFaceMsg(m) {
-  if (m.on && m.sid) S.faces.set(m.id, { room: m.room, sid: m.sid, at: m.at || Date.now() }); else S.faces.delete(m.id);
+  if (m.on && m.sid) S.faces.set(m.id, { room: m.room, sid: m.sid, at: m.at || Date.now(), ...(m.big ? { big: true } : {}) }); else S.faces.delete(m.id);
   syncShows(); renderPlace(true);
 }
 /** Чьи камеры забирать: в моей комнате переговоров — на экран, рядом в других местах — голограммой */
@@ -2393,13 +2422,13 @@ function syncFaces() {
   const mine = faceSpot(me);
   const here = mine ? mine.room : null;
   const want = new Map(); // uid → { key, mode }
-  if (S.myFace) want.set(me, { key: `me:${S.myFace.at}`, mode: here ? 'stage' : 'holo' });
+  if (S.myFace) want.set(me, { key: `me:${S.myFace.at}`, mode: here ? (S.myFace.big && here === 'hall' ? 'big' : 'stage') : 'holo' });
   if (voice || !LIVE) {
     for (const [uid, f] of S.faces) {
       if (uid === me) continue;
       const sp = faceSpot(uid);
       if (!sp || !mine) continue;
-      if (here && sp.room === here) { want.set(uid, { key: `${f.sid}:${f.at}`, mode: 'stage' }); continue; }
+      if (here && sp.room === here) { want.set(uid, { key: `${f.sid}:${f.at}`, mode: f.big && here === 'hall' ? 'big' : 'stage' }); continue; }
       if (sp.room && sp.room !== here) continue; // за стеклом переговорной — видно на её экране, не голограммой
       if (sp.lv !== mine.lv || here) continue; // я в переговорной — смотрю на экран комнаты
       if (Math.hypot(sp.x - mine.x, sp.z - mine.z) > HOLO_SEE) continue;
@@ -2470,19 +2499,48 @@ function makeHolo(uid, video) {
   scene.add(mesh); scene.add(beam);
   return { mesh, beam, tex, mat, video };
 }
+// ---------- видео ведущего над головой на сцене зала: крупно, чисто, чуть прозрачно, без эффектов голограммы ----------
+const BIG_W = 2.4, BIG_H = 1.35, BIG_Y = 3.95; // 16:9; низ окна — над именем, верх — под потолком зала
+let bigMask = null, bigRim = null;
+function bigCanvas(draw) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = Math.round(512 * BIG_H / BIG_W);
+  const ctx = c.getContext('2d'); draw(ctx, c.width, c.height, Math.round(c.width * 0.035));
+  const t = new THREE.CanvasTexture(c); return t;
+}
+function makeBigFace(uid, video) {
+  // маска со скруглёнными углами и тонкая светлая рамка — общие на все окна
+  if (!bigMask) bigMask = bigCanvas((ctx, w, h, r) => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(1, 1, w - 2, h - 2, r); ctx.fill(); });
+  if (!bigRim) { bigRim = bigCanvas((ctx, w, h, r) => { ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(2.5, 2.5, w - 5, h - 5, r); ctx.stroke(); }); bigRim.colorSpace = THREE.SRGBColorSpace; }
+  const tex = new THREE.VideoTexture(video);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, alphaMap: bigMask, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(BIG_W, BIG_H), mat);
+  mesh.renderOrder = 5;
+  const rim = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ map: bigRim, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  rim.renderOrder = 6; rim.position.z = 0.003; mesh.add(rim);
+  scene.add(mesh);
+  return { mesh, tex, mat, video, rim, big: true, mirror: uid === (S.uid || 'me') };
+}
 function dropHolo(uid) {
   const h = S.holos.get(uid);
   if (!h) return;
-  scene.remove(h.mesh); scene.remove(h.beam);
-  h.tex.dispose(); h.mat.dispose(); h.mesh.geometry.dispose(); h.beam.geometry.dispose(); h.beam.material.dispose();
+  scene.remove(h.mesh);
+  h.tex.dispose(); h.mat.dispose();
+  if (h.big) { h.rim.material.dispose(); h.mesh.geometry.dispose(); S.holos.delete(uid); return; }
+  scene.remove(h.beam);
+  h.mesh.geometry.dispose(); h.beam.geometry.dispose(); h.beam.material.dispose();
   S.holos.delete(uid);
 }
 function syncHolos() {
   for (const uid of [...S.holos.keys()]) {
-    const fv = S.faceView.get(uid);
-    if (!fv || fv.mode !== 'holo' || S.holos.get(uid).video !== fv.video) dropHolo(uid);
+    const fv = S.faceView.get(uid), h = S.holos.get(uid);
+    if (!fv || (fv.mode !== 'holo' && fv.mode !== 'big') || h.video !== fv.video || !!h.big !== (fv.mode === 'big')) dropHolo(uid);
   }
-  for (const [uid, fv] of S.faceView) if (fv.mode === 'holo' && !S.holos.has(uid)) S.holos.set(uid, makeHolo(uid, fv.video));
+  for (const [uid, fv] of S.faceView) {
+    if (S.holos.has(uid)) continue;
+    if (fv.mode === 'holo') S.holos.set(uid, makeHolo(uid, fv.video));
+    else if (fv.mode === 'big') S.holos.set(uid, makeBigFace(uid, fv.video));
+  }
 }
 function updateHolos(t) {
   if (!S.holos.size) return;
@@ -2491,9 +2549,22 @@ function updateHolos(t) {
     const sp = faceSpot(uid);
     const m = sp && sp.mesh;
     const show = !!(m && m.visible); // от 1-го лица себя не видно — и своей голограммы тоже
-    h.mesh.visible = show; h.beam.visible = show;
+    h.mesh.visible = show; if (h.beam) h.beam.visible = show;
     if (!show) continue;
     const base = m.position;
+    if (h.big) {
+      h.mesh.position.set(base.x, base.y + BIG_Y, base.z);
+      h.mesh.quaternion.copy(camera.quaternion);
+      const v = h.video;
+      if (v.videoWidth) {
+        // вписать камеру в окно 16:9 с обрезкой; свою камеру — зеркально, как в зеркале
+        const va = v.videoWidth / v.videoHeight, pa = BIG_W / BIG_H;
+        let ox = 0, oy = 0, sx = 1, sy = 1;
+        if (va > pa) { sx = pa / va; ox = (1 - sx) / 2; } else { sy = va / pa; oy = (1 - sy) / 2; }
+        if (h.mirror) { h.tex.repeat.set(-sx, sy); h.tex.offset.set(ox + sx, oy); } else { h.tex.repeat.set(sx, sy); h.tex.offset.set(ox, oy); }
+      }
+      continue;
+    }
     h.mesh.position.set(base.x, base.y + HOLO_Y, base.z);
     h.mesh.quaternion.copy(camera.quaternion);
     const bh = h.beam.geometry.parameters.height;
@@ -2556,7 +2627,7 @@ function syncStage() {
   for (const rm of BSH.ROOMS) {
     const v = S.showView[rm];
     const present = v && v.video && v.video.srcObject ? v.video : null;
-    const faces = rm === here ? [...S.faceView.keys()] : [];
+    const faces = rm === here ? [...S.faceView.keys()].filter((u) => S.faceView.get(u).mode === 'stage') : [];
     const want = rm === here && (!!present || faces.length > 0);
     let st = S.stage[rm];
     if (want && !(st && st.on)) {
@@ -2626,7 +2697,7 @@ function drawStage(rm, now) {
   const inRoom = peopleIn(rm);
   S.speak[rm] = BSH.pickSpeaker(levelsNow(inRoom), S.speak[rm] && inRoom.includes(S.speak[rm].uid) ? S.speak[rm] : null, now);
   const sp = S.speak[rm] ? S.speak[rm].uid : null;
-  const faces = [...S.faceView.keys()].filter((u) => inRoom.includes(u));
+  const faces = [...S.faceView.keys()].filter((u) => inRoom.includes(u) && S.faceView.get(u).mode === 'stage');
   ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, c.width, c.height);
   for (const t of BSH.stageLayout({ W: c.width, H: c.height, present: !!present, speaker: sp, faces })) {
     if (t.kind === 'present') {

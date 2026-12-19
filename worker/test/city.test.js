@@ -506,6 +506,26 @@ test('камеры в разговоре: у каждого своя, новые
   assert.equal(m.room, null);
 });
 
+test('видео над головой ведущего: только у того, кто показывает в зале', async () => {
+  const r = setupRoom();
+  const a = await r.join('u1');
+  await r.join('u2');
+  // без показа в зале флаг не проходит
+  const f0 = await r.send(a.s, { t: 'face', room: 'hall', sid: 'abcdef1234567890', on: true, big: true });
+  assert.equal(f0.find((o) => o.to === 'others').msg.big, undefined);
+  r.clock.now += 2000;
+  await r.send(a.s, { t: 'show', room: 'hall', kind: 'screen', sid: 'cccccc1234567890' });
+  const f1 = await r.send(a.s, { t: 'face', room: 'hall', sid: 'abcdef1234567890', on: true, big: true });
+  assert.equal(f1.find((o) => o.to === 'others').msg.big, true);
+  // новые в зале узнают при входе
+  const c = await r.join('u3');
+  assert.equal(self(c.out).find((x) => x.t === 'welcome').players.find((p) => p.id === 'u1').face.big, true);
+  // в переговорной крупного видео нет
+  r.clock.now += 2000;
+  const f2 = await r.send(a.s, { t: 'face', room: 'meeting', sid: 'abcdef1234567890', on: true, big: true });
+  assert.equal(f2.find((o) => o.to === 'others').msg.big, undefined);
+});
+
 test('голос: «микрофон включён» сразу после «подключился» не теряется; кто кого слышит — видят все', async () => {
   const r = setupRoom();
   const a = await r.join('u1');

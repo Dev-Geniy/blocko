@@ -357,3 +357,17 @@ test('GPS по сетке: цель в столе — ближайшее сво�
   // за сплошной стеной до края — пути нет
   assert.equal(O.gridRoute(G, { x: 1, z: 2 }, { x: 5, z: 9 }), null);
 });
+
+test('сцена зала: показывают только у ноутбука, он в зале, а не в рядах кресел', () => {
+  for (const n of [1, 8, 40]) {
+    const p = O.officePlan(n);
+    const s = p.hallStage;
+    assert.ok(s && s.r > 1, 'сцена есть');
+    assert.strictEqual(O.zoneOf(p, s.x - 0.8, s.z), 'hall', 'у ноутбука — зона зала');
+    assert.ok(O.atStage(p, s.x, s.z + 0.8), 'перед ноутбуком — на сцене');
+    // ряды кресел — не сцена
+    for (const c of p.chairs.filter((c) => c.zone === 'hall')) assert.ok(!O.atStage(p, c.x, c.z), `кресло ${c.i} не на сцене`);
+    assert.ok(!O.atStage(p, p.hallScreen.x - 3, p.hallScreen.z - 1.5), 'другой край сцены, далеко от ноутбука');
+    assert.strictEqual(O.atStage(null, 0, 0), false);
+  }
+});
