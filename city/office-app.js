@@ -1169,7 +1169,7 @@ function placeActions(type, near = {}) {
       if (sc.mode === 'banner') note = 'На экране баннер команды.';
       else if (sc.mode === 'video') note = 'На экране видео: играет без звука по кругу, пока вы рядом.';
       else note = `Сейчас на экране вкладка «${tab ? tab.name : 'Главная'}», только просмотр. Нажмите на задачу на экране — откроется крупно.`;
-      if (canSetScreen()) note += ` ${tr('Слайды переключаются стрелками по бокам экрана.')}`;
+      if (canSetScreen()) note += ` ${tr('Слайды переключаются стрелками внизу экрана.')}`;
       acts.push(act('Во весь экран', () => openFull('hall'), { main: true }));
       if (sc.mode === 'board') S.tabs.forEach((tb, i) => { if (i !== S.screenTab) acts.push(act(`Показать вкладку «${tb.name}»`, () => showTab(i))); });
       slideActs('hall', sc, acts);
@@ -1191,7 +1191,7 @@ function placeActions(type, near = {}) {
       const pc = plasmaCfg();
       name = 'Плазма';
       note = pc.mode === 'video' ? 'Видео без звука по кругу. Во весь экран — со звуком.' : pc.mode === 'banner' ? 'На плазме баннер.' : pc.mode === 'stats' ? 'На плазме показатели проекта.' : 'На плазме главная вкладка проекта. Нажмите на задачу — откроется крупно.';
-      note += canSetPlasma() ? ` ${tr('Слайды переключаются стрелками по бокам плазмы.')}` : ` ${tr('Слайды переключает руководитель.')}`;
+      note += canSetPlasma() ? ` ${tr('Слайды переключаются стрелками внизу плазмы.')}` : ` ${tr('Слайды переключает руководитель.')}`;
       acts.push(act('Во весь экран', () => openFull('boss'), { main: true }));
       slideActs('boss', pc, acts);
       break;
@@ -2984,7 +2984,7 @@ function chillTap() {
 // ---------- слайды на плазме и большом экране: переключение, задача крупно, баннер с кадрированием, ролики, показатели ----------
 const SLIDE_TITLE = { board: 'Доска проекта', banner: 'Баннер', video: 'Видео', stats: 'Показатели' };
 const canSlides = (which) => (which === 'boss' ? canSetPlasma() : canSetScreen());
-/** Соседний слайд (стрелки по бокам экрана). Меняет руководитель; у большого экрана — и редакторы */
+/** Соседний слайд (стрелки на панели под экраном; у чилл-зоны — по бокам). Меняет руководитель; у большого экрана — и редакторы */
 function stepSlide(which, dir) {
   if (which === 'chill') { stepChill(dir); return; }
   if (!canSlides(which)) { toast(which === 'boss' ? 'Слайды на плазме переключает руководитель.' : 'Слайды на экране переключают руководитель и редакторы.'); return; }
