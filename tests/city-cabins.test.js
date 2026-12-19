@@ -44,7 +44,7 @@ test('кабинет сотрудника не маленький и меньш�
   }
 });
 
-test('расстановка по схеме: директор в углу у восточных окон, 1–2 у южных окон, блоки змейкой', () => {
+test('расстановка по схеме: директор в углу у восточных окон, 1–2 у южных окон, блоки — от окна', () => {
   for (const n of ALL) {
     const p = O.officePlan(n);
     const ex = p.W / 2 - 0.4, ez = p.D / 2 - 0.4, b = p.cabins[0].rect;
@@ -64,15 +64,22 @@ test('расстановка по схеме: директор в углу у в
       assert.ok(Math.abs(sp.z2 - ez) < 1e-6, 'блок стоит на окнах');
       assert.ok(sp.z1 >= p.northZ + 1.5, 'над блоком проход от лифта');
     }
-    // нумерация змейкой: западная сторона снизу вверх, восточная сверху вниз
+    // обе стороны блока заполняются от окна: западная снизу вверх, потом восточная снизу вверх
     for (let k = 0; k < p.spines.length; k++) {
       const w = p.cabins.filter((c) => c.spine === k && c.side === 'w'), e = p.cabins.filter((c) => c.spine === k && c.side === 'e');
       for (let j = 1; j < w.length; j++) assert.ok(w[j].rect.z1 < w[j - 1].rect.z1, 'запад: вверх');
-      for (let j = 1; j < e.length; j++) assert.ok(e[j].rect.z1 > e[j - 1].rect.z1, 'восток: вниз');
+      for (let j = 1; j < e.length; j++) assert.ok(e[j].rect.z1 < e[j - 1].rect.z1, 'восток: тоже вверх');
+      if (e.length) assert.ok(Math.abs(e[0].rect.z2 - (p.D / 2 - 0.4)) < 1e-6, 'первый на восточной стороне — у окна');
       assert.ok(e.length <= w.length && w.length - e.length <= 1, 'стороны поровну');
       if (e.length) assert.ok(e[0].i > w[w.length - 1].i, 'сначала запад, потом восток');
     }
     if (n >= 9 && n <= 9) assert.deepStrictEqual(p.cabins.slice(3).map((c) => c.side), ['w', 'w', 'w', 'e', 'e', 'e'], 'как на схеме: 3-4-5 и 6-7-8');
+    // демо (7 мест): 3 и 4 — запад, 5 — восток у окна, 6 — над ним
+    if (n === 7) {
+      const [c3, c4, c5, c6] = p.cabins.slice(3);
+      assert.deepStrictEqual([c3.side, c4.side, c5.side, c6.side], ['w', 'w', 'e', 'e']);
+      assert.ok(Math.abs(c5.rect.z1 - c3.rect.z1) < 1e-6 && Math.abs(c6.rect.z1 - c4.rect.z1) < 1e-6, 'симметрично западной стороне');
+    }
   }
 });
 

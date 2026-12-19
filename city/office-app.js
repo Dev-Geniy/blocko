@@ -3643,7 +3643,7 @@ function seatsFromRoom(n) {
   if (S.invite && S.invite.meet && r && r.plan && r.plan.meetingTable) S.invite.pt = { x: r.x + r.plan.meetingTable.x, z: r.z + r.plan.meetingTable.z + 2.2 };
 }
 async function loadSeats(board) {
-  if (DEMO) return 6;
+  if (DEMO) return 7; // директор + 6 кабинетов: обе стороны блока заполнены от окна, симметрично
   // гость: места владельца пришли с сервера при входе — офис тот же, что видят сотрудники
   if (GUEST && S.guest) return Office.seatsFor(typeof S.guest.editorsLimit === 'number' ? { editorsLimit: S.guest.editorsLimit } : null);
   try {
