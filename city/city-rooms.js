@@ -650,7 +650,8 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     ctx.font = `700 ${Math.round(H2 * 0.16)}px Inter, system-ui, sans-serif`;
     ctx.fillText(who || trr(room === 'hall' ? 'Зал презентаций' : 'Переговорная'), W2 / 2, H2 * 0.44);
     ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = `500 ${Math.round(H2 * 0.065)}px Inter, system-ui, sans-serif`;
-    ctx.fillText(sub || trr(room === 'hall' ? 'Подойдите к ноутбуку на сцене, чтобы показать свой экран' : 'Покажите свой экран или камеру: кнопка внизу'), W2 / 2, H2 * 0.62);
+    const hint = sub || (room === 'hall' ? '' : trr('Покажите свой экран или камеру: кнопка внизу')); // в зале без подсказки: кто показывает — знает, что со сцены
+    if (hint) ctx.fillText(hint, W2 / 2, H2 * 0.62);
     S2.t.needsUpdate = true;
   }
   /** Показ на экране комнаты: video — элемент <video> с дорожкой (или null — заставка) */
