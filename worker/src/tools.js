@@ -13,6 +13,7 @@ import { saveMeet, deleteMeet, listMeets } from './meets.js';
 import { zonedMs, validTz, whenText, REPEAT_TEXT } from '../../city/meet-logic.js';
 import { CRM_TOOLS } from './crm-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
+import { WORK_TOOLS } from './work-tools.js';
 import { PLAN_TOOLS } from './renewal.js';
 import Repeat from './repeat.js';
 
@@ -740,5 +741,6 @@ export const TOOLS = [
   ...TRAINING_TOOLS,
   ...CRM_TOOLS,
   ...CHAT_TOOLS,
+  ...WORK_TOOLS,
   ...PLAN_TOOLS,
 ];
