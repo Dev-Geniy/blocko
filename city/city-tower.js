@@ -246,6 +246,65 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     drawDirectory(list);
   }
 
+  // ---------- часы на фасаде: светящиеся цифры на стекле над входом, видно только с улицы ----------
+  // Плоскость смотрит наружу (одна сторона): изнутри здания её не видно. Режется срезом вместе с этажом.
+  const clockW = Math.max(12, W - 20), clockH = Math.min(4.4, FH - SLAB - 0.8); // по бокам — таблички этажей
+  const clockCv = document.createElement('canvas'); clockCv.width = 2048; clockCv.height = Math.round(2048 * clockH / clockW);
+  const clockTex = new THREE.CanvasTexture(clockCv); clockTex.colorSpace = THREE.SRGBColorSpace; clockTex.anisotropy = 8;
+  const clockMat = new THREE.MeshBasicMaterial({ map: clockTex, transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: [plane] });
+  const clockM = new THREE.Mesh(new THREE.PlaneGeometry(clockW, clockH), clockMat);
+  clockM.position.set(0, Office.levelY(1) + (FH - SLAB) / 2, D / 2 + 0.1); clockM.renderOrder = 3; g.add(clockM);
+  // вечером — мягкое свечение на тротуаре перед входом
+  const glowCv = document.createElement('canvas'); glowCv.width = 256; glowCv.height = 128;
+  { const gx = glowCv.getContext('2d'), rg = gx.createRadialGradient(128, 0, 4, 128, 0, 128); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); gx.fillStyle = rg; gx.fillRect(0, 0, 256, 128); }
+  const glowTex = new THREE.CanvasTexture(glowCv);
+  const glowM = new THREE.Mesh(new THREE.PlaneGeometry(clockW * 0.8, 9), new THREE.MeshBasicMaterial({ map: glowTex, color: 0xdbeafe, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  glowM.rotation.x = -Math.PI / 2; glowM.position.set(0, 0.035, D / 2 + 4.5); glowM.visible = false; g.add(glowM);
+  let clockKey = '';
+  function drawClock(f, nb) {
+    const ctx = clockCv.getContext('2d'), cw = clockCv.width, ch = clockCv.height;
+    ctx.clearRect(0, 0, cw, ch);
+    // день: мягкий белый; вечер: ярче и с ореолом
+    ctx.fillStyle = nb > 0 ? '#f8fbff' : 'rgba(255,255,255,0.82)';
+    ctx.shadowColor = 'rgba(147,197,253,0.95)'; ctx.shadowBlur = Math.round(ch * 0.12 * nb);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (f.kind === 'name') {
+      let size = Math.round(ch * 0.62);
+      ctx.font = `600 ${size}px Inter, system-ui, sans-serif`;
+      const w = ctx.measureText(f.text).width;
+      if (w > cw * 0.92) { size = Math.floor(size * cw * 0.92 / w); ctx.font = `600 ${size}px Inter, system-ui, sans-serif`; }
+      ctx.fillText(f.text, cw / 2, ch * 0.54);
+    } else {
+      // цифры по клеткам на всю ширину: время читается издалека и не прыгает, когда меняются цифры
+      const chars = [...f.text];
+      const units = chars.reduce((s, c) => s + (c === ':' ? 0.45 : 1), 0);
+      const cell = Math.min(cw * 0.96 / units, ch * 0.72);
+      ctx.font = `300 ${Math.round(ch * 0.94)}px Inter, system-ui, sans-serif`;
+      let x0 = (cw - cell * units) / 2;
+      for (const c of chars) {
+        const u = c === ':' ? 0.45 : 1;
+        ctx.globalAlpha = c === ':' && !f.colon ? 0.12 : 1;
+        ctx.fillText(c, x0 + cell * u / 2, ch * 0.54);
+        x0 += cell * u;
+      }
+      ctx.globalAlpha = 1;
+    }
+    clockTex.needsUpdate = true;
+  }
+  /** Часы: f — из BlockoBossWall.clockFace, night — 0 днём … 1 ночью */
+  function setClock(f, night) {
+    if (!f) return;
+    const on = levels > 0;
+    clockM.visible = on;
+    const nb = Math.max(0, Math.min(1, (night - 0.35) / 0.4)); // вечер: как лампы в окнах
+    glowM.visible = on && nb > 0.02;
+    glowM.material.opacity = 0.32 * nb;
+    if (!on) return;
+    clockMat.opacity = f.a * (0.82 + 0.18 * nb);
+    const key = `${f.kind}|${f.text}|${f.colon ? 1 : 0}|${Math.round(nb * 8)}`;
+    if (key !== clockKey) { clockKey = key; drawClock(f, Math.round(nb * 8) / 8); }
+  }
+
   // ---------- срез ----------
   let cutY = Infinity;
   function setCut(y) {
@@ -261,7 +320,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     clearUpper();
     scene.remove(g);
     g.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
-    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose();
+    upperTex.dispose(); lobbyTex.dispose(); dirTex.dispose(); clockTex.dispose(); glowTex.dispose(); clockMat.dispose(); glowM.material.dispose();
     for (const r of own) { const i = walls.indexOf(r); if (i >= 0) walls.splice(i, 1); }
     own.length = 0;
   }
@@ -275,7 +334,7 @@ export function buildTower(scene, { x, z, walls, windows, W = Office.TOWER.W, D 
     inside,
     // из любой точки лобби к выходу: на ось входа и наружу
     exit: (p) => [{ x: p.x, z: p.z }, { x: x + (p.x - x > 0 ? 2 : -2), z: Math.max(p.z, z - 4) }, { x, z: z + D / 2 - 2 }, { x, z: z + D / 2 + 2.5 }],
-    setFloors, setCut, dispose, levels: () => levels,
+    setFloors, setCut, setClock, dispose, levels: () => levels,
     cutFor: (level) => (level === 0 ? H1 - 1.2 : Office.levelY(level) + 3.6),
   };
 }

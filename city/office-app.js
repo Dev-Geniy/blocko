@@ -1801,7 +1801,7 @@ $('cityMeBtn').addEventListener('click', () => {
         <input id="cityNick" maxlength="24" value="${esc(S.name)}" class="flex-1 min-w-0 h-10 rounded-xl bg-gray-100 dark:bg-gray-800 px-3 outline-none focus:ring-4 focus:ring-blue-500/20" />
         <button id="cityNickSave" type="button" class="h-10 px-3 rounded-xl bg-blue-600 text-white font-semibold">Сохранить</button>
       </div>
-      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div><div class="mt-4 font-medium">Книга на столике у дивана</div><div id="cityBookBox" class="mt-2"></div>' : ''}
+      ${canSetPlasma() && !GUEST ? '<div class="mt-4 font-medium">Логотип в кабинете руководителя</div><div id="cityLogoBox" class="mt-2"></div><div class="mt-4 font-medium">Книга на столике у дивана</div><div id="cityBookBox" class="mt-2"></div><div class="mt-4 font-medium">Часы на фасаде</div><label class="mt-2 flex items-start gap-3"><input id="cityClockName" type="checkbox" class="mt-1 w-4 h-4" /><span>Время и название проекта по очереди</span></label>' : ''}
       <div class="mt-4 font-medium">Что видят коллеги</div>
       <label class="mt-2 flex items-start gap-3"><input id="cityShowCard" type="checkbox" class="mt-1 w-4 h-4" ${hideCard() ? '' : 'checked'} />
         <span>Показывать на моём мониторе название задачи, которую я открыл на доске</span></label>
@@ -1853,6 +1853,19 @@ $('cityMeBtn').addEventListener('click', () => {
     bindBookForm((saved) => { paintBookBox(); if (saved) toast('Ссылка книги сохранена.'); });
   };
   paintBookBox();
+  // часы на фасаде: время и название по очереди — включает руководитель
+  const clockBox = $('cityClockName');
+  if (clockBox) {
+    clockBox.checked = !!(S.board && S.board.officeClock && S.board.officeClock.name);
+    clockBox.addEventListener('change', async () => {
+      const on = clockBox.checked;
+      if (S.board) S.board.officeClock = on ? { name: true } : null;
+      toast(on ? 'На фасаде: время и название проекта по очереди.' : 'На фасаде: только время.');
+      if (DEMO || !S.boardId) return;
+      try { await db.collection('boards').doc(S.boardId).update({ officeClock: on ? { name: true } : firebase.firestore.FieldValue.delete(), updatedAt: firebase.firestore.FieldValue.serverTimestamp() }); }
+      catch (e) { toast('Не получилось сохранить настройку часов.'); }
+    });
+  }
   // Выбор внешности: герой меняется сразу, сохраняется по кнопке. Закрыли без сохранения — вернётся прежняя
   const lookBox = $('cityLook');
   const changed = () => draft.some((v, i) => v !== saved[i]);
@@ -3490,6 +3503,12 @@ function drawPlasma() {
 
 // ---------- кабинет руководителя: логотип за спиной (показатели — слайд плазмы) ----------
 const BW = () => window.BlockoBossWall;
+// часы на фасаде: у каждого своё время, в своём формате (12 или 24 часа)
+const CLOCK_H12 = (() => { try { return !!new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12; } catch (e) { return false; } })();
+function updateClock() {
+  if (!tower.setClock || !BW() || !BW().clockFace || (tower.group && !tower.group.visible)) return;
+  tower.setClock(BW().clockFace(S.board, Date.now(), CLOCK_H12), S.night || 0);
+}
 function drawBoss() {
   const r = S.office;
   if (!r || !r.drawLogo || !BW() || !S.board) return;
@@ -3875,7 +3894,7 @@ function watchScreen(on) {
       if (boardId !== S.boardId || !S.board || !d.exists) return;
       // экраны, план недели и логотип меняются у всех сразу
       const dd = d.data();
-      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'bossBook', 'look', 'officeGlass', 'title', 'tags'];
+      const keys = ['officeScreen', 'bossScreen', 'chillScreen', 'weekPlan', 'bossLogo', 'bossBook', 'officeClock', 'look', 'officeGlass', 'title', 'tags'];
       if (keys.every((k) => !(k in dd) || JSON.stringify(dd[k]) === JSON.stringify(S.board[k]))) return;
       for (const k of keys) if (k in dd) S.board[k] = dd[k]; else if (k !== 'title' && k !== 'tags') S.board[k] = null;
       drawScreen(); applyGlass(); renderPlace(true);
@@ -5200,6 +5219,7 @@ function frame(nowPerf) {
   updateScreenVideo();
   updateStages(dt);
   updateHolos(t);
+  updateClock();
   updateRoomLight(dt);
   updateGoal(t);
   skyDome.position.copy(camera.position);

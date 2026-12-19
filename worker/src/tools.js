@@ -526,6 +526,21 @@ export const TOOLS = [
     },
   },
   {
+    name: 'set_office_clock', title: 'Часы на фасаде офиса', readOnly: false,
+    description: 'Часы на стекле над входом в Blocko Office: у каждого своё время. with_name — показывать по очереди время и название проекта (раз в 30 секунд на 6 секунд). Меняет только владелец проекта.',
+    inputSchema: S({ board_id: BOARD, with_name: { type: 'boolean', description: 'время и название по очереди' } }, ['board_id', 'with_name']),
+    async run(ctx, a) {
+      const { uid } = ctx;
+      const { boardId, board, db, local } = await access(ctx, a.board_id, 'write');
+      if (local) throw err('failed-precondition', 'Офис есть только у облачных проектов.');
+      if (board.owner !== uid) throw err('permission-denied', 'Часы на фасаде настраивает только владелец проекта.');
+      const on = a.with_name === true;
+      await db.update(`boards/${boardId}`, { officeClock: on ? { name: true } : FV.delete(), updatedAt: FV.serverTimestamp() });
+      await log(db, boardId, board, uid, on ? 'Включил(а) на фасаде время и название по очереди' : 'Оставил(а) на фасаде только время', 'clock');
+      return { ok: true, with_name: on };
+    },
+  },
+  {
     name: 'set_office_book', title: 'Книга в кабинете директора', readOnly: false,
     description: 'Что открывает книга на столике у дивана в кабинете директора в Blocko Office: любая https-ссылка (сайт или веб-приложение, например Библия онлайн). title — подпись, in_window — открывать в окне офиса (если сайт разрешает), иначе в новой вкладке. Пустой url убирает ссылку. Меняет только владелец проекта.',
     inputSchema: S({ board_id: BOARD, url: STR('https-ссылка; пустая строка — убрать'), title: STR('подпись до 40 знаков'), in_window: { type: 'boolean', description: 'открывать в окне офиса (по умолчанию да)' } }, ['board_id', 'url']),

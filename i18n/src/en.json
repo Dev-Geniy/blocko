@@ -5800,5 +5800,10 @@
  "Видео над головой включает тот, кто показывает экран со сцены зала.": "Only the person sharing their screen from the hall stage can turn on video above their head.",
  "Ваше видео над головой: его видят все в зале.": "Your video is above your head: everyone in the hall sees it.",
  "ваше видео над головой видят все в зале": "everyone in the hall sees your video above your head",
- "Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу.": "Everyone in the room hears and sees each other. Camera and mic are the buttons at the bottom."
+ "Все в комнате слышат и видят друг друга. Камера и микрофон — кнопками внизу.": "Everyone in the room hears and sees each other. Camera and mic are the buttons at the bottom.",
+ "Часы на фасаде": "Facade clock",
+ "Время и название проекта по очереди": "Time and project name in turn",
+ "На фасаде: время и название проекта по очереди.": "Facade: time and project name in turn.",
+ "На фасаде: только время.": "Facade: time only.",
+ "Не получилось сохранить настройку часов.": "Couldn't save the clock setting."
 }

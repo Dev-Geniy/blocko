@@ -125,5 +125,27 @@
     return { url, title: String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 40) || host, frame: v.frame !== false };
   }
 
-  return { faces, normPlan, planLines, initials, logoFace, bookLink, ms, PLAN_MAX };
+  /**
+   * Часы на фасаде над входом: у каждого своё время (часы устройства). Если руководитель включил «время и название
+   * по очереди» (officeClock.name), раз в 30 секунд на 6 секунд вместо времени — название проекта, с плавной сменой.
+   * Возвращает: kind — 'time' | 'name', text, colon — горит ли двоеточие (мигает раз в секунду), a — прозрачность смены 0..1.
+   */
+  const CLOCK = { cycle: 30000, name: 6000, fade: 600 };
+  function clockFace(board, now, h12) {
+    const b = board || {};
+    const name = String(b.title || b.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const alt = !!(b.officeClock && b.officeClock.name) && !!name;
+    const d = new Date(now);
+    let h = d.getHours();
+    if (h12) h = h % 12 || 12;
+    const time = `${h12 ? h : String(h).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const colon = d.getMilliseconds() < 500;
+    if (!alt) return { kind: 'time', text: time, colon, a: 1, alt: false };
+    const t = ((now % CLOCK.cycle) + CLOCK.cycle) % CLOCK.cycle, at = CLOCK.cycle - CLOCK.name;
+    const kind = t >= at ? 'name' : 'time';
+    const edge = Math.min(Math.abs(t - at), t, CLOCK.cycle - t); // до ближайшей смены
+    return { kind, text: kind === 'name' ? name : time, colon, a: Math.min(1, edge / CLOCK.fade), alt: true };
+  }
+
+  return { faces, normPlan, planLines, initials, logoFace, bookLink, clockFace, CLOCK, ms, PLAN_MAX };
 });
