@@ -18,7 +18,10 @@ const INSTRUCTIONS = 'Инструменты управляют облачным
   + 'если доска не открыта, попросите пользователя открыть её в Blocko. '
   + 'Обучения (list_trainings, create_training, update_training): по просьбе пользователя создавайте красивые адаптивные обучающие HTML-страницы '
   + 'для сотрудников на основе реальных задач, целей и обязанностей из проекта; ссылки на карточки — href="#card:ID". '
-  + 'CRM (list_crms, find_crm_clients, add_crm_client): перед добавлением клиента проверьте через find_crm_clients, нет ли его уже.';
+  + 'CRM (list_crms, find_crm_clients, list_crm_clients, get_crm_client, add_crm_client, update_crm_client, add_crm_note, crm_summary, приём заявок и вебхук): '
+  + 'перед добавлением клиента проверьте через find_crm_clients, нет ли его уже. '
+  + 'Чат проекта: read_chat, send_chat_message (покажите текст пользователю перед отправкой). '
+  + 'Инструменты с пометкой «удалить навсегда» вызывайте только после явного согласия пользователя.';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id', 'Access-Control-Expose-Headers': 'WWW-Authenticate' };
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS, ...extra } });
@@ -35,9 +38,9 @@ function overLimit(grantId, now = Date.now()) {
   return h.count > LIMIT_PER_MIN;
 }
 
-const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, readOnly }) => ({
+const TOOL_LIST = TOOLS.map(({ name, title, description, inputSchema, readOnly, destructive }) => ({
   name, title, description, inputSchema,
-  annotations: { title, readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly, openWorldHint: false },
+  annotations: { title, readOnlyHint: readOnly, destructiveHint: !!destructive, idempotentHint: readOnly, openWorldHint: false },
 }));
 
 export async function handleMcp(request, env, getDb, deps = {}) {
@@ -84,7 +87,7 @@ export async function handleMcp(request, env, getDb, deps = {}) {
     if (!tool) return rpcError(id, -32602, `Нет инструмента ${String(params.name)}.`);
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {};
     try {
-      const ctx = { db, env, uid: who.uid, bridge: env.__bridgeOpts, fetch: deps.fetch || ((...a) => fetch(...a)), waitUntil: deps.waitUntil };
+      const ctx = { db, env, uid: who.uid, origin, bridge: env.__bridgeOpts, fetch: deps.fetch || ((...a) => fetch(...a)), waitUntil: deps.waitUntil };
       const data = await tool.run(ctx, args);
       // Изменения офлайн-досок уходят на устройство после того, как инструмент всё проверил
       for (const store of ctx.locals || []) await flushLocal(db, who.uid, store, ctx.bridge);

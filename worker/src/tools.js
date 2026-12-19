@@ -12,6 +12,7 @@ import { TRAINING_TOOLS } from './trainings.js';
 import { saveMeet, deleteMeet, listMeets } from './meets.js';
 import { zonedMs, validTz, whenText, REPEAT_TEXT } from '../../city/meet-logic.js';
 import { CRM_TOOLS } from './crm-tools.js';
+import { CHAT_TOOLS } from './chat-tools.js';
 import Repeat from './repeat.js';
 
 const err = (code, message) => new ApiError(code, message);
@@ -737,4 +738,5 @@ export const TOOLS = [
   },
   ...TRAINING_TOOLS,
   ...CRM_TOOLS,
+  ...CHAT_TOOLS,
 ];
