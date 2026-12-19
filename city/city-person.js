@@ -31,7 +31,7 @@ const G = {
 };
 /** Рот «D»: нижняя половина овала, верх — мягкая дуга вниз (уголки приподняты) */
 function mouthGeo() {
-  const w = 0.064, h = 0.05, s = new THREE.Shape();
+  const w = 0.072, h = 0.054, s = new THREE.Shape();
   s.moveTo(-w, 0);
   for (let k = 1; k <= 18; k++) { const a = Math.PI + (k / 18) * Math.PI; s.lineTo(Math.cos(a) * w, Math.sin(a) * h); }
   s.quadraticCurveTo(0, -0.016, -w, 0);
@@ -40,7 +40,7 @@ function mouthGeo() {
 /** Язычок в нижней части рта */
 function tongueGeo() {
   const s = new THREE.Shape();
-  s.absellipse(0, 0, 0.034, 0.017, 0, Math.PI * 2, false, 0);
+  s.absellipse(0, 0, 0.038, 0.018, 0, Math.PI * 2, false, 0);
   return new THREE.ExtrudeGeometry(s, { depth: 0.003, bevelEnabled: false, curveSegments: 14 });
 }
 const geoCache = new Map();
@@ -210,7 +210,7 @@ function template(look) {
   const fem = d.body === 'f'; // женская фигура: плечи уже, бёдра шире, ресницы и губы ярче
 
   // ----- таз и брюки -----
-  S.pelvis.add(once('hips', () => G.capsule(0.2, 0.08)), d.top === 'coat' ? top : bottom, [0, 0.02, 0], [], fem ? [1.36, 1, 1.0] : [1.25, 1, 0.95]);
+  S.pelvis.add(once('hips', () => G.capsule(0.2, 0.08)), d.top === 'coat' ? top : bottom, [0, 0.02, 0], [], fem ? [1.3, 1, 0.96] : [1.17, 1, 0.92]); // бёдра чуть уже: брюки не «пузырём» над ногами
   if (d.top !== 'hoodie' && d.top !== 'coat') {
     S.pelvis.add(once('belt', () => G.ring(0.21, 0.03)), mat(shade(d.bottomColor, 0.4), { roughness: 0.4 }), [0, 0.16, 0], [Math.PI / 2, 0, 0], [1.2, 0.92, 1]);
     S.pelvis.add(G.cube, M.gold, [0, 0.16, 0.235], [], [0.06, 0.045, 0.02]);
@@ -292,7 +292,7 @@ function template(look) {
   // рот: маленькая открытая улыбка буквой «D» с язычком, по наклону лица (не тонкая линия)
   const my = -0.2, mz = faceZ(0, my) - 0.004;
   hd.add(once('mouthD', mouthGeo), fem ? M.mouthF : M.mouth, [0, my, mz], [0.5, 0, 0], 1);
-  { const ty = -0.03, tz = 0.0095, c = Math.cos(0.5), sn = Math.sin(0.5); // точка на передней стороне рта, с тем же наклоном
+  { const ty = -0.033, tz = 0.0095, c = Math.cos(0.5), sn = Math.sin(0.5); // точка на передней стороне рта, с тем же наклоном
     hd.add(once('tongue', tongueGeo), M.tongue, [0, my + ty * c - tz * sn, mz + ty * sn + tz * c], [0.5, 0, 0], 1); }
 
   // глаза (отдельная часть: моргают)
@@ -335,8 +335,9 @@ function template(look) {
   // ----- ноги: бедро, голень, ботинок -----
   // ботинок — своя часть на шарнире щиколотки (ANKLE ниже колена): стопа перекатывается при шаге
   for (const [th, sh, ft] of [[S.thighL, S.shinL, S.footL], [S.thighR, S.shinR, S.footR]]) {
-    th.add(once('thigh', () => G.capsule(0.1, 0.12)), bottom, [0, -0.13, 0]);
-    sh.add(once('shin', () => G.capsule(0.088, 0.1)), bottom, [0, -0.1, 0]);
+    th.add(once('thigh', () => G.capsule(0.097, 0.13)), bottom, [0, -0.13, 0]);
+    sh.add(once('shin', () => G.capsule(0.09, 0.1)), bottom, [0, -0.1, 0]);
+    sh.add(G.ball, bottom, [0, 0, 0], [], [0.094, 0.094, 0.094]); // колено: бедро и голень сходятся без «перетяжки»
     sh.add(once('turnup', () => new THREE.CylinderGeometry(0.095, 0.098, 0.05, 16)), bottomDark, [0, -0.19, 0]);
     ft.add(G.ball, shoes, [0, -0.255 + ANKLE, 0.045], [], [0.105, 0.08, 0.16]);
     ft.add(G.ball, shoes, [0, -0.25 + ANKLE, 0.13], [], [0.09, 0.07, 0.09]); // круглый мысок
@@ -436,14 +437,16 @@ function accFor(S, d, hairM, skin) {
   const h = d.headwear;
   if (h.id === 'cap') {
     const m = accMat(h);
-    hd.add(once('capDome', () => G.cap(0.46, 0.5)), m, [0, 0.06, 0], [-0.12, 0, 0], [1, 0.82, 1]);
-    hd.add(once('visor', () => new THREE.CylinderGeometry(0.3, 0.3, 0.025, 20, 1, false, -Math.PI / 2, Math.PI)), m, [0, 0.1, 0.24], [0.15, 0, 0], [1, 1, 1.05]);
-    hd.add(G.ballLo, mat(lum(h.color) > 0.7 ? '#1f2937' : '#f8fafc'), [0, 0.44, -0.04], [], 0.035);
+    // купол сидит на макушке, козырёк — над бровями, а не на глазах
+    hd.add(once('capDome', () => G.cap(0.46, 0.5)), m, [0, 0.1, -0.01], [-0.12, 0, 0], [1, 0.8, 1]);
+    hd.add(once('visor', () => new THREE.CylinderGeometry(0.3, 0.3, 0.025, 20, 1, false, -Math.PI / 2, Math.PI)), m, [0, 0.2, 0.25], [0.12, 0, 0], [1, 1, 1.05]);
+    hd.add(G.ballLo, mat(lum(h.color) > 0.7 ? '#1f2937' : '#f8fafc'), [0, 0.47, -0.05], [], 0.035);
   } else if (h.id === 'hat') {
     const felt = h.metal ? accMat(h) : mat(h.color, { roughness: 0.7 });
-    hd.add(G.cyl, felt, [0, 0.27, -0.02], [-0.12, 0, 0.05], [0.62, 0.03, 0.6]);
-    hd.add(once('crown', () => new THREE.CylinderGeometry(0.33, 0.37, 0.3, 22)), felt, [0, 0.41, -0.03], [-0.12, 0, 0.05], 1);
-    hd.add(once('hatBand', () => new THREE.CylinderGeometry(0.372, 0.372, 0.06, 22, 1, true)), mat(shade(h.color, 0.45)), [0, 0.3, -0.02], [-0.12, 0, 0.05], 1);
+    // шляпа надета на голову: поля на уровне верха лба, тулья охватывает макушку
+    hd.add(G.cyl, felt, [0, 0.23, -0.02], [-0.12, 0, 0.05], [0.62, 0.03, 0.6]);
+    hd.add(once('crown', () => new THREE.CylinderGeometry(0.33, 0.4, 0.32, 22)), felt, [0, 0.38, -0.03], [-0.12, 0, 0.05], 1);
+    hd.add(once('hatBand2', () => new THREE.CylinderGeometry(0.392, 0.398, 0.06, 22, 1, true)), mat(shade(h.color, 0.45)), [0, 0.27, -0.025], [-0.12, 0, 0.05], 1);
   } else if (h.id === 'beanie') {
     const knit = mat(h.color, { roughness: 0.85 }, 'cloth');
     hd.add(once('beanie', () => G.cap(0.47, 0.52)), knit, [0, 0.05, -0.02], [-0.15, 0, 0], [1, 0.95, 1]);
