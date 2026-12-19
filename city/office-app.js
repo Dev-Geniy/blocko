@@ -3665,7 +3665,8 @@ function openBookWindow(bk) {
   $('bookX').addEventListener('click', closeBook);
   S.bookOpen = true;
 }
-function closeBook() { const w = $('bookWin'); if (w) { w.hidden = true; w.innerHTML = ''; } S.bookOpen = false; }
+// окно убираем целиком: у него свой display:flex, и атрибут hidden его не прятал — оставался затемнённый фон
+function closeBook() { const w = $('bookWin'); if (w) w.remove(); S.bookOpen = false; }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.bookOpen) closeBook(); });
 /** Форма ссылки книги (в окне при первом нажатии и в профиле «Мой герой») */
 function bookFormHtml(first = false) {
