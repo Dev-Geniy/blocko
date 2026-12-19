@@ -1055,10 +1055,27 @@ export function buildRoom(scene, walls, idx, { name, seats, theme = 'light', tow
     const chillSign = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
     chillSign.rotation.y = Math.PI; chillSign.position.set(kcx, 2.1, kwz - 0.08); g.add(chillSign);
   }
-  // вывеска — по центру чилл-зоны, высоко на стекле у окон (над экраном казалось, что «Чилл-зона» — это камин)
-  const chillSign2 = textPlane('Чилл-зона', 4.2, 0.5, { bg: hex(T.accent), color: '#ffffff', px: 60 });
-  chillSign2.rotation.y = -Math.PI / 2; // лицом в комнату, от окна
-  chillSign2.position.set(W / 2 - 0.12, Math.min(3.1, Office.TOWER.FH - Office.TOWER.SLAB - 1.2), (ch.z1 + ch.z2) / 2); g.add(chillSign2);
+  // вывеска — по центру чилл-зоны, высоко на панорамном стекле (над экраном казалось, что «Чилл-зона» — это камин).
+  // Тёмная, как стена директора: глубокий синий, тонкая латунная рамка, светлые буквы
+  const chillSign2 = (() => {
+    const w = 5.0, h = 0.72, c = document.createElement('canvas'); c.width = 1600; c.height = Math.round(1600 * h / w);
+    const ctx = c.getContext('2d'), W2 = c.width, H2 = c.height, R = H2 * 0.22;
+    const bgG = ctx.createLinearGradient(0, 0, 0, H2); bgG.addColorStop(0, '#1e293b'); bgG.addColorStop(1, '#0b1120');
+    ctx.fillStyle = bgG; ctx.beginPath(); ctx.roundRect(4, 4, W2 - 8, H2 - 8, R); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#d4b06a'; ctx.beginPath(); ctx.roundRect(14, 14, W2 - 28, H2 - 28, R - 10); ctx.stroke();
+    const label = window.BlockoI18n ? window.BlockoI18n.t('Чилл-зона') : 'Чилл-зона';
+    ctx.font = `700 ${Math.round(H2 * 0.46)}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const tw = Math.min(ctx.measureText(label).width, W2 * 0.7);
+    // латунные чёрточки по бокам от слова
+    ctx.fillStyle = '#d4b06a';
+    for (const sx of [-1, 1]) ctx.fillRect(W2 / 2 + sx * (tw / 2 + 50) - (sx < 0 ? 110 : 0), H2 / 2 - 3, 110, 6);
+    ctx.fillStyle = '#f5e6c4'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 10;
+    ctx.fillText(label, W2 / 2, H2 / 2 + 4, W2 * 0.7);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; textures.push(tex);
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
+  })();
+  chillSign2.rotation.y = -Math.PI / 2; chillSign2.renderOrder = 4; // лицом в комнату, от окна; поверх стекла
+  chillSign2.position.set(W / 2 - 0.12, Math.min(3.75, Office.TOWER.FH - Office.TOWER.SLAB - 0.8), (ch.z1 + ch.z2) / 2); g.add(chillSign2);
 
   // ---------- релакс-экран в чилл-зоне: видео YouTube по кругу без звука (этап доработки 4) ----------
   const rx = plan.relax;
